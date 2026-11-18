@@ -5,7 +5,7 @@ readonly PROBE_PORT=${U2DM_PROBE_PORT:-9090}
 readonly MCP_PORT=${SLINT_MCP_PORT:-8080}
 readonly PROBE="http://127.0.0.1:$PROBE_PORT"
 readonly PROFILE=${PROFILE:-inspect}
-readonly FEATURES=${U2DM_DRIVE_FEATURES:-compiled demo video slint/mcp}
+readonly FEATURES=${U2DM_DRIVE_FEATURES:-compiled demo video heif slint/mcp}
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly LOG=${U2DM_DRIVE_LOG:-$ROOT/target/u2dm-drive.log}
 
@@ -41,7 +41,7 @@ usage: u2dm-drive <command> [args]
   shot <file>            screenshot via the Slint MCP inspector (needs --mcp)
 
 Environment: U2DM_PROBE_PORT (9090), SLINT_MCP_PORT (8080), U2DM_DRIVE_FEATURES
-(compiled demo video slint/mcp, built without the default features), U2DM_CODEGEN (auto: the app
+(compiled demo video heif slint/mcp, built without the default features), U2DM_CODEGEN (auto: the app
 and UI crates on nightly's Cranelift when it is installed, else stable LLVM; cranelift; llvm), and
 any U2DM_DEMO_* scenario variable, which is passed straight through to the app.
 USAGE

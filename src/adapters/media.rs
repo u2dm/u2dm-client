@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::io::{Cursor, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -5,12 +6,12 @@ use std::{env, fs, process};
 
 use async_trait::async_trait;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-use image::{ExtendedColorType, ImageEncoder, ImageFormat, ImageReader};
+use image::{ExtendedColorType, ImageEncoder, ImageFormat, ImageReader, hooks};
 use rfd::AsyncFileDialog;
 use tokio::fs as async_fs;
 use tokio::task::spawn_blocking;
 
-use crate::adapters::{container, private_fs, video};
+use crate::adapters::{container, image_codecs, private_fs, video};
 use crate::domain::media::{
     AttachmentPick, PastedImage, PastedMedia, PickedAttachment, Waveform, file_extension,
 };
@@ -36,7 +37,7 @@ const SNIFFED_HEAD_BYTES: u64 = 8192;
 
 const PICKABLE_MEDIA_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "avif", "heic", "heif",
-    "mp4", "m4v", "mov", "3gp", "3g2", "webm", "mkv", "avi",
+    "jxl", "mp4", "m4v", "mov", "3gp", "3g2", "webm", "mkv", "avi",
 ];
 
 const LAUNCHER_SAFE_IMAGE_FORMATS: &[(ImageFormat, &str)] = &[
@@ -48,6 +49,15 @@ const LAUNCHER_SAFE_IMAGE_FORMATS: &[(ImageFormat, &str)] = &[
     (ImageFormat::Ico, "ico"),
     (ImageFormat::Tiff, "tiff"),
     (ImageFormat::Avif, "avif"),
+    (ImageFormat::Qoi, "qoi"),
+];
+
+const HOOKED_IMAGE_TYPES: &[(&str, &str)] = &[
+    ("image/heic", "heic"),
+    ("image/heic-sequence", "heic"),
+    ("image/heif", "heif"),
+    ("image/heif-sequence", "heif"),
+    ("image/jxl", "jxl"),
 ];
 
 pub struct DesktopMediaFiles {
@@ -399,6 +409,7 @@ fn declared_extension(mimetype: &str) -> Option<&'static str> {
         .to_ascii_lowercase();
     ImageFormat::from_mime_type(&essence)
         .and_then(|format| lookup(LAUNCHER_SAFE_IMAGE_FORMATS, &format))
+        .or_else(|| lookup(HOOKED_IMAGE_TYPES, &essence.as_str()))
         .or_else(|| container::extension_of(&essence))
 }
 
@@ -424,9 +435,21 @@ fn launcher_safe_extension(data: &[u8]) -> Option<&'static str> {
 }
 
 fn launcher_safe_image_extension(data: &[u8]) -> Option<&'static str> {
+    built_in_image_extension(data).or_else(|| hooked_image_extension(data))
+}
+
+fn built_in_image_extension(data: &[u8]) -> Option<&'static str> {
     let format = image::guess_format(data).ok()?;
     let extension = lookup(LAUNCHER_SAFE_IMAGE_FORMATS, &format)?;
     if format.reading_enabled() && !header_parses(data, format) {
+        return None;
+    }
+    Some(extension)
+}
+
+fn hooked_image_extension(data: &[u8]) -> Option<&'static str> {
+    let extension = image_codecs::hooked_extension(data)?;
+    if hooks::decoding_hook_registered(OsStr::new(extension)) && !guessed_header_parses(data) {
         return None;
     }
     Some(extension)
@@ -436,6 +459,12 @@ fn header_parses(data: &[u8], format: ImageFormat) -> bool {
     ImageReader::with_format(Cursor::new(data), format)
         .into_dimensions()
         .is_ok()
+}
+
+fn guessed_header_parses(data: &[u8]) -> bool {
+    ImageReader::new(Cursor::new(data))
+        .with_guessed_format()
+        .is_ok_and(|reader| reader.into_dimensions().is_ok())
 }
 
 fn open_root() -> Option<PathBuf> {

@@ -18,6 +18,13 @@ const THUMBNAIL_DECODE_MAX_ALLOC: u64 =
     4 * THUMBNAIL_DECODE_MAX_EDGE as u64 * THUMBNAIL_DECODE_MAX_EDGE as u64;
 
 const RECODING_LOSES_MEANING: &[&str] = &["image/gif", "image/webp", "image/svg+xml"];
+const BROWSERS_CANNOT_DECODE: &[&str] = &[
+    "image/heic",
+    "image/heic-sequence",
+    "image/heif",
+    "image/heif-sequence",
+    "image/jxl",
+];
 
 pub(super) fn content_type(picked: &PickedAttachment, as_document: bool) -> Mime {
     if as_document {
@@ -70,15 +77,19 @@ fn wants_thumbnail(picked: &PickedAttachment, content_type: &Mime) -> bool {
     if content_type.type_() != mime::IMAGE {
         return false;
     }
-    if RECODING_LOSES_MEANING
-        .iter()
-        .any(|kept| kept.eq_ignore_ascii_case(picked.mimetype.as_str()))
-    {
+    if names_any(RECODING_LOSES_MEANING, &picked.mimetype) {
         return false;
     }
-    picked
-        .dimensions
-        .is_none_or(|(w, h)| w > THUMBNAIL_MAX_EDGE || h > THUMBNAIL_MAX_EDGE)
+    names_any(BROWSERS_CANNOT_DECODE, &picked.mimetype)
+        || picked
+            .dimensions
+            .is_none_or(|(w, h)| w > THUMBNAIL_MAX_EDGE || h > THUMBNAIL_MAX_EDGE)
+}
+
+fn names_any(mimetypes: &[&str], mimetype: &str) -> bool {
+    mimetypes
+        .iter()
+        .any(|listed| listed.eq_ignore_ascii_case(mimetype))
 }
 
 pub(super) fn make_thumbnail(data: &[u8]) -> Option<Thumbnail> {

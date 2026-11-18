@@ -15,7 +15,7 @@ struct BuildPart {
     built: bool,
 }
 
-const PARTS: [BuildPart; 3] = [
+const PARTS: [BuildPart; 4] = [
     BuildPart {
         name: "calls",
         built: cfg!(feature = "calls"),
@@ -23,6 +23,10 @@ const PARTS: [BuildPart; 3] = [
     BuildPart {
         name: "video",
         built: cfg!(feature = "video"),
+    },
+    BuildPart {
+        name: "heif",
+        built: cfg!(feature = "heif"),
     },
     BuildPart {
         name: "demo",

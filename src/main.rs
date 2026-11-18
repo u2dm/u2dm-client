@@ -10,11 +10,11 @@ use std::time::Duration;
 #[cfg(feature = "demo")]
 use adapters::demo;
 use adapters::handoff::{self, Forwarding};
-use adapters::private_fs;
 use adapters::room_log::{self, RoomLogs};
 #[cfg(feature = "demo")]
 use adapters::ui::install_timeline_dump;
 use adapters::ui::{SlintUiAdapter, UiEventOutput, open_external_link};
+use adapters::{image_codecs, private_fs};
 use app::AppService;
 use app::input::CommandSender;
 use commands::effects::Effect;
@@ -128,6 +128,7 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
         private_fs::restrict_existing(&cfg.cache_dir).await;
         private_fs::restrict_existing(&cfg.config_dir).await;
     });
+    image_codecs::install();
     let ui = SlintUiAdapter::compile(&rt)?;
 
     let (cmd_tx, inbox) = app::input::channel();

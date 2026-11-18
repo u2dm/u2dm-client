@@ -22,13 +22,13 @@ readonly CC0_AVATAR_STYLES=(open-peeps notionists lorelei pixel-art)
 readonly CC0_SPACE_STYLES=(shapes rings glass identicon)
 readonly DICEBEAR="https://api.dicebear.com/9.x"
 readonly PHOTOS="https://picsum.photos/seed"
-readonly HEIF_BRAND_BOX='\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic'
+readonly JPEG_XR_STUB='\x49\x49\xbc\x01\x08\x00\x00\x00'
 readonly UNDECODABLE_SEED_SIZE=64x48
 readonly JPEG_FRAME_HEADER_TO_HEIGHT=5
 
 require_tools() {
   local tool
-  for tool in curl jq magick; do
+  for tool in curl jq; do
     command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
   done
   [[ -f $data ]] || { echo "$data not found, nothing to derive images from" >&2; exit 1; }
@@ -136,12 +136,33 @@ is_undecodable_on_purpose() {
   [[ $1 == *-undecodable-* ]]
 }
 
+is_encoded_on_purpose() {
+  [[ $1 == *-encoded-* ]]
+}
+
+encoder_for() {
+  case $1 in
+    avif | qoi) echo ffmpeg ;;
+    jxl) echo cjxl ;;
+    heic) echo heif-enc ;;
+  esac
+}
+
+has_tool() {
+  local tool=$1 destination=$2
+  command -v "$tool" >/dev/null && return 0
+  echo "  $(basename "$destination") skipped: $tool not found" >&2
+  echo "$destination" >>"$failures"
+  return 1
+}
+
 already_fetched() {
   [[ -f $1 && $refetch_existing -eq 0 ]]
 }
 
 download_to() {
   local url=$1 destination=$2
+  has_tool magick "$destination" || return 0
   if curl -sfL --max-time 20 "$url" -o "$tmp/download"; then
     magick "$tmp/download" "$destination"
     echo "  $(basename "$destination")"
@@ -201,7 +222,7 @@ write_first_half() {
 undecodable_asset() {
   local id=$1
   case ${id##*-undecodable-} in
-    format) echo "$assets/thumbnail-$id.heif" ;;
+    format) echo "$assets/thumbnail-$id.jxr" ;;
     oversized) echo "$assets/thumbnail-$id.jpg" ;;
     *) echo "$assets/thumbnail-$id.png" ;;
   esac
@@ -210,7 +231,7 @@ undecodable_asset() {
 write_undecodable() {
   local id=$1 width=$2 height=$3 destination=$4
   case ${id##*-undecodable-} in
-    format) printf '%b' "$HEIF_BRAND_BOX" >"$destination" ;;
+    format) printf '%b' "$JPEG_XR_STUB" >"$destination" ;;
     oversized)
       magick -size "$UNDECODABLE_SEED_SIZE" xc:gray60 -strip "jpg:$destination" &&
         declare_jpeg_size "$destination" "$width" "$height"
@@ -236,12 +257,46 @@ make_undecodable_photo() {
   fi
 }
 
+encode_photo() {
+  local source=$1 destination=$2
+  case ${destination##*.} in
+    avif) ffmpeg -nostdin -hide_banner -loglevel error -y -i "$source" -frames:v 1 \
+      -c:v libsvtav1 -pix_fmt yuv420p -f avif "$destination" 2>/dev/null ;;
+    jxl) cjxl --quiet --lossless_jpeg=1 "$source" "$destination" </dev/null ;;
+    qoi) ffmpeg -nostdin -hide_banner -loglevel error -y -i "$source" -frames:v 1 -c:v qoi \
+      "$destination" ;;
+    heic) heif-enc --quality 80 "$source" -o "$destination" </dev/null >/dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
+make_encoded_photo() {
+  local id=$1 width=$2 height=$3 format=${1##*-encoded-} destination
+  destination="$assets/thumbnail-$id.$format"
+  if already_fetched "$destination"; then
+    echo "  $(basename "$destination") (kept, --force to refetch)"
+    return
+  fi
+  has_tool "$(encoder_for "$format")" "$destination" || return 0
+  if curl -sfL --max-time 20 "$(photo_url "$id" "$width" "$height")" -o "$tmp/photo.jpg" &&
+    encode_photo "$tmp/photo.jpg" "$destination"; then
+    echo "  $(basename "$destination")"
+  else
+    echo "  $(basename "$destination") FAILED" >&2
+    echo "$destination" >>"$failures"
+  fi
+}
+
 fetch_photos() {
   local id width height
   while read -r id width height; do
     has_no_asset_on_purpose "$id" && continue
     if is_undecodable_on_purpose "$id"; then
       make_undecodable_photo "$id" "$width" "$height"
+      continue
+    fi
+    if is_encoded_on_purpose "$id"; then
+      make_encoded_photo "$id" "$width" "$height"
       continue
     fi
     fetch "$(photo_url "$id" "$width" "$height")" "$assets/thumbnail-$id.png"
@@ -343,6 +398,7 @@ fetch_sticker() {
     return
   fi
 
+  has_tool magick "$destination" || return 0
   if ! curl -sfL --max-time 20 "$(sticker_url "$id")" -o "$tmp/sticker"; then
     echo "  $(basename "$destination") FAILED" >&2
     echo "$destination" >>"$failures"

@@ -1,6 +1,6 @@
 MODES := "target/modes"
-INTERPRETED := "--no-default-features --features interpreted,video,matrix"
-DEMO := "--no-default-features --features compiled,demo,video"
+INTERPRETED := "--no-default-features --features interpreted,video,matrix,heif"
+DEMO := "--no-default-features --features compiled,demo,video,heif"
 
 default:
     @just --list

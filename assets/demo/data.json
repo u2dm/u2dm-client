@@ -1036,6 +1036,54 @@
         ]
       },
       {
+        "id": "demo-sarah-iphone-encoded-heic",
+        "sender": "@sarah:matrix.org",
+        "name": "Sarah Chen",
+        "body": "straight off my phone",
+        "minutes_ago": 42,
+        "image": {
+          "width": 4032,
+          "height": 3024,
+          "mimetype": "image/heic",
+          "filename": "IMG_2031.HEIC"
+        }
+      },
+      {
+        "id": "demo-sarah-garden-encoded-avif",
+        "sender": "@sarah:matrix.org",
+        "name": "Sarah Chen",
+        "minutes_ago": 41,
+        "image": {
+          "width": 1040,
+          "height": 780,
+          "mimetype": "image/avif",
+          "filename": "garden.avif"
+        }
+      },
+      {
+        "id": "demo-sarah-sketch-encoded-jxl",
+        "sender": "@sarah:matrix.org",
+        "name": "Sarah Chen",
+        "minutes_ago": 40,
+        "image": {
+          "width": 1040,
+          "height": 780,
+          "mimetype": "image/jxl",
+          "filename": "sketch.jxl"
+        }
+      },
+      {
+        "id": "demo-sarah-pixels-encoded-qoi",
+        "sender": "@sarah:matrix.org",
+        "name": "Sarah Chen",
+        "minutes_ago": 40,
+        "image": {
+          "width": 1040,
+          "height": 780,
+          "filename": "pixels.qoi"
+        }
+      },
+      {
         "id": "demo-sarah-pano-missing-large",
         "sender": "@sarah:matrix.org",
         "name": "Sarah Chen",
@@ -1061,15 +1109,15 @@
         }
       },
       {
-        "id": "demo-sarah-heic-undecodable-format",
+        "id": "demo-sarah-hdr-undecodable-format",
         "sender": "@sarah:matrix.org",
         "name": "Sarah Chen",
         "minutes_ago": 37,
         "image": {
-          "width": 4032,
-          "height": 3024,
-          "mimetype": "image/heic",
-          "filename": "IMG_2031.HEIC"
+          "width": 3840,
+          "height": 2160,
+          "mimetype": "image/vnd.ms-photo",
+          "filename": "Screenshot 2026-11-14 210812.jxr"
         }
       },
       {

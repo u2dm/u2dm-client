@@ -6,7 +6,7 @@ destination="${1:-$root/docs/screenshot.png}"
 
 readonly MCP_PORT=8080
 readonly APP_NAME="u2dm"
-readonly FEATURES="compiled demo video slint/mcp"
+readonly FEATURES="compiled demo video heif slint/mcp"
 readonly PROFILE="inspect"
 readonly ROOM_ROW=${ROOM_ROW:-0}
 readonly READY_TIMEOUT=60

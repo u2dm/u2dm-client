@@ -20,3 +20,8 @@
 /assets/demo/*.3g2
 /assets/demo/*.m4v
 /assets/demo/*.m4b
+/assets/demo/*.heic
+/assets/demo/*.avif
+/assets/demo/*.jxl
+/assets/demo/*.qoi
+/assets/demo/*.jxr

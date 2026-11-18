@@ -13,7 +13,7 @@ categories = ["network-programming"]
 members = ["crates/ui"]
 
 [features]
-default = ["video", "compiled", "matrix", "calls"]
+default = ["video", "compiled", "matrix", "calls", "heif"]
 compiled = ["u2dm-ui/codegen"]
 interpreted = ["dep:slint-interpreter", "dep:lucide-slint"]
 matrix = [
@@ -27,6 +27,7 @@ matrix = [
 demo = ["dep:axum"]
 video = ["dep:alsa", "dep:cpal", "dep:ffmpeg-next"]
 calls = ["video", "dep:glib", "dep:livekit", "dep:rustls", "dep:webrtc-sys"]
+heif = ["dep:libheif-rs"]
 
 [dependencies]
 arboard = { version = "3.7.0", default-features = false, features = [
@@ -61,9 +62,12 @@ image = { version = "0.25.10", default-features = false, features = [
     "bmp",
     "ico",
     "tiff",
+    "qoi",
 ] }
 infer = "0.22.0"
+jxl-oxide = { version = "0.12.6", default-features = false, features = ["image"] }
 keyring-core = "1.0.1"
+libheif-rs = { version = "3.0.0", optional = true, default-features = false, features = ["v1_17"] }
 livekit = { version = "=0.10.1", optional = true, default-features = false, features = [
     "native",
     "rustls-tls-native-roots",
