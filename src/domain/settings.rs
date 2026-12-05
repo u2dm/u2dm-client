@@ -79,6 +79,7 @@ pub enum SettingFlag {
     HideMessageText,
     NotificationSound,
     Ringtone,
+    JoinLeaveSounds,
     RememberDevices,
     CameraOnJoin,
     FollowSpeaker,
@@ -159,6 +160,7 @@ pub struct Alerts {
     pub hide_message_text: bool,
     pub notification_sound: bool,
     pub ringtone: bool,
+    pub join_leave_sounds: bool,
 }
 
 impl Default for Alerts {
@@ -168,6 +170,7 @@ impl Default for Alerts {
             hide_message_text: false,
             notification_sound: true,
             ringtone: true,
+            join_leave_sounds: true,
         }
     }
 }
@@ -273,6 +276,7 @@ impl Settings {
             SettingFlag::HideMessageText => &mut self.alerts.hide_message_text,
             SettingFlag::NotificationSound => &mut self.alerts.notification_sound,
             SettingFlag::Ringtone => &mut self.alerts.ringtone,
+            SettingFlag::JoinLeaveSounds => &mut self.alerts.join_leave_sounds,
             SettingFlag::RememberDevices => &mut self.calls.remember_devices,
             SettingFlag::CameraOnJoin => &mut self.calls.camera_on_join,
             SettingFlag::FollowSpeaker => &mut self.calls.follow_speaker,

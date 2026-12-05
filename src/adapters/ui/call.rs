@@ -17,6 +17,7 @@ use self::faces::{
 use self::ring::{apply_ring, follow_ringback};
 use self::sheet::{apply_offer, apply_sheet, previewed_feed};
 use super::backend::{UiBackend, UiEventContext};
+use super::chime::{self, Chime};
 use super::dto::{
     call_connection_rows, call_failure_message, call_notice_mark, call_screen_mark,
     call_tile_to_dto,
@@ -29,8 +30,8 @@ use super::ringtone::{self, Tone};
 use super::{audio, call_video, call_window, video};
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
-    ActiveCall, AppViewState, CallNotice, CallTile, CallView, FailedCall, RoomCallSummary,
-    ScreenView, ServerDetails, ShareNews, TileKind,
+    ActiveCall, AppViewState, CallNotice, CallTile, CallView, FailedCall, PeopleChange,
+    RoomCallSummary, ScreenView, ServerDetails, ShareNews, TileKind,
 };
 use crate::domain::call::video::{FeedId, Framing};
 use crate::domain::member_name::NamedUser;
@@ -165,6 +166,28 @@ fn apply_active<B: UiBackend>(
     }
     w.set_bool(BoolProp::ActiveVisible, true);
     follow_ringback(w, last.map(|last| last.phase), active.phase);
+    follow_people_news(w, last, active);
+}
+
+fn follow_people_news<W: ComponentHandle + 'static>(
+    w: &W,
+    last: Option<&ActiveCall>,
+    active: &ActiveCall,
+) {
+    let Some(news) = active.people_news.filter(|news| news.sounds) else {
+        return;
+    };
+    let heard = last
+        .filter(|last| last.call == active.call)
+        .and_then(|last| last.people_news);
+    if heard.is_some_and(|heard| heard.serial == news.serial) {
+        return;
+    }
+    let chime = match news.change {
+        PeopleChange::Joined => Chime::Joined,
+        PeopleChange::Left => Chime::Left,
+    };
+    chime::play(&w.as_weak(), chime);
 }
 
 fn clear_active<B: UiBackend>(w: &B::Window) {

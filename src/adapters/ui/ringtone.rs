@@ -2,22 +2,15 @@ use std::cell::Cell;
 #[cfg(feature = "video")]
 use std::cell::RefCell;
 #[cfg(feature = "video")]
-use std::path::PathBuf;
-#[cfg(feature = "video")]
 use std::time::Duration;
 
 #[cfg(feature = "video")]
 use slint::ComponentHandle;
 
 #[cfg(feature = "video")]
-use super::audio::preferred_sound;
-#[cfg(feature = "video")]
-use crate::adapters::video::audio_player::{self, AudioEvent};
+use super::sound_theme;
 #[cfg(feature = "video")]
 use crate::adapters::video::playback::Playback;
-
-#[cfg(feature = "video")]
-const SOUND_THEME_DIR: &str = "sounds/freedesktop/stereo";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
@@ -86,27 +79,10 @@ where
         return true;
     }
     stop();
-    let Some(path) = sound_file(tone) else {
-        tracing::debug!(?tone, "the sound theme has no ringtone");
-        return false;
-    };
     let generation = GENERATION.get();
-    let weak = weak.clone();
-    let sink = Box::new(move |event: AudioEvent| {
-        if !matches!(event, AudioEvent::Ended) {
-            return;
-        }
-        if weak
-            .upgrade_in_event_loop(move |_| rewind(generation))
-            .is_err()
-        {
-            tracing::debug!("the event loop is gone, the ringtone stops looping");
-        }
-    });
-    let Some(playback) = audio_player::start(&path, preferred_sound(), sink) else {
+    let Some(playback) = sound_theme::play(weak, tone.file(), generation, rewind) else {
         return false;
     };
-    playback.play();
     RINGING.with(|cell| {
         *cell.borrow_mut() = Some(Ringing {
             generation,
@@ -114,7 +90,7 @@ where
         });
     });
     SOUNDING.set(Some(tone));
-    tracing::debug!(?tone, path = %path.display(), "the ringtone plays");
+    tracing::debug!(?tone, "the ringtone plays");
     true
 }
 
@@ -128,14 +104,4 @@ fn rewind(generation: u64) {
             ringing.playback.play();
         }
     });
-}
-
-#[cfg(all(feature = "video", unix))]
-fn sound_file(tone: Tone) -> Option<PathBuf> {
-    xdg::BaseDirectories::new().find_data_file(PathBuf::from(SOUND_THEME_DIR).join(tone.file()))
-}
-
-#[cfg(all(feature = "video", not(unix)))]
-fn sound_file(_tone: Tone) -> Option<PathBuf> {
-    None
 }

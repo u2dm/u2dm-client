@@ -520,6 +520,7 @@ macro_rules! bool_props {
         SettingsHideMessageText SettingsView "SettingsView" "hide-message-text" set_hide_message_text get_hide_message_text;
         SettingsNotificationSound SettingsView "SettingsView" "notification-sound" set_notification_sound get_notification_sound;
         SettingsRingtone SettingsView "SettingsView" "ringtone" set_ringtone get_ringtone;
+        SettingsJoinLeaveSounds SettingsView "SettingsView" "join-leave-sounds" set_join_leave_sounds get_join_leave_sounds;
         SettingsRememberDevices SettingsView "SettingsView" "remember-devices" set_remember_devices get_remember_devices;
         SettingsCameraOnJoin SettingsView "SettingsView" "camera-on-join" set_camera_on_join get_camera_on_join;
         SettingsFollowSpeaker SettingsView "SettingsView" "follow-speaker" set_follow_speaker get_follow_speaker;
@@ -1955,6 +1956,7 @@ macro_rules! setting_flags {
         HideMessageText HideMessageText "hide-message-text";
         NotificationSound NotificationSound "notification-sound";
         Ringtone Ringtone "ringtone";
+        JoinLeaveSounds JoinLeaveSounds "join-leave-sounds";
         RememberDevices RememberDevices "remember-devices";
         CameraOnJoin CameraOnJoin "camera-on-join";
         FollowSpeaker FollowSpeaker "follow-speaker";

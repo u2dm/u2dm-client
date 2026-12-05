@@ -9,7 +9,8 @@ use crate::adapters::demo::probe::names;
 use crate::commands::view::{
     ActiveCall, CallDevices, CallFace, CallFailure, CallNotice, CallPerson, CallPhase, CallTile,
     CallView, CameraView, CantDecrypt, DeviceOption, HandView, LinkView, MicrophoneView,
-    MissingMedia, ReactionView, ScreenView, ServerDetails, ShareNews, TileKind, TileState,
+    MissingMedia, PeopleChange, PeopleNews, ReactionView, ScreenView, ServerDetails, ShareNews,
+    TileKind, TileState,
 };
 use crate::domain::call::reactions::Reaction;
 use crate::domain::call::ring::RingKind;
@@ -81,6 +82,7 @@ struct ActiveCallDto {
     started_share: Option<ShareNewsDto>,
     ended_share: Option<ShareNewsDto>,
     people: Vec<CallPersonDto>,
+    people_news: Option<PeopleNewsDto>,
     devices: CallDevicesDto,
     connection: Option<Vec<ServerDetailsDto>>,
 }
@@ -145,6 +147,13 @@ struct DeviceNewsDto {
 struct ShareNewsDto {
     serial: u64,
     who: String,
+}
+
+#[derive(Serialize)]
+struct PeopleNewsDto {
+    serial: u64,
+    change: &'static str,
+    sounds: bool,
 }
 
 #[derive(Serialize)]
@@ -364,6 +373,7 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
         started_share: active.started_share.as_ref().map(share_news),
         ended_share: active.ended_share.as_ref().map(share_news),
         people: active.people.iter().map(call_person).collect(),
+        people_news: active.people_news.map(people_news),
         devices: call_devices(&active.devices),
         connection: active
             .connection
@@ -489,6 +499,17 @@ fn share_news(news: &ShareNews) -> ShareNewsDto {
     ShareNewsDto {
         serial: news.serial,
         who: news.who.shown(),
+    }
+}
+
+const fn people_news(news: PeopleNews) -> PeopleNewsDto {
+    PeopleNewsDto {
+        serial: news.serial,
+        change: match news.change {
+            PeopleChange::Joined => "joined",
+            PeopleChange::Left => "left",
+        },
+        sounds: news.sounds,
     }
 }
 

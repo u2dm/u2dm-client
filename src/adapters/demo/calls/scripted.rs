@@ -47,6 +47,8 @@ const LEAVER: &str = JORDAN;
 
 const MEMBER_LEAVES_AFTER: Duration = Duration::from_secs(15);
 
+const MEMBER_RETURNS_AFTER: Duration = Duration::from_secs(5);
+
 const INTENT_CHANGES_AFTER: Duration = Duration::from_secs(4);
 
 const OTHER_OWN_DEVICE: &str = "DEMOOTHERDEVICE";
@@ -108,6 +110,16 @@ pub fn script() -> Vec<ScriptedChange> {
             change: Box::new(|book: &CallBook| {
                 tracing::info!(user = LEAVER, "demo: a member leaves the call");
                 book.leave(DESIGN, LEAVER);
+                vec![Step::Rooms]
+            }),
+        });
+    }
+    if shaped.active && shaped.member_leaves && shaped.member_returns {
+        changes.push(ScriptedChange {
+            after: MEMBER_LEAVES_AFTER + MEMBER_RETURNS_AFTER,
+            change: Box::new(|book: &CallBook| {
+                tracing::info!(user = LEAVER, "demo: a member joins the call again");
+                book.join(DESIGN, Joiner::member(LEAVER, CallIntent::Video));
                 vec![Step::Rooms]
             }),
         });

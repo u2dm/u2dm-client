@@ -117,6 +117,8 @@ struct StoredAlerts {
     notification_sound: Option<bool>,
     #[serde(default, deserialize_with = "lenient")]
     ringtone: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
+    join_leave_sounds: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -466,6 +468,7 @@ impl From<&Settings> for StoredSettings {
                     hide_message_text,
                     notification_sound,
                     ringtone,
+                    join_leave_sounds,
                 },
             calls:
                 CallPreferences {
@@ -505,6 +508,7 @@ impl From<&Settings> for StoredSettings {
                 hide_message_text: Some(hide_message_text),
                 notification_sound: Some(notification_sound),
                 ringtone: Some(ringtone),
+                join_leave_sounds: Some(join_leave_sounds),
             }),
             calls: Some(StoredCalls {
                 remember_devices: Some(remember_devices),
@@ -589,6 +593,9 @@ impl From<StoredSettings> for Settings {
                     .notification_sound
                     .unwrap_or(defaults.alerts.notification_sound),
                 ringtone: alerts.ringtone.unwrap_or(defaults.alerts.ringtone),
+                join_leave_sounds: alerts
+                    .join_leave_sounds
+                    .unwrap_or(defaults.alerts.join_leave_sounds),
             },
             calls: CallPreferences {
                 remember_devices,

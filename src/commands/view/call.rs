@@ -298,6 +298,19 @@ pub struct ShareNews {
     pub who: NamedUser,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeopleChange {
+    Joined,
+    Left,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PeopleNews {
+    pub serial: u64,
+    pub change: PeopleChange,
+    pub sounds: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct CallPerson {
@@ -447,6 +460,7 @@ pub struct ActiveCall {
     pub ended_share: Option<ShareNews>,
     pub bridges: Arc<[NamedUser]>,
     pub people: Arc<[CallPerson]>,
+    pub people_news: Option<PeopleNews>,
     pub devices: CallDevices,
     pub connection: Option<Arc<[ServerDetails]>>,
 }

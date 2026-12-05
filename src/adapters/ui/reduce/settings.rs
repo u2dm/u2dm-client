@@ -202,6 +202,7 @@ fn apply_values<W: UiProps>(w: &W, values: &Settings) {
                 hide_message_text,
                 notification_sound,
                 ringtone,
+                join_leave_sounds,
             },
         calls:
             CallPreferences {
@@ -242,6 +243,7 @@ fn apply_values<W: UiProps>(w: &W, values: &Settings) {
     w.set_bool(BoolProp::SettingsHideMessageText, hide_message_text);
     w.set_bool(BoolProp::SettingsNotificationSound, notification_sound);
     w.set_bool(BoolProp::SettingsRingtone, ringtone);
+    w.set_bool(BoolProp::SettingsJoinLeaveSounds, join_leave_sounds);
     w.set_bool(BoolProp::SettingsRememberDevices, remember_devices);
     w.set_bool(BoolProp::SettingsCameraOnJoin, camera_on_join);
     w.set_call_layout(layout);

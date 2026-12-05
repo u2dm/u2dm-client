@@ -393,6 +393,7 @@ impl Calls {
             devices: self.devices.clone(),
             outgoing,
             follow_speaker: self.preferences.follow_speaker,
+            join_leave_sounds: self.alerts.join_leave_sounds,
         })
     }
 

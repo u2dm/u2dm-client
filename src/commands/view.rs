@@ -12,9 +12,9 @@ pub(crate) use self::call::{
     ActiveCall, CallDevices, CallFace, CallFailure, CallNotice, CallPerson, CallPhase,
     CallSheetView, CallTile, CallView, CameraView, CantDecrypt, DeviceNews, DeviceOption,
     DeviceStatus, DeviceTestView, DeviceTrouble, FailedCall, HandNews, HandView, JoinOffer,
-    JoinRefusal, LeavingCall, LinkView, MicrophoneView, MissingMedia, OfferView, PreviewTrouble,
-    ReactionNews, ReactionView, RingView, RoomCallSummary, ScreenView, ServerDetails, ShareNews,
-    SheetPreview, SheetTests, TestPhase, TileKey, TileKind, TileState,
+    JoinRefusal, LeavingCall, LinkView, MicrophoneView, MissingMedia, OfferView, PeopleChange,
+    PeopleNews, PreviewTrouble, ReactionNews, ReactionView, RingView, RoomCallSummary, ScreenView,
+    ServerDetails, ShareNews, SheetPreview, SheetTests, TestPhase, TileKey, TileKind, TileState,
 };
 pub(crate) use self::rooms::{
     CardStatus, ChildAccess, CreateRoomStatus, CreateRoomView, DirectChat, DirectoryView,

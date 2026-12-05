@@ -20,7 +20,7 @@ use self::reactions::ReactionRequest;
 use super::devices::Devices;
 use super::media::MediaCommand;
 use super::stage::Stage;
-use crate::commands::view::{CallFailure, HandNews, ReactionNews};
+use crate::commands::view::{CallFailure, HandNews, PeopleChange, PeopleNews, ReactionNews};
 use crate::domain::call::devices::DeviceChoices;
 use crate::domain::call::hands::Hands;
 use crate::domain::call::identity::{IdentityTable, MediaIdentity, spellings};
@@ -38,6 +38,8 @@ use crate::domain::room::RoomId;
 use crate::util::unix_now_ms;
 
 const SHARES_MISSED_BEFORE_HINT: u8 = 2;
+
+const LARGEST_SOUNDING_CALL: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum LinkState {
@@ -168,6 +170,7 @@ pub(super) struct Joining {
     pub(super) devices: DeviceChoices,
     pub(super) outgoing: Option<RingKind>,
     pub(super) follow_speaker: bool,
+    pub(super) join_leave_sounds: bool,
 }
 
 pub(super) struct Joined {
@@ -213,6 +216,8 @@ pub(super) struct Joined {
     reactions: Reactions,
     reaction_request: ReactionRequest,
     reaction_news: Option<ReactionNews>,
+    join_leave_sounds: bool,
+    people_news: Option<PeopleNews>,
 }
 
 fn sent_videos(videos: &[SentVideo]) -> Vec<(VideoKind, FrameSize)> {
@@ -280,6 +285,8 @@ impl Joined {
             reactions: Reactions::default(),
             reaction_request: ReactionRequest::Idle,
             reaction_news: None,
+            join_leave_sounds: joining.join_leave_sounds,
+            people_news: None,
         };
         joined.command(MediaCommand::Microphone(media.microphone));
         if media.camera {
@@ -290,7 +297,7 @@ impl Joined {
             let actions = joined.keys.members_changed(joined.now(), &[], fresh_key());
             effects.extend(joined.apply_keys(actions));
         }
-        effects.extend(joined.members_changed(members.to_vec()));
+        effects.extend(joined.follow_members(members.to_vec()));
         effects.extend(joined.replan());
         (joined, effects)
     }
@@ -318,6 +325,48 @@ impl Joined {
         self.members
             .iter()
             .any(|member| member.user.user_id != self.me.user)
+    }
+
+    fn company(&self) -> BTreeSet<String> {
+        self.members
+            .iter()
+            .map(|member| &member.user.user_id)
+            .filter(|user| **user != self.me.user)
+            .cloned()
+            .collect()
+    }
+
+    fn tell_people_change(&mut self, before: &BTreeSet<String>) {
+        let after = self.company();
+        let change = if after.difference(before).next().is_some() {
+            PeopleChange::Joined
+        } else if before.difference(&after).next().is_some() {
+            PeopleChange::Left
+        } else {
+            return;
+        };
+        let people = after.len() + 1;
+        let sounds = self.join_leave_sounds && people <= LARGEST_SOUNDING_CALL;
+        tracing::info!(
+            call = self.call,
+            ?change,
+            people,
+            sounds,
+            "the people in the call changed"
+        );
+        let serial = self
+            .people_news
+            .map_or(0, |news| news.serial)
+            .wrapping_add(1);
+        self.people_news = Some(PeopleNews {
+            serial,
+            change,
+            sounds,
+        });
+    }
+
+    pub(super) const fn set_join_leave_sounds(&mut self, on: bool) {
+        self.join_leave_sounds = on;
     }
 
     pub(super) fn wake_at(&self, offset: Duration) -> Instant {
@@ -351,6 +400,13 @@ impl Joined {
     }
 
     pub(super) fn members_changed(&mut self, members: Vec<CallMember>) -> Vec<Effect> {
+        let company = self.company();
+        let effects = self.follow_members(members);
+        self.tell_people_change(&company);
+        effects
+    }
+
+    fn follow_members(&mut self, members: Vec<CallMember>) -> Vec<Effect> {
         if members == self.members {
             return Vec::new();
         }

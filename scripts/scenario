@@ -176,6 +176,7 @@ scenario_env() {
     call-two-shares) echo 'U2DM_DEMO_CALLS=active,cameras,screen-share,second-share U2DM_DEMO_WINDOW=900x760' ;;
     call-share-restarts) echo 'U2DM_DEMO_CALLS=active,cameras,screen-share,screen-share-ends,screen-share-restarts U2DM_DEMO_WINDOW=900x760' ;;
     call-pinned-leaves) echo 'U2DM_DEMO_CALLS=active,cameras,member-leaves U2DM_DEMO_WINDOW=900x760' ;;
+    call-join-leave) echo 'U2DM_DEMO_CALLS=active,member-leaves,member-returns U2DM_DEMO_WINDOW=900x760' ;;
     call-portrait) echo 'U2DM_DEMO_CALLS=active,cameras,portrait U2DM_DEMO_WINDOW=900x760' ;;
     call-camera-toggles) echo 'U2DM_DEMO_CALLS=active,cameras,camera-toggles U2DM_DEMO_WINDOW=900x760' ;;
     call-devices) echo 'U2DM_DEMO_CALLS=active,speaking U2DM_DEMO_WINDOW=900x760' ;;
@@ -936,6 +937,11 @@ scenario_steps() {
       echo 'sleep 3'
       echo '{"op":"focus_call_tile","key":"@jordan:matrix.org (DEMOCALLDEVICE) person"}'
       echo 'sleep 12' ;;
+    call-join-leave)
+      echo '{"op":"select_room","room_id":"!design:demo.local"}'
+      echo 'sleep 2'
+      echo '{"op":"join_call"}'
+      echo 'sleep 20' ;;
     call-portrait)
       echo '{"op":"select_room","room_id":"!design:demo.local"}'
       echo 'sleep 2'
@@ -1469,6 +1475,7 @@ scenario_note() {
     call-two-shares) echo 'Nadia'"'"'s screen takes the Design Team stage; 4 s later Jordan shares too: his screen waits in the rail and the header offers View Jordan'"'"'s screen (call-ui)' ;;
     call-share-restarts) echo 'Nadia stops sharing 6 s after you join: the stage goes back to the gallery and the status row says she stopped; 4 s later her share takes the stage again (call-ui)' ;;
     call-pinned-leaves) echo 'focus Jordan in the Design Team call; he leaves 15 s after sync and the stage falls back to the rule, which in a call of two focuses Nadia (calls, call-ui)' ;;
+    call-join-leave) echo 'join the Design Team call; Jordan leaves 15 s after sync and joins again 5 s later: the leave sound, then the join sound, each in /state people_news (call-ui, calls)' ;;
     call-portrait) echo 'focus Jordan, whose camera is portrait: it fills the stage cropped until the layout menu'"'"'s Fit whole videos (call-ui)' ;;
     call-camera-toggles) echo 'focus Nadia, whose camera goes off and on every 5 s: the stage keeps her, on her avatar while it is off (call-ui)' ;;
     call-devices) echo 'join the Rust Programming call muted and choose the USB Headset microphone and the HDMI speaker: the Devices menu checks them and the microphone stays muted (call-ui, call-media)' ;;
@@ -1520,7 +1527,7 @@ names() {
     call-screen-share call-share-screen call-join-sheet call-start-sheet-dm call-video-sheet \
     call-switch-calls call-sheet-ended call-answer-video call-answer-switch \
     call-alone call-announce-fails call-cut-off call-camera-lost call-share-cancelled \
-    call-voice-panel call-one-to-one call-two-shares call-share-restarts call-pinned-leaves \
+    call-voice-panel call-one-to-one call-two-shares call-share-restarts call-pinned-leaves call-join-leave \
     call-portrait call-camera-toggles call-devices call-headset-unplugs call-webcam-unplugs \
     call-unreceived call-unreceived-media call-poor-connection call-connection-lost call-reactions \
     notifications notifications-focused notifications-burst \

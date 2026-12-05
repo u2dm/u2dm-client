@@ -1947,6 +1947,9 @@ export global SettingsWords {
         if key == SettingKey.ringtone {
             return @tr("Ringtone");
         }
+        if key == SettingKey.join-leave-sounds {
+            return @tr("Join and leave sounds");
+        }
         if key == SettingKey.call-layout {
             return @tr("Default layout");
         }
@@ -2067,6 +2070,9 @@ export global SettingsWords {
         }
         if key == SettingKey.ringtone {
             return @tr("Incoming calls ring out loud. The call card appears either way, and its desktop notice follows Show notifications");
+        }
+        if key == SettingKey.join-leave-sounds {
+            return @tr("A sound plays when someone joins or leaves the call you are in. Calls with more than eight people stay quiet");
         }
         if key == SettingKey.follow-speaker {
             return @tr("Whoever is talking fills the stage, unless a screen is shared or you pinned someone");

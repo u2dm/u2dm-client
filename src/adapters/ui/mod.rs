@@ -9,6 +9,7 @@ mod backend;
 mod call;
 mod call_video;
 mod call_window;
+mod chime;
 mod clipboard;
 mod clock;
 mod context_press;
@@ -43,6 +44,8 @@ mod sending;
 mod session;
 mod settings_search;
 mod shortcuts;
+#[cfg(feature = "video")]
+mod sound_theme;
 mod splice_model;
 mod spoilers;
 mod swipe;

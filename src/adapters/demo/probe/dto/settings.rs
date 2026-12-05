@@ -114,6 +114,7 @@ struct SettingsValuesDto {
     hide_message_text: bool,
     notification_sound: bool,
     ringtone: bool,
+    join_leave_sounds: bool,
     remember_devices: bool,
     camera_on_join: bool,
     call_layout: &'static str,
@@ -218,6 +219,7 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
                 hide_message_text,
                 notification_sound,
                 ringtone,
+                join_leave_sounds,
             },
         calls:
             CallPreferences {
@@ -259,6 +261,7 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
             hide_message_text,
             notification_sound,
             ringtone,
+            join_leave_sounds,
             remember_devices,
             camera_on_join,
             call_layout: names::call_layout(layout),

@@ -266,6 +266,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "member-returns",
+            effect: "with member-leaves: Jordan joins the Design Team call again 5s after leaving",
+            note: "",
+        },
+        Flag {
             value: "no-screen-capture",
             effect: "this desktop has no screen-cast portal, so the share button is disabled",
             note: "",
@@ -460,6 +465,7 @@ pub struct Scenario {
     camera_toggles: bool,
     portrait: bool,
     member_leaves: bool,
+    member_returns: bool,
     pub no_screen_capture: bool,
     pub share_cancelled: bool,
     pub change_cancelled: bool,
@@ -531,6 +537,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "camera-toggles" => scenario.camera_toggles = true,
         "portrait" => scenario.portrait = true,
         "member-leaves" => scenario.member_leaves = true,
+        "member-returns" => scenario.member_returns = true,
         "no-screen-capture" => scenario.no_screen_capture = true,
         "share-cancelled" => scenario.share_cancelled = true,
         "change-cancelled" => scenario.change_cancelled = true,

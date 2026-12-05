@@ -332,6 +332,9 @@ impl Calls {
             return;
         }
         self.alerts = alerts;
+        if let Some(joined) = self.joined.as_mut() {
+            joined.set_join_leave_sounds(alerts.join_leave_sounds);
+        }
         self.publish(directory);
     }
 

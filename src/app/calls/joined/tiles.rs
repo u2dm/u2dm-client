@@ -135,6 +135,7 @@ impl Joined {
                 Vec::new()
             }),
             people: Arc::from(people),
+            people_news: self.people_news,
             devices: self.devices.view(),
             connection: self
                 .readings

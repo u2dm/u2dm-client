@@ -42,7 +42,7 @@ export component CallsPage inherits VerticalLayout {
     }
 
     SettingsGroup {
-        label: @tr("INCOMING CALLS");
+        label: @tr("SOUNDS");
 
         SwitchRow {
             key: SettingKey.ringtone;
@@ -51,6 +51,16 @@ export component CallsPage inherits VerticalLayout {
             on: SettingsView.ringtone;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.ringtone, on: on });
+            }
+        }
+
+        SwitchRow {
+            key: SettingKey.join-leave-sounds;
+            text: SettingsWords.label(SettingKey.join-leave-sounds);
+            detail: SettingsWords.detail(SettingKey.join-leave-sounds);
+            on: SettingsView.join-leave-sounds;
+            toggled(on) => {
+                Actions.set-setting-flag({ setting: SettingFlag.join-leave-sounds, on: on });
             }
         }
     }

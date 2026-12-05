@@ -5,7 +5,7 @@ use crate::adapters::ui::backend::UiBackend;
 use crate::adapters::ui::call_video::Host;
 use crate::adapters::ui::fields::{CallDeviceFields, CallPersonFields, CallTileFields};
 use crate::adapters::ui::props::{BoolProp, EnumProp, IntProp, StringProp, UiProps};
-use crate::adapters::ui::{call_video, ringtone};
+use crate::adapters::ui::{call_video, chime, ringtone};
 use crate::domain::call::video::FrameSize;
 
 #[derive(Serialize)]
@@ -16,7 +16,8 @@ pub struct CallDump {
     pub card_caller: String,
     pub card_video: bool,
     pub card_quiet: bool,
-    pub ringtone: Option<String>,
+    #[serde(flatten)]
+    pub sounds: SoundsDump,
     pub pill: bool,
     pub pill_people: i32,
     pub pill_video: bool,
@@ -101,6 +102,12 @@ pub struct CallDeviceDump {
 }
 
 #[derive(Serialize)]
+pub struct SoundsDump {
+    pub ringtone: Option<String>,
+    pub chime: Option<String>,
+}
+
+#[derive(Serialize)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct CallTileDump {
     pub key: String,
@@ -133,7 +140,7 @@ pub(super) fn call_view<B: UiBackend>(window: &B::Window) -> CallDump {
         card_caller: window.get_string(StringProp::RingCaller).to_string(),
         card_video: window.get_bool(BoolProp::RingVideo),
         card_quiet: window.get_bool(BoolProp::RingQuiet),
-        ringtone: ringtone::sounding().map(|tone| format!("{tone:?}")),
+        sounds: sounding(),
         pill: !here.is_empty() && here == selected,
         pill_people: window.get_int(IntProp::HerePeople),
         pill_video: window.get_bool(BoolProp::HereVideo),
@@ -220,6 +227,13 @@ pub(super) fn call_view<B: UiBackend>(window: &B::Window) -> CallDump {
         device_news: window.get_enum(EnumProp::DeviceNewsTrouble).to_string(),
         device_news_name: window.get_string(StringProp::DeviceNewsName).to_string(),
         device_news_serial: window.get_int(IntProp::DeviceNewsSerial),
+    }
+}
+
+fn sounding() -> SoundsDump {
+    SoundsDump {
+        ringtone: ringtone::sounding().map(|tone| format!("{tone:?}")),
+        chime: chime::sounding().map(|chime| format!("{chime:?}")),
     }
 }
 

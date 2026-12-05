@@ -293,6 +293,13 @@ export global SettingsIndex {
             terms: @tr("settings search" => "ring incoming sound"),
         },
         {
+            key: SettingKey.join-leave-sounds,
+            page: SettingsPage.calls,
+            label: SettingsWords.label(SettingKey.join-leave-sounds),
+            page-title: SettingsPages.title(SettingsPage.calls),
+            terms: @tr("settings search" => "chime beep participants arrive"),
+        },
+        {
             key: SettingKey.call-layout,
             page: SettingsPage.calls,
             label: SettingsWords.label(SettingKey.call-layout),
