@@ -9027,6 +9027,7 @@ dependencies = [
  "wayland-protocols",
  "webrtc-sys",
  "windows-native-keyring-store",
+ "wl-clipboard-rs",
  "xdg",
  "zbus",
  "zbus-secret-service-keyring-store",

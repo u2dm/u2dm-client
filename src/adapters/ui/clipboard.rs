@@ -1,3 +1,6 @@
+#[cfg(target_os = "linux")]
+mod data_control;
+
 use std::path::PathBuf;
 
 use arboard::Clipboard;
@@ -12,13 +15,28 @@ pub fn pasted_media() -> Option<PastedMedia> {
     if let Some(file) = copied_file(&mut clipboard) {
         return Some(PastedMedia::File(file));
     }
-    if clipboard
-        .get_text()
-        .is_ok_and(|text| says_more_than_a_link(&text))
-    {
+    if pasted_text(&mut clipboard).is_some_and(|text| says_more_than_a_link(&text)) {
         return None;
     }
     copied_image(&mut clipboard).map(PastedMedia::Image)
+}
+
+#[cfg(target_os = "linux")]
+fn pasted_text(clipboard: &mut Clipboard) -> Option<String> {
+    match data_control::plain_text() {
+        Ok(text) => text,
+        Err(e) => {
+            tracing::debug!(
+                "the clipboard's offer cannot be listed, so arboard reads its text: {e}"
+            );
+            clipboard.get_text().ok()
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn pasted_text(clipboard: &mut Clipboard) -> Option<String> {
+    clipboard.get_text().ok()
 }
 
 fn copied_file(clipboard: &mut Clipboard) -> Option<PathBuf> {
