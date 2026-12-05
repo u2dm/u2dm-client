@@ -285,6 +285,7 @@ export component SpaceRail inherits Rectangle {
 
         Flickable {
             interactive: !root.dragging;
+            mouse-drag-pan-enabled: false;
             content-width: root.width;
             content-height: (DirectoryView.spaces.length + root.fixed-tiles) * root.row-height;
             accessible-role: list;
