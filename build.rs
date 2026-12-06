@@ -173,6 +173,7 @@ const ENUM_TABLES: &[(&str, &str)] = &[
     ("DeviceTrust", "device_trusts"),
     ("PresenceLine", "presence_lines"),
     ("IdentityAlertKind", "identity_alert_kinds"),
+    ("LoginPhase", "login_phases"),
     ("EncryptionStanding", "encryption_standings"),
     ("RecoveryStatus", "recovery_statuses"),
     ("VerificationPeer", "verification_peers"),

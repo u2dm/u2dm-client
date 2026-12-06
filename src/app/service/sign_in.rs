@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use super::{AppService, HeldSession, Reauth};
 use crate::app::establish::{EstablishedSession, Rollback};
 use crate::app::event::{EndReason, SessionEvent};
-use crate::app::lifecycle::Settled;
+use crate::app::lifecycle::{AppPhase, SessionStart, Settled};
 use crate::app::{session, show_toast};
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{LoginActivity, LoginStep, Toast};
@@ -77,10 +77,11 @@ impl AppService {
     }
 
     fn emit_login_success(&self, user_id: String, device_id: String) {
+        let step = self.session_screen();
         self.output.publish(Box::new(move |view| {
             view.lifecycle.user_id = user_id;
             view.lifecycle.device_id = device_id;
-            view.lifecycle.step = LoginStep::LoggedIn;
+            view.lifecycle.step = step;
             view.lifecycle.activity = LoginActivity::Idle;
         }));
     }
@@ -153,7 +154,8 @@ impl AppService {
             tracing::info!("restore superseded, dropping session");
             return;
         };
-        self.activate(capability, session).await;
+        self.activate(capability, session, SessionStart::Restored)
+            .await;
     }
 
     fn settle_discovery(&mut self, attempt: u64, info: ServerInfo) {
@@ -235,7 +237,8 @@ impl AppService {
             }
             return;
         };
-        self.activate(established.commit().await, session).await;
+        self.activate(established.commit().await, session, SessionStart::SignedIn)
+            .await;
     }
 
     async fn settle_resume(&mut self, attempt: u64, capability: AuthenticatedSession) {
@@ -246,15 +249,45 @@ impl AppService {
             self.return_to_idle(attempt);
             return;
         };
-        self.activate(capability, session).await;
+        self.activate(capability, session, SessionStart::Resumed)
+            .await;
     }
 
-    async fn activate(&mut self, capability: AuthenticatedSession, session: u64) {
+    async fn activate(
+        &mut self,
+        capability: AuthenticatedSession,
+        session: u64,
+        start: SessionStart,
+    ) {
         let user_id = capability.session.user_id.clone();
         let device_id = capability.session.device_id.clone();
         tracing::info!(%user_id, "authenticated");
         self.held_session = HeldSession::Running(Box::new(capability));
+        self.encryption.ask_confirmation(start);
         self.emit_login_success(user_id, device_id);
         self.start_syncing(session).await;
+    }
+
+    pub(super) fn session_screen(&self) -> LoginStep {
+        if self.encryption.confirms() {
+            LoginStep::ConfirmIdentity
+        } else {
+            LoginStep::LoggedIn
+        }
+    }
+
+    pub(super) fn show_session_screen(&self) {
+        if self.lifecycle.phase() != AppPhase::Syncing {
+            return;
+        }
+        let step = self.session_screen();
+        self.output
+            .publish(Box::new(move |view| view.lifecycle.step = step));
+    }
+
+    pub(super) fn end_identity_confirmation(&mut self) {
+        if self.encryption.end_confirmation() {
+            self.show_session_screen();
+        }
     }
 }

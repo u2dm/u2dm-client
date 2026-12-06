@@ -195,6 +195,7 @@ impl AppService {
     }
 
     async fn open_notification(&mut self, room_id: RoomId) {
+        self.end_identity_confirmation();
         self.notifications.on_screen(Some(&room_id));
         if self.room_directory.invite(&room_id).is_some() {
             self.invites.open(self.room_directory.invite(&room_id));

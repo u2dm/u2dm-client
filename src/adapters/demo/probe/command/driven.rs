@@ -301,6 +301,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             return person(user_id, UiCommand::WithdrawVerification);
         }
         ProbeCommand::AcknowledgeIdentityReset => UiCommand::AcknowledgeIdentityReset,
+        ProbeCommand::SkipIdentityConfirmation => UiCommand::SkipIdentityConfirmation,
         ProbeCommand::OpenEncryption => UiCommand::OpenEncryption,
         ProbeCommand::CloseEncryption => UiCommand::CloseEncryption,
         ProbeCommand::ShowEncryptionOverview => UiCommand::ShowEncryptionOverview,

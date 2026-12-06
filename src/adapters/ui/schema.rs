@@ -207,6 +207,8 @@ macro_rules! simple_callbacks {
         on_reauth_oauth "reauth-oauth" reauth_oauth plain ReauthOAuth;
         on_logout "logout" logout plain Logout;
         on_dismiss_toast "dismiss-toast" dismiss_toast plain DismissToast;
+        on_skip_identity_confirmation "skip-identity-confirmation" skip_identity_confirmation plain
+            SkipIdentityConfirmation;
         on_accept_verification "accept-verification" accept_verification plain AcceptVerification;
         on_confirm_verification "confirm-verification" confirm_verification plain ConfirmVerification;
         on_reject_verification "reject-verification" reject_verification plain RejectVerification;
@@ -1183,6 +1185,7 @@ macro_rules! login_phases {
         Homeserver  Homeserver  "homeserver";
         Credentials Credentials "credentials";
         Reauthenticate(_) Reauthenticate "reauthenticate";
+        ConfirmIdentity ConfirmIdentity "confirm-identity";
         LoggedIn    LoggedIn    "logged-in";
     } };
 }

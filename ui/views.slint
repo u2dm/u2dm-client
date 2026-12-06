@@ -22,6 +22,8 @@ import { AccountActivity, AccountRule, AccountStep, AttachmentKind, AudioKind, A
 
 export global LoginView {
     in property <LoginPhase> step: LoginPhase.loading;
+    out property <bool> signed-in: root.step == LoginPhase.confirm-identity
+        || root.step == LoginPhase.logged-in;
     in property <LoginActivity> activity: LoginActivity.idle;
     in property <[UserMessage]> messages;
     in property <LoginMethodKind> method: LoginMethodKind.none;

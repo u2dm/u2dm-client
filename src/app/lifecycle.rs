@@ -1,5 +1,12 @@
 use crate::commands::ui::UiCommand;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SessionStart {
+    SignedIn,
+    Restored,
+    Resumed,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum AppPhase {
     Starting,
@@ -339,6 +346,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::OpenLink { .. }
         | UiCommand::SaveFile { .. }
         | UiCommand::Call(_)
-        | UiCommand::DismissToast => phase == AppPhase::Syncing,
+        | UiCommand::DismissToast
+        | UiCommand::SkipIdentityConfirmation => phase == AppPhase::Syncing,
     }
 }

@@ -376,7 +376,9 @@ export component ChatScreen inherits FocusScope {
     }
 
     init => {
-        root.focus();
+        if Overlays.top == 0 {
+            root.focus();
+        }
         LocalState.forget-session();
         if root.active-call != 0 {
             CallPanel.begin(CallView.video-call);

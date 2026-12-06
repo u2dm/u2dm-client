@@ -365,6 +365,7 @@ pub enum UiCommand {
     #[strum(transparent)]
     Call(CallCommand),
     DismissToast,
+    SkipIdentityConfirmation,
     Logout,
     ConfirmLogout,
     CancelLogout,
@@ -519,6 +520,7 @@ impl UiCommand {
             | Self::OpenLink { .. }
             | Self::SaveFile { .. }
             | Self::DismissToast
+            | Self::SkipIdentityConfirmation
             | Self::Logout
             | Self::ConfirmLogout
             | Self::CancelLogout

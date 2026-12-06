@@ -9,6 +9,7 @@ use tokio::sync::mpsc;
 use self::key_files::{KeyFile, file_label};
 use super::event::{AppEvent, EncryptionEvent};
 use super::input::EventSender;
+use super::lifecycle::SessionStart;
 use super::report_in;
 use super::session_requests::SessionRequests;
 use super::task_group::TaskGroup;
@@ -108,6 +109,13 @@ impl Dialog {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Confirmation {
+    #[default]
+    NotAsked,
+    Asking,
+}
+
 pub(super) struct Encryption {
     output: Arc<dyn AppOutputPort>,
     events: EventSender,
@@ -119,6 +127,7 @@ pub(super) struct Encryption {
     setup: IdentitySetup,
     dialog: Option<Dialog>,
     pending: Option<Pending>,
+    confirmation: Confirmation,
 }
 
 impl Encryption {
@@ -139,7 +148,29 @@ impl Encryption {
             setup: IdentitySetup::Running,
             dialog: None,
             pending: None,
+            confirmation: Confirmation::NotAsked,
         }
+    }
+
+    pub(super) fn ask_confirmation(&mut self, start: SessionStart) {
+        self.confirmation = match start {
+            SessionStart::SignedIn => Confirmation::Asking,
+            SessionStart::Restored | SessionStart::Resumed => Confirmation::NotAsked,
+        };
+        tracing::debug!(?start, asking = self.confirms(), "the session starts");
+    }
+
+    pub(super) fn confirms(&self) -> bool {
+        self.confirmation == Confirmation::Asking
+    }
+
+    pub(super) fn end_confirmation(&mut self) -> bool {
+        let asked = self.confirms();
+        if asked {
+            tracing::info!("leaving the sign-in's confirmation step for the chat");
+        }
+        self.confirmation = Confirmation::NotAsked;
+        asked
     }
 
     pub(super) fn begin_session(
@@ -181,6 +212,9 @@ impl Encryption {
 
     pub(super) fn state_changed(&mut self, state: AccountEncryption) {
         self.state = state;
+        if self.standing() == Standing::Verified {
+            self.end_confirmation();
+        }
         self.fall_back_from_unoffered_step();
         self.publish();
     }
@@ -389,6 +423,7 @@ impl Encryption {
         self.setup = IdentitySetup::Running;
         self.dialog = None;
         self.pending = None;
+        self.confirmation = Confirmation::NotAsked;
     }
 
     pub(super) async fn shutdown(&mut self) {

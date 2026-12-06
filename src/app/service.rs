@@ -774,6 +774,7 @@ impl AppService {
                 self.save_file(event_id, filename, mimetype);
             }
             UiCommand::Call(command) => self.calls.handle(command, &self.room_directory),
+            UiCommand::SkipIdentityConfirmation => self.end_identity_confirmation(),
             UiCommand::DismissToast => {
                 show_toast(self.output.as_ref(), Toast::None);
             }

@@ -380,10 +380,8 @@ export global Shell {
     in-out property <bool> poll-open: false;
     in-out property <bool> room-info-pane-open: false;
 
-    out property <bool> verification-open: VerificationView.visible
-        && LoginView.step == LoginPhase.logged-in;
-    out property <bool> encryption-open: EncryptionView.visible
-        && LoginView.step == LoginPhase.logged-in;
+    out property <bool> verification-open: VerificationView.visible && LoginView.signed-in;
+    out property <bool> encryption-open: EncryptionView.visible && LoginView.signed-in;
     out property <bool> account-open: AccountView.visible
         && LoginView.step == LoginPhase.logged-in;
     out property <bool> settings-open: SettingsView.visible

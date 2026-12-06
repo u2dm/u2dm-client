@@ -20,6 +20,9 @@ scenario_env() {
     media-failures)  echo 'U2DM_DEMO_TIMELINE=deep' ;;
     compact-layout)  echo 'U2DM_DEMO_WINDOW=700x900 U2DM_DEMO_TIMELINE=deep' ;;
     login-oauth)     echo 'U2DM_DEMO_LOGIN=oauth-ok' ;;
+    login-confirm-identity) echo 'U2DM_DEMO_LOGIN=oauth-ok U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
+    login-confirm-recovery-key) echo 'U2DM_DEMO_LOGIN=oauth-ok U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
+    login-confirm-skip) echo 'U2DM_DEMO_LOGIN=oauth-ok U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
     logout-left-behind) echo 'U2DM_DEMO_LOGOUT=slow,fails' ;;
     identity-diverged) echo 'U2DM_DEMO_LOGIN=diverged U2DM_DEMO_LOGOUT=fails' ;;
     login-no-sliding-sync) echo 'U2DM_DEMO_LOGIN=password U2DM_DEMO_SYNC=no-sliding-sync' ;;
@@ -1335,6 +1338,28 @@ scenario_steps() {
       echo 'sleep 2'
       echo '{"op":"confirm_verification"}'
       echo 'sleep 3' ;;
+    login-confirm-identity)
+      echo '{"op":"check_server","homeserver":"demo.local"}'
+      echo 'sleep 2'
+      echo '{"op":"login_oauth"}' ;;
+    login-confirm-recovery-key)
+      echo '{"op":"check_server","homeserver":"demo.local"}'
+      echo 'sleep 2'
+      echo '{"op":"login_oauth"}'
+      echo 'sleep 5'
+      echo '{"op":"open_encryption"}'
+      echo '{"op":"enter_recovery_key"}'
+      echo '{"op":"use_recovery_key","key":"EsTk 7qXb 4Hsd N2Pw Lw3a mQ8R yZfJ 6uTe cHnV kB9o Xr5G wPq2"}'
+      echo 'sleep 2' ;;
+    login-confirm-skip)
+      echo '{"op":"check_server","homeserver":"demo.local"}'
+      echo 'sleep 2'
+      echo '{"op":"login_oauth"}'
+      echo 'sleep 5'
+      echo '{"op":"skip_identity_confirmation"}'
+      echo 'sleep 1'
+      echo '{"op":"select_room","room_id":"!design:demo.local"}'
+      echo 'sleep 1' ;;
     login-oauth|verify-self|identity-diverged)
       : ;;
   esac
@@ -1351,7 +1376,10 @@ scenario_note() {
     pinned-bar)      echo 'three pins arrive late; opening keeps the newest preview, previous/next navigate through focused windows, then previous finishes on pin 1 / 3' ;;
     media-failures)  echo 'every MediaFailure variant on one timeline' ;;
     compact-layout)  echo 'below the 720px breakpoint; run with --headless, a compositor clamps the width' ;;
-    login-oauth)     echo 'starts logged out on an OAuth flow that succeeds slowly' ;;
+    login-oauth)     echo 'starts logged out on an OAuth flow that succeeds slowly; the new session reads verified at once, so the third step closes by itself' ;;
+    login-confirm-identity) echo 'a fresh OAuth login whose session is unverified stops on the third step, Confirm it'"'"'s you: Use another session, Use your recovery key, Reset your identity and Not now (step=confirm-identity; the shot)' ;;
+    login-confirm-recovery-key) echo 'the third step'"'"'s recovery key verifies the session, so the step gives way to the chat under the encryption dialog (step=logged-in, encryption verified, dialog=unlocked)' ;;
+    login-confirm-skip) echo 'Not now leaves the third step for the chat with the session still unverified: the banner asks for verification and sends stay held (step=logged-in, identity alert session-unverified)' ;;
     logout-left-behind) echo 'Log Out shows signing-out for 3s, then the homeserver never confirms, so the login form names the device (device-left-behind)' ;;
     identity-diverged) echo 'the restore finds another signing key published for the device and cannot sign it out: identity-diverged and device-left-behind on the login form' ;;
     login-no-sliding-sync) echo 'the homeserver offers no sliding sync, so the server check stays on the homeserver step with sliding-sync-unsupported' ;;
@@ -1543,7 +1571,8 @@ check_window() {
 
 names() {
   printf '%s\n' unread-anchor all-unread unread-unresolved reactions-late sticker-trickle jump-to-reply \
-    pinned-bar media-failures compact-layout login-oauth logout-left-behind identity-diverged \
+    pinned-bar media-failures compact-layout login-oauth login-confirm-identity login-confirm-recovery-key \
+    login-confirm-skip logout-left-behind identity-diverged \
     login-no-sliding-sync sync-unsupported verify-self verify-refused verify-session-only \
     audio-track voice-notes delivery-marks \
     space-index polls poll-edits room-info room-leave room-info-failures room-info-pane room-menu room-menu-leave \

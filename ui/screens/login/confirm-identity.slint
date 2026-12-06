@@ -1,0 +1,163 @@
+import { Palette } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+
+import { LoginPage, BrandHeader, StepDots } from "./common.slint";
+import { AppButton } from "../../components/button.slint";
+import { NoticeBanner } from "../../components/banner.slint";
+import { DotPulse } from "../../components/dot-pulse.slint";
+import { DialogNote } from "../../components/text-roles.slint";
+import { EncryptionStanding, RecoveryStatus } from "../../enums.slint";
+import { EncryptionView } from "../../views.slint";
+import { Actions } from "../../actions.slint";
+import { FocusHome, FocusRegion, Overlays } from "../../local.slint";
+import { AppStyle, Metrics, Space } from "../../theme.slint";
+
+component LeadButton inherits AppButton {
+    property <int> focus-asks: FocusHome.asks;
+
+    init => {
+        if Overlays.top == 0 {
+            self.take-focus();
+        }
+    }
+
+    changed focus-asks => {
+        if FocusHome.asked == FocusRegion.login {
+            self.take-focus();
+        }
+    }
+}
+
+component UnverifiedChoices inherits VerticalLayout {
+    property <bool> other-session: EncryptionView.verified-sessions;
+    property <bool> recovery-key: EncryptionView.recovery == RecoveryStatus.on
+        || EncryptionView.recovery == RecoveryStatus.incomplete;
+    property <bool> only-reset: !root.other-session && !root.recovery-key;
+
+    spacing: Space.lg;
+
+    if root.only-reset: NoticeBanner {
+        text: @tr("You have no other verified session and no recovery key, so nothing can vouch for this one. You can start again with a new identity; messages encrypted before then stay unreadable.");
+    }
+
+    LeadButton {
+        text: root.other-session ? @tr("Use another session")
+            : root.recovery-key ? @tr("Use your recovery key")
+            : @tr("Reset your identity");
+        icon: root.other-session ? IconSet.MonitorSmartphone
+            : root.recovery-key ? IconSet.KeyRound
+            : IconSet.RotateCcw;
+        filled: !root.only-reset;
+        tint: root.only-reset ? AppStyle.danger-muted : Palette.accent-background;
+        clicked => {
+            Actions.open-encryption();
+            if root.other-session {
+                Actions.verify-with-other-session();
+            } else if root.recovery-key {
+                Actions.enter-recovery-key();
+            } else {
+                Actions.start-identity-reset();
+            }
+        }
+    }
+
+    if root.other-session && root.recovery-key: AppButton {
+        text: @tr("Use your recovery key");
+        icon: IconSet.KeyRound;
+        filled: false;
+        clicked => {
+            Actions.open-encryption();
+            Actions.enter-recovery-key();
+        }
+    }
+
+    if !root.only-reset: AppButton {
+        text: @tr("Reset your identity");
+        icon: IconSet.RotateCcw;
+        tint: AppStyle.danger-muted;
+        filled: false;
+        clicked => {
+            Actions.open-encryption();
+            Actions.start-identity-reset();
+        }
+    }
+}
+
+component SetupChoice inherits LeadButton {
+    property <bool> refused: EncryptionView.standing == EncryptionStanding.setup-refused;
+
+    text: root.refused ? @tr("Continue") : @tr("Try again");
+    icon: root.refused ? IconSet.Check : IconSet.RotateCcw;
+    clicked => {
+        Actions.open-encryption();
+        Actions.retry-encryption-setup();
+    }
+}
+
+export component ConfirmIdentityScreen inherits LoginPage {
+    property <EncryptionStanding> standing: EncryptionView.standing;
+    property <bool> checking: root.standing == EncryptionStanding.checking
+        || root.standing == EncryptionStanding.verified;
+    property <bool> setup-problem: root.standing == EncryptionStanding.setup-refused
+        || root.standing == EncryptionStanding.setup-failed;
+    property <int> focus-asks: FocusHome.asks;
+
+    step: 3;
+    steps: 3;
+
+    pure function note() -> string {
+        if root.standing == EncryptionStanding.unverified {
+            return @tr("Verify this session with another of your sessions or your recovery key, so it can read your encrypted messages and send its own.");
+        }
+        if root.standing == EncryptionStanding.setup-refused {
+            return @tr("Your homeserver wants to know it's you before U2DM creates the keys that let your sessions trust each other.");
+        }
+        if root.standing == EncryptionStanding.setup-failed {
+            return @tr("U2DM couldn't create the keys that let your sessions trust each other.");
+        }
+        return @tr("Checking this session's encryption...");
+    }
+
+    changed focus-asks => {
+        if FocusHome.asked == FocusRegion.login && root.checking {
+            not-now.take-focus();
+        }
+    }
+
+    BrandHeader {
+        mark-size: root.dense ? Metrics.login-mark-compact-dense : Metrics.login-mark-compact;
+        subtitle: @tr("Confirm it's you");
+    }
+
+    if root.checking: HorizontalLayout {
+        alignment: center;
+
+        DotPulse {
+            tint: Palette.accent-background;
+            dot-size: Space.md;
+        }
+    }
+
+    DialogNote {
+        text: root.note();
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+
+    if root.standing == EncryptionStanding.unverified: UnverifiedChoices { }
+
+    if root.setup-problem: SetupChoice { }
+
+    not-now := AppButton {
+        text: @tr("Not now");
+        description: @tr("Go to your chats without verifying this session");
+        filled: false;
+        clicked => {
+            Actions.skip-identity-confirmation();
+        }
+    }
+
+    StepDots {
+        step: root.step;
+        steps: root.steps;
+    }
+}

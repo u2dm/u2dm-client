@@ -151,6 +151,7 @@ pub enum LoginStep {
     Homeserver,
     Credentials,
     Reauthenticate(ReauthReason),
+    ConfirmIdentity,
     LoggedIn,
 }
 

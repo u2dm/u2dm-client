@@ -41,8 +41,14 @@ impl AppService {
             return;
         }
         match self.room_previews.take_held() {
-            Some(MatrixLink::User(user_id)) => self.open_user_info(user_id),
-            Some(MatrixLink::Room(link)) => self.route_room_link(link).await,
+            Some(MatrixLink::User(user_id)) => {
+                self.end_identity_confirmation();
+                self.open_user_info(user_id);
+            }
+            Some(MatrixLink::Room(link)) => {
+                self.end_identity_confirmation();
+                self.route_room_link(link).await;
+            }
             None => {}
         }
     }

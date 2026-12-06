@@ -63,6 +63,7 @@ import { RestorePausedScreen } from "./screens/login/restore-paused.slint";
 import { HomeserverScreen } from "./screens/login/homeserver.slint";
 import { CredentialsScreen } from "./screens/login/credentials.slint";
 import { ReauthenticateScreen } from "./screens/login/reauthenticate.slint";
+import { ConfirmIdentityScreen } from "./screens/login/confirm-identity.slint";
 import { ChatScreen } from "./screens/chat/chat.slint";
 import { VerificationDialog } from "./screens/chat/components/verification.slint";
 import { EncryptionDialog } from "./screens/chat/components/encryption.slint";
@@ -127,6 +128,7 @@ export component AppWindow inherits Window {
     property <int> external-link-opens: WindowView.external-link-opens;
     property <int> call-declines: WindowView.call-declines;
     property <int> call-answers: WindowView.call-answers;
+    property <bool> ringing: CallView.ring-visible;
 
     changed attended => {
         Actions.window-focus-changed(root.attended);
@@ -159,6 +161,14 @@ export component AppWindow inherits Window {
             RoomSearch.clear();
             RoomSearch.opened-room = WindowView.notification-room;
             Actions.open-notification(WindowView.notification-room);
+        } else if LoginView.step == LoginPhase.confirm-identity {
+            Actions.open-notification(WindowView.notification-room);
+        }
+    }
+
+    changed ringing => {
+        if root.ringing && LoginView.step == LoginPhase.confirm-identity {
+            Actions.skip-identity-confirmation();
         }
     }
 
@@ -177,6 +187,8 @@ export component AppWindow inherits Window {
     }
 
     if LoginView.step == LoginPhase.reauthenticate: ReauthenticateScreen { }
+
+    if LoginView.step == LoginPhase.confirm-identity: ConfirmIdentityScreen { }
 
     if LoginView.step == LoginPhase.logged-in: ChatScreen {
         input-message <=> root.input-message;

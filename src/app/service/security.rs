@@ -55,6 +55,7 @@ impl AppService {
             }
         }
         self.raise_session_alert();
+        self.show_session_screen();
         self.calls
             .trust_changed(self.encryption.is_verified(), &self.room_directory);
         self.user_info

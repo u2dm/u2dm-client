@@ -325,6 +325,7 @@ pub enum ProbeCommand {
         user_id: String,
     },
     AcknowledgeIdentityReset,
+    SkipIdentityConfirmation,
     OpenEncryption,
     CloseEncryption,
     ShowEncryptionOverview,
