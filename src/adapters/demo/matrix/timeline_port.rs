@@ -392,6 +392,7 @@ impl TimelinePort for DemoAuthed {
 
     async fn send_text(&self, room_id: &RoomId, body: &str, emotes: &[Emote]) -> Result<()> {
         powers::refuse_unless(powers::messages().send_messages, "sending messages")?;
+        self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending messages")?;
         with_room_facts(room_id, |facts| draft_size::message(body, emotes, facts)).checked()?;
         self.append_own_message(room_id, body, emotes, None).await;
@@ -406,6 +407,7 @@ impl TimelinePort for DemoAuthed {
         in_reply_to: &str,
     ) -> Result<()> {
         powers::refuse_unless(powers::messages().send_messages, "sending replies")?;
+        self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending replies")?;
         with_room_facts(room_id, |facts| {
             draft_size::reply(body, emotes, in_reply_to, facts)
@@ -418,6 +420,7 @@ impl TimelinePort for DemoAuthed {
 
     async fn edit_message(&self, room_id: &RoomId, edit: &MessageEdit) -> Result<()> {
         powers::refuse_unless(powers::messages().send_messages, "editing messages")?;
+        self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().edits_are_refused, "editing messages")?;
         with_room_facts(room_id, |facts| draft_size::edit(edit, facts)).checked()?;
         let RevisedText {
@@ -451,6 +454,7 @@ impl TimelinePort for DemoAuthed {
 
     async fn send_poll(&self, room_id: &RoomId, draft: &PollDraft) -> Result<()> {
         powers::refuse_unless(powers::polls().start, "starting polls")?;
+        self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending polls")?;
         with_room_facts(room_id, |facts| draft_size::poll_start(draft, facts)).checked()?;
         self.append_own_poll(room_id, draft).await;
@@ -458,10 +462,7 @@ impl TimelinePort for DemoAuthed {
     }
 
     async fn resend(&self, room_id: &RoomId, local_id: &str) -> Result<()> {
-        if self.holds_sends_in(room_id) {
-            tracing::debug!(%room_id, local_id, "demo: the retried send is held again");
-            return Ok(());
-        }
+        self.refuse_held(room_id)?;
         self.patch_queued_send(room_id, local_id, Settle::Resend)
             .await
     }
@@ -523,6 +524,7 @@ impl TimelinePort for DemoAuthed {
         abandon: CancellationToken,
     ) -> Result<AttachmentHandoff> {
         powers::refuse_unless(powers::messages().send_messages, "sending attachments")?;
+        self.refuse_held(room_id)?;
         if attachments::scenario().refuses_size {
             return Err(AppError::AttachmentTooLarge {
                 limit: attachments::PRETEND_UPLOAD_LIMIT,

@@ -227,6 +227,7 @@ impl ImagePackPort for DemoAuthed {
         in_reply_to: Option<&str>,
     ) -> Result<()> {
         powers::refuse_unless(powers::messages().send_stickers, "sending stickers")?;
+        self.refuse_held(room_id)?;
         unavailable_if(stickers::scenario().send_fails, "sending stickers")?;
         let image = data::sticker_image(pack, shortcode)
             .ok_or_else(|| AppError::Other(format!("no demo sticker {pack}/{shortcode}")))?;

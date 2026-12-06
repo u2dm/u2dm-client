@@ -54,7 +54,7 @@ pub const CATALOG: Scenarios = Scenarios {
     ],
     notes: &[
         "only encrypted rooms raise room alerts, as only their messages are encrypted",
-        "stickers and attachments are never held in demo mode",
+        "while any alert stands, every encrypted send is refused before the queue (SendHeld), as the adapter's gate does",
     ],
 };
 
@@ -128,11 +128,6 @@ impl Decisions {
     }
 }
 
-pub enum SendHold {
-    Clear,
-    VerificationLost,
-}
-
 #[derive(Default)]
 pub struct IdentityBook {
     decisions: Mutex<Decisions>,
@@ -197,18 +192,8 @@ impl IdentityBook {
         }
     }
 
-    pub fn send_hold(&self, room_id: &RoomId) -> SendHold {
-        if !data::room_is_encrypted(room_id) {
-            return SendHold::Clear;
-        }
-        self.read(|decisions| {
-            if decisions.no_longer_verified(room_id) {
-                SendHold::VerificationLost
-            } else {
-                SendHold::Clear
-            }
-        })
-        .unwrap_or(SendHold::Clear)
+    pub fn holds_sends(&self, room_id: &RoomId) -> bool {
+        self.own_identity() == OwnIdentity::Reset || !self.room_alerts(room_id).is_empty()
     }
 
     pub fn trust_of(&self, user_id: &str) -> Option<IdentityTrust> {

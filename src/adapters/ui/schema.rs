@@ -1144,6 +1144,7 @@ macro_rules! slint_enums {
             shortcut_commands ShortcutCommand Shortcut;
             shortcut_edits ShortcutEdit ShortcutEdit;
             shortcut_refusals ShortcutRefusalMark ShortcutRefusal;
+            draft_outcomes DraftOutcome DraftOutcome;
             settings_layouts SettingsLayout SettingsLayout;
             downloaded_media_states DownloadedMedia DownloadedMedia;
             account_rules AccountRule AccountRule;
@@ -1263,6 +1264,16 @@ macro_rules! verification_peers {
 }
 pub(crate) use verification_peers;
 
+macro_rules! draft_outcomes {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Accepted   Accepted   "accepted";
+        Incomplete Incomplete "incomplete";
+        TooLong    TooLong    "too-long";
+        Held       Held       "held";
+    } };
+}
+pub(crate) use draft_outcomes;
+
 macro_rules! verification_activities {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         None       None       "none";
@@ -1302,6 +1313,7 @@ macro_rules! user_message_kinds {
         SessionSaveFailed         SessionSaveFailed       "session-save-failed";
         SendMessageFailed         SendMessageFailed       "send-message-failed";
         SendNotAllowed            SendNotAllowed          "send-not-allowed";
+        SendHeld                  SendHeld                "send-held";
         LoadMoreFailed            LoadMoreFailed          "load-more-failed";
         MessageNotFound           MessageNotFound         "message-not-found";
         MessageNotShowable        MessageNotShowable      "message-not-showable";

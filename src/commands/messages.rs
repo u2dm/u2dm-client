@@ -52,6 +52,7 @@ pub enum UserMessageKind {
     SessionSaveFailed,
     SendMessageFailed,
     SendNotAllowed,
+    SendHeld,
     LoadMoreFailed,
     MessageNotFound,
     MessageNotShowable,

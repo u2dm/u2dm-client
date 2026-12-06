@@ -176,6 +176,7 @@ const ENUM_TABLES: &[(&str, &str)] = &[
     ("EncryptionStanding", "encryption_standings"),
     ("RecoveryStatus", "recovery_statuses"),
     ("VerificationPeer", "verification_peers"),
+    ("DraftOutcome", "draft_outcomes"),
     ("EncryptionAttention", "encryption_attentions"),
     ("EncryptionStep", "encryption_steps"),
     ("EncryptionActivity", "encryption_activities"),

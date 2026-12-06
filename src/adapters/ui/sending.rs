@@ -35,6 +35,7 @@ pub struct SendingContext {
     encryption: Encryption,
     event_ids: EventIds,
     room_mentions: RoomMentions,
+    alert_raised: bool,
 }
 
 impl SendingContext {
@@ -49,6 +50,10 @@ impl SendingContext {
     fn matching(room_id: Option<&str>) -> Self {
         with_session(|session| {
             let lifecycle = session.snapshot.as_ref().map(|view| &view.lifecycle);
+            let alert_raised = session
+                .snapshot
+                .as_ref()
+                .is_some_and(|view| view.identity_alert.alert.is_some());
             let room = session
                 .sending
                 .as_ref()
@@ -67,8 +72,13 @@ impl SendingContext {
                 encryption: room.map_or(Encryption::Megolm, |room| room.encryption),
                 event_ids: room.map_or(EventIds::WithDomain, |room| room.event_ids),
                 room_mentions: room.map_or(RoomMentions::Allowed, |room| room.room_mentions),
+                alert_raised,
             }
         })
+    }
+
+    pub fn held_by_alert(&self) -> bool {
+        self.alert_raised && self.encryption == Encryption::Megolm
     }
 
     pub fn facts(&self) -> RoomFacts<'_> {

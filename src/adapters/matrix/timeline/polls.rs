@@ -11,8 +11,8 @@ use matrix_sdk_ui::timeline::{Timeline, TimelineEventItemId};
 use tokio::sync::mpsc;
 
 use super::filter::TimelineItems;
-use super::refuse_oversized;
-use super::rowless_sends::{RowlessSendGuard, report};
+use super::rowless_sends::{RowlessSendGuard, report, report_held};
+use super::{refuse_held, refuse_oversized};
 use crate::adapters::draft_size::POLL_START_TYPE;
 use crate::adapters::matrix::permissions::poll_permissions;
 use crate::adapters::poll_content::{ANSWER_ID_BYTES, fallback_text, start_block};
@@ -59,6 +59,7 @@ async fn apply_revision(
             "the room's power levels refuse poll edits".to_owned(),
         ));
     }
+    refuse_held(timeline.room()).await?;
     let (fallback_text, new_content) = revised_start(revision)?;
     let replacement = UnstablePollStartEventContent::Replacement(
         ReplacementUnstablePollStartEventContent::plain_text(
@@ -112,9 +113,13 @@ pub(super) async fn edit(
         }
         Err(e) => Err(e),
     };
-    if let Err(e) = applied {
-        tracing::warn!(event_id, "the poll edit was not sent: {e}");
-        report(PollAction::Edit, timeline_tx).await;
+    match applied {
+        Ok(()) => {}
+        Err(AppError::SendHeld) => report_held(timeline_tx).await,
+        Err(e) => {
+            tracing::warn!(event_id, "the poll edit was not sent: {e}");
+            report(PollAction::Edit, timeline_tx).await;
+        }
     }
 }
 
@@ -137,9 +142,7 @@ pub(super) async fn vote(
         tracing::debug!(event_id, "ignoring a vote that would change nothing");
         return;
     };
-    if !poll_permissions(timeline.room()).await.vote {
-        tracing::debug!(event_id, "the room's power levels refuse this vote");
-        report(PollAction::Vote, timeline_tx).await;
+    if blocked(timeline, PollAction::Vote, timeline_tx).await {
         return;
     }
     let content = UnstablePollResponseEventContent::new(selection, target);
@@ -169,9 +172,7 @@ pub(super) async fn end(
         );
         return None;
     };
-    if !poll_permissions(timeline.room()).await.end {
-        tracing::debug!(event_id, "the room's power levels refuse this poll end");
-        report(PollAction::End, timeline_tx).await;
+    if blocked(timeline, PollAction::End, timeline_tx).await {
         return None;
     }
     sends.end(UnstablePollEndEventContent::new(
@@ -179,6 +180,29 @@ pub(super) async fn end(
         target.clone(),
     ));
     Some(target)
+}
+
+async fn blocked(
+    timeline: &Timeline,
+    action: PollAction,
+    timeline_tx: &mpsc::Sender<TimelineUpdate>,
+) -> bool {
+    let permissions = poll_permissions(timeline.room()).await;
+    let allowed = match action {
+        PollAction::Vote => permissions.vote,
+        PollAction::End => permissions.end,
+        PollAction::Edit => permissions.start,
+    };
+    if !allowed {
+        tracing::debug!(?action, "the room's power levels refuse this poll action");
+        report(action, timeline_tx).await;
+        return true;
+    }
+    if refuse_held(timeline.room()).await.is_err() {
+        report_held(timeline_tx).await;
+        return true;
+    }
+    false
 }
 
 async fn queue(

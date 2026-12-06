@@ -6,6 +6,7 @@ mod edits;
 mod emoji_files;
 mod event_filter;
 mod filter;
+mod identity_hold;
 mod members;
 mod missing_keys;
 mod pinned;
@@ -51,6 +52,7 @@ use tracing::Instrument;
 use self::commands::Commands;
 use self::edits::DiscardedEdits;
 use self::emoji_files::EmojiFiles;
+pub(super) use self::identity_hold::refuse_held;
 use self::members::Members;
 pub(super) use self::pinned::MatrixPinned;
 use self::poll_ends::EndingPolls;
@@ -256,6 +258,7 @@ async fn composed(room: &Room, text: &str, emotes: &[Emote]) -> Composed {
 
 async fn queue(room: &Room, content: AnyMessageLikeEventContent) -> Result<()> {
     refuse_unpermitted(room, content.event_type()).await?;
+    refuse_held(room).await?;
     refuse_oversized(room, &content, &content.event_type().to_string()).await?;
     room.send_queue()
         .send(content)
@@ -355,6 +358,7 @@ async fn queueable_attachment(
     attachment: &OutgoingAttachment,
 ) -> Result<QueueableAttachment> {
     refuse_unpermitted(room, MessageLikeEventType::RoomMessage).await?;
+    refuse_held(room).await?;
     let picked = &attachment.picked;
     let content_type = attachment::content_type(picked, attachment.as_document);
     size_limit::refuse_oversized_media(
@@ -527,6 +531,7 @@ impl TimelinePort for MatrixTimeline {
 
     async fn resend(&self, room_id: &RoomId, local_id: &str) -> Result<()> {
         let room = self.matrix.room(room_id).await?;
+        refuse_held(&room).await?;
         queued_send(&room, local_id)
             .await?
             .unwedge()

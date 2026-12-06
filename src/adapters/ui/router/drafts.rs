@@ -2,6 +2,7 @@ use super::Tx;
 use crate::adapters::draft_size;
 use crate::adapters::ui::emote;
 use crate::adapters::ui::props::send_command;
+use crate::adapters::ui::schema::{define_ui_enum, draft_outcomes};
 use crate::adapters::ui::sending::SendingContext;
 use crate::commands::ui::{MessageDraft, ReplyDraft, UiCommand};
 use crate::domain::emote::ComposerText;
@@ -10,23 +11,39 @@ use crate::domain::message::{EditKind, EditTarget, MessageEdit, TextRevision};
 use crate::domain::poll::{ChoiceMode, PollDisclosure, PollDraft};
 use crate::domain::room::RoomId;
 
+draft_outcomes!(define_ui_enum DraftOutcome;);
+
 pub enum DraftVerdict {
     Accepted,
     Incomplete,
     TooLong(Oversize),
+    Held,
 }
 
 impl DraftVerdict {
-    pub fn accepted(&self) -> bool {
-        matches!(self, Self::Accepted)
+    pub fn outcome(&self) -> DraftOutcome {
+        match self {
+            Self::Accepted => DraftOutcome::Accepted,
+            Self::Incomplete => DraftOutcome::Incomplete,
+            Self::TooLong(_) => DraftOutcome::TooLong,
+            Self::Held => DraftOutcome::Held,
+        }
     }
 
     pub fn shorten_by(&self) -> i32 {
         match self {
             Self::TooLong(oversize) => i32::from(oversize.shorten_by()),
-            Self::Accepted | Self::Incomplete => 0,
+            Self::Accepted | Self::Incomplete | Self::Held => 0,
         }
     }
+}
+
+fn held(context: &SendingContext) -> bool {
+    let held = context.held_by_alert();
+    if held {
+        tracing::info!("holding a draft until the room's identity alert is resolved");
+    }
+    held
 }
 
 fn sent_if_it_fits(size: EventSize, send: impl FnOnce()) -> DraftVerdict {
@@ -53,8 +70,11 @@ pub fn send_message(
     if room_id.is_empty() || body.is_empty() {
         return DraftVerdict::Incomplete;
     }
-    let emotes = emote::bound_in(&body);
     let context = SendingContext::of(&room_id);
+    if held(&context) {
+        return DraftVerdict::Held;
+    }
+    let emotes = emote::bound_in(&body);
     let size = if reply_to.is_empty() {
         draft_size::message(&body, &emotes, &context.facts())
     } else {
@@ -109,6 +129,10 @@ pub fn edit_message(tx: &Tx, room_id: String, row: EditedRow, text: EditedText) 
         TextRevision::Blank => DraftVerdict::Incomplete,
         TextRevision::Unchanged => DraftVerdict::Accepted,
         TextRevision::Changed(body) => {
+            let context = SendingContext::of(&room_id);
+            if held(&context) {
+                return DraftVerdict::Held;
+            }
             let edit = MessageEdit {
                 target,
                 kind,
@@ -116,7 +140,7 @@ pub fn edit_message(tx: &Tx, room_id: String, row: EditedRow, text: EditedText) 
                 body,
                 original,
             };
-            let size = draft_size::edit(&edit, &SendingContext::of(&room_id).facts());
+            let size = draft_size::edit(&edit, &context.facts());
             sent_if_it_fits(size, || {
                 send_command(
                     tx,
@@ -184,7 +208,11 @@ pub fn send_poll(
     let Some(draft) = poll_draft(question, answers, multiple, hide_results) else {
         return DraftVerdict::Incomplete;
     };
-    let size = draft_size::poll_start(&draft, &SendingContext::of(&room_id).facts());
+    let context = SendingContext::of(&room_id);
+    if held(&context) {
+        return DraftVerdict::Held;
+    }
+    let size = draft_size::poll_start(&draft, &context.facts());
     sent_if_it_fits(size, || {
         send_command(
             tx,
@@ -210,7 +238,11 @@ pub fn edit_poll(
     let Some(draft) = poll_draft(question, answers, multiple, hide_results) else {
         return DraftVerdict::Incomplete;
     };
-    let size = draft_size::poll_edit(&draft, &event_id, &SendingContext::selected().facts());
+    let context = SendingContext::selected();
+    if held(&context) {
+        return DraftVerdict::Held;
+    }
+    let size = draft_size::poll_edit(&draft, &event_id, &context.facts());
     sent_if_it_fits(size, || {
         send_command(tx, UiCommand::EditPoll { event_id, draft });
     })

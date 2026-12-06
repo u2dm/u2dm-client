@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc;
 
-use super::{report_delete_failure, report_poll_failure};
+use super::{report_delete_failure, report_held_send, report_poll_failure};
 use crate::app::event::{AppEvent, TimelineEvent};
 use crate::app::input::EventSender;
 use crate::app::show_toast;
@@ -73,6 +73,7 @@ impl Forwarder {
             TimelineUpdate::PollSendFailed(action) => {
                 report_poll_failure(self.output.as_ref(), action);
             }
+            TimelineUpdate::SendHeld => report_held_send(self.output.as_ref()),
             TimelineUpdate::EditUnsaved(edit) => {
                 self.offer_unsaved_edit(edit);
             }
@@ -111,6 +112,7 @@ impl Forwarder {
             TimelineUpdate::PollSendFailed(action) => {
                 report_poll_failure(self.output.as_ref(), action);
             }
+            TimelineUpdate::SendHeld => report_held_send(self.output.as_ref()),
             TimelineUpdate::EditUnsaved(edit) => {
                 if !self.offer_unsaved_edit(edit) {
                     return false;

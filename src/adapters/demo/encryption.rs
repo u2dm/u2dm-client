@@ -87,7 +87,7 @@ pub const CATALOG: Scenarios = Scenarios {
     ],
     notes: &[
         "unset, this session is verified and recovery is on",
-        "while the session is unverified or has no identity, texts and polls in encrypted rooms are not sent, as the identity-based key sharing refuses them",
+        "while the session is unverified or has no identity, every encrypted send is refused before the queue (SendHeld), as the adapter's gate does",
         "an export writes no file and reports EXPORTED_KEYS keys; an import opens with the passphrase correct horse and reports IMPORTED_KEYS of KEY_FILE_KEYS",
     ],
 };

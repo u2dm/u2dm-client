@@ -83,7 +83,7 @@ pub mod text_splice {
 }
 
 pub mod draft_verdict {
-    pub const ACCEPTED: &str = "accepted";
+    pub const OUTCOME: &str = "outcome";
     pub const SHORTEN_BY: &str = "shorten-by";
 }
 

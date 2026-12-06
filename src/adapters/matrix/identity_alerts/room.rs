@@ -113,6 +113,26 @@ async fn is_encrypted(room: &Room) -> bool {
     }
 }
 
+pub(in crate::adapters::matrix) async fn violated_members(room: &Room) -> Vec<OwnedUserId> {
+    RoomIdentityState::new(room.clone())
+        .await
+        .current_state()
+        .into_iter()
+        .filter(|status| {
+            status.user_id != room.own_user_id() && change_of(&status.changed_to).is_some()
+        })
+        .map(|status| status.user_id)
+        .collect()
+}
+
+fn change_of(state: &IdentityState) -> Option<Change> {
+    match state {
+        IdentityState::VerificationViolation => Some(Change::NoLongerVerified),
+        IdentityState::PinViolation => Some(Change::Reset),
+        IdentityState::Pinned | IdentityState::Verified => None,
+    }
+}
+
 fn note(changes: &mut Changes, batch: Vec<IdentityStatusChange>) {
     for IdentityStatusChange {
         user_id,
@@ -120,14 +140,11 @@ fn note(changes: &mut Changes, batch: Vec<IdentityStatusChange>) {
     } in batch
     {
         tracing::info!(%user_id, state = ?changed_to, "a member's identity status changed");
-        match changed_to {
-            IdentityState::VerificationViolation => {
-                changes.insert(user_id, Change::NoLongerVerified);
+        match change_of(&changed_to) {
+            Some(change) => {
+                changes.insert(user_id, change);
             }
-            IdentityState::PinViolation => {
-                changes.insert(user_id, Change::Reset);
-            }
-            IdentityState::Pinned | IdentityState::Verified => {
+            None => {
                 changes.remove(&user_id);
             }
         }

@@ -168,6 +168,10 @@ async fn queue_update(
     }
 }
 
+pub(super) async fn report_held(timeline_tx: &mpsc::Sender<TimelineUpdate>) {
+    drop(timeline_tx.send(TimelineUpdate::SendHeld).await);
+}
+
 pub(super) async fn report(action: PollAction, timeline_tx: &mpsc::Sender<TimelineUpdate>) {
     drop(
         timeline_tx

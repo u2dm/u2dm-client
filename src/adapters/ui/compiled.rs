@@ -64,7 +64,8 @@ use super::present::{
 use super::props::EnumProp;
 use super::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
 use super::router::{
-    DraftVerdict, EditedRow, EditedText, ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict,
+    DraftOutcome, DraftVerdict, EditedRow, EditedText, ShortcutEdit, ShortcutRefusalMark,
+    ShortcutVerdict,
 };
 use super::schema::{
     body_line_fields, body_piece_fields, bool_props, call_connection_fields, call_device_fields,
@@ -130,7 +131,7 @@ use crate::ports::notifier::NotifierPort;
 
 fn draft_verdict(verdict: &DraftVerdict) -> UiDraftVerdict {
     UiDraftVerdict {
-        accepted: verdict.accepted(),
+        outcome: verdict.outcome().slint(),
         shorten_by: verdict.shorten_by(),
     }
 }

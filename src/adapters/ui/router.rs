@@ -8,8 +8,8 @@ pub(super) use self::call::{
     test_call_device, use_call_device, watch_connections, watch_microphone,
 };
 pub(super) use self::drafts::{
-    DraftVerdict, EditedRow, EditedText, edit_message, edit_poll, send_attachment, send_message,
-    send_poll,
+    DraftOutcome, DraftVerdict, EditedRow, EditedText, edit_message, edit_poll, send_attachment,
+    send_message, send_poll,
 };
 pub(super) use self::settings::{
     ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict, add_keyword, edit_shortcut, open_settings,

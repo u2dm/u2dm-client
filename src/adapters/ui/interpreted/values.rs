@@ -25,7 +25,7 @@ use crate::adapters::ui::present::{
     VerifyStep,
 };
 use crate::adapters::ui::router::{
-    DraftVerdict, ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict,
+    DraftOutcome, DraftVerdict, ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict,
 };
 use crate::adapters::ui::schema::{
     body_line_fields, body_piece_fields, call_connection_fields, call_device_fields,
@@ -100,7 +100,7 @@ slint_enums!(impl_slint_enum);
 
 pub(super) fn draft_verdict_value(verdict: &DraftVerdict) -> Value {
     struct_value([
-        (draft_verdict::ACCEPTED, Value::Bool(verdict.accepted())),
+        (draft_verdict::OUTCOME, enum_value(&verdict.outcome())),
         (draft_verdict::SHORTEN_BY, num(verdict.shorten_by())),
     ])
 }

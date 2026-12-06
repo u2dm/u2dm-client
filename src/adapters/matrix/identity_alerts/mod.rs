@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use matrix_sdk::encryption::identities::UserIdentity;
 use tokio::sync::{Notify, mpsc};
 
+pub(super) use self::room::violated_members;
 use super::session::ClientHandle;
 use super::user_info::parse_user;
 use crate::domain::identity::{OwnIdentity, RoomAlert};

@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 
 use tokio::sync::mpsc;
 
-use super::sends::send_patch;
+use super::sends::{outgoing_send_state, send_patch};
 use crate::adapters::demo::matrix::timeline_tasks::spawn_poll_refusal;
 use crate::adapters::demo::matrix::{DemoAuthed, with_room_facts};
 use crate::adapters::demo::{data, polls, powers};
@@ -20,7 +20,7 @@ impl DemoAuthed {
             data::own_poll(
                 self.sent.fetch_add(1, Ordering::Relaxed),
                 draft,
-                self.send_state_in(room_id),
+                outgoing_send_state(),
             )
         }) else {
             return;
@@ -54,6 +54,10 @@ impl DemoAuthed {
             refuse_poll_action(timeline_tx, PollAction::Vote).await;
             return;
         }
+        if self.holds_active_room() {
+            report_held(timeline_tx).await;
+            return;
+        }
         let mut previous = None;
         let Some((timeline_tx, index, message)) = self.patch_poll(event_id, |message| {
             previous = polls::cast(message, answer_id);
@@ -85,6 +89,10 @@ impl DemoAuthed {
             refuse_poll_action(timeline_tx, PollAction::End).await;
             return;
         }
+        if self.holds_active_room() {
+            report_held(timeline_tx).await;
+            return;
+        }
         let mut editable = false;
         let Some((timeline_tx, index, message)) = self.patch_poll(event_id, |message| {
             editable = message.body.poll().is_some_and(|poll| poll.editable);
@@ -113,6 +121,10 @@ impl DemoAuthed {
     ) {
         if !powers::polls().start {
             refuse_poll_action(timeline_tx, PollAction::Edit).await;
+            return;
+        }
+        if self.holds_active_room() {
+            report_held(timeline_tx).await;
             return;
         }
         let measured = self.active_room_id().map(|room_id| {
@@ -147,6 +159,17 @@ impl DemoAuthed {
             );
         }
     }
+}
+
+impl DemoAuthed {
+    fn holds_active_room(&self) -> bool {
+        self.active_room_id()
+            .is_some_and(|room_id| self.refuse_held(&room_id).is_err())
+    }
+}
+
+async fn report_held(timeline_tx: &mpsc::Sender<TimelineUpdate>) {
+    drop(timeline_tx.send(TimelineUpdate::SendHeld).await);
 }
 
 async fn refuse_poll_action(timeline_tx: &mpsc::Sender<TimelineUpdate>, action: PollAction) {

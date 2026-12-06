@@ -105,6 +105,7 @@ impl Packs {
                 tracing::warn!("failed to send sticker: {e}");
                 let kind = match e {
                     AppError::SendNotAllowed => UserMessageKind::SendNotAllowed,
+                    AppError::SendHeld => UserMessageKind::SendHeld,
                     _ => UserMessageKind::SendMessageFailed,
                 };
                 show_toast(output.as_ref(), Toast::Error(UserMessage::new(kind)));

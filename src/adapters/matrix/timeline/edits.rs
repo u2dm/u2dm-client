@@ -22,7 +22,8 @@ use matrix_sdk_ui::timeline::EventTimelineItem;
 use tokio::time::timeout;
 
 use super::{
-    PRE_QUEUE_LOOKUP_WAIT, composed, local_transaction, queue, refuse_oversized, refuse_unpermitted,
+    PRE_QUEUE_LOOKUP_WAIT, composed, local_transaction, queue, refuse_held, refuse_oversized,
+    refuse_unpermitted,
 };
 use crate::adapters::body_emoji;
 use crate::adapters::draft_size::MESSAGE_TYPE;
@@ -303,6 +304,7 @@ fn original_message(raw: &Raw<AnySyncTimelineEvent>) -> Option<OriginalSyncRoomM
 
 async fn edit_queued(room: &Room, local_id: &str, edit: &MessageEdit) -> Result<()> {
     refuse_unpermitted(room, MessageLikeEventType::RoomMessage).await?;
+    refuse_held(room).await?;
     let transaction = local_transaction(local_id);
     let (echoes, _updates) = room
         .send_queue()

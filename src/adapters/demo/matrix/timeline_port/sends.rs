@@ -3,7 +3,6 @@ use std::sync::atomic::Ordering;
 
 use tokio::sync::mpsc;
 
-use crate::adapters::demo::identity::SendHold;
 use crate::adapters::demo::matrix::timeline_tasks::spawn_seen;
 use crate::adapters::demo::matrix::{ActiveRoom, DemoAuthed, unavailable, unavailable_if};
 use crate::adapters::demo::{attachments, data, receipts, timeline};
@@ -22,18 +21,14 @@ pub(super) enum Settle {
 }
 
 impl DemoAuthed {
-    pub(super) fn send_state_in(&self, room_id: &RoomId) -> SendState {
-        if self.holds_sends_in(room_id) {
-            SendState::Failed
-        } else {
-            outgoing_send_state()
+    pub(in crate::adapters::demo::matrix) fn refuse_held(&self, room_id: &RoomId) -> Result<()> {
+        let alert_stands =
+            self.encryption.holds_encrypted_sends() || self.identity.holds_sends(room_id);
+        if data::room_is_encrypted(room_id) && alert_stands {
+            tracing::debug!(%room_id, "demo: an identity alert holds the encrypted send");
+            return Err(AppError::SendHeld);
         }
-    }
-
-    pub(super) fn holds_sends_in(&self, room_id: &RoomId) -> bool {
-        let unverified_here =
-            data::room_is_encrypted(room_id) && self.encryption.holds_encrypted_sends();
-        unverified_here || matches!(self.identity.send_hold(room_id), SendHold::VerificationLost)
+        Ok(())
     }
 
     fn keep_own_send(&self, room_id: &RoomId, message: &TimelineMessage) {
@@ -144,7 +139,7 @@ impl DemoAuthed {
                 body,
                 emotes,
                 reply,
-                self.send_state_in(room_id),
+                outgoing_send_state(),
             )
         }) else {
             return;
@@ -226,7 +221,7 @@ impl DemoAuthed {
     }
 }
 
-fn outgoing_send_state() -> SendState {
+pub(super) fn outgoing_send_state() -> SendState {
     if timeline::scenario().sends_fail {
         SendState::Failed
     } else if receipts::scenario().sends_stay_pending {

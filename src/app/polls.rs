@@ -25,6 +25,7 @@ pub(super) fn send(
                     UserMessage::about(UserMessageKind::PollTooLong, &oversize.shorten_by())
                 }
                 AppError::SendNotAllowed => UserMessage::new(UserMessageKind::SendNotAllowed),
+                AppError::SendHeld => UserMessage::new(UserMessageKind::SendHeld),
                 _ => UserMessage::new(UserMessageKind::SendMessageFailed),
             };
             show_toast(output.as_ref(), Toast::Error(message));

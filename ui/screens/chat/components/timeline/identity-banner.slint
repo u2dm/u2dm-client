@@ -21,7 +21,7 @@ export component IdentityBanner inherits MarkedBanner {
         if kind == IdentityAlertKind.own-identity-reset {
             return {
                 title: @tr("Your identity was reset"),
-                body: @tr("If you didn't reset it on another device, someone else may have access to your account."),
+                body: @tr("If you didn't reset it on another device, someone else may have access to your account. U2DM won't send encrypted messages until you acknowledge it."),
                 action: @tr("OK"),
                 action-label: @tr("Acknowledge that your identity was reset"),
                 grave: true,
@@ -56,7 +56,7 @@ export component IdentityBanner inherits MarkedBanner {
         }
         return {
             title: @tr("Identity reset"),
-            body: @tr("The identity of {} was reset. If you didn't expect that, check with them before you share anything sensitive.", name),
+            body: @tr("The identity of {} was reset. If you didn't expect that, check with them. U2DM won't send encrypted messages here until you accept it.", name),
             action: @tr("OK"),
             action-label: @tr("Accept the new identity of {}", name),
             grave: false,

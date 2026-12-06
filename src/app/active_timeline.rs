@@ -20,6 +20,7 @@ use crate::domain::timeline::{
     TimelineCommand, TimelineFocus, TimelinePatch, TimelineStatus, TimelineUpdate,
 };
 use crate::domain::viewport::ViewportController;
+use crate::error::AppError;
 use crate::ports::matrix::TimelinePort;
 use crate::ports::output::AppOutputPort;
 
@@ -189,10 +190,11 @@ impl ActiveTimeline {
             };
             if let Err(e) = result {
                 tracing::warn!("failed to resolve a wedged send: {e}");
-                super::show_toast(
-                    output.as_ref(),
-                    Toast::Error(UserMessage::new(UserMessageKind::SendMessageFailed)),
-                );
+                let kind = match e {
+                    AppError::SendHeld => UserMessageKind::SendHeld,
+                    _ => UserMessageKind::SendMessageFailed,
+                };
+                super::show_toast(output.as_ref(), Toast::Error(UserMessage::new(kind)));
             }
         });
     }
@@ -557,6 +559,13 @@ impl ActiveTimeline {
             view.pagination.new_messages = count;
         }));
     }
+}
+
+fn report_held_send(output: &dyn AppOutputPort) {
+    super::show_toast(
+        output,
+        Toast::Error(UserMessage::new(UserMessageKind::SendHeld)),
+    );
 }
 
 fn report_poll_failure(output: &dyn AppOutputPort, action: PollAction) {

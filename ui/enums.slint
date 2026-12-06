@@ -52,6 +52,13 @@ export enum VerificationPhase {
     cancelled,
 }
 
+export enum DraftOutcome {
+    accepted,
+    incomplete,
+    too-long,
+    held,
+}
+
 export enum VerificationPeer {
     own-sessions,
     own-session,
@@ -93,6 +100,7 @@ export enum UserMessageKind {
     session-save-failed,
     send-message-failed,
     send-not-allowed,
+    send-held,
     load-more-failed,
     message-not-found,
     message-not-showable,

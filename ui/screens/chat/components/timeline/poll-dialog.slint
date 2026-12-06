@@ -1,7 +1,7 @@
 import { Icon, IconSet } from "@lucide";
 
 import { Actions } from "../../../../actions.slint";
-import { PollPhase, UserMessageKind } from "../../../../enums.slint";
+import { DraftOutcome, PollPhase, UserMessageKind } from "../../../../enums.slint";
 import { UserMessages } from "../../../../messages.slint";
 import { DraftVerdict, MessageEntry } from "../../../../types.slint";
 import { AppStyle, Fonts, Size, Space, Weight } from "../../../../theme.slint";
@@ -68,7 +68,7 @@ export component PollDialog inherits ModalHost {
     property <[string]> answers: ["", ""];
     property <bool> multiple: false;
     property <bool> hide-results: false;
-    property <bool> incomplete: false;
+    property <DraftOutcome> refusal: DraftOutcome.accepted;
     property <int> shorten-by: 0;
     property <int> fresh-answer: -1;
     property <bool> editing: root.source.event-id != "";
@@ -89,7 +89,7 @@ export component PollDialog inherits ModalHost {
     }
 
     function forget-refusal() {
-        root.incomplete = false;
+        root.refusal = DraftOutcome.accepted;
         root.shorten-by = 0;
     }
 
@@ -125,9 +125,9 @@ export component PollDialog inherits ModalHost {
 
     function submit() {
         let verdict = root.send-draft();
-        root.incomplete = !verdict.accepted && verdict.shorten-by == 0;
+        root.refusal = verdict.outcome;
         root.shorten-by = verdict.shorten-by;
-        if verdict.accepted {
+        if verdict.outcome == DraftOutcome.accepted {
             root.closed();
         }
     }
@@ -203,7 +203,7 @@ export component PollDialog inherits ModalHost {
             checked <=> root.hide-results;
         }
 
-        if root.incomplete: Text {
+        if root.refusal == DraftOutcome.incomplete: Text {
             text: @tr("A poll needs a question and at least two answers");
             font-size: Fonts.label;
             color: AppStyle.danger;
@@ -211,8 +211,16 @@ export component PollDialog inherits ModalHost {
             accessible-live-region: AccessibleLiveness.assertive;
         }
 
-        if root.shorten-by > 0: Text {
+        if root.refusal == DraftOutcome.too-long: Text {
             text: UserMessages.text(UserMessageKind.poll-too-long, "\{root.shorten-by}");
+            font-size: Fonts.label;
+            color: AppStyle.danger;
+            wrap: word-wrap;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+
+        if root.refusal == DraftOutcome.held: Text {
+            text: UserMessages.text(UserMessageKind.send-held, "");
             font-size: Fonts.label;
             color: AppStyle.danger;
             wrap: word-wrap;

@@ -22,7 +22,7 @@ use self::scan::{ScanCache, canonical_spaces};
 use self::wire::{PackDefaults, PackDto};
 use super::media::count_fetched;
 use super::session::ClientHandle;
-use super::timeline::{refuse_oversized, refuse_unpermitted};
+use super::timeline::{refuse_held, refuse_oversized, refuse_unpermitted};
 use crate::domain::image_pack::{ImagePack, PackId, PackOrigin, PackTitle};
 use crate::domain::room::RoomId;
 use crate::error::{AppError, Result};
@@ -211,6 +211,7 @@ impl ImagePackPort for MatrixImagePacks {
         let content = self.sticker_event_content(pack, shortcode, in_reply_to)?;
         let room = self.matrix.room(room_id).await?;
         refuse_unpermitted(&room, MessageLikeEventType::Sticker).await?;
+        refuse_held(&room).await?;
         refuse_oversized(&room, &content, STICKER_EVENT_TYPE).await?;
         let content = Raw::new(&content)
             .map_err(AppError::other)?

@@ -413,6 +413,7 @@ pub enum TimelineUpdate {
         readers: Option<Box<MessageReaders>>,
     },
     PollSendFailed(PollAction),
+    SendHeld,
     EditUnsaved(MessageEdit),
     DeleteFailed,
 }
@@ -443,6 +444,7 @@ impl TimelineUpdate {
             Self::SourceLocated { .. } => "SourceLocated",
             Self::ReadersLocated { .. } => "ReadersLocated",
             Self::PollSendFailed(_) => "PollSendFailed",
+            Self::SendHeld => "SendHeld",
             Self::EditUnsaved(_) => "EditUnsaved",
             Self::DeleteFailed => "DeleteFailed",
         }

@@ -302,6 +302,7 @@ fn failure_message(error: &AppError) -> UserMessage {
             UserMessage::about(UserMessageKind::CaptionTooLong, &oversize.shorten_by())
         }
         AppError::SendNotAllowed => UserMessage::new(UserMessageKind::SendNotAllowed),
+        AppError::SendHeld => UserMessage::new(UserMessageKind::SendHeld),
         AppError::Io(_) => UserMessage::new(UserMessageKind::AttachmentUnreadable),
         _ => UserMessage::new(UserMessageKind::SendAttachmentFailed),
     }

@@ -18,7 +18,7 @@ import { Actions } from "../../../../actions.slint";
 import { Composer, FocusHome, FocusRegion, Overlays, Polls, Reactions, Shell } from "../../../../local.slint";
 import { ComposerDraft, EditedMessage, ReplyDraft } from "../../../../types.slint";
 import { IdentityAlertView, RoomView, UnsentView, UpgradeView } from "../../../../views.slint";
-import { IdentityAlertKind, UpgradeLink } from "../../../../enums.slint";
+import { DraftOutcome, IdentityAlertKind, UpgradeLink } from "../../../../enums.slint";
 
 component OversizeBanner inherits Rectangle {
     in property <bool> saving;
@@ -34,6 +34,23 @@ component OversizeBanner inherits Rectangle {
             liveness: AccessibleLiveness.assertive;
             sender: root.saving ? @tr("Edit too long to save") : @tr("Too long to send");
             preview: @tr("Shorten it by about {}%", root.shorten-by);
+        }
+    }
+}
+
+component HeldBanner inherits Rectangle {
+    in property <bool> saving;
+
+    height: Metrics.reply-bar;
+    background: AppStyle.danger-background;
+
+    ComposerStrip {
+        ReplyQuote {
+            horizontal-stretch: 1;
+            accent: AppStyle.danger;
+            liveness: AccessibleLiveness.assertive;
+            sender: root.saving ? @tr("Edit not saved") : @tr("Not sent");
+            preview: root.saving ? @tr("Resolve the alert above to save it") : @tr("Resolve the alert above to send it");
         }
     }
 }
@@ -139,6 +156,7 @@ export component MessageInput inherits Rectangle {
     property <int> edits: field.edits;
     property <bool> field-focused: field.input-focused;
     property <int> shorten-by: 0;
+    property <bool> held;
 
     background: AppStyle.composer-gradient;
     height: field.height + root.surface-inset;
@@ -160,6 +178,7 @@ export component MessageInput inherits Rectangle {
     }
 
     changed room-id => {
+        root.held = false;
         root.keep-draft();
         root.restore-draft();
         root.report-activity();
@@ -188,6 +207,7 @@ export component MessageInput inherits Rectangle {
 
     changed message => {
         root.shorten-by = 0;
+        root.held = false;
     }
 
     changed field-focused => {
@@ -247,7 +267,8 @@ export component MessageInput inherits Rectangle {
             reply-preview: Composer.reply-preview,
         });
         root.shorten-by = verdict.shorten-by;
-        if !verdict.accepted {
+        root.held = verdict.outcome == DraftOutcome.held;
+        if verdict.outcome != DraftOutcome.accepted {
             return;
         }
         field.clear();
@@ -295,7 +316,8 @@ export component MessageInput inherits Rectangle {
             body: root.message,
         });
         root.shorten-by = verdict.shorten-by;
-        if verdict.accepted {
+        root.held = verdict.outcome == DraftOutcome.held;
+        if verdict.outcome == DraftOutcome.accepted {
             root.finish-edit();
         }
     }
@@ -590,6 +612,10 @@ export component MessageInput inherits Rectangle {
         if root.shorten-by > 0 && root.writable: OversizeBanner {
             saving: Composer.editing;
             shorten-by: root.shorten-by;
+        }
+
+        if root.held && IdentityAlertView.kind != IdentityAlertKind.none && root.writable: HeldBanner {
+            saving: Composer.editing;
         }
     }
 

@@ -86,6 +86,9 @@ export global UserMessages {
         if kind == UserMessageKind.send-not-allowed {
             return @tr("The room's permissions don't let you send that");
         }
+        if kind == UserMessageKind.send-held {
+            return @tr("Not sent. Resolve the alert above the message box first.");
+        }
         if kind == UserMessageKind.load-more-failed {
             return @tr("Failed to load more messages");
         }
