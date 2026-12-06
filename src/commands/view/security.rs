@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use crate::commands::messages::UserMessage;
 use crate::domain::auth::LoginMethod;
 use crate::domain::capabilities::AccountFacts;
-use crate::domain::encryption::{KeyStorage, Recovery, RecoveryKey, Standing};
+use crate::domain::encryption::{Attention, KeyStorage, Recovery, RecoveryKey, Standing};
 use crate::domain::sessions::{LogoutRisks, OwnSessions};
 use crate::domain::sync::ReauthReason;
 
@@ -14,6 +14,12 @@ pub struct EncryptionView {
     pub recovery: Recovery,
     pub key_storage: KeyStorage,
     pub dialog: Option<EncryptionDialog>,
+}
+
+impl EncryptionView {
+    pub fn attention(&self) -> Attention {
+        Attention::of(self.standing, self.recovery, self.key_storage)
+    }
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

@@ -86,6 +86,35 @@ impl Standing {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Attention {
+    #[default]
+    None,
+    Session,
+    SetUpRecovery,
+    EnterRecoveryKey,
+}
+
+impl Attention {
+    pub fn of(standing: Standing, recovery: Recovery, key_storage: KeyStorage) -> Self {
+        match standing {
+            Standing::Unverified | Standing::SetupRefused | Standing::SetupFailed => Self::Session,
+            Standing::Checking => Self::None,
+            Standing::Verified => Self::of_recovery(recovery, key_storage),
+        }
+    }
+
+    fn of_recovery(recovery: Recovery, key_storage: KeyStorage) -> Self {
+        match (recovery, key_storage) {
+            (Recovery::Incomplete, _) => Self::EnterRecoveryKey,
+            (Recovery::Off, KeyStorage::Allowed) => Self::SetUpRecovery,
+            (Recovery::Off, KeyStorage::TurnedOff) | (Recovery::On | Recovery::Unknown, _) => {
+                Self::None
+            }
+        }
+    }
+}
+
 redacted! {
     #[derive(Clone, PartialEq, Eq)]
     pub struct RecoveryKey(String) => "RecoveryKey([REDACTED])";

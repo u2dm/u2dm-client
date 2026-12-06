@@ -18,7 +18,7 @@ import {
     KeywordEntry,
     IgnoredPersonEntry,
 } from "./types.slint";
-import { AccountActivity, AccountRule, AccountStep, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionStanding, EncryptionStep, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, LoginActivity, LoginMethodKind, LoginPhase, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoomDefault, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPhase, VerifyOffer } from "./enums.slint";
+import { AccountActivity, AccountRule, AccountStep, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, LoginActivity, LoginMethodKind, LoginPhase, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoomDefault, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPhase, VerifyOffer } from "./enums.slint";
 
 export global LoginView {
     in property <LoginPhase> step: LoginPhase.loading;
@@ -565,9 +565,7 @@ export global CallView {
 export global EncryptionView {
     in property <bool> visible;
     in property <EncryptionStanding> standing: EncryptionStanding.checking;
-    out property <bool> needs-you: root.standing == EncryptionStanding.unverified
-        || root.standing == EncryptionStanding.setup-refused
-        || root.standing == EncryptionStanding.setup-failed;
+    in property <EncryptionAttention> attention: EncryptionAttention.none;
     in property <bool> verified-sessions;
     in property <RecoveryStatus> recovery: RecoveryStatus.unknown;
     in property <bool> key-storage-off;

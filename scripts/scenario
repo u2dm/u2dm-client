@@ -95,6 +95,7 @@ scenario_env() {
     encryption-recovery-key) echo 'U2DM_DEMO_ENCRYPTION=unverified,no-sessions,slow U2DM_DEMO_WINDOW=900x760' ;;
     encryption-new-account) echo 'U2DM_DEMO_ENCRYPTION=new-account,key-storage-off U2DM_DEMO_WINDOW=900x760' ;;
     encryption-setup-refused) echo 'U2DM_DEMO_ENCRYPTION=setup-refused U2DM_DEMO_WINDOW=900x760' ;;
+    encryption-recovery-cue) echo 'U2DM_DEMO_ENCRYPTION=recovery-incomplete U2DM_DEMO_WINDOW=900x760' ;;
     identity-reset)  echo 'U2DM_DEMO_ENCRYPTION=unverified,no-sessions,no-recovery U2DM_DEMO_WINDOW=900x760' ;;
     identity-reset-oauth) echo 'U2DM_DEMO_ENCRYPTION=unverified,no-sessions,no-recovery U2DM_DEMO_ACCOUNT=oauth U2DM_DEMO_WINDOW=900x760' ;;
     room-keys)       echo 'U2DM_DEMO_ENCRYPTION=slow U2DM_DEMO_WINDOW=900x760' ;;
@@ -1019,6 +1020,10 @@ scenario_steps() {
       echo 'sleep 3'
       echo '{"op":"use_recovery_key","key":"EsTk 7qXb 4Hsd N2Pw Lw3a mQ8R yZfJ 6uTe cHnV kB9o Xr5G wPq2"}'
       echo 'sleep 3' ;;
+    encryption-recovery-cue)
+      echo 'sleep 2'
+      echo '{"op":"open_settings"}'
+      echo 'sleep 1' ;;
     encryption-new-account)
       echo '{"op":"select_room","room_id":"!design:demo.local"}'
       echo 'sleep 3'
@@ -1397,6 +1402,7 @@ scenario_note() {
     message-shields) echo 'in !design, every shield a decrypted row can carry (photo chip and sticker included), three refused messages beside an unexplained one, one undecryptable message per key-missing cause, and your own warned and refused sends (shield, shield_reason, decryption_failure)' ;;
     identity-alerts) echo 'your own identity reset shows first; acknowledged, !design shows Jordan'"'"'s reset, and accepting it brings up Nadia'"'"'s (identity_alert)' ;;
     identity-held-sends) echo 'in !sarah a send waits behind Sarah'"'"'s lost verification and her sheet reads no longer verified (identity_alert, send_state)' ;;
+    encryption-recovery-cue) echo 'a verified session that lacks secrets its account'"'"'s recovery holds: Settings'"'"' Encryption link and the drawer'"'"'s Encryption row ask for the recovery key (encryption.attention enter-recovery-key)' ;;
     encryption-unverified) echo 'an unverified session: in !design a send is held and the banner reads session-unverified; another session verifies it through the encryption dialog, so the banner goes (encryption, identity_alert)' ;;
     encryption-recovery-key) echo 'an unverified session with no other session: a wrong recovery key is refused inline, the right one verifies it, slowly (encryption.step, encryption.error)' ;;
     encryption-new-account) echo 'an account without cross-signing: the session creates its identity, then sets up recovery with key storage turned off and shows the new key (encryption.recovery_key)' ;;
@@ -1540,6 +1546,7 @@ names() {
     call-unreceived call-unreceived-media call-poor-connection call-connection-lost call-reactions \
     notifications notifications-focused notifications-burst \
     encryption-unverified encryption-recovery-key encryption-new-account encryption-setup-refused \
+    encryption-recovery-cue \
     identity-reset identity-reset-oauth room-keys \
     account-sessions account-keyless-session account-password account-sso account-oauth account-limits \
     account-deactivate \

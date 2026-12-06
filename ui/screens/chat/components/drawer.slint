@@ -6,7 +6,7 @@ import { ClickArea } from "../../../components/a11y.slint";
 import { ModalHost } from "../../../components/overlay.slint";
 import { StateLayer } from "../../../components/state-layer.slint";
 import { AppStyle, Fonts, Glyph, IconSize, Metrics, Motion, Radius, Size, Space, Stroke, Weight } from "../../../theme.slint";
-import { ConnectionState } from "../../../enums.slint";
+import { ConnectionState, EncryptionAttention } from "../../../enums.slint";
 import { EncryptionView, SessionView } from "../../../views.slint";
 import { Actions } from "../../../actions.slint";
 import { Overlays } from "../../../local.slint";
@@ -78,6 +78,29 @@ export component Drawer inherits Rectangle {
     function dismiss() {
         root.open = false;
         root.accounts-expanded = false;
+    }
+
+    pure function encryption-icon(attention: EncryptionAttention) -> Icon {
+        if attention == EncryptionAttention.session {
+            return IconSet.ShieldAlert;
+        }
+        if attention == EncryptionAttention.set-up-recovery || attention == EncryptionAttention.enter-recovery-key {
+            return IconSet.ShieldKeyhole;
+        }
+        return IconSet.ShieldCheck;
+    }
+
+    pure function encryption-description(attention: EncryptionAttention) -> string {
+        if attention == EncryptionAttention.session {
+            return @tr("Encryption, this session needs your attention");
+        }
+        if attention == EncryptionAttention.set-up-recovery {
+            return @tr("Encryption, recovery isn't set up");
+        }
+        if attention == EncryptionAttention.enter-recovery-key {
+            return @tr("Encryption, enter your recovery key");
+        }
+        return @tr("Encryption");
     }
 
     pure function status-color(status: ConnectionState) -> color {
@@ -330,12 +353,10 @@ export component Drawer inherits Rectangle {
                     x: 0;
                     y: actions.content-height - 2 * self.height;
                     width: 100%;
-                    icon: EncryptionView.needs-you ? IconSet.ShieldAlert : IconSet.ShieldCheck;
-                    icon-tint: EncryptionView.needs-you ? AppStyle.warning : Palette.foreground;
+                    icon: root.encryption-icon(EncryptionView.attention);
+                    icon-tint: EncryptionView.attention == EncryptionAttention.none ? Palette.foreground : AppStyle.warning;
                     label: @tr("Encryption");
-                    description: EncryptionView.needs-you
-                        ? @tr("Encryption, this session needs your attention")
-                        : @tr("Encryption");
+                    description: root.encryption-description(EncryptionView.attention);
                     clicked => {
                         root.dismiss();
                         Actions.open-encryption();

@@ -67,6 +67,7 @@ const REMOVAL_SLINT: &str = "ui/screens/chat/components/removal.slint";
 const CREATE_ROOM_SLINT: &str = "ui/screens/chat/components/create-room.slint";
 const INVITE_PEOPLE_SLINT: &str = "ui/screens/chat/components/invite-people.slint";
 const SETTINGS_SLINT: &str = "ui/screens/chat/components/settings/settings.slint";
+const DRAWER_SLINT: &str = "ui/screens/chat/components/drawer.slint";
 const MAIN_SLINT: &str = "ui/main.slint";
 const LOCAL_SLINT: &str = "ui/local.slint";
 const OVERLAYS_GLOBAL: (&str, &str) = ("export global Overlays {", "\n}");
@@ -128,6 +129,8 @@ const ENUM_COVERAGE: &[EnumCoverage] = &[
     covers("IdentityAlertKind", IDENTITY_BANNER_SLINT, &["none"]),
     covers("EncryptionStanding", ENCRYPTION_SLINT, &[]),
     covers("RecoveryStatus", ENCRYPTION_SLINT, &[]),
+    covers("EncryptionAttention", DRAWER_SLINT, &[]),
+    covers("EncryptionAttention", SETTINGS_SLINT, &[]),
     covers("EncryptionStep", ENCRYPTION_SLINT, &[]),
     covers("EncryptionActivity", ENCRYPTION_SLINT, &["none"]),
     covers("AccountStep", ACCOUNT_SLINT, &[]),
@@ -176,6 +179,7 @@ const ENUM_TABLES: &[(&str, &str)] = &[
     ("IdentityAlertKind", "identity_alert_kinds"),
     ("EncryptionStanding", "encryption_standings"),
     ("RecoveryStatus", "recovery_statuses"),
+    ("EncryptionAttention", "encryption_attentions"),
     ("EncryptionStep", "encryption_steps"),
     ("EncryptionActivity", "encryption_activities"),
     ("AuthStage", "auth_stages"),

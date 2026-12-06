@@ -3,16 +3,16 @@ use crate::adapters::ui::schema::{
     account_activities, account_rules, account_steps, attachment_kinds, audio_kinds, auth_stages,
     call_device_kinds, call_device_statuses, call_device_troubles, call_layouts, child_accesses,
     clock_choices, connection_states, create_room_statuses, device_trusts, direct_chats,
-    downloaded_media_states, encryption_activities, encryption_standings, encryption_steps,
-    enum_names, identity_alert_kinds, identity_trusts, invite_answers, invite_kinds,
-    invitee_states, log_levels, login_activities, login_methods, login_phases, member_roles,
-    motion_choices, notify_modes, pending_moderations, people_search_statuses, presence_lines,
-    preview_kinds, readers_statuses, receipt_visibilities, recovery_statuses, removal_kinds,
-    room_accesses, room_classes, room_defaults, room_info_placements, room_kinds, room_memberships,
-    room_preview_statuses, room_scopes, roster_statuses, send_keys, setting_flags,
-    settings_layouts, settings_pages, shortcut_commands, source_encryptions, source_statuses,
-    space_index_statuses, theme_choices, upgrade_links, user_message_kinds, variant_named,
-    verify_offers,
+    downloaded_media_states, encryption_activities, encryption_attentions, encryption_standings,
+    encryption_steps, enum_names, identity_alert_kinds, identity_trusts, invite_answers,
+    invite_kinds, invitee_states, log_levels, login_activities, login_methods, login_phases,
+    member_roles, motion_choices, notify_modes, pending_moderations, people_search_statuses,
+    presence_lines, preview_kinds, readers_statuses, receipt_visibilities, recovery_statuses,
+    removal_kinds, room_accesses, room_classes, room_defaults, room_info_placements, room_kinds,
+    room_memberships, room_preview_statuses, room_scopes, roster_statuses, send_keys,
+    setting_flags, settings_layouts, settings_pages, shortcut_commands, source_encryptions,
+    source_statuses, space_index_statuses, theme_choices, upgrade_links, user_message_kinds,
+    variant_named, verify_offers,
 };
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
@@ -26,7 +26,7 @@ use crate::commands::view::{
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
 use crate::domain::departure::RemovalKind;
-use crate::domain::encryption::{Recovery, Standing};
+use crate::domain::encryption::{Attention, Recovery, Standing};
 use crate::domain::invite::InviteKind;
 use crate::domain::media::AudioKind;
 use crate::domain::message::MessagePreviewKind;
@@ -79,6 +79,7 @@ presence_lines!(enum_names val presence_line PresenceLine;);
 identity_alert_kinds!(enum_names val identity_alert_kind IdentityAlertKind;);
 encryption_standings!(enum_names val encryption_standing Standing;);
 recovery_statuses!(enum_names val recovery_status Recovery;);
+encryption_attentions!(enum_names val encryption_attention Attention;);
 encryption_steps!(enum_names ref encryption_step EncryptionStep;);
 encryption_activities!(enum_names val encryption_activity EncryptionActivity;);
 auth_stages!(enum_names val auth_stage AuthStage;);

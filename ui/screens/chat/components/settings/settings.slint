@@ -7,7 +7,7 @@ import { MenuScroll } from "../../../../components/menu.slint";
 import { SearchField } from "../../../../components/search-field.slint";
 import { FixedDialogCard, ModalHost } from "../../../../components/overlay.slint";
 import { StateLayer } from "../../../../components/state-layer.slint";
-import { SettingKey, SettingsLayout, SettingsPage } from "../../../../enums.slint";
+import { EncryptionAttention, SettingKey, SettingsLayout, SettingsPage } from "../../../../enums.slint";
 import { AboutView, AppearanceView, EncryptionView, SettingsView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { SettingsWords } from "../../../../messages.slint";
@@ -481,6 +481,7 @@ component SettingsNavRow inherits Rectangle {
     in property <Icon> icon;
     in property <color> icon-tint: AppStyle.foreground-muted;
     in property <string> label;
+    in property <string> spoken;
     in property <string> description;
     in property <string> detail;
     in property <bool> selected;
@@ -506,7 +507,7 @@ component SettingsNavRow inherits Rectangle {
         focusable: false;
         roving-focus: root.roving-focus;
         ring-radius: root.border-radius;
-        label: root.label;
+        label: root.spoken != "" ? root.spoken : root.label;
         selected: root.selected;
         index: root.index;
         accessible-description: root.description != "" ? root.description : root.detail;
@@ -583,9 +584,30 @@ component SettingsNav inherits Rectangle {
     property <length> pitch: root.row-height + Space.xs;
     property <length> gap: Space.lg;
     property <string> account-label: @tr("Account and sessions");
-    property <string> encryption-label: EncryptionView.needs-you
-        ? @tr("Encryption, this session needs your attention")
-        : @tr("Encryption");
+    property <string> encryption-label: root.encryption-words(EncryptionView.attention);
+
+    pure function encryption-words(attention: EncryptionAttention) -> string {
+        if attention == EncryptionAttention.session {
+            return @tr("Encryption, this session needs your attention");
+        }
+        if attention == EncryptionAttention.set-up-recovery {
+            return @tr("Encryption, recovery isn't set up");
+        }
+        if attention == EncryptionAttention.enter-recovery-key {
+            return @tr("Encryption, enter your recovery key");
+        }
+        return @tr("Encryption");
+    }
+
+    pure function encryption-icon(attention: EncryptionAttention) -> Icon {
+        if attention == EncryptionAttention.session {
+            return IconSet.ShieldAlert;
+        }
+        if attention == EncryptionAttention.set-up-recovery || attention == EncryptionAttention.enter-recovery-key {
+            return IconSet.ShieldKeyhole;
+        }
+        return IconSet.ShieldCheck;
+    }
 
     public function take-focus(ring: bool) {
         if root.searching {
@@ -797,9 +819,10 @@ component SettingsNav inherits Rectangle {
 
             SettingsNavRow {
                 height: root.row-height;
-                icon: EncryptionView.needs-you ? IconSet.ShieldAlert : IconSet.ShieldCheck;
-                icon-tint: EncryptionView.needs-you ? AppStyle.warning : AppStyle.foreground-muted;
-                label: root.encryption-label;
+                icon: root.encryption-icon(EncryptionView.attention);
+                icon-tint: EncryptionView.attention == EncryptionAttention.none ? AppStyle.foreground-muted : AppStyle.warning;
+                label: @tr("Encryption");
+                spoken: root.encryption-label;
                 description: @tr("Opens its own dialog");
                 index: root.encryption;
                 roving-focus: keys.has-focus && keys.cursor == root.encryption;

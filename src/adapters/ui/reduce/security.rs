@@ -76,6 +76,7 @@ pub(super) fn apply_encryption(
     w.set_encryption_standing(view.standing);
     w.set_bool(BoolProp::EncryptionVerifiedSessions, view.verified_sessions);
     w.set_encryption_recovery(view.recovery);
+    w.set_encryption_attention(view.attention());
     w.set_bool(
         BoolProp::EncryptionKeyStorageOff,
         view.key_storage == KeyStorage::TurnedOff,

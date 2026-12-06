@@ -762,6 +762,8 @@ macro_rules! enum_props {
             EncryptionView "EncryptionView" "standing" set_standing get_standing;
         EncryptionRecovery set_encryption_recovery(Recovery)
             EncryptionView "EncryptionView" "recovery" set_recovery get_recovery;
+        EncryptionAttention set_encryption_attention(Attention)
+            EncryptionView "EncryptionView" "attention" set_attention get_attention;
         EncryptionStep set_encryption_step(&EncryptionStep)
             EncryptionView "EncryptionView" "step" set_step get_step;
         EncryptionActivity set_encryption_activity(EncryptionActivity)
@@ -1127,6 +1129,7 @@ macro_rules! slint_enums {
             identity_alert_kinds IdentityAlertKind IdentityAlertKind;
             encryption_standings Standing EncryptionStanding;
             recovery_statuses Recovery RecoveryStatus;
+            encryption_attentions Attention EncryptionAttention;
             encryption_steps EncryptionStep EncryptionStep;
             encryption_activities EncryptionActivity EncryptionActivity;
             auth_stages AuthStage AuthStage;
@@ -1735,6 +1738,16 @@ macro_rules! recovery_statuses {
     } };
 }
 pub(crate) use recovery_statuses;
+
+macro_rules! encryption_attentions {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        None             None             "none";
+        Session          Session          "session";
+        SetUpRecovery    SetUpRecovery    "set-up-recovery";
+        EnterRecoveryKey EnterRecoveryKey "enter-recovery-key";
+    } };
+}
+pub(crate) use encryption_attentions;
 
 macro_rules! encryption_steps {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

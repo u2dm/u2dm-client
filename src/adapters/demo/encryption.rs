@@ -35,6 +35,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "with unverified and no-sessions nothing can verify this session; verified, the dialog offers Set up recovery",
         },
         Flag {
+            value: "recovery-incomplete",
+            effect: "this session is verified but lacks secrets the account's recovery holds, as after a verification by a session without the backup key",
+            note: "the drawer's Encryption row and Settings' Encryption link ask for the recovery key; the right key turns recovery on",
+        },
+        Flag {
             value: "new-account",
             effect: "the account has no cross-signing identity, so the session creates one 2s after login",
             note: "it then reads verified with recovery off",
@@ -105,6 +110,7 @@ pub struct Scenario {
     unverified: bool,
     no_sessions: bool,
     no_recovery: bool,
+    recovery_incomplete: bool,
     new_account: bool,
     setup_refused: bool,
     setup_fails: bool,
@@ -126,6 +132,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "unverified" => scenario.unverified = true,
         "no-sessions" => scenario.no_sessions = true,
         "no-recovery" => scenario.no_recovery = true,
+        "recovery-incomplete" => scenario.recovery_incomplete = true,
         "new-account" => scenario.new_account = true,
         "setup-refused" => scenario.setup_refused = true,
         "setup-fails" => scenario.setup_fails = true,
@@ -154,7 +161,7 @@ impl Scenario {
         };
         let recovery = if self.no_recovery || self.lacks_identity() {
             Recovery::Off
-        } else if trust == SessionTrust::Unverified {
+        } else if trust == SessionTrust::Unverified || self.recovery_incomplete {
             Recovery::Incomplete
         } else {
             Recovery::On

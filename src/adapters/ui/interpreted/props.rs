@@ -37,7 +37,7 @@ use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
 use crate::domain::call::video::ScreenRefusal;
 use crate::domain::departure::RemovalKind;
-use crate::domain::encryption::{Recovery, Standing};
+use crate::domain::encryption::{Attention, Recovery, Standing};
 use crate::domain::invite::InviteKind;
 use crate::domain::media::AudioKind;
 use crate::domain::message::MessagePreviewKind;
