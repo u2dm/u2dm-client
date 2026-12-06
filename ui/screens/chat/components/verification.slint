@@ -415,6 +415,35 @@ export component VerificationDialog inherits ModalHost {
             }
         }
 
+        if VerificationView.step == VerificationPhase.done-session-only: VerticalLayout {
+            spacing: Space.xl;
+
+            Verdict {
+                icon: IconSet.ShieldAlert;
+                tint: AppStyle.warning;
+                surface: AppStyle.well;
+                title: @tr("Only their session was checked");
+            }
+
+            DialogNote {
+                text: @tr("{} answered from a session that doesn't trust their own identity, so their identity isn't verified. Ask them to verify that session first, then verify them again.", VerificationView.sender);
+            }
+
+            AppButton {
+                property <int> reclaims: root.reclaimed-steps;
+                changed reclaims => {
+                    self.take-focus();
+                }
+                above-modal: true;
+                topmost: true;
+                text: @tr("Close");
+                filled: false;
+                clicked => {
+                    Actions.dismiss-verification();
+                }
+            }
+        }
+
         if VerificationView.step == VerificationPhase.cancelled: VerticalLayout {
             spacing: Space.xl;
 

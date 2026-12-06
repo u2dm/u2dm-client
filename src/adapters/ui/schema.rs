@@ -1243,6 +1243,7 @@ macro_rules! verification_phases {
         Emojis     Emojis     "emojis";
         Confirming Confirming "confirming";
         Done       Done       "done";
+        DoneSessionOnly DoneSessionOnly "done-session-only";
         Cancelled  Cancelled  "cancelled";
     } };
 }
@@ -1371,6 +1372,9 @@ macro_rules! user_message_kinds {
         VerificationAcceptedElsewhere VerificationAcceptedElsewhere "verification-accepted-elsewhere";
         VerificationFailed        VerificationFailed      "verification-failed";
         VerificationRequestFailed VerificationRequestFailed "verification-request-failed";
+        VerificationRefusedCannotSign VerificationRefusedCannotSign "verification-refused-cannot-sign";
+        VerificationRefusedNoIdentity VerificationRefusedNoIdentity "verification-refused-no-identity";
+        VerificationRefusedIdentityUnknown VerificationRefusedIdentityUnknown "verification-refused-identity-unknown";
         RecoveryKeyWrong          RecoveryKeyWrong        "recovery-key-wrong";
         RecoveryKeyFailed         RecoveryKeyFailed       "recovery-key-failed";
         RecoverySetupFailed       RecoverySetupFailed     "recovery-setup-failed";

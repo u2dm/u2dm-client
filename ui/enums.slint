@@ -48,6 +48,7 @@ export enum VerificationPhase {
     emojis,
     confirming,
     done,
+    done-session-only,
     cancelled,
 }
 
@@ -170,6 +171,9 @@ export enum UserMessageKind {
     verification-accepted-elsewhere,
     verification-failed,
     verification-request-failed,
+    verification-refused-cannot-sign,
+    verification-refused-no-identity,
+    verification-refused-identity-unknown,
     recovery-key-wrong,
     recovery-key-failed,
     recovery-setup-failed,

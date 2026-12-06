@@ -13,7 +13,7 @@ use crate::adapters::demo::{account, data, encryption, identity, user_info, veri
 use crate::domain::capabilities::{AccountFacts, AccountPage};
 use crate::domain::encryption::{
     AccountEncryption, IdentityOutcome, KeyImport, KeyPassphrase, Recovery, RecoveryAttempt,
-    RecoveryKey, RecoverySetup,
+    RecoveryKey, RecoverySetup, SessionTrust,
 };
 use crate::domain::identity::{OwnIdentity, RoomAlert};
 use crate::domain::link::LauncherSafeUrl;
@@ -378,7 +378,8 @@ impl VerificationPort for DemoAuthed {
         if let Some(demo) = verification::requested() {
             verification::wait_for_request().await;
             self.sas_started.store(false, Ordering::Relaxed);
-            self.emit_verification(verification::request(demo));
+            let session_verified = self.encryption.state().trust == SessionTrust::Verified;
+            self.emit_verification(verification::arrival(demo, session_verified));
 
             if demo.times_out {
                 verification::wait_for_request().await;
@@ -510,7 +511,7 @@ impl VerificationPort for DemoAuthed {
         }
         self.emit_verification(VerificationEvent::Confirming);
         verification::pause().await;
-        self.emit_verification(VerificationEvent::Done);
+        self.emit_verification(verification::ending(demo));
         Ok(())
     }
 

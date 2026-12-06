@@ -1,4 +1,5 @@
 mod flow;
+mod refusal;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +16,7 @@ use matrix_sdk::{Client, Room};
 use tokio::sync::{Mutex, mpsc};
 
 use self::flow::{is_settled, run_verification};
+use self::refusal::{refusal_of, signs_identities};
 use super::session::{ClientHandle, SessionResource};
 use super::user_info::{own_user, parse_user};
 use crate::domain::user_info::UserId;
@@ -112,6 +114,10 @@ async fn listen_for_verification(
             continue;
         }
 
+        if declined(client, &request, &verification_tx).await {
+            continue;
+        }
+
         *verification_request.lock().await = Some(request.clone());
 
         verification_tx.send(announcement(&request, sender)).ok();
@@ -130,6 +136,28 @@ async fn listen_for_verification(
     }
 
     Ok(())
+}
+
+async fn declined(
+    client: &Client,
+    request: &VerificationRequest,
+    verification_tx: &mpsc::UnboundedSender<VerificationEvent>,
+) -> bool {
+    let Some(refusal) = refusal_of(client, request).await else {
+        return false;
+    };
+    let sender = request.other_user_id().to_string();
+    tracing::info!(
+        %sender,
+        flow_id = %request.flow_id(),
+        ?refusal,
+        "declining a verification request that could verify only a device"
+    );
+    request.cancel().await.ok();
+    verification_tx
+        .send(VerificationEvent::Refused { sender, refusal })
+        .ok();
+    true
 }
 
 fn announcement(request: &VerificationRequest, sender: String) -> VerificationEvent {
@@ -187,13 +215,9 @@ async fn verify_user(
     let queue = request_queue(verification_request, outgoing).await?;
     let user = parse_user(user_id)?;
     let encryption = client.encryption();
-    let can_sign = encryption
-        .cross_signing_status()
-        .await
-        .is_some_and(|status| status.has_user_signing);
-    if !can_sign {
+    if !signs_identities(client).await {
         return Err(AppError::Other(
-            "this session holds no user-signing key, so it cannot verify anyone".into(),
+            "this session cannot sign identities: it lacks the user-signing key or does not trust its own identity".into(),
         ));
     }
     let room = client.get_dm_room(&user).ok_or_else(|| {

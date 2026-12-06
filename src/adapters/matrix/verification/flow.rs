@@ -92,9 +92,47 @@ async fn drive_flow(
 
     match end {
         FlowEnd::Done => {
-            tx.send(VerificationEvent::Done).ok();
+            tx.send(done_event(request, sas_verification).await).ok();
         }
         FlowEnd::Cancelled(reason) => send_cancelled(tx, told_to_the_asker(reason, request)),
+    }
+}
+
+async fn done_event(
+    request: &VerificationRequest,
+    sas_verification: &Mutex<Option<SasVerification>>,
+) -> VerificationEvent {
+    if request.is_self_verification() || verified_their_identity(request, sas_verification).await {
+        return VerificationEvent::Done;
+    }
+    tracing::warn!(
+        user = %request.other_user_id(),
+        "the verification checked only their session: their side sent no master key to compare"
+    );
+    VerificationEvent::DoneSessionOnly
+}
+
+async fn verified_their_identity(
+    request: &VerificationRequest,
+    sas_verification: &Mutex<Option<SasVerification>>,
+) -> bool {
+    let Some(sas) = sas_verification.lock().await.clone() else {
+        return true;
+    };
+    match sas.state() {
+        SasState::Done {
+            verified_identities,
+            ..
+        } => verified_identities
+            .iter()
+            .any(|identity| identity.user_id() == request.other_user_id()),
+        state => {
+            tracing::debug!(
+                state = sas_state_name(&state),
+                "the request finished before its SAS; counting their identity as verified"
+            );
+            true
+        }
     }
 }
 

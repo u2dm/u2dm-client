@@ -253,6 +253,10 @@ fn apply_verification_flow(w: &impl UiProps, event: &DomainVerificationEvent) {
         DomainVerificationEvent::Done => {
             w.set_verification_phase(VerifyStep::Done);
         }
+        DomainVerificationEvent::DoneSessionOnly => {
+            w.set_verification_phase(VerifyStep::DoneSessionOnly);
+        }
+        DomainVerificationEvent::Refused { .. } => {}
         DomainVerificationEvent::Cancelled(reason) => {
             w.set_verification_phase(VerifyStep::Cancelled);
             w.set_message(

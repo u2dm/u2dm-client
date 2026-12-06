@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use super::catalog::{Flag, Scenarios};
-use crate::domain::verification::{VerificationEmoji, VerificationEvent};
+use crate::domain::verification::{VerificationEmoji, VerificationEvent, VerificationRefusal};
 
 const ENV_VAR: &str = "U2DM_DEMO_VERIFY";
 
@@ -44,6 +44,21 @@ pub const CATALOG: Scenarios = Scenarios {
             effect: "nobody answers and the request cancels itself",
             note: "",
         },
+        Flag {
+            value: "refused-cannot-sign",
+            effect: "the request from @sarah:matrix.org is declined because this session cannot sign identities",
+            note: "a toast says so and no dialog opens; other refuses the same way while U2DM_DEMO_ENCRYPTION leaves this session unverified",
+        },
+        Flag {
+            value: "refused-no-identity",
+            effect: "the request from @sarah:matrix.org is declined because she has no cross-signing identity",
+            note: "a toast says so and no dialog opens",
+        },
+        Flag {
+            value: "session-only",
+            effect: "the flow from @sarah:matrix.org ends having checked only her session, not her identity",
+            note: "the dialog's last step says to ask her to verify that session first",
+        },
     ],
     notes: &["the request arrives 3s after the chat opens; each action pauses 900ms"],
 };
@@ -70,10 +85,19 @@ pub enum FailingStep {
     Reject,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Ending {
+    #[default]
+    Verified,
+    SessionOnly,
+}
+
 pub struct VerificationDemo {
     pub is_self: bool,
     pub times_out: bool,
     pub fails: FailingStep,
+    refusal: Option<VerificationRefusal>,
+    ending: Ending,
 }
 
 impl Default for VerificationDemo {
@@ -82,6 +106,8 @@ impl Default for VerificationDemo {
             is_self: true,
             times_out: false,
             fails: FailingStep::None,
+            refusal: None,
+            ending: Ending::Verified,
         }
     }
 }
@@ -113,6 +139,21 @@ fn from_env() -> Option<VerificationDemo> {
             times_out: true,
             ..VerificationDemo::default()
         },
+        "refused-cannot-sign" => VerificationDemo {
+            is_self: false,
+            refusal: Some(VerificationRefusal::CannotSign),
+            ..VerificationDemo::default()
+        },
+        "refused-no-identity" => VerificationDemo {
+            is_self: false,
+            refusal: Some(VerificationRefusal::NoIdentity),
+            ..VerificationDemo::default()
+        },
+        "session-only" => VerificationDemo {
+            is_self: false,
+            ending: Ending::SessionOnly,
+            ..VerificationDemo::default()
+        },
         _ => VerificationDemo::default(),
     };
     announce(&demo);
@@ -132,10 +173,31 @@ fn announce(demo: &VerificationDemo) {
     }
 }
 
-pub fn request(demo: &VerificationDemo) -> VerificationEvent {
+pub fn arrival(demo: &VerificationDemo, session_verified: bool) -> VerificationEvent {
+    let refusal = match demo.refusal {
+        None if !demo.is_self && !session_verified => Some(VerificationRefusal::CannotSign),
+        refusal => refusal,
+    };
+    if let Some(refusal) = refusal {
+        tracing::info!(
+            ?refusal,
+            "demo mode: declining the request as the adapter would"
+        );
+        return VerificationEvent::Refused {
+            sender: SENDER.to_owned(),
+            refusal,
+        };
+    }
     VerificationEvent::Requested {
         sender: SENDER.to_owned(),
         is_self: demo.is_self,
+    }
+}
+
+pub fn ending(demo: &VerificationDemo) -> VerificationEvent {
+    match demo.ending {
+        Ending::Verified => VerificationEvent::Done,
+        Ending::SessionOnly => VerificationEvent::DoneSessionOnly,
     }
 }
 

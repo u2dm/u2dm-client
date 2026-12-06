@@ -338,6 +338,15 @@ export global UserMessages {
         if kind == UserMessageKind.verification-request-failed {
             return @tr("Could not ask your other sessions to verify this one. Please try again.");
         }
+        if kind == UserMessageKind.verification-refused-cannot-sign {
+            return @tr("Declined a verification request from {}: this session can't verify people until it's verified itself.", detail);
+        }
+        if kind == UserMessageKind.verification-refused-no-identity {
+            return @tr("Declined a verification request from {}: they haven't set up cross-signing, so only one of their sessions could be checked.", detail);
+        }
+        if kind == UserMessageKind.verification-refused-identity-unknown {
+            return @tr("Declined a verification request from {}: U2DM couldn't look up their identity. Ask them to try again.", detail);
+        }
         if kind == UserMessageKind.recovery-key-wrong {
             return @tr("That recovery key or passphrase is not the one for your account.");
         }

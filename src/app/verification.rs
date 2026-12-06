@@ -4,10 +4,12 @@ use tokio::sync::mpsc;
 
 use super::event::AppEvent;
 use super::input::EventSender;
+use super::show_toast;
 use super::task_group::TaskGroup;
 use crate::commands::effects::{Effect, VerificationActivity, VerificationUpdate};
 use crate::commands::messages::{UserMessage, UserMessageKind};
-use crate::domain::verification::VerificationEvent;
+use crate::commands::view::Toast;
+use crate::domain::verification::{VerificationEvent, VerificationRefusal};
 use crate::error::Result;
 use crate::ports::matrix::VerificationPort;
 use crate::ports::output::AppOutputPort;
@@ -56,14 +58,25 @@ enum FlowState {
 }
 
 impl FlowState {
-    fn of(event: &VerificationEvent) -> Self {
+    fn of(event: &VerificationEvent) -> Option<Self> {
         match event {
             VerificationEvent::Requested { .. }
             | VerificationEvent::RequestSent { .. }
             | VerificationEvent::Emojis(_)
-            | VerificationEvent::Confirming => Self::Active,
-            VerificationEvent::Done | VerificationEvent::Cancelled(_) => Self::Terminal,
+            | VerificationEvent::Confirming => Some(Self::Active),
+            VerificationEvent::Done
+            | VerificationEvent::DoneSessionOnly
+            | VerificationEvent::Cancelled(_) => Some(Self::Terminal),
+            VerificationEvent::Refused { .. } => None,
         }
+    }
+}
+
+fn refusal_message(refusal: VerificationRefusal) -> UserMessageKind {
+    match refusal {
+        VerificationRefusal::CannotSign => UserMessageKind::VerificationRefusedCannotSign,
+        VerificationRefusal::NoIdentity => UserMessageKind::VerificationRefusedNoIdentity,
+        VerificationRefusal::IdentityUnknown => UserMessageKind::VerificationRefusedIdentityUnknown,
     }
 }
 
@@ -125,8 +138,14 @@ impl VerificationController {
     }
 
     pub(super) async fn flow_advanced(&mut self, event: VerificationEvent) {
-        self.flow = FlowState::of(&event);
-        self.emit(VerificationUpdate::Flow(event)).await;
+        if let VerificationEvent::Refused { sender, refusal } = &event {
+            let message = UserMessage::about(refusal_message(*refusal), sender);
+            show_toast(self.output.as_ref(), Toast::Error(message));
+        }
+        if let Some(flow) = FlowState::of(&event) {
+            self.flow = flow;
+            self.emit(VerificationUpdate::Flow(event)).await;
+        }
     }
 
     pub(super) async fn action_failed(&self, failure: UserMessageKind) {

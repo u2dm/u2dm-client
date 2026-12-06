@@ -25,6 +25,8 @@ scenario_env() {
     login-no-sliding-sync) echo 'U2DM_DEMO_LOGIN=password U2DM_DEMO_SYNC=no-sliding-sync' ;;
     sync-unsupported) echo 'U2DM_DEMO_SYNC=no-sliding-sync' ;;
     verify-self)     echo 'U2DM_DEMO_VERIFY=self' ;;
+    verify-refused)  echo 'U2DM_DEMO_VERIFY=other U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
+    verify-session-only) echo 'U2DM_DEMO_VERIFY=session-only U2DM_DEMO_WINDOW=900x760' ;;
     audio-track)     echo 'U2DM_DEMO_AUDIO=silent,slow' ;;
     voice-notes)     echo 'U2DM_DEMO_AUDIO=silent' ;;
     delivery-marks)  echo 'U2DM_DEMO_RECEIPTS=late,crowd,seen' ;;
@@ -1314,6 +1316,14 @@ scenario_steps() {
     sync-unsupported)
       echo 'sleep 2'
       echo '{"op":"dismiss_toast"}' ;;
+    verify-refused)
+      echo 'sleep 5' ;;
+    verify-session-only)
+      echo 'sleep 5'
+      echo '{"op":"accept_verification"}'
+      echo 'sleep 2'
+      echo '{"op":"confirm_verification"}'
+      echo 'sleep 3' ;;
     login-oauth|verify-self|identity-diverged)
       : ;;
   esac
@@ -1336,6 +1346,8 @@ scenario_note() {
     login-no-sliding-sync) echo 'the homeserver offers no sliding sync, so the server check stays on the homeserver step with sliding-sync-unsupported' ;;
     sync-unsupported) echo 'a restored session whose homeserver refuses sliding sync every 4s: the drawer status stays sliding-sync-unsupported, and the toast, dismissed, does not come back' ;;
     verify-self)     echo 'a scripted SAS verification arriving 3s after the chat opens' ;;
+    verify-refused)  echo 'another person asks to verify while this session is unverified: declined with no dialog, toast verification-refused-cannot-sign' ;;
+    verify-session-only) echo 'a person answers from a session that does not trust their identity: the dialog ends on Only their session was checked (shot.png)' ;;
     audio-track)     echo 'a track downloads slowly, starts playing, and keeps playing after switching rooms' ;;
     voice-notes)     echo 'a voice note advances to the next one, whose download then fails' ;;
     delivery-marks)  echo 'read marks arrive as Sets, a crowd has read the newest, and a sent text turns read live' ;;
@@ -1520,7 +1532,7 @@ check_window() {
 names() {
   printf '%s\n' unread-anchor all-unread unread-unresolved reactions-late sticker-trickle jump-to-reply \
     pinned-bar media-failures compact-layout login-oauth logout-left-behind identity-diverged \
-    login-no-sliding-sync sync-unsupported verify-self \
+    login-no-sliding-sync sync-unsupported verify-self verify-refused verify-session-only \
     audio-track voice-notes delivery-marks \
     space-index polls poll-edits room-info room-leave room-info-failures room-info-pane room-menu room-menu-leave \
     room-menu-failures room-log user-info user-info-failures user-dm user-dm-start user-dm-failures user-sessions \
