@@ -216,7 +216,6 @@ component OwnSessionRow inherits Rectangle {
         && (AccountView.activity == AccountActivity.signing-out
             || AccountView.step == AccountStep.authenticating);
     property <string> shown-name: root.session.name != "" ? root.session.name : root.session.device-id;
-    property <bool> verified: root.session.trust == DeviceTrust.verified;
 
     pure function seen-line(session: UserDeviceEntry) -> string {
         if session.last-seen != "" && session.ip != "" {
@@ -228,9 +227,49 @@ component OwnSessionRow inherits Rectangle {
         return session.device-id;
     }
 
+    pure function trust-label(trust: DeviceTrust) -> string {
+        if trust == DeviceTrust.verified {
+            return @tr("Verified");
+        }
+        if trust == DeviceTrust.no-keys {
+            return @tr("Doesn't use encryption");
+        }
+        return @tr("Not verified");
+    }
+
+    pure function trust-icon(trust: DeviceTrust) -> Icon {
+        if trust == DeviceTrust.verified {
+            return IconSet.ShieldCheck;
+        }
+        if trust == DeviceTrust.no-keys {
+            return IconSet.ShieldOff;
+        }
+        return IconSet.ShieldAlert;
+    }
+
+    pure function trust-tint(trust: DeviceTrust) -> color {
+        if trust == DeviceTrust.verified {
+            return AppStyle.accent-on-surface;
+        }
+        if trust == DeviceTrust.no-keys {
+            return AppStyle.foreground-muted;
+        }
+        return AppStyle.warning;
+    }
+
+    pure function status-line(session: UserDeviceEntry) -> string {
+        if session.trust == DeviceTrust.verified {
+            return root.seen-line(session);
+        }
+        if session.trust == DeviceTrust.no-keys {
+            return @tr("Doesn't use encryption · {}", root.seen-line(session));
+        }
+        return @tr("Not verified · {}", root.seen-line(session));
+    }
+
     height: body.preferred-height;
     accessible-role: groupbox;
-    accessible-label: @tr("Session {}, {}: {}", root.shown-name, root.session.device-id, root.verified ? @tr("Verified") : @tr("Not verified"));
+    accessible-label: @tr("Session {}, {}: {}", root.shown-name, root.session.device-id, root.trust-label(root.session.trust));
 
     body := VerticalLayout {
         padding-top: Space.md;
@@ -242,9 +281,9 @@ component OwnSessionRow inherits Rectangle {
 
             IconDisplay {
                 cross-axis-self-alignment: center;
-                icon: root.verified ? IconSet.ShieldCheck : IconSet.ShieldAlert;
+                icon: root.trust-icon(root.session.trust);
                 size: IconSize.md;
-                stroke: root.verified ? AppStyle.accent-on-surface : AppStyle.warning;
+                stroke: root.trust-tint(root.session.trust);
             }
 
             VerticalLayout {
@@ -259,9 +298,7 @@ component OwnSessionRow inherits Rectangle {
                 }
 
                 Text {
-                    text: root.verified
-                        ? root.seen-line(root.session)
-                        : @tr("Not verified · {}", root.seen-line(root.session));
+                    text: root.status-line(root.session);
                     font-size: Fonts.caption;
                     color: AppStyle.foreground-muted;
                     wrap: word-wrap;

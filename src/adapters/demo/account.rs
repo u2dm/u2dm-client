@@ -86,6 +86,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "with U2DM_DEMO_ENCRYPTION=no-recovery, Log Out warns that the room keys are lost",
         },
         Flag {
+            value: "keyless-session",
+            effect: "adds a bot session that never uploaded encryption keys, which reads Doesn't use encryption",
+            note: "with last-session, Log Out still warns: a session without keys cannot keep the room keys",
+        },
+        Flag {
             value: "unsent",
             effect: "Log Out finds two messages still waiting in the send queue and warns",
             note: "",
@@ -147,6 +152,7 @@ pub struct Scenario {
     profile_managed: bool,
     pub forgets_rooms: bool,
     last_session: bool,
+    keyless_session: bool,
     unsent: bool,
     pub weak_password: bool,
     slow: bool,
@@ -171,6 +177,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "profile-managed" => scenario.profile_managed = true,
         "forgets-rooms" => scenario.forgets_rooms = true,
         "last-session" => scenario.last_session = true,
+        "keyless-session" => scenario.keyless_session = true,
         "unsent" => scenario.unsent = true,
         "weak-password" => scenario.weak_password = true,
         "slow" => scenario.slow = true,
@@ -272,11 +279,16 @@ pub struct AccountBook {
 
 impl Default for AccountBook {
     fn default() -> Self {
-        let others = if scenario().last_session {
+        let scenario = scenario();
+        let now = unix_now_ms();
+        let mut others = if scenario.last_session {
             Vec::new()
         } else {
-            initial_sessions(unix_now_ms())
+            initial_sessions(now)
         };
+        if scenario.keyless_session {
+            others.push(keyless_session(now));
+        }
         Self {
             others: Mutex::new(others),
             this_name: Mutex::new(Some(THIS_SESSION_NAME.to_owned())),
@@ -311,6 +323,23 @@ fn initial_sessions(now: u64) -> Vec<OwnSession> {
             trust: DeviceTrust::NotSignedByOwner,
         },
     ]
+}
+
+fn keyless_session(now: u64) -> OwnSession {
+    OwnSession {
+        device_id: "NIOBOT".to_owned(),
+        name: Some("Reminder bot".to_owned()),
+        last_seen_ms: Some(now.saturating_sub(3 * HOUR_MS)),
+        last_seen_ip: Some("203.0.113.42".to_owned()),
+        trust: DeviceTrust::NoKeys,
+    }
+}
+
+fn holds_room_keys(session: &OwnSession) -> bool {
+    matches!(
+        session.trust,
+        DeviceTrust::Verified | DeviceTrust::SignedByOwner
+    )
 }
 
 impl AccountBook {
@@ -363,7 +392,10 @@ impl AccountBook {
     }
 
     pub fn logout_risks(&self, keys_backed_up: bool) -> LogoutRisks {
-        let alone = self.others.lock().is_ok_and(|others| others.is_empty());
+        let alone = self
+            .others
+            .lock()
+            .is_ok_and(|others| !others.iter().any(holds_room_keys));
         LogoutRisks {
             keys_at_risk: alone && !keys_backed_up,
             unsent: if scenario().unsent { 2 } else { 0 },

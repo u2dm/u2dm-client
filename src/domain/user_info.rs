@@ -33,6 +33,7 @@ pub enum DeviceTrust {
     Verified,
     SignedByOwner,
     NotSignedByOwner,
+    NoKeys,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

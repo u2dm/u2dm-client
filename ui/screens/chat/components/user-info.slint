@@ -188,6 +188,9 @@ component SessionRow inherits Rectangle {
         if trust == DeviceTrust.signed-by-owner {
             return @tr("Not verified");
         }
+        if trust == DeviceTrust.no-keys {
+            return @tr("Doesn't use encryption");
+        }
         return @tr("Not verified by its owner");
     }
 
@@ -197,6 +200,9 @@ component SessionRow inherits Rectangle {
         }
         if trust == DeviceTrust.not-signed-by-owner {
             return IconSet.ShieldAlert;
+        }
+        if trust == DeviceTrust.no-keys {
+            return IconSet.ShieldOff;
         }
         return IconSet.Shield;
     }

@@ -119,6 +119,11 @@ const ENUM_COVERAGE: &[EnumCoverage] = &[
     covers("IdentityTrust", USER_INFO_SLINT, &["unverified"]),
     covers("VerifyOffer", USER_INFO_SLINT, &["hidden"]),
     covers("DeviceTrust", USER_INFO_SLINT, &[]),
+    covers(
+        "DeviceTrust",
+        ACCOUNT_SLINT,
+        &["signed-by-owner", "not-signed-by-owner"],
+    ),
     covers("PresenceLine", MESSAGES_SLINT, &["hidden"]),
     covers("IdentityAlertKind", IDENTITY_BANNER_SLINT, &["none"]),
     covers("EncryptionStanding", ENCRYPTION_SLINT, &[]),

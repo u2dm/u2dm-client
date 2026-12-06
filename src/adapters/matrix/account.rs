@@ -341,7 +341,7 @@ async fn own_sessions(client: &Client, own: &OwnedUserId) -> Result<OwnSessions>
             last_seen_ip: device.last_seen_ip,
             trust: known
                 .filter(|known| !known.is_deleted())
-                .map_or(DeviceTrust::NotSignedByOwner, |known| device_trust(&known)),
+                .map_or(DeviceTrust::NoKeys, |known| device_trust(&known)),
         });
     }
     Ok(OwnSessions::new(this, others))

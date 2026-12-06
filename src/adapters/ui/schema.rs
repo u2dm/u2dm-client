@@ -1698,6 +1698,7 @@ macro_rules! device_trusts {
         Verified         Verified         "verified";
         SignedByOwner    SignedByOwner    "signed-by-owner";
         NotSignedByOwner NotSignedByOwner "not-signed-by-owner";
+        NoKeys           NoKeys           "no-keys";
     } };
 }
 pub(crate) use device_trusts;

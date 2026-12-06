@@ -266,7 +266,7 @@ fn identity_trust(identity: Option<&UserIdentity>) -> IdentityTrust {
 }
 
 pub(super) fn device_trust(device: &Device) -> DeviceTrust {
-    if device.is_verified() {
+    if device.is_verified_with_cross_signing() {
         DeviceTrust::Verified
     } else if device.is_cross_signed_by_owner() {
         DeviceTrust::SignedByOwner
