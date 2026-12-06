@@ -215,6 +215,9 @@ component OwnSessionRow inherits Rectangle {
     property <bool> signing-out: root.mine
         && (AccountView.activity == AccountActivity.signing-out
             || AccountView.step == AccountStep.authenticating);
+    property <bool> verifying: root.mine && AccountView.activity == AccountActivity.verifying;
+    property <bool> offers-verify: root.session.trust == DeviceTrust.not-signed-by-owner
+        && EncryptionView.standing == EncryptionStanding.verified;
     property <string> shown-name: root.session.name != "" ? root.session.name : root.session.device-id;
 
     pure function seen-line(session: UserDeviceEntry) -> string {
@@ -348,6 +351,23 @@ component OwnSessionRow inherits Rectangle {
             }
         }
 
+        if root.offers-verify && !root.renaming && !root.confirming: HorizontalLayout {
+            padding-left: IconSize.md + Space.lg;
+            alignment: start;
+
+            AppButton {
+                above-modal: true;
+                text: @tr("Verify");
+                icon: IconSet.ShieldCheck;
+                filled: false;
+                enabled: !AccountView.busy;
+                busy: root.verifying;
+                clicked => {
+                    Actions.verify-own-session(root.session.device-id);
+                }
+            }
+        }
+
         if root.renaming: RenameField {
             device-id: root.session.device-id;
             current: root.session.name;
@@ -427,6 +447,11 @@ component Overview inherits VerticalLayout {
     if AccountView.sessions-known && EncryptionView.standing != EncryptionStanding.verified
         && AccountView.sessions.length > 0: FactLine {
         text: @tr("Verify this session to see which of your other sessions are verified.");
+    }
+
+    if AccountView.sessions-known && EncryptionView.standing == EncryptionStanding.verified
+        && AccountView.unverified-sessions > 0: FactLine {
+        text: @tr("{n} of your other sessions isn't verified, so your contacts' apps won't trust it. Verify it, or sign it out if you don't recognize it." | "{n} of your other sessions aren't verified, so your contacts' apps won't trust them. Verify them, or sign out the ones you don't recognize." % AccountView.unverified-sessions);
     }
 
     if AccountView.oauth && AccountView.has-pages: AppButton {

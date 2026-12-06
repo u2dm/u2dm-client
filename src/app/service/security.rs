@@ -124,6 +124,11 @@ impl AppService {
             AccountCommand::SignOutSession(device_id) => {
                 self.account.sign_out_session(port, device_id);
             }
+            AccountCommand::VerifySession(device_id) => {
+                if let Some(verification) = self.port(|a| &a.verification) {
+                    self.account.verify_session(verification, device_id);
+                }
+            }
             AccountCommand::OpenAccountPage(page) => self.account.open_account_page(port, page),
             AccountCommand::StartPasswordChange => self.account.start_password_change(),
             AccountCommand::ChangePassword {

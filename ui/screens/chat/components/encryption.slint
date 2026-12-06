@@ -336,12 +336,27 @@ component ResetDone inherits VerticalLayout {
         text: @tr("This session is verified with your new identity. Set up recovery next, so a lost session doesn't cost you your messages again.");
     }
 
+    DialogNote {
+        text: @tr("Your other sessions aren't verified with your new identity yet. Verify the ones you still use from Account and sessions.");
+    }
+
     AppButton {
         above-modal: true;
         text: @tr("Done");
         icon: IconSet.Check;
         clicked => {
             Actions.show-encryption-overview();
+        }
+    }
+
+    AppButton {
+        above-modal: true;
+        text: @tr("Account and sessions");
+        icon: IconSet.UserRoundCog;
+        filled: false;
+        clicked => {
+            Actions.close-encryption();
+            Actions.open-account();
         }
     }
 }

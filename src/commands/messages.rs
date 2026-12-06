@@ -139,6 +139,7 @@ pub enum UserMessageKind {
     VerificationRefusedCannotSign,
     VerificationRefusedNoIdentity,
     VerificationRefusedIdentityUnknown,
+    SessionVerificationFailed,
     RecoveryKeyWrong,
     RecoveryKeyFailed,
     RecoverySetupFailed,

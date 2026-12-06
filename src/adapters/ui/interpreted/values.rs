@@ -21,7 +21,8 @@ use crate::adapters::ui::fields::{
 };
 use crate::adapters::ui::mention;
 use crate::adapters::ui::present::{
-    Delivery, IdentityAlertKind, MessageKind, PollPhase, ServiceKind, ShieldReason, VerifyStep,
+    Delivery, IdentityAlertKind, MessageKind, PeerKind, PollPhase, ServiceKind, ShieldReason,
+    VerifyStep,
 };
 use crate::adapters::ui::router::{
     DraftVerdict, ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict,

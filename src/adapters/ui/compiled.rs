@@ -57,7 +57,8 @@ use super::fields::{
 };
 use super::notices::NoticeWords;
 use super::present::{
-    Delivery, IdentityAlertKind, MessageKind, PollPhase, ServiceKind, ShieldReason, VerifyStep,
+    Delivery, IdentityAlertKind, MessageKind, PeerKind, PollPhase, ServiceKind, ShieldReason,
+    VerifyStep,
 };
 #[cfg(feature = "demo")]
 use super::props::EnumProp;

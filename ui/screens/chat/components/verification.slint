@@ -1,7 +1,7 @@
 import { Palette } from "std-widgets.slint";
 import { IconDisplay, IconSet, Icon } from "@lucide";
 
-import { VerificationPhase, VerificationActivity, UserMessageKind } from "../../../enums.slint";
+import { VerificationPeer, VerificationPhase, VerificationActivity, UserMessageKind } from "../../../enums.slint";
 import { VerificationEmoji } from "../../../types.slint";
 import { UserMessages } from "../../../messages.slint";
 import { VerificationView } from "../../../views.slint";
@@ -270,9 +270,11 @@ export component VerificationDialog inherits ModalHost {
         header := VerificationHeader {
             topmost: true;
             title: VerificationView.is-self ? @tr("Device verification") : @tr("User verification");
-            subtitle: VerificationView.is-self
-                ? @tr("One of your own sessions")
-                : VerificationView.sender;
+            subtitle: VerificationView.peer == VerificationPeer.own-session
+                ? VerificationView.session
+                : VerificationView.is-self
+                    ? @tr("One of your own sessions")
+                    : VerificationView.sender;
             close-label: @tr("Close the verification dialog");
             close-clicked => {
                 Actions.dismiss-verification();
@@ -318,9 +320,11 @@ export component VerificationDialog inherits ModalHost {
             }
 
             DialogNote {
-                text: VerificationView.is-self
-                    ? @tr("Open one of your other sessions and accept the request there. Then compare the emoji it shows with the ones that appear here.")
-                    : @tr("Waiting for {} to accept the request in your chat. Then compare the emoji their app shows with the ones that appear here.", VerificationView.sender);
+                text: VerificationView.peer == VerificationPeer.own-session
+                    ? @tr("Accept the request in {}. Then compare the emoji it shows with the ones that appear here.", VerificationView.session)
+                    : VerificationView.is-self
+                        ? @tr("Open one of your other sessions and accept the request there. Then compare the emoji it shows with the ones that appear here.")
+                        : @tr("Waiting for {} to accept the request in your chat. Then compare the emoji their app shows with the ones that appear here.", VerificationView.sender);
             }
 
             AppButton {
@@ -395,9 +399,11 @@ export component VerificationDialog inherits ModalHost {
             }
 
             DialogNote {
-                text: VerificationView.is-self
-                    ? @tr("This session is trusted now, so encrypted messages can be read here.")
-                    : @tr("You verified {}. The sessions they verified themselves now show as verified, and you'll be warned if their identity changes.", VerificationView.sender);
+                text: VerificationView.peer == VerificationPeer.own-session
+                    ? @tr("{} is verified now, so your contacts' apps trust it and its messages show.", VerificationView.session)
+                    : VerificationView.is-self
+                        ? @tr("This session is trusted now, so encrypted messages can be read here.")
+                        : @tr("You verified {}. The sessions they verified themselves now show as verified, and you'll be warned if their identity changes.", VerificationView.sender);
             }
 
             AppButton {

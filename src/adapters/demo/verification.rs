@@ -5,7 +5,9 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use super::catalog::{Flag, Scenarios};
-use crate::domain::verification::{VerificationEmoji, VerificationEvent, VerificationRefusal};
+use crate::domain::verification::{
+    VerificationEmoji, VerificationEvent, VerificationPeer, VerificationRefusal,
+};
 
 const ENV_VAR: &str = "U2DM_DEMO_VERIFY";
 
@@ -188,10 +190,12 @@ pub fn arrival(demo: &VerificationDemo, session_verified: bool) -> VerificationE
             refusal,
         };
     }
-    VerificationEvent::Requested {
-        sender: SENDER.to_owned(),
-        is_self: demo.is_self,
-    }
+    let from = if demo.is_self {
+        VerificationPeer::OwnSessions
+    } else {
+        VerificationPeer::Person(SENDER.to_owned())
+    };
+    VerificationEvent::Requested { from }
 }
 
 pub fn ending(demo: &VerificationDemo) -> VerificationEvent {

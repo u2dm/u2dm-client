@@ -332,6 +332,7 @@ enum OutgoingFlow {
     #[default]
     None,
     Session,
+    OwnSession(String),
     Person(String),
 }
 

@@ -52,6 +52,12 @@ export enum VerificationPhase {
     cancelled,
 }
 
+export enum VerificationPeer {
+    own-sessions,
+    own-session,
+    person,
+}
+
 export enum VerificationActivity {
     none,
     accepting,
@@ -174,6 +180,7 @@ export enum UserMessageKind {
     verification-refused-cannot-sign,
     verification-refused-no-identity,
     verification-refused-identity-unknown,
+    session-verification-failed,
     recovery-key-wrong,
     recovery-key-failed,
     recovery-setup-failed,
@@ -680,6 +687,7 @@ export enum AccountActivity {
     signing-out,
     changing-password,
     deactivating,
+    verifying,
 }
 
 export enum SettingsPage {

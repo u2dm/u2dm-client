@@ -15,7 +15,7 @@ use crate::adapters::ui::call_window;
 use crate::adapters::ui::dto::{
     CallNoticeMark, CallOfferMark, CallScreenMark, PackSurface, SheetPreviewMark, TestPhaseMark,
 };
-use crate::adapters::ui::present::{IdentityAlertKind, ServiceKind, VerifyStep};
+use crate::adapters::ui::present::{IdentityAlertKind, PeerKind, ServiceKind, VerifyStep};
 #[cfg(feature = "demo")]
 use crate::adapters::ui::props::EnumProp;
 use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};

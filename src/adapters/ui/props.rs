@@ -5,7 +5,7 @@ use slint::{Rgb8Pixel, SharedPixelBuffer};
 use super::dto::{
     CallNoticeMark, CallOfferMark, CallScreenMark, PackSurface, SheetPreviewMark, TestPhaseMark,
 };
-use super::present::{IdentityAlertKind, ServiceKind, VerifyStep};
+use super::present::{IdentityAlertKind, PeerKind, ServiceKind, VerifyStep};
 use super::schema::{bool_props, enum_props, image_props, int_props, message_props, string_props};
 use crate::app::input::CommandSender;
 use crate::commands::effects::VerificationActivity;

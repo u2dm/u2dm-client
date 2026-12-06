@@ -28,6 +28,7 @@ macro_rules! string_props {
         AboutSource AboutView "AboutView" "source" set_source get_source;
         AboutReport AboutView "AboutView" "report" set_report get_report;
         VerificationSender VerificationView "VerificationView" "sender" set_sender get_sender;
+        VerificationSession VerificationView "VerificationView" "session" set_session get_session;
         VerificationErrorDetail VerificationView "VerificationView" "error-detail" set_error_detail get_error_detail;
         EncryptionRecoveryKey EncryptionView "EncryptionView" "recovery-key" set_recovery_key get_recovery_key;
         EncryptionErrorDetail EncryptionView "EncryptionView" "error-detail" set_error_detail get_error_detail;
@@ -276,6 +277,7 @@ macro_rules! simple_callbacks {
         on_rename_session "rename-session" rename_session
             request(device_id "device-id" text, name "name" text) AccountCommand::RenameSession;
         on_sign_out_session "sign-out-session" sign_out_session pass AccountCommand::SignOutSession;
+        on_verify_own_session "verify-own-session" verify_own_session pass AccountCommand::VerifySession;
         on_open_account_page "open-account-page" open_account_page manual
             AccountCommand::OpenAccountPage;
         on_open_sessions_page "open-sessions-page" open_sessions_page manual
@@ -572,7 +574,6 @@ macro_rules! bool_props {
         InvitePeopleIsSpace InvitePeopleView "InvitePeopleView" "is-space" set_is_space get_is_space;
         InvitePeopleLimited InvitePeopleView "InvitePeopleView" "limited" set_limited get_limited;
         InvitePeopleSending InvitePeopleView "InvitePeopleView" "sending" set_sending get_sending;
-        VerificationIsSelf VerificationView "VerificationView" "is-self" set_is_self get_is_self;
         TimelineRetryable RoomView "RoomView" "timeline-retryable" set_timeline_retryable get_timeline_retryable;
         TimelineDetached RoomView "RoomView" "timeline-detached" set_timeline_detached get_timeline_detached;
         BackwardsLoading RoomView "RoomView" "backwards-loading" set_backwards_loading get_backwards_loading;
@@ -647,6 +648,7 @@ pub(crate) use bool_props;
 macro_rules! int_props {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         NewMessagesCount RoomView "RoomView" "new-messages-count" set_new_messages_count get_new_messages_count;
+        AccountUnverifiedSessions AccountView "AccountView" "unverified-sessions" set_unverified_sessions get_unverified_sessions;
         AnchorIndex RoomView "RoomView" "anchor-index" set_anchor_index get_anchor_index;
         TimelineToken RoomView "RoomView" "timeline-token" set_timeline_token get_timeline_token;
         PrependToken RoomView "RoomView" "prepend-token" set_prepend_token get_prepend_token;
@@ -754,6 +756,8 @@ macro_rules! enum_props {
             RoomView "RoomView" "pinned-kind" set_pinned_kind get_pinned_kind;
         VerificationPhase set_verification_phase(VerifyStep)
             VerificationView "VerificationView" "step" set_step get_step;
+        VerificationPeer set_verification_peer(PeerKind)
+            VerificationView "VerificationView" "peer" set_peer get_peer;
         VerificationActivity set_verification_activity(VerificationActivity)
             VerificationView "VerificationView" "activity" set_activity get_activity;
         VerificationError set_verification_error(UserMessageKind)
@@ -1067,6 +1071,7 @@ macro_rules! slint_enums {
             connection_states ConnectionStatus ConnectionState;
             timeline_states TimelineStatus TimelineState;
             verification_phases VerifyStep VerificationPhase;
+            verification_peers PeerKind VerificationPeer;
             verification_activities VerificationActivity VerificationActivity;
             user_message_kinds UserMessageKind UserMessageKind;
             media_states MediaState MediaState;
@@ -1249,6 +1254,15 @@ macro_rules! verification_phases {
 }
 pub(crate) use verification_phases;
 
+macro_rules! verification_peers {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        OwnSessions OwnSessions "own-sessions";
+        OwnSession  OwnSession  "own-session";
+        Person      Person      "person";
+    } };
+}
+pub(crate) use verification_peers;
+
 macro_rules! verification_activities {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         None       None       "none";
@@ -1375,6 +1389,7 @@ macro_rules! user_message_kinds {
         VerificationRefusedCannotSign VerificationRefusedCannotSign "verification-refused-cannot-sign";
         VerificationRefusedNoIdentity VerificationRefusedNoIdentity "verification-refused-no-identity";
         VerificationRefusedIdentityUnknown VerificationRefusedIdentityUnknown "verification-refused-identity-unknown";
+        SessionVerificationFailed SessionVerificationFailed "session-verification-failed";
         RecoveryKeyWrong          RecoveryKeyWrong        "recovery-key-wrong";
         RecoveryKeyFailed         RecoveryKeyFailed       "recovery-key-failed";
         RecoverySetupFailed       RecoverySetupFailed     "recovery-setup-failed";
@@ -1815,6 +1830,7 @@ macro_rules! account_activities {
         SigningOut       SigningOut       "signing-out";
         ChangingPassword ChangingPassword "changing-password";
         Deactivating     Deactivating     "deactivating";
+        Verifying        Verifying        "verifying";
     } };
 }
 pub(crate) use account_activities;

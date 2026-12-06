@@ -406,6 +406,9 @@ pub enum ProbeCommand {
     SignOutSession {
         device_id: String,
     },
+    VerifyOwnSession {
+        device_id: String,
+    },
     OpenAccountPage,
     OpenSessionsPage,
     StartPasswordChange,

@@ -68,6 +68,13 @@ impl OwnSessions {
     pub fn names(&self, device_id: &str) -> bool {
         self.this.device_id == device_id || self.other(device_id).is_some()
     }
+
+    pub fn unverified(&self) -> usize {
+        self.others
+            .iter()
+            .filter(|session| session.trust == DeviceTrust::NotSignedByOwner)
+            .count()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

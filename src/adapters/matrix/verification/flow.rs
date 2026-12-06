@@ -10,7 +10,7 @@ use matrix_sdk::ruma::events::key::verification::cancel::CancelCode;
 use tokio::sync::{Mutex, mpsc};
 use tokio::time::timeout;
 
-use super::UNANSWERED_REQUEST_TIMEOUT;
+use super::{Queued, UNANSWERED_REQUEST_TIMEOUT};
 use crate::domain::verification::{VerificationCancellation, VerificationEmoji, VerificationEvent};
 
 pub(super) fn is_settled(state: &VerificationRequestState) -> bool {
@@ -44,7 +44,7 @@ fn send_cancelled(tx: &mpsc::UnboundedSender<VerificationEvent>, reason: Verific
 pub(super) async fn run_verification(
     request: &VerificationRequest,
     flow_id: &str,
-    rx: &mut mpsc::Receiver<VerificationRequest>,
+    rx: &mut mpsc::Receiver<Queued>,
     sas_verification: &Mutex<Option<SasVerification>>,
     tx: &mpsc::UnboundedSender<VerificationEvent>,
 ) {
@@ -58,9 +58,9 @@ pub(super) async fn run_verification(
             () = &mut flow => return,
             incoming = rx.recv(), if channel_open => {
                 match incoming {
-                    Some(other) if other.flow_id() != flow_id => {
+                    Some(other) if other.request().flow_id() != flow_id => {
                         tracing::info!("busy with a verification; rejecting incoming request");
-                        other.cancel().await.ok();
+                        other.request().cancel().await.ok();
                     }
                     Some(_) => {}
                     None => channel_open = false,

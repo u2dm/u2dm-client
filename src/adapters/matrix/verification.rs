@@ -16,11 +16,11 @@ use matrix_sdk::{Client, Room};
 use tokio::sync::{Mutex, mpsc};
 
 use self::flow::{is_settled, run_verification};
-use self::refusal::{refusal_of, signs_identities};
+use self::refusal::{refusal_of, signs_identities, signs_sessions};
 use super::session::{ClientHandle, SessionResource};
 use super::user_info::{own_user, parse_user};
 use crate::domain::user_info::UserId;
-use crate::domain::verification::VerificationEvent;
+use crate::domain::verification::{VerificationEvent, VerificationPeer};
 use crate::error::{AppError, Result};
 use crate::ports::matrix::VerificationPort;
 
@@ -28,23 +28,36 @@ const VERIFICATION_QUEUE: usize = 8;
 
 const UNANSWERED_REQUEST_TIMEOUT: Duration = Duration::from_mins(10);
 
-async fn enqueue_or_reject(tx: &mpsc::Sender<VerificationRequest>, request: VerificationRequest) {
-    if let Err(mpsc::error::TrySendError::Full(request)) = tx.try_send(request) {
+enum Queued {
+    Arrived(VerificationRequest),
+    Sent(VerificationRequest, VerificationPeer),
+}
+
+impl Queued {
+    fn request(&self) -> &VerificationRequest {
+        match self {
+            Self::Arrived(request) | Self::Sent(request, _) => request,
+        }
+    }
+}
+
+async fn enqueue_or_reject(tx: &mpsc::Sender<Queued>, request: VerificationRequest) {
+    if let Err(mpsc::error::TrySendError::Full(queued)) = tx.try_send(Queued::Arrived(request)) {
         tracing::warn!("verification request queue full; rejecting incoming request");
-        request.cancel().await.ok();
+        queued.request().cancel().await.ok();
     }
 }
 
 fn setup_verification_handlers(
     client: &Client,
-    verification_req_rx: &mut Option<mpsc::Receiver<VerificationRequest>>,
+    verification_req_rx: &mut Option<mpsc::Receiver<Queued>>,
     handler_guards: &mut Vec<EventHandlerDropGuard>,
-    outgoing: &mut Option<mpsc::Sender<VerificationRequest>>,
+    outgoing: &mut Option<mpsc::Sender<Queued>>,
 ) {
     handler_guards.clear();
     *verification_req_rx = None;
 
-    let (req_tx, rx) = mpsc::channel::<VerificationRequest>(VERIFICATION_QUEUE);
+    let (req_tx, rx) = mpsc::channel::<Queued>(VERIFICATION_QUEUE);
     *outgoing = Some(req_tx.clone());
 
     let to_device_handle = client.add_event_handler({
@@ -86,9 +99,9 @@ fn setup_verification_handlers(
 
 async fn listen_for_verification(
     client: &Client,
-    verification_req_rx: &Mutex<Option<mpsc::Receiver<VerificationRequest>>>,
+    verification_req_rx: &Mutex<Option<mpsc::Receiver<Queued>>>,
     handler_guards: &Mutex<Vec<EventHandlerDropGuard>>,
-    outgoing: &Mutex<Option<mpsc::Sender<VerificationRequest>>>,
+    outgoing: &Mutex<Option<mpsc::Sender<Queued>>>,
     verification_request: &Mutex<Option<VerificationRequest>>,
     sas_verification: &Mutex<Option<SasVerification>>,
     verification_tx: mpsc::UnboundedSender<VerificationEvent>,
@@ -105,11 +118,12 @@ async fn listen_for_verification(
         .ok_or_else(|| AppError::Other("verification channel not initialized".into()))?;
     drop(rx_guard);
 
-    while let Some(request) = rx.recv().await {
-        let sender = request.other_user_id().to_string();
+    while let Some(queued) = rx.recv().await {
+        let request = queued.request().clone();
         let flow_id = request.flow_id().to_string();
 
         if is_settled(&request.state()) {
+            let sender = request.other_user_id();
             tracing::info!(%sender, %flow_id, "ignoring a verification request that is already over");
             continue;
         }
@@ -120,7 +134,7 @@ async fn listen_for_verification(
 
         *verification_request.lock().await = Some(request.clone());
 
-        verification_tx.send(announcement(&request, sender)).ok();
+        verification_tx.send(announcement(&queued)).ok();
 
         run_verification(
             &request,
@@ -160,28 +174,47 @@ async fn declined(
     true
 }
 
-fn announcement(request: &VerificationRequest, sender: String) -> VerificationEvent {
-    let flow_id = request.flow_id();
-    let is_self = request.is_self_verification();
-    if request.we_started() {
-        if is_self {
-            tracing::info!(%flow_id, "asked the account's other sessions to verify this one");
-        } else {
-            tracing::info!(%flow_id, user = %sender, "asked the user to verify in your direct chat");
+fn announcement(queued: &Queued) -> VerificationEvent {
+    match queued {
+        Queued::Sent(request, to) => {
+            log_sent(request, to);
+            VerificationEvent::RequestSent { to: to.clone() }
         }
-        return VerificationEvent::RequestSent {
-            to: sender,
-            is_self,
-        };
+        Queued::Arrived(request) => {
+            let from = arrived_from(request);
+            tracing::info!(?from, flow_id = %request.flow_id(), "verification request received");
+            VerificationEvent::Requested { from }
+        }
     }
-    tracing::info!(%sender, is_self, %flow_id, "verification request received");
-    VerificationEvent::Requested { sender, is_self }
+}
+
+fn arrived_from(request: &VerificationRequest) -> VerificationPeer {
+    if request.is_self_verification() {
+        VerificationPeer::OwnSessions
+    } else {
+        VerificationPeer::Person(request.other_user_id().to_string())
+    }
+}
+
+fn log_sent(request: &VerificationRequest, to: &VerificationPeer) {
+    let flow_id = request.flow_id();
+    match to {
+        VerificationPeer::OwnSessions => {
+            tracing::info!(%flow_id, "asked the account's other sessions to verify this one");
+        }
+        VerificationPeer::OwnSession { device_id, .. } => {
+            tracing::info!(%flow_id, %device_id, "asked one of the account's sessions to be verified by this one");
+        }
+        VerificationPeer::Person(user) => {
+            tracing::info!(%flow_id, %user, "asked the user to verify in your direct chat");
+        }
+    }
 }
 
 async fn verify_this_session(
     client: &Client,
     verification_request: &Mutex<Option<VerificationRequest>>,
-    outgoing: &Mutex<Option<mpsc::Sender<VerificationRequest>>>,
+    outgoing: &Mutex<Option<mpsc::Sender<Queued>>>,
 ) -> Result<()> {
     let queue = request_queue(verification_request, outgoing).await?;
     let encryption = client.encryption();
@@ -203,14 +236,48 @@ async fn verify_this_session(
         .request_verification_with_methods(vec![VerificationMethod::SasV1])
         .await
         .map_err(|e| AppError::Other(format!("could not send the verification request: {e}")))?;
-    hand_over(&queue, request).await
+    hand_over(&queue, Queued::Sent(request, VerificationPeer::OwnSessions)).await
+}
+
+async fn verify_own_session(
+    client: &Client,
+    device_id: &str,
+    name: &str,
+    verification_request: &Mutex<Option<VerificationRequest>>,
+    outgoing: &Mutex<Option<mpsc::Sender<Queued>>>,
+) -> Result<()> {
+    let queue = request_queue(verification_request, outgoing).await?;
+    if !signs_sessions(client).await {
+        return Err(AppError::Other(
+            "this session cannot sign the account's sessions: it lacks the self-signing key or does not trust its own identity".into(),
+        ));
+    }
+    let device = client
+        .encryption()
+        .get_device(&own_user(client)?, device_id.into())
+        .await
+        .map_err(AppError::other)?
+        .filter(|device| !device.is_deleted() && !device.is_dehydrated())
+        .ok_or_else(|| AppError::Other("the account has no such session with keys".into()))?;
+    if device.is_cross_signed_by_owner() {
+        return Err(AppError::Other("that session is verified already".into()));
+    }
+    let request = device
+        .request_verification_with_methods(vec![VerificationMethod::SasV1])
+        .await
+        .map_err(|e| AppError::Other(format!("could not send the verification request: {e}")))?;
+    let to = VerificationPeer::OwnSession {
+        device_id: device_id.to_owned(),
+        name: name.to_owned(),
+    };
+    hand_over(&queue, Queued::Sent(request, to)).await
 }
 
 async fn verify_user(
     client: &Client,
     user_id: &UserId,
     verification_request: &Mutex<Option<VerificationRequest>>,
-    outgoing: &Mutex<Option<mpsc::Sender<VerificationRequest>>>,
+    outgoing: &Mutex<Option<mpsc::Sender<Queued>>>,
 ) -> Result<()> {
     let queue = request_queue(verification_request, outgoing).await?;
     let user = parse_user(user_id)?;
@@ -240,13 +307,17 @@ async fn verify_user(
         .await
         .map_err(|e| AppError::Other(format!("could not send the verification request: {e}")))?;
     tracing::info!(room_id = %room.room_id(), %user, "sent a verification request to the direct chat");
-    hand_over(&queue, request).await
+    hand_over(
+        &queue,
+        Queued::Sent(request, VerificationPeer::Person(user.to_string())),
+    )
+    .await
 }
 
 async fn request_queue(
     verification_request: &Mutex<Option<VerificationRequest>>,
-    outgoing: &Mutex<Option<mpsc::Sender<VerificationRequest>>>,
-) -> Result<mpsc::Sender<VerificationRequest>> {
+    outgoing: &Mutex<Option<mpsc::Sender<Queued>>>,
+) -> Result<mpsc::Sender<Queued>> {
     if verification_request.lock().await.is_some() {
         return Err(AppError::Other("a verification is already running".into()));
     }
@@ -257,12 +328,9 @@ async fn request_queue(
         .ok_or_else(|| AppError::Other("verification requests are not followed".into()))
 }
 
-async fn hand_over(
-    queue: &mpsc::Sender<VerificationRequest>,
-    request: VerificationRequest,
-) -> Result<()> {
-    if let Err(refused) = queue.try_send(request) {
-        refused.into_inner().cancel().await.ok();
+async fn hand_over(queue: &mpsc::Sender<Queued>, queued: Queued) -> Result<()> {
+    if let Err(refused) = queue.try_send(queued) {
+        refused.into_inner().request().cancel().await.ok();
         return Err(AppError::Other(
             "the verification request could not be followed".into(),
         ));
@@ -336,8 +404,8 @@ pub(super) struct MatrixVerification {
     matrix: Arc<ClientHandle>,
     request: Mutex<Option<VerificationRequest>>,
     sas: Mutex<Option<SasVerification>>,
-    incoming: Mutex<Option<mpsc::Receiver<VerificationRequest>>>,
-    outgoing: Mutex<Option<mpsc::Sender<VerificationRequest>>>,
+    incoming: Mutex<Option<mpsc::Receiver<Queued>>>,
+    outgoing: Mutex<Option<mpsc::Sender<Queued>>>,
     handler_guards: Mutex<Vec<EventHandlerDropGuard>>,
 }
 
@@ -383,6 +451,17 @@ impl VerificationPort for MatrixVerification {
 
     async fn verify_this_session(&self) -> Result<()> {
         verify_this_session(&self.matrix.client().await?, &self.request, &self.outgoing).await
+    }
+
+    async fn verify_own_session(&self, device_id: &str, name: &str) -> Result<()> {
+        verify_own_session(
+            &self.matrix.client().await?,
+            device_id,
+            name,
+            &self.request,
+            &self.outgoing,
+        )
+        .await
     }
 
     async fn verify_user(&self, user_id: &UserId) -> Result<()> {

@@ -492,6 +492,7 @@ pub trait VerificationPort: Send + Sync {
         tx: mpsc::UnboundedSender<VerificationEvent>,
     ) -> Result<()>;
     async fn verify_this_session(&self) -> Result<()>;
+    async fn verify_own_session(&self, device_id: &str, name: &str) -> Result<()>;
     async fn verify_user(&self, user_id: &UserId) -> Result<()>;
     async fn accept_verification(&self) -> Result<()>;
     async fn confirm_verification(&self) -> Result<()>;

@@ -20,7 +20,7 @@ use crate::domain::capabilities::{AccountApi, AccountFacts, AccountPage};
 use crate::domain::sessions::OwnSessions;
 use crate::domain::uia::{AccountPassword, AuthAnswer, Guarded, is_complex_enough};
 use crate::ports::browser::BrowserPort;
-use crate::ports::matrix::AccountPort;
+use crate::ports::matrix::{AccountPort, VerificationPort};
 use crate::ports::output::AppOutputPort;
 
 const SESSIONS_CHANNEL_CAP: usize = 4;
@@ -46,6 +46,7 @@ struct Dialog {
 
 enum Work {
     Rename { device_id: String },
+    Verify { device_id: String },
     Guarded(Operation),
 }
 
@@ -55,7 +56,7 @@ struct Pending {
 }
 
 pub(super) enum AccountOutcome {
-    Renamed(Result<(), UserMessage>),
+    Answered(Result<(), UserMessage>),
     Guarded(Result<Guarded, UserMessage>),
 }
 
@@ -181,12 +182,41 @@ impl Account {
             match port.rename_session(&target, &name).await {
                 Ok(()) => {
                     tracing::info!(device_id = %target, "renamed the session");
-                    AccountOutcome::Renamed(Ok(()))
+                    AccountOutcome::Answered(Ok(()))
                 }
                 Err(e) => {
                     tracing::warn!(device_id = %target, "could not rename the session: {e}");
-                    AccountOutcome::Renamed(Err(UserMessage::new(
+                    AccountOutcome::Answered(Err(UserMessage::new(
                         UserMessageKind::SessionRenameFailed,
+                    )))
+                }
+            }
+        });
+    }
+
+    pub(super) fn verify_session(&mut self, port: Arc<dyn VerificationPort>, device_id: String) {
+        let Some(name) = self.other_session_name(&device_id) else {
+            tracing::debug!(%device_id, "no other session of yours by that id");
+            return;
+        };
+        if !matches!(
+            self.dialog.as_ref().map(|dialog| &dialog.step),
+            Some(Step::Overview)
+        ) {
+            return;
+        }
+        let target = device_id.clone();
+        self.act(Work::Verify { device_id }, move || async move {
+            match port.verify_own_session(&target, &name).await {
+                Ok(()) => {
+                    tracing::info!(device_id = %target, "asked the session to be verified");
+                    AccountOutcome::Answered(Ok(()))
+                }
+                Err(e) => {
+                    tracing::warn!(device_id = %target, "could not ask the session to be verified: {e}");
+                    AccountOutcome::Answered(Err(UserMessage::about(
+                        UserMessageKind::SessionVerificationFailed,
+                        &name,
                     )))
                 }
             }
@@ -303,7 +333,7 @@ impl Account {
             return Settled::Nothing;
         };
         let settled = match (pending.work, outcome) {
-            (Work::Rename { .. }, AccountOutcome::Renamed(result)) => {
+            (Work::Rename { .. } | Work::Verify { .. }, AccountOutcome::Answered(result)) => {
                 if let Err(message) = result {
                     self.report(message);
                 }
@@ -312,8 +342,8 @@ impl Account {
             (Work::Guarded(operation), AccountOutcome::Guarded(result)) => {
                 self.guarded_settled(port, operation, result)
             }
-            (Work::Rename { .. }, AccountOutcome::Guarded(_))
-            | (Work::Guarded(_), AccountOutcome::Renamed(_)) => Settled::Nothing,
+            (Work::Rename { .. } | Work::Verify { .. }, AccountOutcome::Guarded(_))
+            | (Work::Guarded(_), AccountOutcome::Answered(_)) => Settled::Nothing,
         };
         self.publish();
         settled
@@ -523,6 +553,9 @@ impl Account {
             None => (AccountActivity::None, None),
             Some(Work::Rename { device_id }) => {
                 (AccountActivity::Renaming, Some(device_id.clone()))
+            }
+            Some(Work::Verify { device_id }) => {
+                (AccountActivity::Verifying, Some(device_id.clone()))
             }
             Some(Work::Guarded(operation)) => (
                 operation.activity(),

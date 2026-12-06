@@ -103,6 +103,7 @@ scenario_env() {
     room-keys)       echo 'U2DM_DEMO_ENCRYPTION=slow U2DM_DEMO_WINDOW=900x760' ;;
     account-sessions) echo 'U2DM_DEMO_ACCOUNT=slow U2DM_DEMO_WINDOW=900x760' ;;
     account-keyless-session) echo 'U2DM_DEMO_ACCOUNT=keyless-session,last-session U2DM_DEMO_ENCRYPTION=no-recovery U2DM_DEMO_WINDOW=900x760' ;;
+    account-verify-session) echo 'U2DM_DEMO_WINDOW=900x760' ;;
     account-password) echo 'U2DM_DEMO_ACCOUNT=two-stages U2DM_DEMO_WINDOW=900x760' ;;
     account-sso)     echo 'U2DM_DEMO_ACCOUNT=sso-unfinished U2DM_DEMO_WINDOW=900x760' ;;
     account-oauth)   echo 'U2DM_DEMO_ACCOUNT=oauth,forgets-rooms U2DM_DEMO_WINDOW=900x760' ;;
@@ -1090,6 +1091,16 @@ scenario_steps() {
       echo 'sleep 2'
       echo '{"op":"logout"}'
       echo 'sleep 2' ;;
+    account-verify-session)
+      echo 'sleep 2'
+      echo '{"op":"open_account"}'
+      echo 'sleep 1'
+      echo '{"op":"verify_own_session","device_id":"OLDTABLET"}'
+      echo 'sleep 3'
+      echo '{"op":"confirm_verification"}'
+      echo 'sleep 3'
+      echo '{"op":"dismiss_verification"}'
+      echo 'sleep 1' ;;
     account-password)
       echo 'sleep 2'
       echo '{"op":"open_account"}'
@@ -1422,6 +1433,7 @@ scenario_note() {
     identity-reset)  echo 'nothing can vouch for this session: Reset your identity asks for the password, then the session reads verified with recovery off (encryption.step identity-reset)' ;;
     identity-reset-oauth) echo 'the same reset on an OAuth homeserver: the approval page opens in the browser, Continue publishes the identity' ;;
     room-keys)       echo 'export 42 keys to a file, then import with a wrong and the right passphrase (encryption.step keys-imported, 12 of 15)' ;;
+    account-verify-session) echo 'Verify on the old tablet: the request names it, the SAS ends Session verified, and account.sessions reads OLDTABLET verified' ;;
     account-keyless-session) echo 'a bot session that never uploaded keys reads Doesn'"'"'t use encryption (account.sessions trust no-keys); it keeps no room keys, so Log Out still warns (logout.keys_at_risk)' ;;
     account-sessions) echo 'the account dialog: rename the old tablet, sign it out with a wrong then the right password (account.sessions loses OLDTABLET, notice session-signed-out)' ;;
     account-password) echo 'a weak new password is refused before any request, a complex one asks for the password, then a browser step (account.notice password-changed-others-signed-out, sessions empty)' ;;
@@ -1560,7 +1572,8 @@ names() {
     encryption-unverified encryption-recovery-key encryption-new-account encryption-setup-refused \
     encryption-recovery-cue \
     identity-reset identity-reset-oauth room-keys \
-    account-sessions account-keyless-session account-password account-sso account-oauth account-limits \
+    account-sessions account-keyless-session account-verify-session account-password account-sso \
+    account-oauth account-limits \
     account-deactivate \
     logout-warning settings-appearance settings-messages settings-presence settings-notifications \
     settings-calls settings-media settings-cache settings-rules settings-ignored settings-narrow \

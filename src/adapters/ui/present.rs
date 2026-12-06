@@ -9,7 +9,7 @@ use pure_rust_locales::locale_match;
 
 use super::schema::{
     define_ui_enum, define_ui_names, deliveries, identity_alert_kinds, message_kinds, poll_phases,
-    service_kinds, shield_reasons, verification_phases,
+    service_kinds, shield_reasons, verification_peers, verification_phases,
 };
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::RoomLogView;
@@ -591,6 +591,8 @@ pub fn unsupported_kind(body: &MessageBody) -> &str {
 }
 
 verification_phases!(define_ui_enum VerifyStep;);
+
+verification_peers!(define_ui_enum PeerKind;);
 
 pub fn verification_cancellation(reason: &VerificationCancellation) -> UserMessage {
     UserMessage::new(match reason {

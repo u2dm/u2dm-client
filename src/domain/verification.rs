@@ -4,15 +4,20 @@ pub struct VerificationEmoji {
     pub description: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VerificationPeer {
+    OwnSessions,
+    OwnSession { device_id: String, name: String },
+    Person(String),
+}
+
 #[derive(Debug, Clone)]
 pub enum VerificationEvent {
     Requested {
-        sender: String,
-        is_self: bool,
+        from: VerificationPeer,
     },
     RequestSent {
-        to: String,
-        is_self: bool,
+        to: VerificationPeer,
     },
     Refused {
         sender: String,

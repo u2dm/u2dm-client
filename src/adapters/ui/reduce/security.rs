@@ -3,7 +3,7 @@ use slint::SharedString;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
 use crate::adapters::ui::dto::own_session_to_dto;
-use crate::adapters::ui::present::{VerifyStep, user_initial, verification_cancellation};
+use crate::adapters::ui::present::{PeerKind, VerifyStep, user_initial, verification_cancellation};
 use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, MessageProp, StringProp, UiProps};
 use crate::adapters::ui::richtext::recognise_own_user;
 use crate::commands::effects::{VerificationActivity, VerificationUpdate};
@@ -16,7 +16,7 @@ use crate::domain::capabilities::{AVATAR_FIELD, AccountApi, AccountFacts, DISPLA
 use crate::domain::encryption::KeyStorage;
 use crate::domain::sessions::{OwnSessions, ThisSession};
 use crate::domain::sync::ReauthReason;
-use crate::domain::verification::VerificationEvent as DomainVerificationEvent;
+use crate::domain::verification::{VerificationEvent as DomainVerificationEvent, VerificationPeer};
 use crate::util::saturating_i32;
 
 pub(super) fn apply_lifecycle(
@@ -158,6 +158,10 @@ fn apply_own_sessions<B: UiBackend>(
     ctx: &UiEventContext<'_, B>,
 ) {
     w.set_bool(BoolProp::AccountSessionsKnown, sessions.is_some());
+    w.set_int(
+        IntProp::AccountUnverifiedSessions,
+        saturating_i32(sessions.map_or(0, OwnSessions::unverified)),
+    );
     let this = sessions.map(|sessions| &sessions.this);
     w.set_text(
         StringProp::AccountThisDeviceId,
@@ -237,11 +241,11 @@ pub(super) fn apply_verification(w: &impl UiProps, update: &VerificationUpdate) 
 fn apply_verification_flow(w: &impl UiProps, event: &DomainVerificationEvent) {
     w.set_verification_activity(VerificationActivity::None);
     match event {
-        DomainVerificationEvent::Requested { sender, is_self } => {
-            open_verification(w, VerifyStep::Requested, sender, *is_self);
+        DomainVerificationEvent::Requested { from } => {
+            open_verification(w, VerifyStep::Requested, from);
         }
-        DomainVerificationEvent::RequestSent { to, is_self } => {
-            open_verification(w, VerifyStep::Waiting, to, *is_self);
+        DomainVerificationEvent::RequestSent { to } => {
+            open_verification(w, VerifyStep::Waiting, to);
         }
         DomainVerificationEvent::Emojis(emojis) => {
             w.set_verification_phase(VerifyStep::Emojis);
@@ -267,11 +271,17 @@ fn apply_verification_flow(w: &impl UiProps, event: &DomainVerificationEvent) {
     }
 }
 
-fn open_verification(w: &impl UiProps, step: VerifyStep, sender: &str, is_self: bool) {
+fn open_verification(w: &impl UiProps, step: VerifyStep, peer: &VerificationPeer) {
     w.set_bool(BoolProp::VerificationVisible, true);
     w.set_verification_phase(step);
-    w.set_text(StringProp::VerificationSender, sender);
-    w.set_bool(BoolProp::VerificationIsSelf, is_self);
+    let (kind, person, session) = match peer {
+        VerificationPeer::OwnSessions => (PeerKind::OwnSessions, "", ""),
+        VerificationPeer::OwnSession { name, .. } => (PeerKind::OwnSession, "", name.as_str()),
+        VerificationPeer::Person(user) => (PeerKind::Person, user.as_str(), ""),
+    };
+    w.set_verification_peer(kind);
+    w.set_text(StringProp::VerificationSender, person);
+    w.set_text(StringProp::VerificationSession, session);
     w.set_message(MessageProp::VerificationError, &UserMessage::default());
 }
 
@@ -280,7 +290,8 @@ pub(super) fn reset_verification(w: &impl UiProps) {
     w.set_verification_activity(VerificationActivity::None);
     w.set_verification_phase(VerifyStep::None);
     w.set_string(StringProp::VerificationSender, SharedString::default());
-    w.set_bool(BoolProp::VerificationIsSelf, false);
+    w.set_string(StringProp::VerificationSession, SharedString::default());
+    w.set_verification_peer(PeerKind::OwnSessions);
     w.set_message(MessageProp::VerificationError, &UserMessage::default());
     w.clear_emoji_model();
 }

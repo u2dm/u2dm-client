@@ -22,7 +22,7 @@ use crate::domain::room::RoomId;
 use crate::domain::sessions::{LogoutRisks, OwnSessions};
 use crate::domain::uia::{AccountPassword, AuthAnswer, Guarded};
 use crate::domain::user_info::{IdentityTrust, UserId};
-use crate::domain::verification::{VerificationCancellation, VerificationEvent};
+use crate::domain::verification::{VerificationCancellation, VerificationEvent, VerificationPeer};
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{AccountPort, EncryptionPort, IdentityPort, VerificationPort};
 
@@ -86,6 +86,10 @@ impl DemoAuthed {
                 self.encryption.verified_by_another_session();
                 tracing::debug!("demo: another session verified this one");
             }
+            OutgoingFlow::OwnSession(device_id) => {
+                self.account.verify(&device_id);
+                tracing::debug!(%device_id, "demo: verified the session");
+            }
             OutgoingFlow::Person(user_id) => {
                 self.verified_people.verify(&user_id);
                 tracing::debug!(%user_id, "demo: verified the person");
@@ -93,6 +97,20 @@ impl DemoAuthed {
         }
         self.emit_verification(VerificationEvent::Done);
         Ok(())
+    }
+
+    fn answer_with_emojis(&self, tx: mpsc::UnboundedSender<VerificationEvent>, flow: u64) {
+        let flows = Arc::clone(&self.flows);
+        let sas_started = Arc::clone(&self.sas_started);
+        tokio::spawn(async move {
+            encryption::pause_sas().await;
+            if flows.load(Ordering::Relaxed) == flow {
+                sas_started.store(true, Ordering::Relaxed);
+                if tx.send(verification::emojis()).is_err() {
+                    tracing::debug!("demo: verification listener is gone");
+                }
+            }
+        });
     }
 
     fn take_outgoing(&self) -> OutgoingFlow {
@@ -190,6 +208,7 @@ impl EncryptionPort for DemoAuthed {
         if guarded == Guarded::Done {
             tracing::debug!("demo: published the account's new identity");
             self.encryption.identity_reset();
+            self.account.lose_signatures();
         }
         Ok(guarded)
     }
@@ -405,20 +424,35 @@ impl VerificationPort for DemoAuthed {
         let flow = self.begin_outgoing(OutgoingFlow::Session);
         tracing::debug!("demo: asked the account's other sessions to verify this one");
         self.emit_verification(VerificationEvent::RequestSent {
-            to: data::own_user().to_owned(),
-            is_self: true,
+            to: VerificationPeer::OwnSessions,
         });
-        let flows = Arc::clone(&self.flows);
-        let sas_started = Arc::clone(&self.sas_started);
-        tokio::spawn(async move {
-            encryption::pause_sas().await;
-            if flows.load(Ordering::Relaxed) == flow {
-                sas_started.store(true, Ordering::Relaxed);
-                if tx.send(verification::emojis()).is_err() {
-                    tracing::debug!("demo: verification listener is gone");
-                }
-            }
+        self.answer_with_emojis(tx, flow);
+        Ok(())
+    }
+
+    async fn verify_own_session(&self, device_id: &str, name: &str) -> Result<()> {
+        account::pause().await;
+        unavailable_if(account::scenario().fails, "Asking your session")?;
+        if self.encryption.state().trust != SessionTrust::Verified {
+            return Err(AppError::Other(
+                "this session cannot sign the account's sessions".to_owned(),
+            ));
+        }
+        if !self.account.is_unverified(device_id) {
+            return Err(AppError::Other(
+                "the account has no such unverified session".to_owned(),
+            ));
+        }
+        let tx = self.verification_listener()?;
+        let flow = self.begin_outgoing(OutgoingFlow::OwnSession(device_id.to_owned()));
+        tracing::debug!(%device_id, "demo: asked the session to be verified by this one");
+        self.emit_verification(VerificationEvent::RequestSent {
+            to: VerificationPeer::OwnSession {
+                device_id: device_id.to_owned(),
+                name: name.to_owned(),
+            },
         });
+        self.answer_with_emojis(tx, flow);
         Ok(())
     }
 
@@ -445,8 +479,7 @@ impl VerificationPort for DemoAuthed {
             data::own_verification_request(self.sent.fetch_add(1, Ordering::Relaxed), target);
         self.post_own_row(&chat, request).await;
         self.emit_verification(VerificationEvent::RequestSent {
-            to: user_id.to_string(),
-            is_self: false,
+            to: VerificationPeer::Person(user_id.to_string()),
         });
         let flows = Arc::clone(&self.flows);
         let sas_started = Arc::clone(&self.sas_started);

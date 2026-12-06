@@ -107,7 +107,7 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "fails",
-            effect: "renaming, signing out, changing the password and deactivating all fail",
+            effect: "renaming, signing out, asking a session to be verified, changing the password and deactivating all fail",
             note: "each failure shows in the dialog",
         },
     ],
@@ -335,7 +335,7 @@ fn keyless_session(now: u64) -> OwnSession {
     }
 }
 
-fn holds_room_keys(session: &OwnSession) -> bool {
+fn signed_by_owner(session: &OwnSession) -> bool {
     matches!(
         session.trust,
         DeviceTrust::Verified | DeviceTrust::SignedByOwner
@@ -377,6 +377,35 @@ impl AccountBook {
         self.revisions.bump();
     }
 
+    pub fn is_unverified(&self, device_id: &str) -> bool {
+        self.others.lock().is_ok_and(|others| {
+            others.iter().any(|session| {
+                session.device_id == device_id && session.trust == DeviceTrust::NotSignedByOwner
+            })
+        })
+    }
+
+    pub fn verify(&self, device_id: &str) {
+        if let Ok(mut others) = self.others.lock() {
+            for session in others
+                .iter_mut()
+                .filter(|session| session.device_id == device_id)
+            {
+                session.trust = DeviceTrust::Verified;
+            }
+        }
+        self.revisions.bump();
+    }
+
+    pub fn lose_signatures(&self) {
+        if let Ok(mut others) = self.others.lock() {
+            for session in others.iter_mut().filter(|session| signed_by_owner(session)) {
+                session.trust = DeviceTrust::NotSignedByOwner;
+            }
+        }
+        self.revisions.bump();
+    }
+
     pub fn remove(&self, device_id: &str) {
         if let Ok(mut others) = self.others.lock() {
             others.retain(|session| session.device_id != device_id);
@@ -395,7 +424,7 @@ impl AccountBook {
         let alone = self
             .others
             .lock()
-            .is_ok_and(|others| !others.iter().any(holds_room_keys));
+            .is_ok_and(|others| !others.iter().any(signed_by_owner));
         LogoutRisks {
             keys_at_risk: alone && !keys_backed_up,
             unsent: if scenario().unsent { 2 } else { 0 },

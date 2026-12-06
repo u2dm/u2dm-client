@@ -347,6 +347,9 @@ export global UserMessages {
         if kind == UserMessageKind.verification-refused-identity-unknown {
             return @tr("Declined a verification request from {}: U2DM couldn't look up their identity. Ask them to try again.", detail);
         }
+        if kind == UserMessageKind.session-verification-failed {
+            return @tr("Could not ask {} to be verified. Please try again.", detail);
+        }
         if kind == UserMessageKind.recovery-key-wrong {
             return @tr("That recovery key or passphrase is not the one for your account.");
         }

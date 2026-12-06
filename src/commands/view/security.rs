@@ -123,6 +123,7 @@ pub enum AccountActivity {
     SigningOut,
     ChangingPassword,
     Deactivating,
+    Verifying,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]

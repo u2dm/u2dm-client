@@ -18,18 +18,29 @@ pub(super) async fn refusal_of(
 }
 
 pub(super) async fn signs_identities(client: &Client) -> bool {
-    let encryption = client.encryption();
-    let holds_user_signing_key = encryption
+    let holds_user_signing_key = client
+        .encryption()
         .cross_signing_status()
         .await
         .is_some_and(|status| status.has_user_signing);
-    if !holds_user_signing_key {
-        return false;
-    }
+    holds_user_signing_key && trusts_own_identity(client).await
+}
+
+pub(super) async fn signs_sessions(client: &Client) -> bool {
+    let holds_self_signing_key = client
+        .encryption()
+        .cross_signing_status()
+        .await
+        .is_some_and(|status| status.has_self_signing);
+    holds_self_signing_key && trusts_own_identity(client).await
+}
+
+async fn trusts_own_identity(client: &Client) -> bool {
     let Some(own) = client.user_id() else {
         return false;
     };
-    encryption
+    client
+        .encryption()
         .get_user_identity(own)
         .await
         .ok()

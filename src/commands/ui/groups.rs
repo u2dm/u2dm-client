@@ -69,6 +69,8 @@ pub enum AccountCommand {
     },
     #[strum(to_string = "SignOutSession({0})")]
     SignOutSession(String),
+    #[strum(to_string = "VerifySession({0})")]
+    VerifySession(String),
     #[strum(to_string = "OpenAccountPage")]
     OpenAccountPage(AccountPage),
     StartPasswordChange,

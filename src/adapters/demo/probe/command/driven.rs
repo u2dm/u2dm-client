@@ -368,6 +368,9 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::RenameSession { device_id, name } => {
             AccountCommand::RenameSession { device_id, name }.into()
         }
+        ProbeCommand::VerifyOwnSession { device_id } => {
+            AccountCommand::VerifySession(device_id).into()
+        }
         ProbeCommand::SignOutSession { device_id } => {
             AccountCommand::SignOutSession(device_id).into()
         }
