@@ -121,7 +121,10 @@ export component TimelineView inherits Rectangle {
         if status == TimelineState.disconnected {
             return @tr("Connection lost");
         }
-        return @tr("Couldn't load messages");
+        if status == TimelineState.failed {
+            return @tr("Couldn't load messages");
+        }
+        return "";
     }
 
     public function focus-nav() {
