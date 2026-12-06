@@ -15,6 +15,7 @@ export component CallAnnouncer {
     property <int> ended-share: CallView.ended-share-serial;
     property <int> hand-news: CallView.hand-news-serial;
     property <int> reaction-news: CallView.reaction-news-serial;
+    property <int> people-news: CallView.people-news-serial;
     property <int> change-cancelled: CallView.share-change-cancelled;
     property <string> bridges: CallWords.bridges(CallView.bridges-first, CallView.bridges-second, CallView.bridges-more);
     property <CallMic> mic: CallView.mic;
@@ -23,6 +24,10 @@ export component CallAnnouncer {
     property <bool> mic-wanted;
     property <bool> camera-keyed;
     property <bool> camera-wanted;
+    property <bool> phase-known;
+    property <CallPhase> phase-told;
+    property <int> people-told;
+    property <string> bridges-told;
 
     public function expect(key: CallKey) {
         if key == CallKey.microphone {
@@ -37,6 +42,13 @@ export component CallAnnouncer {
     width: 0;
     height: 0;
 
+    init => {
+        root.phase-known = root.active;
+        root.phase-told = root.phase;
+        root.people-told = root.people-news;
+        root.bridges-told = root.bridges;
+    }
+
     pure function troubles(notice: CallNotice) -> bool {
         return notice == CallNotice.not-called
             || notice == CallNotice.not-announced
@@ -45,14 +57,58 @@ export component CallAnnouncer {
             || notice == CallNotice.screen-failed;
     }
 
-    function say-phase() {
+    pure function sentences(first: string, second: string) -> string {
+        if first == "" {
+            return second;
+        }
+        if second == "" {
+            return first;
+        }
+        return @tr("{}. {}", first, second);
+    }
+
+    pure function phase-connected() -> bool {
+        return root.phase == CallPhase.live || root.phase == CallPhase.waiting;
+    }
+
+    pure function phase-words() -> string {
+        let words = CallWords.phase-said(root.phase);
+        if root.phase-connected() {
+            return root.sentences(words, root.bridges);
+        }
+        return words;
+    }
+
+    pure function people-words() -> string {
+        return root.sentences(
+            CallWords.people-joined(CallView.people-joined-first, CallView.people-joined-second, CallView.people-joined-more),
+            CallWords.people-left(CallView.people-left-first, CallView.people-left-second, CallView.people-left-more));
+    }
+
+    pure function brought-by-people(before: CallPhase, after: CallPhase) -> bool {
+        return (after == CallPhase.live && (before == CallPhase.waiting || before == CallPhase.calling))
+            || (after == CallPhase.waiting && before == CallPhase.live);
+    }
+
+    function say-what-moved() {
         if !root.active {
             return;
         }
-        let words = CallWords.phase-said(root.phase);
-        if root.bridges != "" && (root.phase == CallPhase.live || root.phase == CallPhase.waiting) {
-            calm.say(@tr("{}. {}", words, root.bridges));
-        } else {
+        let phase-moved = !root.phase-known || root.phase != root.phase-told;
+        let people-moved = root.people-news != 0 && root.people-news != root.people-told;
+        let bridges-moved = root.bridges != "" && root.bridges != root.bridges-told;
+        let people-first = people-moved && phase-moved && root.phase-known && root.brought-by-people(root.phase-told, root.phase);
+        let tells-phase = phase-moved && !(people-first && root.phase == CallPhase.live);
+        let phase-part = tells-phase ? root.phase-words() : "";
+        let people-part = people-moved ? root.people-words() : "";
+        let bridges-part = bridges-moved && !(tells-phase && root.phase-connected()) ? root.bridges : "";
+        root.phase-known = true;
+        root.phase-told = root.phase;
+        root.people-told = root.people-news;
+        root.bridges-told = root.bridges;
+        let news = people-first ? root.sentences(people-part, phase-part) : root.sentences(phase-part, people-part);
+        let words = root.sentences(news, bridges-part);
+        if words != "" {
             calm.say(words);
         }
     }
@@ -60,7 +116,13 @@ export component CallAnnouncer {
     changed active => {
         root.mic-keyed = false;
         root.camera-keyed = false;
-        root.say-phase();
+        if root.active {
+            root.say-what-moved();
+        } else {
+            root.phase-known = false;
+            root.people-told = 0;
+            root.bridges-told = "";
+        }
     }
 
     changed mic => {
@@ -84,7 +146,11 @@ export component CallAnnouncer {
     }
 
     changed phase => {
-        root.say-phase();
+        root.say-what-moved();
+    }
+
+    changed people-news => {
+        root.say-what-moved();
     }
 
     changed notice => {
@@ -154,9 +220,7 @@ export component CallAnnouncer {
     }
 
     changed bridges => {
-        if root.bridges != "" && root.active {
-            calm.say(root.bridges);
-        }
+        root.say-what-moved();
     }
 
     changed change-cancelled => {

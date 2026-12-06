@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::sleep;
 
-use super::call_book::{CallBook, Joiner, book};
+use super::call_book::{CallBook, Joiner, book, bridge};
 use super::news::{send_media, video_news};
 use super::{
     DESIGN, EXPIRES_AFTER, JORDAN, KAI, NADIA, RUST, SARAH, SECOND_SHARER, Scenario, scenario,
@@ -50,6 +50,8 @@ const MEMBER_LEAVES_AFTER: Duration = Duration::from_secs(15);
 const MEMBER_RETURNS_AFTER: Duration = Duration::from_secs(5);
 
 const INTENT_CHANGES_AFTER: Duration = Duration::from_secs(4);
+
+const BRIDGE_JOINS_AFTER: Duration = Duration::from_secs(10);
 
 const OTHER_OWN_DEVICE: &str = "DEMOOTHERDEVICE";
 
@@ -110,6 +112,16 @@ pub fn script() -> Vec<ScriptedChange> {
             change: Box::new(|book: &CallBook| {
                 tracing::info!(user = LEAVER, "demo: a member leaves the call");
                 book.leave(DESIGN, LEAVER);
+                vec![Step::Rooms]
+            }),
+        });
+    }
+    if shaped.active && shaped.bridge && shaped.bridge_joins {
+        changes.push(ScriptedChange {
+            after: BRIDGE_JOINS_AFTER,
+            change: Box::new(|book: &CallBook| {
+                tracing::info!("demo: a bridge joins the call");
+                book.join(DESIGN, bridge());
                 vec![Step::Rooms]
             }),
         });

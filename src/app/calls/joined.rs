@@ -7,6 +7,7 @@ mod reactions;
 mod tiles;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot, watch};
@@ -20,7 +21,7 @@ use self::reactions::ReactionRequest;
 use super::devices::Devices;
 use super::media::MediaCommand;
 use super::stage::Stage;
-use crate::commands::view::{CallFailure, HandNews, PeopleChange, PeopleNews, ReactionNews};
+use crate::commands::view::{CallFailure, HandNews, PeopleNews, ReactionNews};
 use crate::domain::call::devices::DeviceChoices;
 use crate::domain::call::hands::Hands;
 use crate::domain::call::identity::{IdentityTable, MediaIdentity, spellings};
@@ -34,12 +35,13 @@ use crate::domain::call::video::{FeedId, FrameSize, ScreenRefusal, VideoKind};
 use crate::domain::call::{
     CallIntent, CallMember, DeviceStanding, MemberKey, OutgoingKey, SentMembership, Transport,
 };
+use crate::domain::member_name::NamedUser;
 use crate::domain::room::RoomId;
 use crate::util::unix_now_ms;
 
 const SHARES_MISSED_BEFORE_HINT: u8 = 2;
 
-const LARGEST_SOUNDING_CALL: usize = 8;
+const LARGEST_CALL_WITH_PEOPLE_NEWS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum LinkState {
@@ -229,6 +231,14 @@ fn sent_videos(videos: &[SentVideo]) -> Vec<(VideoKind, FrameSize)> {
     videos
 }
 
+fn outside(people: &[NamedUser], group: &[NamedUser]) -> Vec<NamedUser> {
+    people
+        .iter()
+        .filter(|person| !group.iter().any(|other| other.user_id == person.user_id))
+        .cloned()
+        .collect()
+}
+
 pub(super) fn fresh_key() -> MediaKey {
     let mut bytes = [0_u8; OWN_KEY_LEN];
     rand::fill(&mut bytes);
@@ -327,41 +337,47 @@ impl Joined {
             .any(|member| member.user.user_id != self.me.user)
     }
 
-    fn company(&self) -> BTreeSet<String> {
+    fn company(&self) -> Vec<NamedUser> {
+        let mut seen = HashSet::new();
         self.members
             .iter()
-            .map(|member| &member.user.user_id)
-            .filter(|user| **user != self.me.user)
-            .cloned()
+            .filter(|member| member.user.user_id != self.me.user)
+            .filter(|member| seen.insert(member.user.user_id.as_str()))
+            .map(|member| member.user.clone())
             .collect()
     }
 
-    fn tell_people_change(&mut self, before: &BTreeSet<String>) {
+    fn tell_people_change(&mut self, before: &[NamedUser]) {
         let after = self.company();
-        let change = if after.difference(before).next().is_some() {
-            PeopleChange::Joined
-        } else if before.difference(&after).next().is_some() {
-            PeopleChange::Left
-        } else {
+        let joined = outside(&after, before);
+        let left = outside(before, &after);
+        if joined.is_empty() && left.is_empty() {
             return;
-        };
+        }
         let people = after.len() + 1;
-        let sounds = self.join_leave_sounds && people <= LARGEST_SOUNDING_CALL;
+        let told = people <= LARGEST_CALL_WITH_PEOPLE_NEWS;
         tracing::info!(
             call = self.call,
-            ?change,
+            joined = joined.len(),
+            left = left.len(),
             people,
-            sounds,
+            told,
+            sounds = told && self.join_leave_sounds,
             "the people in the call changed"
         );
+        if !told {
+            return;
+        }
         let serial = self
             .people_news
+            .as_ref()
             .map_or(0, |news| news.serial)
             .wrapping_add(1);
         self.people_news = Some(PeopleNews {
             serial,
-            change,
-            sounds,
+            joined: Arc::from(joined),
+            left: Arc::from(left),
+            sounds: self.join_leave_sounds,
         });
     }
 
@@ -400,9 +416,9 @@ impl Joined {
     }
 
     pub(super) fn members_changed(&mut self, members: Vec<CallMember>) -> Vec<Effect> {
-        let company = self.company();
+        let before = self.company();
         let effects = self.follow_members(members);
-        self.tell_people_change(&company);
+        self.tell_people_change(&before);
         effects
     }
 

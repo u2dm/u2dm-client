@@ -30,7 +30,7 @@ use super::ringtone::{self, Tone};
 use super::{audio, call_video, call_window, video};
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
-    ActiveCall, AppViewState, CallNotice, CallTile, CallView, FailedCall, PeopleChange,
+    ActiveCall, AppViewState, CallNotice, CallTile, CallView, FailedCall, PeopleChange, PeopleNews,
     RoomCallSummary, ScreenView, ServerDetails, ShareNews, TileKind,
 };
 use crate::domain::call::video::{FeedId, Framing};
@@ -149,6 +149,7 @@ fn apply_active<B: UiBackend>(
     w.set_call_camera(active.camera);
     apply_hands(w, active);
     apply_reactions(w, active);
+    apply_people_news(w, active.people_news.as_ref());
     w.set_call_screen(call_screen_mark(active.screen));
     if let ScreenView::Unavailable(refusal) = active.screen {
         w.set_call_screen_refusal(refusal);
@@ -174,16 +175,16 @@ fn follow_people_news<W: ComponentHandle + 'static>(
     last: Option<&ActiveCall>,
     active: &ActiveCall,
 ) {
-    let Some(news) = active.people_news.filter(|news| news.sounds) else {
+    let Some(news) = active.people_news.as_ref().filter(|news| news.sounds) else {
         return;
     };
     let heard = last
         .filter(|last| last.call == active.call)
-        .and_then(|last| last.people_news);
+        .and_then(|last| last.people_news.as_ref());
     if heard.is_some_and(|heard| heard.serial == news.serial) {
         return;
     }
-    let chime = match news.change {
+    let chime = match news.change() {
         PeopleChange::Joined => Chime::Joined,
         PeopleChange::Left => Chime::Left,
     };
@@ -200,6 +201,7 @@ fn clear_active<B: UiBackend>(w: &B::Window) {
     w.set_int(IntProp::HandNewsSerial, 0);
     w.set_int(IntProp::HandsRaised, 0);
     w.set_int(IntProp::ReactionNewsSerial, 0);
+    w.set_int(IntProp::PeopleNewsSerial, 0);
     w.set_int(IntProp::ShareChangeCancelled, 0);
     w.set_int(IntProp::DeviceNewsSerial, 0);
     apply_names(
@@ -364,6 +366,29 @@ fn apply_reactions(w: &impl UiProps, active: &ActiveCall) {
         IntProp::ReactionNewsSerial,
         news.map_or(0, |news| saturating_i32(news.serial)),
     );
+}
+
+fn apply_people_news(w: &impl UiProps, news: Option<&PeopleNews>) {
+    let Some(news) = news else {
+        w.set_int(IntProp::PeopleNewsSerial, 0);
+        return;
+    };
+    apply_names(
+        w,
+        &news.joined,
+        [
+            StringProp::PeopleJoinedFirst,
+            StringProp::PeopleJoinedSecond,
+        ],
+        IntProp::PeopleJoinedMore,
+    );
+    apply_names(
+        w,
+        &news.left,
+        [StringProp::PeopleLeftFirst, StringProp::PeopleLeftSecond],
+        IntProp::PeopleLeftMore,
+    );
+    w.set_int(IntProp::PeopleNewsSerial, saturating_i32(news.serial));
 }
 
 fn apply_share_news(w: &impl UiProps, news: Option<&ShareNews>, who: StringProp, serial: IntProp) {

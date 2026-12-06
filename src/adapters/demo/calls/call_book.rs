@@ -80,6 +80,13 @@ pub(super) struct Joiner {
     pub(super) revision: u32,
 }
 
+pub(super) const fn bridge() -> Joiner {
+    Joiner {
+        declares: Declares::Bridge,
+        ..Joiner::member(BRIDGE, CallIntent::Voice)
+    }
+}
+
 impl Joiner {
     pub(super) const fn member(user: &'static str, intent: CallIntent) -> Self {
         Self {
@@ -235,11 +242,8 @@ impl CallBook {
                 ..Joiner::member(NADIA, CallIntent::Video)
             };
             let mut design = vec![nadia, jordan];
-            if shaped.bridge {
-                design.push(Joiner {
-                    declares: Declares::Bridge,
-                    ..Joiner::member(BRIDGE, CallIntent::Voice)
-                });
+            if shaped.bridge && !shaped.bridge_joins {
+                design.push(bridge());
             }
             if shaped.second_device {
                 design.push(Joiner {

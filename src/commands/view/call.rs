@@ -304,11 +304,22 @@ pub enum PeopleChange {
     Left,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PeopleNews {
     pub serial: u64,
-    pub change: PeopleChange,
+    pub joined: Arc<[NamedUser]>,
+    pub left: Arc<[NamedUser]>,
     pub sounds: bool,
+}
+
+impl PeopleNews {
+    pub fn change(&self) -> PeopleChange {
+        if self.joined.is_empty() {
+            PeopleChange::Left
+        } else {
+            PeopleChange::Joined
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

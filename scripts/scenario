@@ -1475,7 +1475,7 @@ scenario_note() {
     call-two-shares) echo 'Nadia'"'"'s screen takes the Design Team stage; 4 s later Jordan shares too: his screen waits in the rail and the header offers View Jordan'"'"'s screen (call-ui)' ;;
     call-share-restarts) echo 'Nadia stops sharing 6 s after you join: the stage goes back to the gallery and the status row says she stopped; 4 s later her share takes the stage again (call-ui)' ;;
     call-pinned-leaves) echo 'focus Jordan in the Design Team call; he leaves 15 s after sync and the stage falls back to the rule, which in a call of two focuses Nadia (calls, call-ui)' ;;
-    call-join-leave) echo 'join the Design Team call; Jordan leaves 15 s after sync and joins again 5 s later: the leave sound, then the join sound, each in /state people_news (call-ui, calls)' ;;
+    call-join-leave) echo 'join the Design Team call; Jordan leaves 15 s after sync and joins again 5 s later: the leave sound, then the join sound, each in /state people_news with his name, which the call announcer says to a screen reader (call-ui, calls)' ;;
     call-portrait) echo 'focus Jordan, whose camera is portrait: it fills the stage cropped until the layout menu'"'"'s Fit whole videos (call-ui)' ;;
     call-camera-toggles) echo 'focus Nadia, whose camera goes off and on every 5 s: the stage keeps her, on her avatar while it is off (call-ui)' ;;
     call-devices) echo 'join the Rust Programming call muted and choose the USB Headset microphone and the HDMI speaker: the Devices menu checks them and the microphone stays muted (call-ui, call-media)' ;;

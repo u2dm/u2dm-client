@@ -153,6 +153,8 @@ struct ShareNewsDto {
 struct PeopleNewsDto {
     serial: u64,
     change: &'static str,
+    joined: Vec<String>,
+    left: Vec<String>,
     sounds: bool,
 }
 
@@ -373,7 +375,7 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
         started_share: active.started_share.as_ref().map(share_news),
         ended_share: active.ended_share.as_ref().map(share_news),
         people: active.people.iter().map(call_person).collect(),
-        people_news: active.people_news.map(people_news),
+        people_news: active.people_news.as_ref().map(people_news),
         devices: call_devices(&active.devices),
         connection: active
             .connection
@@ -502,13 +504,15 @@ fn share_news(news: &ShareNews) -> ShareNewsDto {
     }
 }
 
-const fn people_news(news: PeopleNews) -> PeopleNewsDto {
+fn people_news(news: &PeopleNews) -> PeopleNewsDto {
     PeopleNewsDto {
         serial: news.serial,
-        change: match news.change {
+        change: match news.change() {
             PeopleChange::Joined => "joined",
             PeopleChange::Left => "left",
         },
+        joined: news.joined.iter().map(NamedUser::shown).collect(),
+        left: news.left.iter().map(NamedUser::shown).collect(),
         sounds: news.sounds,
     }
 }

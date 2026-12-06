@@ -112,6 +112,10 @@ macro_rules! string_props {
         SheetPeopleSecond CallView "CallView" "sheet-people-second" set_sheet_people_second get_sheet_people_second;
         BridgesFirst CallView "CallView" "bridges-first" set_bridges_first get_bridges_first;
         BridgesSecond CallView "CallView" "bridges-second" set_bridges_second get_bridges_second;
+        PeopleJoinedFirst CallView "CallView" "people-joined-first" set_people_joined_first get_people_joined_first;
+        PeopleJoinedSecond CallView "CallView" "people-joined-second" set_people_joined_second get_people_joined_second;
+        PeopleLeftFirst CallView "CallView" "people-left-first" set_people_left_first get_people_left_first;
+        PeopleLeftSecond CallView "CallView" "people-left-second" set_people_left_second get_people_left_second;
         SheetBridgesFirst CallView "CallView" "sheet-bridges-first" set_sheet_bridges_first get_sheet_bridges_first;
         SheetBridgesSecond CallView "CallView" "sheet-bridges-second" set_sheet_bridges_second get_sheet_bridges_second;
         DeviceNewsName CallView "CallView" "device-news-name" set_device_news_name get_device_news_name;
@@ -686,6 +690,9 @@ macro_rules! int_props {
         EndedShareSerial CallView "CallView" "ended-share-serial" set_ended_share_serial get_ended_share_serial;
         ShareChangeCancelled CallView "CallView" "share-change-cancelled" set_share_change_cancelled get_share_change_cancelled;
         BridgesMore CallView "CallView" "bridges-more" set_bridges_more get_bridges_more;
+        PeopleJoinedMore CallView "CallView" "people-joined-more" set_people_joined_more get_people_joined_more;
+        PeopleLeftMore CallView "CallView" "people-left-more" set_people_left_more get_people_left_more;
+        PeopleNewsSerial CallView "CallView" "people-news-serial" set_people_news_serial get_people_news_serial;
         MicrophoneChosen CallView "CallView" "microphone-chosen" set_microphone_chosen get_microphone_chosen;
         CameraChosen CallView "CallView" "camera-chosen" set_camera_chosen get_camera_chosen;
         SpeakerChosen CallView "CallView" "speaker-chosen" set_speaker_chosen get_speaker_chosen;

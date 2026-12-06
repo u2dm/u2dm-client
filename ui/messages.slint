@@ -948,6 +948,32 @@ export global CallWords {
         return @tr("{} stopped sharing their screen", name);
     }
 
+    public pure function people-joined(first: string, second: string, more: int) -> string {
+        if first == "" {
+            return "";
+        }
+        if second == "" {
+            return @tr("{} joined the call", first);
+        }
+        if more > 0 {
+            return @tr("{}, {} and {n} other joined the call" | "{}, {} and {n} others joined the call" % more, first, second);
+        }
+        return @tr("{} and {} joined the call", first, second);
+    }
+
+    public pure function people-left(first: string, second: string, more: int) -> string {
+        if first == "" {
+            return "";
+        }
+        if second == "" {
+            return @tr("{} left the call", first);
+        }
+        if more > 0 {
+            return @tr("{}, {} and {n} other left the call" | "{}, {} and {n} others left the call" % more, first, second);
+        }
+        return @tr("{} and {} left the call", first, second);
+    }
+
     public pure function stop-ring(quiet: bool) -> string {
         if quiet {
             return @tr("Dismiss the call");

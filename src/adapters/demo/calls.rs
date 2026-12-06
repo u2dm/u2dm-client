@@ -171,6 +171,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "bridge-joins",
+            effect: "with bridge: Priya joins Design Team's call 10s after sync instead of being in it from the start",
+            note: "",
+        },
+        Flag {
             value: "intent-changes",
             effect: "with active: Kai's intent in Rust Programming's voice call turns to video 4s after sync",
             note: "the room's call then reads as a video call",
@@ -446,6 +451,7 @@ pub struct Scenario {
     pub speeches: bool,
     capabilities: bool,
     bridge: bool,
+    bridge_joins: bool,
     intent_changes: bool,
     pub transports_refused: bool,
     crowd: bool,
@@ -518,6 +524,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "speeches" => scenario.speeches = true,
         "capabilities" => scenario.capabilities = true,
         "bridge" => scenario.bridge = true,
+        "bridge-joins" => scenario.bridge_joins = true,
         "intent-changes" => scenario.intent_changes = true,
         "transports-refused" => scenario.transports_refused = true,
         "crowd" => scenario.crowd = true,
