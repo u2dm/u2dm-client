@@ -15,7 +15,7 @@ const DATA_ENV: &str = "U2DM_DEMO_DATA";
 const AUDIO_ASSET_EXTENSIONS: &[&str] = &["ogg", "m4a", "mp3", "m4b", "3gp"];
 const VIDEO_ASSET_EXTENSIONS: &[&str] = &["mp4", "webm", "3gp", "3g2", "m4v"];
 const IMAGE_ASSET_EXTENSIONS: &[&str] = &[
-    "gif", "webp", "png", "jpg", "heif", "heic", "avif", "jxl", "qoi", "jxr",
+    "gif", "webp", "png", "jpg", "heif", "heic", "avif", "jxl", "qoi", "svg", "jxr",
 ];
 const MXC_SCHEME: &str = "mxc://";
 const MEBIBYTE: u64 = 1024 * 1024;

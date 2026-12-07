@@ -11,6 +11,7 @@ use super::slots::{AvatarSlot, MediaSlot};
 use super::waiters::DecodeOutcome;
 use super::workers::Lane;
 use super::{DISPLAY_MAX_DIMENSION, Epoch, animation, image_from_rgba, waiters, with_media};
+use crate::adapters::image_codecs::svg;
 
 const IMAGE_CACHE_MAX_BYTES: usize = 64 * 1024 * 1024;
 
@@ -124,6 +125,9 @@ fn decode_limits() -> image::Limits {
 }
 
 fn read_image(path: &Path) -> ImageResult<DynamicImage> {
+    if svg::is_svg_file(path)? {
+        return svg::rasterize_in_a_confined_process(path, DISPLAY_MAX_DIMENSION);
+    }
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     reader.limits(decode_limits());
     reader.decode()

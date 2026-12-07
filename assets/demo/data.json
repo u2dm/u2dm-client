@@ -1109,6 +1109,18 @@
         }
       },
       {
+        "id": "demo-sarah-poster-undecodable-drawing",
+        "sender": "@sarah:matrix.org",
+        "name": "Sarah Chen",
+        "minutes_ago": 38,
+        "image": {
+          "width": 100,
+          "height": 100,
+          "mimetype": "image/svg+xml",
+          "filename": "poster.svg"
+        }
+      },
+      {
         "id": "demo-sarah-hdr-undecodable-format",
         "sender": "@sarah:matrix.org",
         "name": "Sarah Chen",
@@ -2460,6 +2472,17 @@
       }
     ],
     "!stickers:demo.local": [
+      {
+        "id": "demo-sticker-crisp-encoded-svg",
+        "sender": "@marcus:matrix.org",
+        "name": "Marcus",
+        "body": "sharp at any size",
+        "minutes_ago": 8,
+        "sticker": {
+          "width": 512,
+          "height": 512
+        }
+      },
       {
         "id": "demo-sticker-ship",
         "sender": "@priya:matrix.org",

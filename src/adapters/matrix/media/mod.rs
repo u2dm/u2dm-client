@@ -41,6 +41,7 @@ pub(super) const STICKER_KEY_PREFIX: &str = "sticker:";
 const MAX_INFLIGHT_AVATARS: usize = 8;
 const THUMBNAIL_EXTENT: u32 = 400;
 const ANIMATED_MIMETYPES: &[&str] = &["image/gif", "image/webp", "image/apng"];
+const SVG_MIMETYPE: &str = "image/svg+xml";
 
 pub(super) fn thumb_key(content: &ContentKey) -> String {
     format!("thumb:{}", content.as_str())
@@ -197,6 +198,10 @@ pub(super) fn is_animated_mime(mimetype: Option<&str>) -> bool {
     })
 }
 
+fn is_svg_mime(mimetype: Option<&str>) -> bool {
+    mimetype.is_some_and(|mime| mime.eq_ignore_ascii_case(SVG_MIMETYPE))
+}
+
 pub(super) fn thumbnail_format() -> MediaFormat {
     MediaFormat::Thumbnail(MediaThumbnailSettings::new(
         THUMBNAIL_EXTENT.into(),
@@ -211,11 +216,15 @@ pub(super) enum MediaLane {
     FullFile,
 }
 
-fn lane(kind: MediaKind, meta: &ImageMeta) -> MediaLane {
+fn lane(kind: MediaKind, meta: &ImageMeta, media: &EventMedia) -> MediaLane {
+    let mimetype = meta.mimetype.as_deref();
     match kind {
         MediaKind::Sticker => MediaLane::FullFile,
         MediaKind::Video => MediaLane::Poster,
-        MediaKind::Photo if is_animated_mime(meta.mimetype.as_deref()) => MediaLane::FullFile,
+        MediaKind::Photo if is_animated_mime(mimetype) => MediaLane::FullFile,
+        MediaKind::Photo if media.thumbnail.is_none() && is_svg_mime(mimetype) => {
+            MediaLane::FullFile
+        }
         MediaKind::Photo => MediaLane::Thumbnail,
     }
 }
@@ -233,7 +242,7 @@ impl ThumbnailRequest {
     }
 
     fn pick(kind: MediaKind, meta: &ImageMeta, media: EventMedia) -> Option<Self> {
-        let lane = lane(kind, meta);
+        let lane = lane(kind, meta, &media);
         let source = lane.pick(media)?;
         Some(Self {
             content: content_key(&source, &lane.format()),

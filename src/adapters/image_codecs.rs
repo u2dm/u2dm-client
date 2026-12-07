@@ -1,4 +1,5 @@
 mod heif;
+pub mod svg;
 
 use std::sync::Once;
 

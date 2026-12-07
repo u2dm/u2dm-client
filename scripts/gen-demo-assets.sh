@@ -24,6 +24,7 @@ readonly DICEBEAR="https://api.dicebear.com/9.x"
 readonly PHOTOS="https://picsum.photos/seed"
 readonly JPEG_XR_STUB='\x49\x49\xbc\x01\x08\x00\x00\x00'
 readonly UNDECODABLE_SEED_SIZE=64x48
+readonly SVG_NEEDING_A_TERABYTE='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><pattern id="tile" width="100000" height="100000" patternUnits="userSpaceOnUse"><path d="M0 0h100000v100000H0z"/></pattern><path d="M0 0h100v100H0z" fill="url(#tile)"/></svg>'
 readonly JPEG_FRAME_HEADER_TO_HEIGHT=5
 
 require_tools() {
@@ -125,7 +126,7 @@ sticker_messages() {
 }
 
 sticker_url() {
-  echo "$DICEBEAR/$(avatar_style_for "$1")/png?seed=$(url_encode "$1")&size=$STICKER_SIZE"
+  echo "$DICEBEAR/$(avatar_style_for "$1")/$2?seed=$(url_encode "$1")&size=$STICKER_SIZE"
 }
 
 has_no_asset_on_purpose() {
@@ -224,6 +225,7 @@ undecodable_asset() {
   case ${id##*-undecodable-} in
     format) echo "$assets/thumbnail-$id.jxr" ;;
     oversized) echo "$assets/thumbnail-$id.jpg" ;;
+    drawing) echo "$assets/thumbnail-$id.svg" ;;
     *) echo "$assets/thumbnail-$id.png" ;;
   esac
 }
@@ -232,6 +234,7 @@ write_undecodable() {
   local id=$1 width=$2 height=$3 destination=$4
   case ${id##*-undecodable-} in
     format) printf '%b' "$JPEG_XR_STUB" >"$destination" ;;
+    drawing) printf '%s' "$SVG_NEEDING_A_TERABYTE" >"$destination" ;;
     oversized)
       magick -size "$UNDECODABLE_SEED_SIZE" xc:gray60 -strip "jpg:$destination" &&
         declare_jpeg_size "$destination" "$width" "$height"
@@ -399,7 +402,7 @@ fetch_sticker() {
   fi
 
   has_tool magick "$destination" || return 0
-  if ! curl -sfL --max-time 20 "$(sticker_url "$id")" -o "$tmp/sticker"; then
+  if ! curl -sfL --max-time 20 "$(sticker_url "$id" png)" -o "$tmp/sticker"; then
     echo "  $(basename "$destination") FAILED" >&2
     echo "$destination" >>"$failures"
     return
@@ -413,10 +416,27 @@ fetch_sticker() {
   echo "  $(basename "$destination")"
 }
 
+fetch_svg_sticker() {
+  local id=$1 destination=$assets/thumbnail-$1.svg
+  if already_fetched "$destination"; then
+    echo "  $(basename "$destination") (kept, --force to refetch)"
+  elif curl -sfL --max-time 20 "$(sticker_url "$id" svg)" -o "$tmp/sticker.svg"; then
+    cp "$tmp/sticker.svg" "$destination"
+    echo "  $(basename "$destination")"
+  else
+    echo "  $(basename "$destination") FAILED" >&2
+    echo "$destination" >>"$failures"
+  fi
+}
+
 fetch_stickers() {
   local id animated
   while read -r id animated; do
     has_no_asset_on_purpose "$id" && continue
+    if is_encoded_on_purpose "$id"; then
+      fetch_svg_sticker "$id"
+      continue
+    fi
     fetch_sticker "$id" "$animated"
   done < <(sticker_messages)
 }

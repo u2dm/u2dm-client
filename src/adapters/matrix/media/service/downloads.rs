@@ -7,8 +7,9 @@ use matrix_sdk::{Client, Room};
 use tokio::time::{sleep, timeout};
 
 use super::{DownloadLimits, Fetch, Materialized, MediaService, Playable};
+use crate::adapters::image_codecs::{self, svg};
 use crate::adapters::matrix::media::{MediaLane, bounded, file_content, source};
-use crate::adapters::{container, image_codecs, private_fs};
+use crate::adapters::{container, private_fs};
 use crate::domain::media::{MediaFailure, MediaRendition, MediaResult};
 use crate::error::{AppError, Result};
 
@@ -216,6 +217,7 @@ async fn attempt_download(
 
 pub(super) fn ext_from_magic(data: &[u8]) -> &'static str {
     container::branded_extension(data)
+        .or_else(|| svg::is_svg(data).then_some(svg::EXTENSION))
         .or_else(|| infer::get(data).map(|kind| kind.extension()))
         .or_else(|| image_codecs::rendered_extension(data))
         .unwrap_or("png")

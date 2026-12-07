@@ -10,11 +10,12 @@ use std::time::Duration;
 #[cfg(feature = "demo")]
 use adapters::demo;
 use adapters::handoff::{self, Forwarding};
+use adapters::image_codecs::{self, svg};
+use adapters::private_fs;
 use adapters::room_log::{self, RoomLogs};
 #[cfg(feature = "demo")]
 use adapters::ui::install_timeline_dump;
 use adapters::ui::{SlintUiAdapter, UiEventOutput, open_external_link};
-use adapters::{image_codecs, private_fs};
 use app::AppService;
 use app::input::CommandSender;
 use commands::effects::Effect;
@@ -55,6 +56,9 @@ mod ports;
 mod util;
 
 fn main() -> ExitCode {
+    if let Some(code) = svg::rasterizer_cli() {
+        return code;
+    }
     let room_logs = init_tracing();
     if let Some(code) = demo_scenarios_cli() {
         return code;
