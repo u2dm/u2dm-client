@@ -89,10 +89,6 @@ impl RowlessSendGuard {
         }
     }
 
-    pub(super) fn room(&self) -> &Room {
-        &self.room
-    }
-
     pub(super) fn end(&self, content: UnstablePollEndEventContent) {
         send_end(
             self.room.clone(),

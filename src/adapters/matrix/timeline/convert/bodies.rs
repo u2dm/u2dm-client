@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use matrix_sdk::ruma::UInt;
-use matrix_sdk::ruma::events::Mentions;
 use matrix_sdk::ruma::events::poll::start::PollKind;
 use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::room::message::{
@@ -9,7 +8,9 @@ use matrix_sdk::ruma::events::room::message::{
     MessageFormat, MessageType, UnstableAmplitude, VideoInfo, VideoMessageEventContent,
 };
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
+use matrix_sdk::ruma::events::{AnySyncTimelineEvent, Mentions};
 use matrix_sdk::ruma::html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html};
+use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk_ui::timeline::{EventTimelineItem, PollState};
 use serde::Deserialize;
 
@@ -247,38 +248,77 @@ pub(super) fn emoji_states(
         .collect()
 }
 
-pub(super) fn with_emoticons_marked(
-    body: MessageBody,
-    event: &EventTimelineItem,
-    ctx: &TimelineContext<'_>,
-) -> MessageBody {
+pub(super) struct SentVersions<'a> {
+    edit: Option<&'a Raw<AnySyncTimelineEvent>>,
+    original: Option<&'a Raw<AnySyncTimelineEvent>>,
+    own: bool,
+}
+
+impl<'a> SentVersions<'a> {
+    pub(super) fn of(event: &'a EventTimelineItem, ctx: &TimelineContext<'_>) -> Self {
+        Self {
+            edit: event.latest_edit_json(),
+            original: event.original_json(),
+            own: ctx
+                .own_user_id
+                .is_some_and(|own| own == event.sender().as_str()),
+        }
+    }
+
+    pub(super) fn of_one(event: &'a Raw<AnySyncTimelineEvent>, own: bool) -> Self {
+        Self {
+            edit: Some(event),
+            original: Some(event),
+            own,
+        }
+    }
+
+    fn formatted_bodies(&self) -> impl Iterator<Item = String> {
+        let edit = self
+            .edit
+            .and_then(|edit| edit.deserialize_as_unchecked::<EventJson<EditJson>>().ok())
+            .and_then(|edit| edit.content.new_content.formatted_body);
+        let original = self
+            .original
+            .and_then(|original| {
+                original
+                    .deserialize_as_unchecked::<EventJson<FormattedJson>>()
+                    .ok()
+            })
+            .and_then(|original| original.content.formatted_body);
+        edit.into_iter().chain(original)
+    }
+}
+
+pub(super) fn message_body(msgtype: &MessageType, sent: &SentVersions<'_>) -> MessageBody {
+    let body = with_emoticons_marked(message_type_to_body(msgtype), sent);
+    if sent.own { authored(body) } else { body }
+}
+
+fn with_emoticons_marked(body: MessageBody, sent: &SentVersions<'_>) -> MessageBody {
     match body {
-        MessageBody::Text(text) => MessageBody::Text(emoticons_marked(text, event, ctx)),
-        MessageBody::Notice(text) => MessageBody::Notice(emoticons_marked(text, event, ctx)),
-        MessageBody::Emote(text) => MessageBody::Emote(emoticons_marked(text, event, ctx)),
+        MessageBody::Text(text) => MessageBody::Text(emoticons_marked(text, sent)),
+        MessageBody::Notice(text) => MessageBody::Notice(emoticons_marked(text, sent)),
+        MessageBody::Emote(text) => MessageBody::Emote(emoticons_marked(text, sent)),
         other => other,
     }
 }
 
-fn emoticons_marked(
-    text: RichText,
-    event: &EventTimelineItem,
-    ctx: &TimelineContext<'_>,
-) -> RichText {
+fn emoticons_marked(text: RichText, sent: &SentVersions<'_>) -> RichText {
     let Some(shown) = text.html() else {
         return text;
     };
     if body_emoji::image_sources(shown).is_empty() {
         return text;
     }
-    let html = html_as_sent(shown, event)
-        .or_else(|| is_own(event, ctx).then(|| body_emoji::marked_as_emoticons(shown)))
+    let html = html_as_sent(shown, sent)
+        .or_else(|| sent.own.then(|| body_emoji::marked_as_emoticons(shown)))
         .unwrap_or_else(|| shown.to_owned());
     RichText::formatted(text.plain, html)
 }
 
-fn html_as_sent(shown: &str, event: &EventTimelineItem) -> Option<String> {
-    sent_versions(event).into_iter().find_map(|sent| {
+fn html_as_sent(shown: &str, sent: &SentVersions<'_>) -> Option<String> {
+    sent.formatted_bodies().find_map(|sent| {
         REPLY_FALLBACKS.into_iter().find_map(|fallback| {
             (sanitize_html(&sent, HtmlSanitizerMode::Compat, fallback) == shown)
                 .then(|| markdown::sanitized_with(&sent, fallback))
@@ -286,32 +326,11 @@ fn html_as_sent(shown: &str, event: &EventTimelineItem) -> Option<String> {
     })
 }
 
-fn sent_versions(event: &EventTimelineItem) -> Vec<String> {
-    let edit = event
-        .latest_edit_json()
-        .and_then(|edit| edit.deserialize_as_unchecked::<EventJson<EditJson>>().ok())
-        .and_then(|edit| edit.content.new_content.formatted_body);
-    let original = event
-        .original_json()
-        .and_then(|original| {
-            original
-                .deserialize_as_unchecked::<EventJson<FormattedJson>>()
-                .ok()
-        })
-        .and_then(|original| original.content.formatted_body);
-    edit.into_iter().chain(original).collect()
-}
-
 pub(super) fn names_room(mentions: Option<&Mentions>) -> bool {
     mentions.is_some_and(|mentions| mentions.room)
 }
 
-pub(super) fn is_own(event: &EventTimelineItem, ctx: &TimelineContext<'_>) -> bool {
-    ctx.own_user_id
-        .is_some_and(|own| own == event.sender().as_str())
-}
-
-pub(super) fn authored(body: MessageBody) -> MessageBody {
+fn authored(body: MessageBody) -> MessageBody {
     match body {
         MessageBody::Text(text) => MessageBody::Text(markdown::own_text(&text.plain, text.html())),
         MessageBody::Image { caption, meta } => MessageBody::Image {
@@ -334,7 +353,7 @@ pub(super) fn authored(body: MessageBody) -> MessageBody {
     }
 }
 
-pub(super) fn message_type_to_body(msgtype: &MessageType) -> MessageBody {
+fn message_type_to_body(msgtype: &MessageType) -> MessageBody {
     match msgtype {
         MessageType::Text(t) => MessageBody::Text(rich_body(&t.body, t.formatted.as_ref())),
         MessageType::Notice(n) => MessageBody::Notice(rich_body(&n.body, n.formatted.as_ref())),

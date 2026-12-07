@@ -5,7 +5,7 @@ use super::{data, media};
 use crate::domain::media::ImageMeta;
 use crate::domain::member_name::MemberName;
 use crate::domain::message::{
-    DecryptionFailure, MessageBody, RichText, Shield, ShieldCode, TimelineMessage,
+    DecryptionFailure, MessageBody, ReplyInfo, RichText, Shield, ShieldCode, TimelineMessage,
 };
 use crate::domain::room::RoomId;
 
@@ -25,7 +25,7 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "hidden",
             effect: "messages the trust requirement refused, one per reason, beside an unexplained one",
-            note: "",
+            note: "Show message reveals a text, a photo and a reply until the room is opened again",
         },
         Flag {
             value: "undecryptable",
@@ -36,6 +36,11 @@ pub const CATALOG: Scenarios = Scenarios {
             value: "own",
             effect: "your message from a device you never verified, warned, and one refused",
             note: "the refused one is what an unverified U2DM shows for its own sends",
+        },
+        Flag {
+            value: "show-fails",
+            effect: "Show message on a refused one fails",
+            note: "combine with hidden or own; the row keeps its button and a toast says so",
         },
         Flag {
             value: "all",
@@ -55,6 +60,11 @@ const PHOTO_WIDTH: u32 = 1040;
 const PHOTO_HEIGHT: u32 = 660;
 const STICKER_CONTENT: &str = "demo-sticker-ship";
 const STICKER_EXTENT: u32 = 512;
+const HIDDEN_UNSIGNED: &str = "demo-shields-hidden-unsigned";
+const HIDDEN_UNKNOWN: &str = "demo-shields-hidden-unknown";
+const HIDDEN_CHANGED: &str = "demo-shields-hidden-changed";
+const OWN_HIDDEN: &str = "demo-shields-own-hidden";
+const QUOTED: &str = "demo-design-1";
 
 #[derive(Default, Clone, Copy)]
 #[allow(clippy::struct_excessive_bools)]
@@ -63,6 +73,7 @@ pub struct Scenario {
     pub hidden: bool,
     pub undecryptable: bool,
     pub own: bool,
+    pub show_fails: bool,
 }
 
 pub fn scenario() -> Scenario {
@@ -76,6 +87,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "hidden" => scenario.hidden = true,
         "undecryptable" => scenario.undecryptable = true,
         "own" => scenario.own = true,
+        "show-fails" => scenario.show_fails = true,
         "all" => {
             scenario.marks = true;
             scenario.hidden = true;
@@ -192,21 +204,21 @@ fn marked_posts() -> Vec<Post<'static>> {
 fn hidden_posts() -> Vec<Post<'static>> {
     vec![
         Post {
-            id: "demo-shields-hidden-unsigned",
+            id: HIDDEN_UNSIGNED,
             sender: JORDAN,
             minutes_ago: 12,
             body: hidden(DecryptionFailure::UnsignedDevice),
             shield: Shield::None,
         },
         Post {
-            id: "demo-shields-hidden-unknown",
+            id: HIDDEN_UNKNOWN,
             sender: NADIA,
             minutes_ago: 11,
             body: hidden(DecryptionFailure::UnknownDevice),
             shield: Shield::None,
         },
         Post {
-            id: "demo-shields-hidden-changed",
+            id: HIDDEN_CHANGED,
             sender: PRIYA,
             minutes_ago: 10,
             body: hidden(DecryptionFailure::VerificationViolation),
@@ -272,13 +284,56 @@ fn own_posts(own_user: &str) -> Vec<Post<'_>> {
             shield: Shield::Warning(ShieldCode::UnsignedDevice),
         },
         Post {
-            id: "demo-shields-own-hidden",
+            id: OWN_HIDDEN,
             sender: own_user,
             minutes_ago: 2,
             body: hidden(DecryptionFailure::UnsignedDevice),
             shield: Shield::None,
         },
     ]
+}
+
+pub fn revealed(refused: &TimelineMessage, loaded: &[TimelineMessage]) -> Option<TimelineMessage> {
+    if scenario().show_fails {
+        return None;
+    }
+    let event_id = refused.event_id.as_deref()?;
+    let (body, code) = match event_id {
+        HIDDEN_UNSIGNED => (
+            text("the big meeting room is mine until lunch, sorry"),
+            ShieldCode::UnsignedDevice,
+        ),
+        HIDDEN_UNKNOWN => (photo(), ShieldCode::UnknownDevice),
+        HIDDEN_CHANGED => (
+            text("love it, the second screen finally breathes"),
+            ShieldCode::VerificationViolation,
+        ),
+        OWN_HIDDEN => (
+            text("can someone approve my tablet? it still says unverified"),
+            ShieldCode::UnsignedDevice,
+        ),
+        _ => return None,
+    };
+    Some(TimelineMessage {
+        body,
+        shield: Shield::Warning(code),
+        reply: (event_id == HIDDEN_CHANGED)
+            .then(|| quote(loaded))
+            .flatten(),
+        ..refused.clone()
+    })
+}
+
+fn quote(loaded: &[TimelineMessage]) -> Option<ReplyInfo> {
+    let quoted = loaded
+        .iter()
+        .find(|message| message.event_id.as_deref() == Some(QUOTED))?;
+    Some(ReplyInfo {
+        event_id: QUOTED.to_owned(),
+        sender: data::sender_of(quoted),
+        kind: quoted.body.preview_kind(),
+        body: data::body_preview(&quoted.body),
+    })
 }
 
 fn message(post: Post<'_>, own_user: &str, now_ms: u64) -> TimelineMessage {

@@ -3,14 +3,19 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use matrix_sdk::Client;
+use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::ruma::OwnedRoomId;
+use matrix_sdk::ruma::serde::Raw;
+use matrix_sdk_base::crypto::types::events::room::encrypted::EncryptedEvent;
 use tokio::sync::{RwLock, mpsc};
+use tracing::Instrument;
 
 use super::account::MatrixAccount;
 use super::encryption::MatrixEncryption;
 use super::identity_alerts::MatrixIdentityAlerts;
 use super::image_packs::MatrixImagePacks;
 use super::media::{MatrixMedia, MediaService, fetch_avatar_thumbnails};
+use super::opened_client::OpenedClient;
 use super::profile::PronounCache;
 use super::rooms::{
     MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixPresence, MatrixPush,
@@ -30,7 +35,7 @@ use crate::error::{AppError, Result};
 use crate::ports::matrix::{AuthenticatedSession, CleanupReport, DeviceRemoval, SessionPort};
 
 pub(super) struct ClientHandle {
-    client: RwLock<Option<Client>>,
+    opened: RwLock<Option<OpenedClient>>,
     layout: StoreLayout,
     account: AccountScope,
     media: Arc<MediaService>,
@@ -38,11 +43,31 @@ pub(super) struct ClientHandle {
 
 impl ClientHandle {
     pub(super) async fn client(&self) -> Result<Client> {
-        self.client
+        self.opened
             .read()
             .await
-            .clone()
-            .ok_or_else(|| AppError::Other("The session has been closed".into()))
+            .as_ref()
+            .map(|opened| opened.client.clone())
+            .ok_or_else(session_closed)
+    }
+
+    pub(super) async fn decrypt_from_any_device(
+        self: &Arc<Self>,
+        room_id: OwnedRoomId,
+        event: Raw<EncryptedEvent>,
+    ) -> Result<TimelineEvent> {
+        let matrix = Arc::clone(self);
+        let holding_off_teardown = async move {
+            let opened = matrix.opened.read().await;
+            opened
+                .as_ref()
+                .ok_or_else(session_closed)?
+                .decrypt_from_any_device(&room_id, &event)
+                .await
+        };
+        tokio::spawn(holding_off_teardown.in_current_span())
+            .await
+            .map_err(AppError::other)?
     }
 
     pub(super) fn media(&self) -> &Arc<MediaService> {
@@ -62,15 +87,19 @@ impl ClientHandle {
 
     async fn release(&self) {
         self.media.detach().await;
-        drop(self.client.write().await.take());
+        drop(self.opened.write().await.take());
     }
 
     async fn erase_account(&self) -> CleanupReport {
         let mut report = self.media.close(&self.account).await;
-        drop(self.client.write().await.take());
+        drop(self.opened.write().await.take());
         report.merge(self.layout.purge_account(&self.account).await);
         report
     }
+}
+
+fn session_closed() -> AppError {
+    AppError::Other("The session has been closed".into())
 }
 
 pub(super) fn known_room(client: &Client, room_id: &RoomId) -> Result<matrix_sdk::Room> {
@@ -147,13 +176,14 @@ impl SessionPort for MatrixLifecycle {
 pub(super) async fn authenticate(
     layout: StoreLayout,
     media: Arc<MediaService>,
-    client: Client,
+    opened: OpenedClient,
     session: Session,
     account: AccountScope,
 ) -> AuthenticatedSession {
     media.open(&account).await;
+    let client = opened.client.clone();
     let matrix = Arc::new(ClientHandle {
-        client: RwLock::new(Some(client.clone())),
+        opened: RwLock::new(Some(opened)),
         layout,
         account,
         media,

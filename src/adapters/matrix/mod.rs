@@ -9,6 +9,7 @@ mod image_packs;
 mod journal;
 mod media;
 mod member_name;
+mod opened_client;
 mod permissions;
 mod preview;
 mod profile;
@@ -36,6 +37,7 @@ use matrix_sdk::utils::local_server::LocalServerRedirectHandle;
 use tokio::sync::{Mutex, RwLock};
 
 use self::media::MediaService;
+use self::opened_client::OpenedClient;
 use self::session::authenticate;
 use self::store::{AdoptedStore, StoreLayout, StorePaths};
 use crate::adapters::instance::InstanceClaim;
@@ -52,7 +54,7 @@ pub struct MatrixAdapter {
     instance: InstanceClaim,
     layout: StoreLayout,
     client: RwLock<Option<Client>>,
-    reauth_client: RwLock<Option<Client>>,
+    reauth_client: RwLock<Option<OpenedClient>>,
     pending_store: Mutex<Option<StorePaths>>,
     redirect_handle: Mutex<Option<LocalServerRedirectHandle>>,
     media: Arc<MediaService>,
@@ -107,7 +109,7 @@ impl MatrixAdapter {
         drop(self.reauth_client.write().await.take());
     }
 
-    async fn open_reauth_client(&self, prior: &Session, passphrase: &str) -> Result<Client> {
+    async fn open_reauth_client(&self, prior: &Session, passphrase: &str) -> Result<OpenedClient> {
         self.discard_reauth_client().await;
         let paths = self.layout.account(&AccountScope::from_session(prior));
         auth::open_account_store(&paths, prior, passphrase).await
@@ -115,13 +117,13 @@ impl MatrixAdapter {
 
     async fn resume_on_preserved_store(
         &self,
-        client: Client,
+        opened: OpenedClient,
         prior: &Session,
         session: Session,
     ) -> Result<AuthenticatedSession> {
-        identity::ensure_identity_matches_server(&client).await?;
+        identity::ensure_identity_matches_server(&opened.client).await?;
         let account = AccountScope::from_session(prior);
-        Ok(self.authenticate(client, session, account).await)
+        Ok(self.authenticate(opened, session, account).await)
     }
 
     async fn purge_login_scratch(&self, paths: &StorePaths) {
@@ -136,14 +138,14 @@ impl MatrixAdapter {
 
     async fn authenticate(
         &self,
-        client: Client,
+        opened: OpenedClient,
         session: Session,
         account: AccountScope,
     ) -> AuthenticatedSession {
         authenticate(
             self.layout.clone(),
             Arc::clone(&self.media),
-            client,
+            opened,
             session,
             account,
         )
@@ -156,7 +158,7 @@ struct UncommittedAdoption {
     media: Arc<MediaService>,
     txn: String,
     adopted: AdoptedStore,
-    client: Client,
+    opened: OpenedClient,
     session: Session,
     account: AccountScope,
 }
@@ -180,7 +182,7 @@ impl StoreAdoption for UncommittedAdoption {
     }
 
     async fn logout(&self) -> DeviceRemoval {
-        server_logout::logout(&self.client).await
+        server_logout::logout(&self.opened.client).await
     }
 
     async fn commit(self: Box<Self>) -> AuthenticatedSession {
@@ -188,23 +190,23 @@ impl StoreAdoption for UncommittedAdoption {
             layout,
             media,
             adopted,
-            client,
+            opened,
             session,
             account,
             ..
         } = *self;
         layout.commit_adoption(adopted).await;
-        authenticate(layout, media, client, session, account).await
+        authenticate(layout, media, opened, session, account).await
     }
 
     async fn unwind(self: Box<Self>) -> CleanupReport {
         let Self {
             layout,
             adopted,
-            client,
+            opened,
             ..
         } = *self;
-        drop(client);
+        drop(opened);
         layout.unwind_adoption(adopted).await
     }
 }
@@ -272,16 +274,16 @@ impl AuthPort for MatrixAdapter {
             }
         };
 
-        let client = match auth::open_session(&adopted.paths, session, passphrase, &|_| {}).await {
-            Ok(client) => client,
+        let opened = match auth::open_session(&adopted.paths, session, passphrase, &|_| {}).await {
+            Ok(opened) => opened,
             Err(e) => {
                 self.layout.abandon_adoption(adopted).await;
                 return Err(e);
             }
         };
-        if let Err(e) = identity::ensure_identity_matches_server(&client).await {
-            server_logout::logout(&client).await;
-            drop(client);
+        if let Err(e) = identity::ensure_identity_matches_server(&opened.client).await {
+            server_logout::logout(&opened.client).await;
+            drop(opened);
             self.layout.abandon_adoption(adopted).await;
             return Err(e);
         }
@@ -291,7 +293,7 @@ impl AuthPort for MatrixAdapter {
             media: Arc::clone(&self.media),
             txn: adopted.txn.clone(),
             adopted,
-            client,
+            opened,
             session: session.clone(),
             account,
         }))
@@ -307,17 +309,17 @@ impl AuthPort for MatrixAdapter {
         self.sweep_stale_once(Some(&account)).await;
 
         let paths = self.layout.account(&account);
-        let client = auth::open_session(&paths, session, passphrase, on_progress.as_ref()).await?;
-        if let Err(e) = identity::ensure_identity_matches_server(&client).await {
+        let opened = auth::open_session(&paths, session, passphrase, on_progress.as_ref()).await?;
+        if let Err(e) = identity::ensure_identity_matches_server(&opened.client).await {
             tracing::warn!("signing out the device this store can no longer serve: {e}");
             return Ok(RestoreOutcome::Diverged(
-                server_logout::logout(&client).await,
+                server_logout::logout(&opened.client).await,
             ));
         }
 
         tracing::info!("session restored successfully");
         Ok(RestoreOutcome::Restored(Box::new(
-            self.authenticate(client, session.clone(), account).await,
+            self.authenticate(opened, session.clone(), account).await,
         )))
     }
 
@@ -327,9 +329,9 @@ impl AuthPort for MatrixAdapter {
         passphrase: &str,
         creds: LoginCredentials,
     ) -> Result<AuthenticatedSession> {
-        let client = self.open_reauth_client(prior, passphrase).await?;
-        let session = auth::reauth_password(&client, prior, creds).await?;
-        self.resume_on_preserved_store(client, prior, session).await
+        let opened = self.open_reauth_client(prior, passphrase).await?;
+        let session = auth::reauth_password(&opened.client, prior, creds).await?;
+        self.resume_on_preserved_store(opened, prior, session).await
     }
 
     async fn reauth_oauth_start(
@@ -337,22 +339,24 @@ impl AuthPort for MatrixAdapter {
         prior: &Session,
         passphrase: &str,
     ) -> Result<OAuthLoginData> {
-        let client = self.open_reauth_client(prior, passphrase).await?;
+        let opened = self.open_reauth_client(prior, passphrase).await?;
         let device_id: OwnedDeviceId = prior.device_id.as_str().into();
-        let data = auth::login_oauth_start(&client, &self.redirect_handle, Some(device_id)).await?;
-        *self.reauth_client.write().await = Some(client);
+        let data =
+            auth::login_oauth_start(&opened.client, &self.redirect_handle, Some(device_id)).await?;
+        *self.reauth_client.write().await = Some(opened);
         Ok(data)
     }
 
     async fn reauth_oauth_finish(&self, prior: &Session) -> Result<AuthenticatedSession> {
-        let client = self
+        let opened = self
             .reauth_client
             .write()
             .await
             .take()
             .ok_or_else(|| AppError::Other("No re-authentication is in progress".into()))?;
-        let session = auth::reauth_oauth_finish(&client, &self.redirect_handle, prior).await?;
-        self.resume_on_preserved_store(client, prior, session).await
+        let session =
+            auth::reauth_oauth_finish(&opened.client, &self.redirect_handle, prior).await?;
+        self.resume_on_preserved_store(opened, prior, session).await
     }
 
     fn local_data_ownership(&self) -> LocalDataOwnership {

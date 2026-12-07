@@ -336,6 +336,10 @@ pub enum UiCommand {
     LoadMedia {
         event_id: String,
     },
+    #[strum(to_string = "ShowRefused({event_id})")]
+    ShowRefused {
+        event_id: String,
+    },
     #[strum(to_string = "OpenVideo({event_id})")]
     OpenVideo {
         event_id: String,
@@ -512,6 +516,7 @@ impl UiCommand {
             | Self::DismissVerification
             | Self::OpenMedia { .. }
             | Self::LoadMedia { .. }
+            | Self::ShowRefused { .. }
             | Self::OpenVideo { .. }
             | Self::CloseVideo
             | Self::PlayAudio { .. }

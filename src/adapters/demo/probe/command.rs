@@ -546,6 +546,9 @@ pub enum ProbeCommand {
     LoadMedia {
         event_id: String,
     },
+    ShowRefused {
+        event_id: String,
+    },
     OpenEventSource {
         event_id: String,
     },

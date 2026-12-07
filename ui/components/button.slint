@@ -21,6 +21,7 @@ export component AppButton inherits Rectangle {
     in property <bool> busy: false;
     in property <bool> filled: true;
     in property <color> tint: Palette.accent-background;
+    in property <color> ring-color: AppStyle.ring;
     in property <FocusRegion> region: FocusRegion.none;
     in property <string> place;
     in property <bool> region-row: false;
@@ -60,6 +61,7 @@ export component AppButton inherits Rectangle {
         accessible-description: root.description;
         ring-inset: -Metrics.ring-outset;
         ring-radius: Radius.md + Metrics.ring-outset;
+        ring-color: root.ring-color;
         clicked => {
             root.clicked();
         }

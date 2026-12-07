@@ -13,6 +13,7 @@ use crate::adapters::matrix::profile::PronounCache;
 use crate::adapters::matrix::timeline::convert::event_media;
 use crate::adapters::matrix::timeline::emoji_files::{Settled, download_emoji_files};
 use crate::adapters::matrix::timeline::members::{Batch, resolve_members};
+use crate::adapters::matrix::timeline::refused::reveal;
 use crate::adapters::matrix::timeline::{EnrichmentClaim, EnrichmentPool, TimelineContext};
 use crate::domain::media::{ContentKey, ThumbnailOutcome};
 use crate::domain::message::TimelineMessage;
@@ -47,7 +48,7 @@ impl EnrichmentJob {
         let media = ctx.media;
         Self {
             unique_id: msg.unique_id.clone(),
-            thumbnail: ThumbnailRequest::of(msg, event_media(item))
+            thumbnail: ThumbnailRequest::of(msg, event_media(item, ctx))
                 .filter(|request| fetches_unasked(msg, request, media)),
             sender_avatar: msg
                 .sender_avatar_url
@@ -272,4 +273,26 @@ pub(super) fn spawn_emoji_downloads(
         download_emoji_files(&client, &media, wanted, &settled).await;
     };
     side_tasks.spawn(download.in_current_span());
+}
+
+pub(super) fn spawn_reveals(
+    ctx: &TimelineContext<'_>,
+    timeline: &Arc<Timeline>,
+    side_tasks: &mut JoinSet<()>,
+    changed_rows: &mpsc::Sender<OwnedEventId>,
+) {
+    for wanted in ctx.refused.take_wanted() {
+        let matrix = Arc::clone(ctx.matrix);
+        let timeline = Arc::clone(timeline);
+        let refused = Arc::clone(ctx.refused);
+        let changed_rows = changed_rows.clone();
+        let timeline_tx = ctx.timeline_tx.clone();
+        let show = async move {
+            if let Err(e) = reveal(wanted, &matrix, &timeline, &refused, &changed_rows).await {
+                tracing::warn!("a refused message could not be shown: {e}");
+                drop(timeline_tx.send(TimelineUpdate::ShowRefusedFailed).await);
+            }
+        };
+        side_tasks.spawn(show.in_current_span());
+    }
 }

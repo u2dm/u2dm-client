@@ -85,7 +85,8 @@ impl Forwarder {
             | TimelineUpdate::JumpOutcome { .. }
             | TimelineUpdate::AudioLocated { .. }
             | TimelineUpdate::SourceLocated { .. }
-            | TimelineUpdate::ReadersLocated { .. } => {}
+            | TimelineUpdate::ReadersLocated { .. }
+            | TimelineUpdate::ShowRefusedFailed => {}
         }
     }
 
@@ -119,6 +120,7 @@ impl Forwarder {
                 }
             }
             TimelineUpdate::DeleteFailed => report_delete_failure(self.output.as_ref()),
+            TimelineUpdate::ShowRefusedFailed => self.report_not_showable(),
             TimelineUpdate::AudioLocated { request, track } => {
                 return self.tell(|room_id, generation| TimelineEvent::AudioLocated {
                     room_id,
@@ -179,10 +181,7 @@ impl Forwarder {
                 return;
             }
             JumpTarget::NotRenderable => {
-                show_toast(
-                    self.output.as_ref(),
-                    Toast::Error(UserMessage::new(UserMessageKind::MessageNotShowable)),
-                );
+                self.report_not_showable();
                 return;
             }
         };
@@ -195,6 +194,13 @@ impl Forwarder {
                 row,
             })
             .await;
+    }
+
+    fn report_not_showable(&self) {
+        show_toast(
+            self.output.as_ref(),
+            Toast::Error(UserMessage::new(UserMessageKind::MessageNotShowable)),
+        );
     }
 
     fn tell(&self, event: impl FnOnce(RoomId, i32) -> TimelineEvent) -> bool {

@@ -59,7 +59,7 @@ pub(super) async fn report_source(
         .and_then(|id| items.position_of_event(&id))
         .and_then(|raw| items.items().get(raw))
         .and_then(|item| item.as_event())
-        .and_then(source::of);
+        .and_then(|event| source::of(event, ctx));
     tracing::debug!(
         request,
         event_id,

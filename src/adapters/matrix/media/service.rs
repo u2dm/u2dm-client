@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use matrix_sdk::Client;
 use matrix_sdk::media::MediaFormat;
-use matrix_sdk::ruma::OwnedMxcUri;
 use matrix_sdk::ruma::events::room::MediaSource;
+use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedMxcUri};
 use tokio::fs;
 use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
@@ -22,8 +22,8 @@ use self::downloads::{
 use super::cache::{CacheHandle, Cleared, FailureTracker};
 use super::flight::SingleFlight;
 use super::{
-    AUDIO_DIR, AVATARS_DIR, STICKERS_DIR, ThumbnailRequest, VIDEOS_DIR, audio_key, mxc_avatar_key,
-    sticker_key, thumb_key, thumbnail_format, video_key,
+    AUDIO_DIR, AVATARS_DIR, EventMedia, STICKERS_DIR, ThumbnailRequest, VIDEOS_DIR, audio_key,
+    mxc_avatar_key, sticker_key, thumb_key, thumbnail_format, video_key,
 };
 use crate::adapters::matrix::store::purge_dir;
 use crate::adapters::{container, private_fs, video};
@@ -172,6 +172,7 @@ pub(crate) struct MediaService {
     waveforms: StdMutex<HashMap<ContentKey, Waveform>>,
     auto_load: AtomicBool,
     admitted: StdMutex<HashSet<ContentKey>>,
+    revealed: StdMutex<HashMap<OwnedEventId, EventMedia>>,
 }
 
 impl MediaService {
@@ -186,6 +187,7 @@ impl MediaService {
             waveforms: StdMutex::new(HashMap::new()),
             auto_load: AtomicBool::new(true),
             admitted: StdMutex::new(HashSet::new()),
+            revealed: StdMutex::new(HashMap::new()),
         })
     }
 
@@ -240,6 +242,9 @@ impl MediaService {
         self.forget_failures_and_admissions();
         if let Ok(mut waveforms) = self.waveforms.lock() {
             waveforms.clear();
+        }
+        if let Ok(mut revealed) = self.revealed.lock() {
+            revealed.clear();
         }
         let previous = self.session.write().ok().and_then(|mut guard| guard.take());
         let Some(session) = previous else {
@@ -454,6 +459,17 @@ impl MediaService {
         if let Ok(mut admitted) = self.admitted.lock() {
             admitted.insert(content);
         }
+    }
+
+    pub(crate) fn remember_revealed(&self, event_id: &EventId, media: EventMedia) {
+        if let Ok(mut revealed) = self.revealed.lock() {
+            revealed.insert(event_id.to_owned(), media);
+        }
+    }
+
+    fn revealed(&self, event_id: &str) -> Option<EventMedia> {
+        let event_id: &EventId = event_id.try_into().ok()?;
+        self.revealed.lock().ok()?.get(event_id).cloned()
     }
 
     pub(crate) fn withholds(&self, content: &ContentKey) -> bool {

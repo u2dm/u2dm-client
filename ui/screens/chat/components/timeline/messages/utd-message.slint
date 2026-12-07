@@ -1,16 +1,21 @@
 import { IconDisplay, IconSet } from "@lucide";
-import { MessageEntry } from "../../../../../types.slint";
+import { MessageEntry, MessageLink } from "../../../../../types.slint";
+import { AppButton } from "../../../../../components/button.slint";
 import { DecryptionFailure } from "../../../../../enums.slint";
+import { Actions } from "../../../../../actions.slint";
+import { FocusHome, FocusRegion } from "../../../../../local.slint";
 import { AppStyle, Fonts, IconSize, Radius, Space } from "../../../../../theme.slint";
 
 export component UtdMessage inherits Rectangle {
     in property <MessageEntry> msg;
     property <color> muted: root.msg.is-own ? AppStyle.overlay-foreground-muted-own : AppStyle.overlay-foreground-muted;
+    property <color> accent: root.msg.is-own ? AppStyle.link-own : AppStyle.link;
 
     property <DecryptionFailure> failure: root.msg.decryption-failure;
     property <bool> refused: root.failure == DecryptionFailure.unsigned-device
         || root.failure == DecryptionFailure.unknown-device
         || root.failure == DecryptionFailure.verification-violation;
+    property <MessageLink> proposal: root.msg.links[0];
 
     pure function reason() -> string {
         if root.failure == DecryptionFailure.sent-before-joining {
@@ -46,26 +51,58 @@ export component UtdMessage inherits Rectangle {
     border-radius: Radius.xs;
     background: AppStyle.well;
 
-    layout := HorizontalLayout {
+    layout := VerticalLayout {
         padding: Space.md;
-        padding-left: Space.md;
-        padding-right: Space.md;
         spacing: Space.md;
-        alignment: start;
 
-        IconDisplay {
-            icon: root.refused ? IconSet.ShieldAlert : IconSet.LockKeyhole;
-            size: IconSize.sm;
-            stroke: root.muted;
+        HorizontalLayout {
+            spacing: Space.md;
+            alignment: start;
+
+            IconDisplay {
+                icon: root.refused ? IconSet.ShieldAlert : IconSet.LockKeyhole;
+                size: IconSize.sm;
+                stroke: root.muted;
+            }
+
+            if root.refused: StyledText {
+                text: @markdown("*\{root.reason()}* ([\{root.proposal.label}](\{root.proposal.url}))");
+                default-font-size: Fonts.label;
+                default-color: root.muted;
+                link-color: root.accent;
+                accessible-role: text;
+                accessible-label: "\{root.reason()} (\{root.proposal.label})";
+                link-clicked(url) => {
+                    Actions.open-link(url);
+                }
+            }
+
+            if !root.refused: Text {
+                text: root.reason();
+                font-size: Fonts.label;
+                font-italic: true;
+                color: root.muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
         }
 
-        Text {
-            text: root.reason();
-            font-size: Fonts.label;
-            font-italic: true;
-            color: root.muted;
-            vertical-alignment: center;
-            wrap: word-wrap;
+        if root.refused: AppButton {
+            text: @tr("Show message");
+            description: root.reason();
+            icon: IconSet.Eye;
+            filled: false;
+            tint: root.accent;
+            ring-color: root.msg.is-own ? AppStyle.ring-own : AppStyle.ring;
+            region: FocusRegion.timeline;
+            region-row: true;
+            place: root.msg.unique-id;
+            clicked => {
+                if self.has-focus {
+                    FocusHome.ask(FocusRegion.timeline);
+                }
+                Actions.show-refused(root.msg.event-id);
+            }
         }
     }
 }

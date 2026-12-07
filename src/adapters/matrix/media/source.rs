@@ -18,6 +18,7 @@ use crate::domain::media::{MediaFailure, MediaResult};
 
 type EventWithEdits = (TimelineEvent, Vec<TimelineEvent>);
 
+#[derive(Clone)]
 pub(crate) struct EventMedia {
     pub(super) file: MediaSource,
     pub(super) thumbnail: Option<MediaSource>,

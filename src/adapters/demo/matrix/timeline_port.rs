@@ -1,6 +1,7 @@
 mod deletions;
 mod edits;
 mod poll_ops;
+mod refusals;
 mod sends;
 mod window;
 
@@ -155,6 +156,9 @@ impl DemoAuthed {
             }
             TimelineCommand::LoadMedia { event_id } => {
                 self.load_media(&event_id, timeline_tx).await;
+            }
+            TimelineCommand::ShowRefused { event_id } => {
+                self.show_refused(&event_id, timeline_tx).await;
             }
             TimelineCommand::RecheckMedia => self.recheck_media(timeline_tx).await,
             TimelineCommand::Reclassify(rows) => self.reclassify(rows).await,

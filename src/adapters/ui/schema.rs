@@ -455,6 +455,7 @@ macro_rules! simple_callbacks {
         on_end_poll "end-poll" end_poll event EndPoll;
         on_open_media "open-media" open_media event OpenMedia;
         on_load_media "load-media" load_media event LoadMedia;
+        on_show_refused "show-refused" show_refused event ShowRefused;
         on_open_video "open-video" open_video event OpenVideo;
         on_close_video "close-video" close_video plain CloseVideo;
         on_play_audio "play-audio" play_audio event PlayAudio;

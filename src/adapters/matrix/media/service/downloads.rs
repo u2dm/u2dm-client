@@ -62,13 +62,28 @@ impl MediaService {
         Err(MediaFailure::Download)
     }
 
+    async fn source(
+        &self,
+        room: &Room,
+        event_id: &str,
+        lane: MediaLane,
+    ) -> MediaResult<MediaSource> {
+        match source::resolve(room, event_id, lane).await {
+            Err(MediaFailure::NoSource) => self
+                .revealed(event_id)
+                .and_then(|media| lane.pick(media))
+                .ok_or(MediaFailure::NoSource),
+            resolved => resolved,
+        }
+    }
+
     pub(crate) async fn materialize_playable(
         &self,
         room: &Room,
         event_id: &str,
         playable: Playable,
     ) -> MediaResult<Materialized> {
-        let source = source::resolve(room, event_id, MediaLane::FullFile).await?;
+        let source = self.source(room, event_id, MediaLane::FullFile).await?;
         let content = file_content(&source);
         let cache_key = playable.key(&content);
         if let Some(path) = self.cache_get(&cache_key) {
@@ -168,11 +183,9 @@ impl MediaService {
             MediaRendition::Thumbnail => (MediaLane::Thumbnail, DownloadLimits::thumbnail()),
             MediaRendition::FullFile => (MediaLane::FullFile, DownloadLimits::full_file()),
         };
-        let source = source::resolve(room, event_id, lane)
-            .await
-            .map_err(|reason| {
-                AppError::Other(format!("no media source for event {event_id} ({reason:?})"))
-            })?;
+        let source = self.source(room, event_id, lane).await.map_err(|reason| {
+            AppError::Other(format!("no media source for event {event_id} ({reason:?})"))
+        })?;
         let max_bytes = limits.max_bytes;
 
         let request = MediaRequestParameters {

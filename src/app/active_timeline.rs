@@ -92,6 +92,10 @@ impl ActiveTimeline {
         self.forward(TimelineCommand::LoadMedia { event_id });
     }
 
+    pub(super) fn show_refused(&self, event_id: String) {
+        self.forward(TimelineCommand::ShowRefused { event_id });
+    }
+
     pub(super) async fn shutdown(&mut self) {
         self.tasks.shutdown().await;
         self.reset_state();

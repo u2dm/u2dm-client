@@ -522,7 +522,10 @@ scenario_steps() {
       echo 'sleep 1' ;;
     message-shields)
       echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 3' ;;
+      echo 'sleep 3'
+      echo '{"op":"show_refused","event_id":"demo-shields-hidden-changed"}'
+      echo '{"op":"show_refused","event_id":"demo-shields-own-hidden"}'
+      echo 'sleep 1' ;;
     identity-alerts)
       echo '{"op":"select_room","room_id":"!design:demo.local"}'
       echo 'sleep 2'
@@ -1450,7 +1453,7 @@ scenario_note() {
     mentions)        echo 'in !design the roster loads slowly, then "pr" suggests Priya, "" puts the recent speakers first, and "ro" offers @room' ;;
     room-mention)    echo 'in !matrixhq, Vera'"'"'s announcement mentions the room: its @room is bold and its bubble tinted (mentions_you)' ;;
     display-names)   echo 'in !linux, a second Kai, a right-to-left name, a Kai whose name ends in bidi controls and a nameless member post: every Kai, the sidebar preview and the "ka" suggestions carry user IDs' ;;
-    message-shields) echo 'in !design, every shield a decrypted row can carry (photo chip and sticker included), three refused messages beside an unexplained one, one undecryptable message per key-missing cause, and your own warned and refused sends (shield, shield_reason, decryption_failure)' ;;
+    message-shields) echo 'in !design, every shield a decrypted row can carry (photo chip and sticker included), refused messages beside an unexplained one, one undecryptable message per key-missing cause, and your own warned and refused sends; Show message reveals Priya'"'"'s reply and your refused send, each with its warning (shield, shield_reason, decryption_failure)' ;;
     identity-alerts) echo 'your own identity reset shows first; acknowledged, !design shows Jordan'"'"'s reset, and accepting it brings up Nadia'"'"'s (identity_alert)' ;;
     identity-held-sends) echo 'in !sarah a send is refused before the queue while Sarah'"'"'s lost verification stands (unsent holds the body) and her sheet reads no longer verified (identity_alert, unsent)' ;;
     encryption-recovery-cue) echo 'a verified session that lacks secrets its account'"'"'s recovery holds: Settings'"'"' Encryption link and the drawer'"'"'s Encryption row ask for the recovery key (encryption.attention enter-recovery-key)' ;;

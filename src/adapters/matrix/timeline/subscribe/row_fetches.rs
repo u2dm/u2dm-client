@@ -1,16 +1,16 @@
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
-use matrix_sdk::Room;
-use matrix_sdk::ruma::OwnedEventId;
-use matrix_sdk_ui::timeline::TimelineItem;
+use matrix_sdk::ruma::{EventId, OwnedEventId};
+use matrix_sdk_ui::timeline::{Timeline, TimelineItem};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
 use super::enrichment::{
-    MEMBER_BATCHES, fetches_unasked, spawn_emoji_downloads, spawn_member_fetch,
-    spawn_thumbnail_fetch,
+    MEMBER_BATCHES, enrich_message, fetches_unasked, spawn_emoji_downloads, spawn_member_fetch,
+    spawn_reveals, spawn_thumbnail_fetch,
 };
-use super::{bundled, refresh_row};
+use super::{bundled, reconverted_row, refresh_row};
 use crate::adapters::matrix::media::ThumbnailRequest;
 use crate::adapters::matrix::timeline::TimelineContext;
 use crate::adapters::matrix::timeline::convert::{event_media, involves, reacted_with};
@@ -23,9 +23,12 @@ use crate::domain::timeline::{TimelinePatch, TimelineUpdate};
 
 const SETTLED_IMAGES: usize = 8;
 
+const REVEALED_ROWS: usize = 4;
+
 pub(super) enum Fetched {
     Members(Batch),
     Image(Settled),
+    Revealed(OwnedEventId),
 }
 
 pub(super) struct RowFetches {
@@ -33,34 +36,41 @@ pub(super) struct RowFetches {
     members_rx: mpsc::Receiver<Batch>,
     images_tx: mpsc::Sender<Settled>,
     images_rx: mpsc::Receiver<Settled>,
+    revealed_tx: mpsc::Sender<OwnedEventId>,
+    revealed_rx: mpsc::Receiver<OwnedEventId>,
 }
 
 impl RowFetches {
     pub(super) fn new() -> Self {
         let (members_tx, members_rx) = mpsc::channel(MEMBER_BATCHES);
         let (images_tx, images_rx) = mpsc::channel(SETTLED_IMAGES);
+        let (revealed_tx, revealed_rx) = mpsc::channel(REVEALED_ROWS);
         Self {
             members_tx,
             members_rx,
             images_tx,
             images_rx,
+            revealed_tx,
+            revealed_rx,
         }
     }
 
     pub(super) fn spawn(
         &self,
         ctx: &TimelineContext<'_>,
-        room: &Room,
+        timeline: &Arc<Timeline>,
         side_tasks: &mut JoinSet<()>,
     ) {
-        spawn_member_fetch(ctx, room, side_tasks, &self.members_tx);
+        spawn_member_fetch(ctx, timeline.room(), side_tasks, &self.members_tx);
         spawn_emoji_downloads(ctx, side_tasks, &self.images_tx);
+        spawn_reveals(ctx, timeline, side_tasks, &self.revealed_tx);
     }
 
     pub(super) async fn next(&mut self) -> Option<Fetched> {
         tokio::select! {
             Some(batch) = self.members_rx.recv() => Some(Fetched::Members(batch)),
             Some(settled) = self.images_rx.recv() => Some(Fetched::Image(settled)),
+            Some(event_id) = self.revealed_rx.recv() => Some(Fetched::Revealed(event_id)),
             else => None,
         }
     }
@@ -74,6 +84,7 @@ pub(super) fn fetched_patch(
     match fetched {
         Fetched::Members(batch) => member_patch(items, &ctx.members.record(batch), ctx),
         Fetched::Image(settled) => image_patch(items, settled, ctx),
+        Fetched::Revealed(event_id) => revealed_patch(items, &event_id, ctx),
     }
 }
 
@@ -106,6 +117,19 @@ fn image_patch(
     }))
 }
 
+fn revealed_patch(
+    items: &mut TimelineItems,
+    event_id: &EventId,
+    ctx: &TimelineContext<'_>,
+) -> Option<TimelinePatch> {
+    let patch = reconverted_row(items, event_id, ctx)?;
+    let raw_index = items.position_of_event(event_id)?;
+    if let Some((item, message)) = items.rendered_from(raw_index).next() {
+        enrich_message(item, message, ctx);
+    }
+    Some(patch)
+}
+
 pub(super) async fn send_patch(
     ctx: &TimelineContext<'_>,
     patch: Option<TimelinePatch>,
@@ -131,7 +155,7 @@ pub(super) async fn load_row_media(
         .position_of_event(&event_id)
         .and_then(|raw_index| Some((items.items().get(raw_index)?, items.message_at(raw_index)?)))
         .and_then(|(item, message)| {
-            let request = ThumbnailRequest::of(message, event_media(item))?;
+            let request = ThumbnailRequest::of(message, event_media(item, ctx))?;
             Some((message.clone(), request))
         });
     let Some((message, request)) = wanted else {
@@ -154,7 +178,7 @@ pub(super) async fn recheck_media(items: &mut TimelineItems, ctx: &TimelineConte
         return;
     }
     for (item, message) in items.rendered_from(0) {
-        let request = ThumbnailRequest::of(message, event_media(item))
+        let request = ThumbnailRequest::of(message, event_media(item, ctx))
             .filter(|request| fetches_unasked(message, request, ctx.media));
         if let Some(request) = request {
             spawn_thumbnail_fetch(ctx, message, request);

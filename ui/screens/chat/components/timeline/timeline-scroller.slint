@@ -248,6 +248,9 @@ export component TimelineScroller inherits Rectangle {
         changed content-y => {
             if self.programmatic-scroll {
                 self.programmatic-scroll = false;
+                if self.auto-scroll {
+                    self.scroll-to-bottom();
+                }
             } else if !self.anchor-held {
                 self.settling = false;
                 if self.scrollable && self.at-top && !self.was-at-top
@@ -259,7 +262,7 @@ export component TimelineScroller inherits Rectangle {
                 }
                 if self.scrollable {
                     if self.moved-off-end() {
-                        self.auto-scroll = false;
+                        self.auto-scroll = self.auto-scroll && self.moved-by-layout();
                     } else if self.at-bottom && !root.detached
                         && (self.at-scroll-end
                         || self.distance-to-end <= self.prev-distance-to-end) {
@@ -294,7 +297,8 @@ export component TimelineScroller inherits Rectangle {
         }
 
         pure function moved-off-end() -> bool {
-            return self.content-y != self.prev-content-y
+            return !self.programmatic-scroll
+                && self.content-y != self.prev-content-y
                 && self.item-count == self.prev-item-count
                 && !self.at-scroll-end
                 && (self.user-scrolling
@@ -302,8 +306,12 @@ export component TimelineScroller inherits Rectangle {
                     : self.content-y > self.prev-content-y);
         }
 
+        pure function moved-by-layout() -> bool {
+            return !self.user-scrolling && self.content-height != self.prev-content-height;
+        }
+
         function scroll-content-to(target: length) {
-            if self.content-y != target {
+            if Math.abs(self.content-y - target) > self.move-epsilon {
                 self.programmatic-scroll = true;
                 self.content-y = target;
             }

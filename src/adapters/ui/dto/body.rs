@@ -17,6 +17,9 @@ use crate::domain::message::{CustomEmoji, MessageBody, RichText, TimelineMessage
 use crate::ports::media::MediaCache;
 use crate::util::saturating_i32;
 
+const REFUSAL_PROPOSAL: &str = "MSC4153";
+const REFUSAL_PROPOSAL_PAGE: &str = "https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4153-invisible-crypto.md";
+
 #[derive(Clone)]
 pub struct BodyPieceDto {
     pub styled: StyledText,
@@ -112,6 +115,14 @@ struct BodyText<'a> {
     emoji: &'a BTreeMap<String, CustomEmoji>,
 }
 
+fn cite_refusal_proposal(body: &mut richtext::StyledBody) {
+    body.has_links = true;
+    body.links.push(BodyLink {
+        label: REFUSAL_PROPOSAL.to_owned(),
+        destination: REFUSAL_PROPOSAL_PAGE.to_owned(),
+    });
+}
+
 fn emote_actor(message: &TimelineMessage) -> Option<String> {
     matches!(message.body, MessageBody::Emote(_)).then(|| message_sender_label(message))
 }
@@ -141,7 +152,10 @@ impl<'a> BodyText<'a> {
         media: &dyn MediaCache,
     ) -> RowBody {
         let (lines, emote_only) = self.inline_lines(item, spoilers, media);
-        let rich = self.styled(spoilers);
+        let mut rich = self.styled(spoilers);
+        if self.body.is_refused() {
+            cite_refusal_proposal(&mut rich);
+        }
         RowBody {
             spoilers: spoiler_state(rich.has_spoilers, spoilers),
             rich,

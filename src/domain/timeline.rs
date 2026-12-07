@@ -210,6 +210,9 @@ pub enum TimelineCommand {
     LoadMedia {
         event_id: String,
     },
+    ShowRefused {
+        event_id: String,
+    },
     RecheckMedia,
     Reclassify(RowFilter),
 }
@@ -229,6 +232,7 @@ impl TimelineCommand {
             | Self::LocateSource { .. }
             | Self::LocateReaders { .. }
             | Self::LoadMedia { .. }
+            | Self::ShowRefused { .. }
             | Self::RecheckMedia
             | Self::Reclassify(_) => false,
         }
@@ -416,6 +420,7 @@ pub enum TimelineUpdate {
     SendHeld,
     EditUnsaved(MessageEdit),
     DeleteFailed,
+    ShowRefusedFailed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -447,6 +452,7 @@ impl TimelineUpdate {
             Self::SendHeld => "SendHeld",
             Self::EditUnsaved(_) => "EditUnsaved",
             Self::DeleteFailed => "DeleteFailed",
+            Self::ShowRefusedFailed => "ShowRefusedFailed",
         }
     }
 }

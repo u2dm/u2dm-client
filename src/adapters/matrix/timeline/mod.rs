@@ -13,6 +13,7 @@ mod pinned;
 mod poll_ends;
 mod polls;
 pub(in crate::adapters::matrix) mod receipts;
+mod refused;
 mod rowless_sends;
 mod send_gate;
 mod size_limit;
@@ -57,6 +58,7 @@ use self::members::Members;
 pub(super) use self::pinned::MatrixPinned;
 use self::poll_ends::EndingPolls;
 use self::receipts::ReceiptLane;
+use self::refused::RefusedMessages;
 pub(super) use self::send_gate::refuse_unpermitted;
 pub(super) use self::size_limit::refuse_oversized;
 use self::subscribe::{Opening, subscribe_timeline};
@@ -86,6 +88,7 @@ const PRE_QUEUE_LOOKUP_WAIT: Duration = Duration::from_secs(5);
 const RELATION_FIELD: &str = "m.relates_to";
 
 pub(super) struct TimelineContext<'a> {
+    pub(super) matrix: &'a Arc<ClientHandle>,
     pub(super) client: &'a Client,
     pub(super) media: &'a Arc<MediaService>,
     pub(super) pronouns: &'a Arc<PronounCache>,
@@ -93,6 +96,7 @@ pub(super) struct TimelineContext<'a> {
     pub(super) emoji_files: &'a EmojiFiles,
     pub(super) ending: &'a EndingPolls,
     pub(super) undecrypted: &'a UndecryptedResponses,
+    pub(super) refused: &'a Arc<RefusedMessages>,
     pub(super) discarded: &'a DiscardedEdits,
     pub(super) own_user_id: Option<&'a str>,
     pub(super) focused: bool,
@@ -463,8 +467,7 @@ impl TimelinePort for MatrixTimeline {
         tracing::info!(%room_id, ?focus, ?rows, "subscribing to timeline");
         Box::pin(
             subscribe_timeline(
-                &self.matrix.client().await?,
-                self.matrix.media(),
+                &self.matrix,
                 &self.pronouns,
                 Opening {
                     room_id,

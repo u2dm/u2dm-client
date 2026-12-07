@@ -1,21 +1,25 @@
 mod bodies;
+mod revealed;
 
 use std::collections::{BTreeMap, HashSet};
 
+use matrix_sdk::ruma::EventId;
 use matrix_sdk::ruma::events::StateEventContentChange;
 use matrix_sdk::ruma::events::room::message::MessageType;
 use matrix_sdk::ruma::events::rtc::notification::CallIntent;
 use matrix_sdk_base::crypto::types::events::UtdCause;
 use matrix_sdk_ui::timeline::{
-    EncryptedMessage, EventSendState, EventTimelineItem, MemberProfileChange, MembershipChange,
-    Message, PollState, Profile, ReactionInfo, RoomMembershipChange, Sticker, TimelineDetails,
-    TimelineEventShieldState, TimelineEventShieldStateCode, TimelineItem, TimelineItemContent,
+    EmbeddedEvent, EncryptedMessage, EventSendState, EventTimelineItem, MemberProfileChange,
+    MembershipChange, Message, PollState, Profile, ReactionInfo, RoomMembershipChange, Sticker,
+    TimelineDetails, TimelineEventShieldState, TimelineEventShieldStateCode, TimelineItem,
+    TimelineItemContent,
 };
 
 use self::bodies::{
-    authored, emoji_states, extract_poll_body, extract_sticker_body, is_own, message_type_to_body,
-    name_target, names_room, with_emoticons_marked,
+    SentVersions, emoji_states, extract_poll_body, extract_sticker_body, message_body, name_target,
+    names_room,
 };
+pub(super) use self::revealed::RevealedMessage;
 use super::TimelineContext;
 use super::members::{Arrived, MemberCache, Need};
 use super::state_rows::{other_state_to_service, unparsed_state};
@@ -70,7 +74,11 @@ fn send_state(event: &EventTimelineItem) -> SendState {
 const STRICT_SHIELDS: bool = false;
 
 fn shield(event: &EventTimelineItem) -> Shield {
-    match event.get_shield(STRICT_SHIELDS) {
+    shield_of(event.get_shield(STRICT_SHIELDS))
+}
+
+fn shield_of(state: TimelineEventShieldState) -> Shield {
+    match state {
         TimelineEventShieldState::None => Shield::None,
         TimelineEventShieldState::Red { code } => Shield::Warning(shield_code(code)),
         TimelineEventShieldState::Grey { code } => Shield::Notice(shield_code(code)),
@@ -393,8 +401,16 @@ pub(super) fn renders(item: &TimelineItem, rows: RowFilter) -> bool {
         .is_some_and(|event| classify_event(event, rows).is_some())
 }
 
-pub(super) fn event_media(item: &TimelineItem) -> Option<EventMedia> {
-    match classify(item.as_event()?.content())? {
+pub(super) fn event_media(item: &TimelineItem, ctx: &TimelineContext<'_>) -> Option<EventMedia> {
+    let event = item.as_event()?;
+    match ctx.refused.revealed(event) {
+        Some(revealed) => revealed.media.clone(),
+        None => content_media(event.content()),
+    }
+}
+
+fn content_media(content: &TimelineItemContent) -> Option<EventMedia> {
+    match classify(content)? {
         Renderable::Message(message) => EventMedia::of_message(message.msgtype()),
         Renderable::Sticker(sticker) => Some(EventMedia::of_sticker(sticker.content())),
         Renderable::Poll(_) | Renderable::Utd(_) | Renderable::Service(_) => None,
@@ -422,10 +438,17 @@ pub(super) fn content_preview(content: &TimelineItemContent) -> (MessagePreviewK
 
 fn extract_reply(content: &TimelineItemContent, ctx: &TimelineContext<'_>) -> Option<ReplyInfo> {
     let details = content.in_reply_to()?;
-    let event_id = details.event_id.to_string();
-    let TimelineDetails::Ready(embedded) = details.event else {
+    let TimelineDetails::Ready(embedded) = &details.event else {
         return None;
     };
+    Some(reply_info(&details.event_id, embedded, ctx))
+}
+
+fn reply_info(
+    event_id: &EventId,
+    embedded: &EmbeddedEvent,
+    ctx: &TimelineContext<'_>,
+) -> ReplyInfo {
     let sender_id = embedded.sender.as_str();
     let sender = NamedUser::new(
         sender_id,
@@ -434,12 +457,12 @@ fn extract_reply(content: &TimelineItemContent, ctx: &TimelineContext<'_>) -> Op
             .confirm(sender_id, reported_name(&embedded.sender_profile)),
     );
     let (kind, body) = content_preview(&embedded.content);
-    Some(ReplyInfo {
-        event_id,
+    ReplyInfo {
+        event_id: event_id.to_string(),
         sender,
         kind,
         body,
-    })
+    }
 }
 
 pub(super) fn convert_timeline_item(
@@ -503,11 +526,17 @@ fn convert_event_item_with_uid(
             shield: shield(event),
             ..base_message(unique_id, event, event_id_str, ctx)
         },
-        Renderable::Utd(encrypted) => TimelineMessage {
-            body: MessageBody::UnableToDecrypt(decryption_failure(encrypted)),
-            reply,
-            ..base_message(unique_id, event, event_id_str, ctx)
-        },
+        Renderable::Utd(encrypted) => {
+            let row = base_message(unique_id, event, event_id_str, ctx);
+            match ctx.refused.revealed(event) {
+                Some(revealed) => revealed.filling(row, ctx),
+                None => TimelineMessage {
+                    body: MessageBody::UnableToDecrypt(decryption_failure(encrypted)),
+                    reply,
+                    ..row
+                },
+            }
+        }
         Renderable::Service(service) => TimelineMessage {
             sender_pronouns: Vec::new(),
             body: MessageBody::Service(name_target(service, ctx)),
@@ -527,27 +556,17 @@ fn shown_message(
     message: &Message,
     ctx: &TimelineContext<'_>,
 ) -> ShownMessage {
-    let (body, mentions_room, edited) = match ctx.discarded.original_content(event) {
-        Some(original) => (
-            message_type_to_body(&original.msgtype),
-            names_room(original.mentions.as_ref()),
-            false,
-        ),
-        None => (
-            message_type_to_body(message.msgtype()),
-            names_room(message.mentions()),
-            message.is_edited(),
-        ),
-    };
-    let body = with_emoticons_marked(body, event, ctx);
-    let body = if is_own(event, ctx) {
-        authored(body)
-    } else {
-        body
-    };
-    ShownMessage {
-        body,
-        mentions_room,
-        edited,
+    let sent = SentVersions::of(event, ctx);
+    match ctx.discarded.original_content(event) {
+        Some(original) => ShownMessage {
+            body: message_body(&original.msgtype, &sent),
+            mentions_room: names_room(original.mentions.as_ref()),
+            edited: false,
+        },
+        None => ShownMessage {
+            body: message_body(message.msgtype(), &sent),
+            mentions_room: names_room(message.mentions()),
+            edited: message.is_edited(),
+        },
     }
 }

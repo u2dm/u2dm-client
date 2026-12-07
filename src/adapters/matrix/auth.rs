@@ -19,13 +19,14 @@ use matrix_sdk::sliding_sync::{
 };
 use matrix_sdk::utils::UrlOrQuery;
 use matrix_sdk::utils::local_server::{LocalServerBuilder, LocalServerRedirectHandle};
-use matrix_sdk::{Client, ClientBuilder, HttpError, SessionChange, SessionMeta};
+use matrix_sdk::{Client, ClientBuilder, HttpError, SessionChange, SessionMeta, SqliteStoreConfig};
 use matrix_sdk_base::crypto::{CollectStrategy, DecryptionSettings, TrustRequirement};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Mutex, mpsc};
 use tokio::time::timeout;
 use url::Url;
 
+use super::opened_client::OpenedClient;
 use super::store::StorePaths;
 use crate::adapters::private_fs;
 use crate::domain::auth::{AuthMethod, LoginCredentials, OAuthLoginData, ServerInfo, Session};
@@ -40,10 +41,11 @@ async fn open_store(
     builder: ClientBuilder,
     paths: &StorePaths,
     passphrase: &str,
-) -> Result<Client> {
+) -> Result<OpenedClient> {
     private_fs::create_dir(&paths.data).await?;
     private_fs::create_dir(&paths.cache).await?;
 
+    let store = SqliteStoreConfig::new(&paths.data).passphrase(Some(passphrase));
     let client = builder
         .handle_refresh_tokens()
         .respect_login_well_known(true)
@@ -56,7 +58,7 @@ async fn open_store(
             sender_device_trust_requirement: TrustRequirement::CrossSignedOrLegacy,
         })
         .with_room_key_recipient_strategy(CollectStrategy::IdentityBasedStrategy)
-        .sqlite_store_with_cache_path(&paths.data, &paths.cache, Some(passphrase))
+        .sqlite_store_with_config_and_cache_path(store.clone(), Some(&paths.cache))
         .build()
         .await
         .map_err(AppError::other)?;
@@ -67,7 +69,7 @@ async fn open_store(
         .await
         .map_err(AppError::other)?;
 
-    Ok(client)
+    Ok(OpenedClient { client, store })
 }
 
 pub(super) async fn discover_auth(
@@ -75,7 +77,7 @@ pub(super) async fn discover_auth(
     homeserver: &str,
     passphrase: &str,
 ) -> Result<(Client, ServerInfo)> {
-    let client = open_store(
+    let OpenedClient { client, .. } = open_store(
         Client::builder().server_name_or_homeserver_url(homeserver),
         paths,
         passphrase,
@@ -346,7 +348,7 @@ pub(super) async fn open_account_store(
     paths: &StorePaths,
     session: &Session,
     passphrase: &str,
-) -> Result<Client> {
+) -> Result<OpenedClient> {
     open_store(
         Client::builder().homeserver_url(&session.homeserver),
         paths,
@@ -360,10 +362,10 @@ pub(super) async fn open_session(
     session: &Session,
     passphrase: &str,
     on_progress: &(dyn Fn(RestoreStep) + Send + Sync),
-) -> Result<Client> {
+) -> Result<OpenedClient> {
     on_progress(RestoreStep::Connecting);
 
-    let client = open_account_store(paths, session, passphrase).await?;
+    let opened = open_account_store(paths, session, passphrase).await?;
 
     on_progress(RestoreStep::RestoringAuth);
 
@@ -396,13 +398,13 @@ pub(super) async fn open_session(
             client_id: ClientId::new(client_id.clone()),
             user: UserSession { meta, tokens },
         };
-        client.restore_session(oauth_session).await?;
+        opened.client.restore_session(oauth_session).await?;
     } else {
         let matrix_session = MatrixSession { meta, tokens };
-        client.restore_session(matrix_session).await?;
+        opened.client.restore_session(matrix_session).await?;
     }
 
-    Ok(client)
+    Ok(opened)
 }
 
 pub(super) fn extract_current_session(client: &Client) -> Option<Session> {

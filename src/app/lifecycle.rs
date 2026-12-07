@@ -338,6 +338,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::DismissVerification
         | UiCommand::OpenMedia { .. }
         | UiCommand::LoadMedia { .. }
+        | UiCommand::ShowRefused { .. }
         | UiCommand::OpenVideo { .. }
         | UiCommand::CloseVideo
         | UiCommand::PlayAudio { .. }

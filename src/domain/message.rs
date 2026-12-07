@@ -147,6 +147,15 @@ pub enum DecryptionFailure {
     VerificationViolation,
 }
 
+impl DecryptionFailure {
+    pub const fn is_refusal(self) -> bool {
+        matches!(
+            self,
+            Self::UnsignedDevice | Self::UnknownDevice | Self::VerificationViolation
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShieldCode {
     AuthenticityNotGuaranteed,
@@ -209,6 +218,10 @@ impl MessageBody {
             | Self::UnableToDecrypt(_)
             | Self::Unsupported { .. } => None,
         }
+    }
+
+    pub fn is_refused(&self) -> bool {
+        matches!(self, Self::UnableToDecrypt(failure) if failure.is_refusal())
     }
 
     pub fn audio(&self) -> Option<&AudioMeta> {

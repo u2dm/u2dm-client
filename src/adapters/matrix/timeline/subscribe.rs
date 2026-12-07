@@ -8,7 +8,6 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use futures_util::{Stream, StreamExt};
-use matrix_sdk::Client;
 use matrix_sdk::ruma::EventId;
 use matrix_sdk_ui::eyeball_im::VectorDiff;
 use matrix_sdk_ui::timeline::{Timeline, TimelineItem};
@@ -21,7 +20,9 @@ pub(super) use self::enrichment::{enrich_message, enrich_messages};
 use self::lookups::{report_audio, report_jump, report_readers, report_source};
 use self::opening::{InitialView, OpenedTimeline, open_timeline};
 use self::reactions::toggle_reaction;
-use self::row_fetches::{RowFetches, fetched_patch, load_row_media, recheck_media, send_patch};
+use self::row_fetches::{
+    Fetched, RowFetches, fetched_patch, load_row_media, recheck_media, send_patch,
+};
 use super::commands::Commands;
 use super::diff::{diff_to_patch, stamp_editable_polls, stamp_read_marks};
 use super::edits::DiscardedEdits;
@@ -31,12 +32,12 @@ use super::members::Members;
 use super::missing_keys::MissingKeys;
 use super::poll_ends::EndingPolls;
 use super::receipts::ReceiptLane;
+use super::refused::RefusedMessages;
 use super::rowless_sends::{RowlessSendEvent, RowlessSendGuard};
 use super::undecrypted::UndecryptedResponses;
 use super::{EnrichmentPool, TimelineContext, polls};
-use crate::adapters::matrix::media::MediaService;
 use crate::adapters::matrix::profile::PronounCache;
-use crate::adapters::matrix::session::known_room;
+use crate::adapters::matrix::session::{ClientHandle, known_room};
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
 use crate::domain::timeline::{
@@ -107,18 +108,23 @@ fn process_diffs(
     })
 }
 
-async fn refresh_row(items: &mut TimelineItems, event_id: &EventId, ctx: &TimelineContext<'_>) {
-    let Some(raw_index) = items.position_of_event(event_id) else {
-        return;
-    };
-    let Some(message) = items.reconvert(raw_index, ctx) else {
-        return;
-    };
-    let patch = TimelinePatch::Set {
+fn reconverted_row(
+    items: &mut TimelineItems,
+    event_id: &EventId,
+    ctx: &TimelineContext<'_>,
+) -> Option<TimelinePatch> {
+    let raw_index = items.position_of_event(event_id)?;
+    let message = items.reconvert(raw_index, ctx)?;
+    Some(TimelinePatch::Set {
         index: items.msg_index_at(raw_index),
         message,
-    };
-    drop(ctx.timeline_tx.send(TimelineUpdate::patch(patch)).await);
+    })
+}
+
+async fn refresh_row(items: &mut TimelineItems, event_id: &EventId, ctx: &TimelineContext<'_>) {
+    if let Some(patch) = reconverted_row(items, event_id, ctx) {
+        drop(ctx.timeline_tx.send(TimelineUpdate::patch(patch)).await);
+    }
 }
 
 async fn reclassify(items: &mut TimelineItems, rows: RowFilter, ctx: &TimelineContext<'_>) {
@@ -215,6 +221,10 @@ async fn handle_timeline_command(
             load_row_media(&event_id, items, ctx).await;
             return;
         }
+        TimelineCommand::ShowRefused { event_id } => {
+            ctx.refused.want(&event_id, items);
+            return;
+        }
         TimelineCommand::RecheckMedia => {
             recheck_media(items, ctx).await;
             return;
@@ -309,8 +319,7 @@ pub(crate) struct Opening<'a> {
 }
 
 pub(crate) async fn subscribe_timeline(
-    client: &Client,
-    media: &Arc<MediaService>,
+    matrix: &Arc<ClientHandle>,
     pronouns: &Arc<PronounCache>,
     opening: Opening<'_>,
     timeline_tx: mpsc::Sender<TimelineUpdate>,
@@ -321,11 +330,13 @@ pub(crate) async fn subscribe_timeline(
         focus,
         rows,
     } = opening;
-    let room = known_room(client, room_id)?;
+    let client = matrix.client().await?;
+    let media = matrix.media();
+    let room = known_room(&client, room_id)?;
     let ending = Arc::new(EndingPolls::default());
     let discarded = Arc::new(DiscardedEdits::default());
     let opening = open_timeline(
-        client,
+        &client,
         media,
         room,
         &ending,
@@ -375,14 +386,17 @@ pub(crate) async fn subscribe_timeline(
     let members = Arc::new(Members::default());
     let emoji_files = EmojiFiles::default();
     let undecrypted = UndecryptedResponses::default();
+    let refused = Arc::new(RefusedMessages::default());
     let ctx = TimelineContext {
-        client,
+        matrix,
+        client: &client,
         media,
         pronouns,
         members: &members,
         emoji_files: &emoji_files,
         ending: &ending,
         undecrypted: &undecrypted,
+        refused: &refused,
         discarded: &discarded,
         own_user_id: own_user_id.as_deref(),
         focused: focus.target().is_some(),
@@ -436,10 +450,9 @@ async fn run_timeline_loop<S>(
         &mut side_tasks,
     );
 
-    let room = sends.room().clone();
     let mut row_fetches = RowFetches::new();
-    row_fetches.spawn(ctx, &room, &mut side_tasks);
-    let mut missing_keys = MissingKeys::new(ctx.client, room.room_id().to_owned());
+    row_fetches.spawn(ctx, timeline, &mut side_tasks);
+    let mut missing_keys = MissingKeys::new(ctx.client, timeline.room().room_id().to_owned());
 
     loop {
         tokio::select! {
@@ -447,12 +460,17 @@ async fn run_timeline_loop<S>(
             command = commands.recv() => {
                 let Some(command) = command else { break };
                 run_command(command, &commands, timeline, &mut items, ctx, &sends).await;
+                row_fetches.spawn(ctx, timeline, &mut side_tasks);
             }
             Some(_) = side_tasks.join_next(), if !side_tasks.is_empty() => {}
             event = sends.next() => settle_rowless_send(&mut sends, event, &mut items, ctx).await,
             Some(fetched) = row_fetches.next() => {
+                let new_content = matches!(fetched, Fetched::Revealed(_));
                 if send_patch(ctx, fetched_patch(&mut items, fetched, ctx)).await.is_break() {
                     break;
+                }
+                if new_content {
+                    row_fetches.spawn(ctx, timeline, &mut side_tasks);
                 }
             }
             from_backup = missing_keys.step(ctx.client, items.items()) => {
@@ -466,7 +484,7 @@ async fn run_timeline_loop<S>(
                     break;
                 }
                 spawn_reply_detail_fetches(items.items(), timeline, &mut fetched_reply_details, &reply_limit, &mut side_tasks);
-                row_fetches.spawn(ctx, &room, &mut side_tasks);
+                row_fetches.spawn(ctx, timeline, &mut side_tasks);
             }
         }
     }
