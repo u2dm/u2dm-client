@@ -46,7 +46,6 @@ export component TimelineScroller inherits Rectangle {
 
     property <int> max-anchor-scrolls: 20;
     property <duration> settle-interval: 60ms;
-    property <duration> wheel-glide: 250ms;
     property <length> list-height: 0;
 
     property <int> focus-blinks: 3;
@@ -64,7 +63,7 @@ export component TimelineScroller inherits Rectangle {
     public function reveal-row(row: int) {
         flickable.release-anchor();
         if row >= flickable.item-count - 1 {
-            flickable.scroll-to-bottom();
+            flickable.go-to-end();
             flickable.auto-scroll = !root.detached;
             return;
         }
@@ -75,7 +74,7 @@ export component TimelineScroller inherits Rectangle {
     public function jump-to-latest() {
         flickable.release-anchor();
         if !root.detached {
-            flickable.scroll-to-bottom();
+            flickable.go-to-end();
             flickable.auto-scroll = true;
         }
         Actions.jump-to-latest();
@@ -128,15 +127,6 @@ export component TimelineScroller inherits Rectangle {
         }
     }
 
-    forget-user-scroll := Timer {
-        interval: root.wheel-glide;
-        running: false;
-        triggered => {
-            self.running = false;
-            flickable.user-scrolling = false;
-        }
-    }
-
     flickable := ListView {
         accessible-label: @tr("Messages");
         accessible-item-count: RoomView.timeline.length;
@@ -147,23 +137,18 @@ export component TimelineScroller inherits Rectangle {
         property <length> scroll-threshold: 40px;
         property <length> scroll-end-epsilon: 0.5px;
         property <length> move-epsilon: 0.5px;
+        property <float> length-precision: Math.pow(2, -21);
         property <bool> auto-scroll: true;
         property <bool> programmatic-scroll: false;
-        property <bool> user-scrolling: false;
         property <bool> settling: false;
 
         property <bool> was-at-top: false;
         property <bool> was-at-bottom: true;
-        property <length> distance-to-end: self.max-scroll-y + self.content-y;
+        property <length> top-to-end: self.content-height + self.content-y;
+        property <length> distance-to-end: self.top-to-end - self.visible-height;
         property <bool> at-top: self.content-y >= -self.scroll-threshold;
         property <bool> at-bottom: self.distance-to-end <= self.scroll-threshold;
         property <bool> at-scroll-end: self.distance-to-end <= self.scroll-end-epsilon;
-
-        scrolled => {
-            self.user-scrolling = true;
-            forget-user-scroll.running = true;
-            forget-user-scroll.restart();
-        }
 
         property <int> first-unseen-row: 0;
 
@@ -198,8 +183,13 @@ export component TimelineScroller inherits Rectangle {
         property <int> seen-prepend-token: 0;
         property <length> prev-content-height: 0;
         property <length> prev-content-y: 0;
-        property <length> prev-distance-to-end: 0;
+        property <length> ignored-content-y: 0;
+        property <length> noted-top-to-end: 0;
+        property <length> climbed: self.top-to-end - self.noted-top-to-end;
+        property <length> rounding: self.content-height * self.length-precision;
         property <int> prev-item-count: 0;
+        property <int> rows-built: 0;
+        property <int> prev-rows-built: 0;
 
         property <length> max-scroll-y:
             self.content-height - self.visible-height;
@@ -231,9 +221,18 @@ export component TimelineScroller inherits Rectangle {
             self.ask-anchor();
         }
 
+        changed rows-built => {
+            self.adopt-timeline();
+            self.note-layout();
+            self.prev-rows-built = self.rows-built;
+        }
+
         changed visible-height => {
+            let clamped = self.clamped-content-y(self.prev-content-y);
             if self.follows-end() {
                 self.scroll-to-bottom();
+            } else if clamped != self.prev-content-y {
+                self.ignored-content-y = clamped;
             }
             self.report-end-left();
         }
@@ -250,8 +249,7 @@ export component TimelineScroller inherits Rectangle {
                 self.scroll-content-to(self.anchor-content-y());
             }
             self.seen-prepend-token = root.prepend-token;
-            self.prev-content-height = self.content-height;
-            self.prev-item-count = self.item-count;
+            self.note-layout();
             if root.detached {
                 self.report-end-left();
             }
@@ -265,6 +263,10 @@ export component TimelineScroller inherits Rectangle {
                 }
             } else if self.anchor-held {
                 self.ask-anchor();
+            } else if self.content-y == self.ignored-content-y {
+                self.ignored-content-y = self.prev-content-y;
+                self.content-y = self.prev-content-y;
+                return;
             } else {
                 self.settling = false;
                 if self.scrollable && self.at-top && !self.was-at-top
@@ -275,18 +277,22 @@ export component TimelineScroller inherits Rectangle {
                     self.request-newer-page();
                 }
                 if self.scrollable {
-                    if self.moved-off-end() {
-                        self.auto-scroll = self.auto-scroll && self.moved-by-layout();
+                    if self.auto-scroll && self.moved-by-layout() {
+                        self.scroll-to-bottom();
+                    } else if self.moved-off-end() {
+                        self.auto-scroll = false;
                     } else if self.at-bottom && !root.detached
-                        && (self.at-scroll-end
-                        || self.distance-to-end <= self.prev-distance-to-end) {
+                        && (self.at-scroll-end || self.moved-towards-end()) {
                         self.auto-scroll = true;
                     }
                 }
             }
 
+            if Math.abs(self.climbed) > self.rounding {
+                self.noted-top-to-end = self.top-to-end;
+            }
             self.prev-content-y = self.content-y;
-            self.prev-distance-to-end = self.distance-to-end;
+            self.ignored-content-y = self.content-y;
 
             if !self.anchor-held
                 && ((self.at-top != self.was-at-top) || (self.at-bottom != self.was-at-bottom)) {
@@ -322,13 +328,21 @@ export component TimelineScroller inherits Rectangle {
                 && self.content-y != self.prev-content-y
                 && self.item-count == self.prev-item-count
                 && !self.at-scroll-end
-                && (self.user-scrolling
-                    ? self.distance-to-end > self.prev-distance-to-end
-                    : self.content-y > self.prev-content-y);
+                && self.climbed > self.rounding;
+        }
+
+        pure function moved-towards-end() -> bool {
+            return !self.moved-by-layout() && self.climbed < -self.rounding;
         }
 
         pure function moved-by-layout() -> bool {
-            return !self.user-scrolling && self.content-height != self.prev-content-height;
+            return self.content-height != self.prev-content-height
+                || self.rows-built != self.prev-rows-built;
+        }
+
+        function note-layout() {
+            self.prev-content-height = self.content-height;
+            self.prev-item-count = self.item-count;
         }
 
         function scroll-content-to(target: length) {
@@ -340,6 +354,18 @@ export component TimelineScroller inherits Rectangle {
 
         function scroll-to-bottom() {
             self.scroll-content-to(-max(self.max-scroll-y, 0px));
+        }
+
+        public function go-to-end() {
+            self.stop-gliding();
+            self.scroll-to-bottom();
+        }
+
+        function stop-gliding() {
+            let here = self.content-y;
+            self.content-y = 0;
+            self.ensure-row-visible(0, ScrollBehavior.instant);
+            self.content-y = here;
         }
 
         public function keep-clear(top: length, size: length) {
@@ -362,11 +388,6 @@ export component TimelineScroller inherits Rectangle {
             self.first-unseen-row = 0;
             self.anchor-scrolls = 0;
             self.reported-row = -1;
-            self.user-scrolling = false;
-            self.prev-content-height = 0;
-            self.prev-content-y = 0;
-            self.prev-distance-to-end = 0;
-            self.prev-item-count = 0;
             self.counted = self.item-count;
             if root.anchor-index >= 0 {
                 self.anchor-held = true;
@@ -377,9 +398,12 @@ export component TimelineScroller inherits Rectangle {
                     self.seek-anchor();
                 }
             } else {
+                self.prev-content-height = 0;
+                self.prev-item-count = 0;
                 self.release-anchor();
                 self.auto-scroll = !root.detached;
                 self.settling = true;
+                self.ensure-row-visible(self.item-count - 1, ScrollBehavior.instant);
                 self.scroll-to-bottom();
             }
         }
@@ -470,6 +494,7 @@ export component TimelineScroller inherits Rectangle {
                 return false;
             }
             self.await-anchor();
+            self.stop-gliding();
             self.scroll-content-to(target);
             return true;
         }
@@ -545,6 +570,7 @@ export component TimelineScroller inherits Rectangle {
                 }
 
                 init => {
+                    flickable.rows-built += 1;
                     if self.holds-anchor {
                         flickable.anchor-rows-built += 1;
                     }
