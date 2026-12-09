@@ -23,6 +23,7 @@ use crate::adapters::ui::decode::{
     AvatarSlot, request_avatar, request_custom_emoji, request_media, request_pack_cell,
 };
 use crate::adapters::ui::dto::RoomRowKind;
+use crate::adapters::ui::present::date_label;
 use crate::adapters::ui::router::{DraftVerdict, EditedRow, EditedText};
 use crate::adapters::ui::schema::simple_callbacks;
 use crate::adapters::ui::video::{self, millis_to_duration};
@@ -250,6 +251,15 @@ impl SlintUiAdapter {
             num(row_of_message::<InterpretedBackend>(
                 &string_arg(args, 0),
                 &string_arg(args, 1),
+            ))
+        })?;
+
+        bind_action(&self.instance, callback::DATE_LABEL, |args| {
+            text_value(date_label(
+                int_arg(args, 0).unwrap_or_default(),
+                int_arg(args, 1).unwrap_or_default(),
+                &string_arg(args, 2),
+                &string_arg(args, 3),
             ))
         })?;
 

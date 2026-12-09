@@ -2,10 +2,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Timelike;
-use slint::{Timer, TimerMode};
+use slint::{ComponentHandle, Timer, TimerMode};
 
 use super::backend::UiBackend;
-use super::present::invalidate_activity_labels;
+use super::present::{invalidate_activity_labels, today};
+use super::props::{IntProp, UiProps};
 use super::reconcile::{RoomListing, apply_rooms};
 use super::reduce::latest_directory;
 use crate::commands::view::DirectoryView;
@@ -15,19 +16,23 @@ thread_local! {
     static MIDNIGHT_TIMER: Timer = Timer::default();
 }
 
-pub fn install_clock_invalidation<B: UiBackend>(media: Arc<dyn MediaCache>) {
-    schedule_next::<B>(media);
+pub fn install_clock_invalidation<B: UiBackend>(window: &B::Window, media: Arc<dyn MediaCache>) {
+    window.set_int(IntProp::Today, today());
+    schedule_next::<B>(window.as_weak(), media);
 }
 
-fn schedule_next<B: UiBackend>(media: Arc<dyn MediaCache>) {
+fn schedule_next<B: UiBackend>(window: slint::Weak<B::Window>, media: Arc<dyn MediaCache>) {
     let delay = duration_until_next_local_midnight();
     MIDNIGHT_TIMER.with(|timer| {
         timer.start(TimerMode::SingleShot, delay, move || {
+            if let Some(window) = window.upgrade() {
+                window.set_int(IntProp::Today, today());
+            }
             match latest_directory() {
                 Some(directory) => refresh_room_labels::<B>(&directory, media.as_ref()),
                 None => invalidate_activity_labels(),
             }
-            schedule_next::<B>(Arc::clone(&media));
+            schedule_next::<B>(window.clone(), Arc::clone(&media));
         });
     });
 }

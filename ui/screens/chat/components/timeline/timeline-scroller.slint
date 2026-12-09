@@ -6,7 +6,7 @@ import { RoomView, SettingsView, WindowView } from "../../../../views.slint";
 import { MediaState } from "../../../../enums.slint";
 import { Actions } from "../../../../actions.slint";
 import { FocusRegion } from "../../../../local.slint";
-import { Metrics, Space } from "../../../../theme.slint";
+import { Metrics, Motion, Space } from "../../../../theme.slint";
 
 export component TimelineScroller inherits Rectangle {
     in property <length> available-width;
@@ -44,6 +44,11 @@ export component TimelineScroller inherits Rectangle {
     out property <int> page: max(1, floor(flickable.visible-height
         / max(1px, flickable.content-height / max(1, flickable.item-count))));
     out property <int> landings;
+    out property <int> top-day: flickable.top-day;
+    out property <bool> scrolled-lately;
+
+    property <bool> scroll-asked;
+    property <length> list-y: flickable.content-y;
 
     property <int> max-anchor-scrolls: 20;
     property <duration> settle-interval: 60ms;
@@ -58,6 +63,32 @@ export component TimelineScroller inherits Rectangle {
     changed reveal-serial => {
         if FocusReveal.region == FocusRegion.timeline && !flickable.anchor-held {
             flickable.keep-clear(FocusReveal.y - root.absolute-position.y, FocusReveal.height);
+        }
+    }
+
+    changed list-y => {
+        if root.scroll-asked {
+            root.scrolled-lately = true;
+            root.linger();
+        }
+    }
+
+    function linger() {
+        scroll-linger.running = true;
+        scroll-linger.restart();
+    }
+
+    function forget-scroll() {
+        root.scroll-asked = false;
+        root.scrolled-lately = false;
+        scroll-linger.running = false;
+    }
+
+    scroll-linger := Timer {
+        interval: Motion.date-linger;
+        running: false;
+        triggered => {
+            root.forget-scroll();
         }
     }
 
@@ -151,6 +182,13 @@ export component TimelineScroller inherits Rectangle {
         property <bool> auto-scroll: true;
         property <bool> programmatic-scroll: false;
         property <bool> settling: false;
+        property <int> top-day: 0;
+        property <int> top-asks: 0;
+
+        scrolled => {
+            root.scroll-asked = true;
+            root.linger();
+        }
 
         property <bool> was-at-top: false;
         property <bool> was-at-bottom: true;
@@ -236,6 +274,7 @@ export component TimelineScroller inherits Rectangle {
             self.adopt-timeline();
             self.note-layout();
             self.prev-rows-built = self.rows-built;
+            self.top-asks += 1;
             sweep-mentions.running = true;
             sweep-mentions.restart();
         }
@@ -397,6 +436,7 @@ export component TimelineScroller inherits Rectangle {
             }
             self.seen-timeline-token = root.timeline-token;
             self.seen-prepend-token = root.prepend-token;
+            root.forget-scroll();
             root.blink-phases-left = 0;
             self.first-unseen-row = 0;
             self.anchor-scrolls = 0;
@@ -560,6 +600,23 @@ export component TimelineScroller inherits Rectangle {
                 property <length> band-top: root.absolute-position.y + root.top-inset;
                 property <length> shown-height: min(self.absolute-position.y + self.height, root.composer-top)
                     - max(self.absolute-position.y, self.band-top);
+                property <bool> tops-band: self.height > 0
+                    && (row == 0 || self.absolute-position.y <= self.band-top)
+                    && self.absolute-position.y + self.height > self.band-top;
+                property <int> top-day: self.tops-band ? msg.day : 0;
+                property <int> top-asks: self.tops-band ? flickable.top-asks : -1;
+
+                changed top-day => {
+                    if self.tops-band {
+                        flickable.top-day = msg.day;
+                    }
+                }
+
+                changed top-asks => {
+                    if self.tops-band {
+                        flickable.top-day = msg.day;
+                    }
+                }
                 property <bool> shows-unseen-mention: msg.unseen-mention && root.watched
                     && !flickable.anchor-held
                     && self.height > 0

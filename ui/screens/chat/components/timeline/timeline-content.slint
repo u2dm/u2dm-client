@@ -58,6 +58,42 @@ component FloatingJumpButton inherits ClickArea {
     }
 }
 
+component DatePill inherits Rectangle {
+    in property <int> day;
+    in property <bool> shown;
+
+    property <int> today: RoomView.today;
+
+    width: pill-row.preferred-width;
+    height: pill-row.preferred-height;
+    border-radius: self.height / 2;
+    background: AppStyle.elevated;
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0;
+
+    animate opacity {
+        duration: Motion.normal;
+        easing: ease-out;
+    }
+
+    pill-row := HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        padding-top: Space.sm;
+        padding-bottom: Space.sm;
+
+        Text {
+            text: root.day == root.today ? @tr("Today")
+                : root.day == root.today - 1 ? @tr("Yesterday")
+                : Actions.date-label(root.day, root.today, @tr("%A, %B %-d"), @tr("%B %-d, %Y"));
+            font-size: Fonts.label;
+            font-weight: Weight.semibold;
+            color: Palette.foreground;
+            accessible-role: none;
+        }
+    }
+}
+
 export component TimelineContent inherits Rectangle {
     in property <length> available-width;
     in property <length> top-inset;
@@ -283,7 +319,16 @@ export component TimelineContent inherits Rectangle {
             + "timeline-token=\{RoomView.timeline-token} "
             + "prepend-token=\{RoomView.prepend-token} "
             + "anchor-index=\{RoomView.anchor-index} "
-            + "needs-older-rows=\{scroller.needs-older-rows ? 1 : 0}";
+            + "needs-older-rows=\{scroller.needs-older-rows ? 1 : 0} "
+            + "top-day=\{scroller.top-day} "
+            + "scrolled-lately=\{scroller.scrolled-lately ? 1 : 0}";
+    }
+
+    DatePill {
+        x: (parent.width - self.width) / 2;
+        y: root.top-inset + Space.md;
+        day: scroller.top-day;
+        shown: scroller.scrolled-lately && scroller.top-day > 0;
     }
 
     if RoomView.backwards-loading && RoomView.timeline.length > 0: StatusPill {

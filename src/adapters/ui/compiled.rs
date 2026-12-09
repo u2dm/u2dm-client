@@ -58,7 +58,7 @@ use super::fields::{
 use super::notices::NoticeWords;
 use super::present::{
     Delivery, IdentityAlertKind, MessageKind, PeerKind, PollPhase, ServiceKind, ShieldReason,
-    VerifyStep,
+    VerifyStep, date_label,
 };
 #[cfg(feature = "demo")]
 use super::props::EnumProp;
@@ -901,6 +901,9 @@ impl SlintUiAdapter {
         actions(win).on_first_unread_row(first_unread_row::<CompiledBackend>);
         actions(win).on_row_of_message(|event_id, local_id| {
             row_of_message::<CompiledBackend>(&event_id, &local_id)
+        });
+        actions(win).on_date_label(|day, today, this_year, other_year| {
+            SharedString::from(date_label(day, today, &this_year, &other_year))
         });
 
         actions(win).on_poll_answer_texts(|answers| {

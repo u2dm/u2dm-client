@@ -195,6 +195,7 @@ export global Actions {
     callback last-editable-row() -> int;
     callback newest-message-row() -> int;
     pure callback timeline-row-of(string) -> int;
+    pure callback date-label(day: int, today: int, this-year: string, other-year: string) -> string;
     callback first-unread-row() -> int;
     callback suggest-mentions(string);
     callback end-mentions();

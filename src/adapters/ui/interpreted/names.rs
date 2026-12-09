@@ -8,6 +8,7 @@ pub mod callback {
     pub const TIMELINE_ROW_OF: &str = "timeline-row-of";
     pub const FIRST_UNREAD_ROW: &str = "first-unread-row";
     pub const ROW_OF_MESSAGE: &str = "row-of-message";
+    pub const DATE_LABEL: &str = "date-label";
     pub const SUGGEST_MENTIONS: &str = "suggest-mentions";
     pub const MENTION_AT: &str = "mention-at";
     pub const COMPLETE_MENTION: &str = "complete-mention";

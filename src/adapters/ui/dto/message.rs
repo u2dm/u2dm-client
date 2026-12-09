@@ -12,7 +12,7 @@ use crate::adapters::ui::decode::{
 };
 use crate::adapters::ui::present::{
     Delivery, MessageKind, PollPhase, ServiceKind, ShieldReason, avatar_color_index,
-    decryption_failure, delivery, duration_label, message_kind, message_sender_label,
+    decryption_failure, delivery, duration_label, message_day, message_kind, message_sender_label,
     message_sent_at_label, message_timestamp_label, name_initials, poll_phase, preview_subject,
     pronoun_labels, reader_labels, service_kind, service_target, shield_reason, unsupported_kind,
     voice_bars, voter_labels,
@@ -98,6 +98,7 @@ pub struct MessageDto {
     pub spoilers: SpoilerState,
     pub timestamp: SharedString,
     pub sent_at: SharedString,
+    pub day: i32,
     pub message_type: MessageKind,
     pub preview_kind: MessagePreviewKind,
     pub preview_body: SharedString,
@@ -416,6 +417,7 @@ pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCac
         } else {
             SharedString::new()
         },
+        day: message_day(m.timestamp),
         message_type: message_kind(&m.body),
         preview_kind: m.body.preview_kind(),
         preview_body,

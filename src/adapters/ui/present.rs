@@ -4,7 +4,8 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
-use chrono::{Locale, SecondsFormat, Timelike};
+use chrono::format::StrftimeItems;
+use chrono::{Datelike, Locale, NaiveDate, SecondsFormat, Timelike};
 use pure_rust_locales::locale_match;
 
 use super::schema::{
@@ -209,6 +210,50 @@ pub fn message_timestamp_label(timestamp: u64) -> String {
     to_local(timestamp)
         .map(|local| short_time(&local, active_locale()))
         .unwrap_or_default()
+}
+
+const UNKNOWN_DAY: i32 = 0;
+const LOCALE_DATE: &str = "%x";
+
+pub fn message_day(timestamp: u64) -> i32 {
+    to_local(timestamp).map_or(UNKNOWN_DAY, |local| local.date_naive().num_days_from_ce())
+}
+
+pub fn today() -> i32 {
+    chrono::Local::now().date_naive().num_days_from_ce()
+}
+
+fn known_day(day: i32) -> Option<NaiveDate> {
+    if day == UNKNOWN_DAY {
+        return None;
+    }
+    NaiveDate::from_num_days_from_ce_opt(day)
+}
+
+pub fn date_label(day: i32, today: i32, this_year: &str, other_year: &str) -> String {
+    let Some(date) = known_day(day) else {
+        return String::new();
+    };
+    let same_year = known_day(today).is_some_and(|now| now.year() == date.year());
+    let pattern = if same_year { this_year } else { other_year };
+    let locale = active_locale();
+    format_date(date, pattern, locale)
+        .or_else(|| format_date(date, LOCALE_DATE, locale))
+        .unwrap_or_default()
+}
+
+fn format_date(date: NaiveDate, pattern: &str, locale: Locale) -> Option<String> {
+    let items = StrftimeItems::new_with_locale(pattern, locale)
+        .parse()
+        .ok()?;
+    let mut label = String::new();
+    write!(
+        label,
+        "{}",
+        date.format_localized_with_items(items.iter(), locale)
+    )
+    .ok()?;
+    Some(label)
 }
 
 thread_local! {

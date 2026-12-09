@@ -722,6 +722,7 @@ macro_rules! int_props {
         ExternalLinkOpens WindowView "WindowView" "external-link-opens" set_external_link_opens get_external_link_opens;
         Attention DirectoryView "DirectoryView" "attention" set_attention get_attention;
         MessageLinkSerial RoomView "RoomView" "message-link-serial" set_message_link_serial get_message_link_serial;
+        Today RoomView "RoomView" "today" set_today get_today;
         RoomInfoMembers RoomInfoView "RoomInfoView" "members" set_members get_members;
         RoomInfoColorIndex RoomInfoView "RoomInfoView" "color-index" set_color_index get_color_index;
         RoomInfoPagesLanded RoomInfoView "RoomInfoView" "pages-landed" set_pages_landed get_pages_landed;
@@ -2545,6 +2546,7 @@ macro_rules! message_fields {
         spoilers set_spoilers "spoilers" enumk(SpoilerState);
         timestamp set_timestamp "timestamp" text;
         sent_at set_sent_at "sent-at" text;
+        day set_day "day" int;
         message_type set_message_type "message-type" enumk(MessageKind);
         preview_kind set_preview_kind "preview-kind" enumk(MessagePreviewKind);
         preview_body set_preview_body "preview-body" text;

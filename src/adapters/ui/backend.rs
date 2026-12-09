@@ -164,7 +164,7 @@ pub fn spawn_event_handler<B: UiBackend>(
     follow_handoffs::<B>(window, handoff);
 
     install_render_hooks::<B>(window.as_weak());
-    install_clock_invalidation::<B>(Arc::clone(&media_cache));
+    install_clock_invalidation::<B>(window, Arc::clone(&media_cache));
     install_window_events::<B>(window);
 
     let media = Arc::clone(&media_cache);
