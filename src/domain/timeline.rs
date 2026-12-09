@@ -94,6 +94,29 @@ impl TimelinePatch {
         self.adds_at_front() && !self.adds_at_back()
     }
 
+    pub fn rows_put_above(&self) -> usize {
+        self.rows_above_after(0)
+    }
+
+    fn rows_above_after(&self, above: usize) -> usize {
+        match self {
+            Self::PushFront(_) => above.saturating_add(1),
+            Self::Insert { index, .. } => above.saturating_add(usize::from(*index <= above)),
+            Self::Remove { index } => above.saturating_sub(usize::from(*index < above)),
+            Self::PopFront => above.saturating_sub(1),
+            Self::Truncate { length } => above.min(*length),
+            Self::Reset(_) | Self::Clear => 0,
+            Self::Batch(patches) => patches
+                .iter()
+                .fold(above, |above, patch| patch.rows_above_after(above)),
+            Self::Append(_)
+            | Self::PushBack(_)
+            | Self::Set { .. }
+            | Self::PopBack
+            | Self::Enrich(_) => above,
+        }
+    }
+
     pub fn opens_room(&self) -> bool {
         self.last_reset().is_some()
     }

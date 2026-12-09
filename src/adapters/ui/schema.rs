@@ -658,6 +658,7 @@ macro_rules! int_props {
         AnchorIndex RoomView "RoomView" "anchor-index" set_anchor_index get_anchor_index;
         TimelineToken RoomView "RoomView" "timeline-token" set_timeline_token get_timeline_token;
         PrependToken RoomView "RoomView" "prepend-token" set_prepend_token get_prepend_token;
+        RowsPutAbove RoomView "RoomView" "rows-put-above" set_rows_put_above get_rows_put_above;
         SelectedRoomMembers RoomView "RoomView" "selected-room-members" set_selected_room_members get_selected_room_members;
         SelectedRoomColorIndex RoomView "RoomView" "selected-room-color-index" set_selected_room_color_index get_selected_room_color_index;
         PinnedCount RoomView "RoomView" "pinned-count" set_pinned_count get_pinned_count;

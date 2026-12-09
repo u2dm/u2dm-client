@@ -56,6 +56,7 @@ pub struct RoomCursor {
     adopted_generation: i32,
     timeline_token: i32,
     prepend_token: i32,
+    rows_put_above: i32,
     focus_event_id: Option<String>,
     avatar: SelectedRoomAvatar,
 }
@@ -121,24 +122,35 @@ fn next_prepend_token() -> i32 {
     })
 }
 
+fn count_rows_put_above(rows: usize) -> i32 {
+    with_session(|session| {
+        let room = &mut session.room;
+        room.rows_put_above = room.rows_put_above.wrapping_add(saturating_i32(rows));
+        room.rows_put_above
+    })
+}
+
 fn set_focus(w: &impl UiProps, event_id: Option<&str>) {
     with_session(|session| session.room.focus_event_id = event_id.map(ToOwned::to_owned));
     w.set_text(StringProp::FocusEventId, event_id.unwrap_or_default());
 }
 
 fn publish_room_cursor(w: &impl UiProps) {
-    let (generation, timeline_token, prepend_token, focus) = with_session(|session| {
-        let room = &session.room;
-        (
-            room.active_generation,
-            room.timeline_token,
-            room.prepend_token,
-            room.focus_event_id.clone(),
-        )
-    });
+    let (generation, timeline_token, prepend_token, rows_put_above, focus) =
+        with_session(|session| {
+            let room = &session.room;
+            (
+                room.active_generation,
+                room.timeline_token,
+                room.prepend_token,
+                room.rows_put_above,
+                room.focus_event_id.clone(),
+            )
+        });
     w.set_int(IntProp::SelectedGeneration, generation);
     w.set_int(IntProp::TimelineToken, timeline_token);
     w.set_int(IntProp::PrependToken, prepend_token);
+    w.set_int(IntProp::RowsPutAbove, rows_put_above);
     w.set_text(StringProp::FocusEventId, focus.unwrap_or_default());
 }
 

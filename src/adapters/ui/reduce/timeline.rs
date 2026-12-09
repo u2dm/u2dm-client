@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use slint::Model;
 
-use super::{is_new_generation, next_prepend_token, readopt_timeline, set_focus};
+use super::{
+    count_rows_put_above, is_new_generation, next_prepend_token, readopt_timeline, set_focus,
+};
 use crate::adapters::ui::backend::{
     UiBackend, UiEventContext, enrich_message, keep_shown_enrichment,
 };
@@ -67,6 +69,10 @@ pub(super) fn apply_timeline<B: UiBackend>(
         set_focus(w, None);
         w.set_int(IntProp::AnchorIndex, anchor);
         readopt_timeline(w, generation);
+    }
+    let put_above = patch.rows_put_above();
+    if put_above > 0 {
+        w.set_int(IntProp::RowsPutAbove, count_rows_put_above(put_above));
     }
     if patch.is_prepend() {
         w.set_int(IntProp::PrependToken, next_prepend_token());

@@ -1,6 +1,6 @@
 use std::any::Any;
 use std::cell::RefCell;
-use std::ops::ControlFlow;
+use std::ops::{ControlFlow, Range};
 
 use slint::{Model, ModelNotify, ModelTracker};
 
@@ -37,7 +37,13 @@ impl<T: Clone + 'static> SpliceModel<T> {
             all.extend(tail);
             at
         };
-        self.notify.row_added(at, count);
+        self.announce_row_by_row(at..at + count);
+    }
+
+    fn announce_row_by_row(&self, added: Range<usize>) {
+        for row in added {
+            self.notify.row_added(row, 1);
+        }
     }
 
     pub fn remove(&self, row: usize) -> Option<T> {

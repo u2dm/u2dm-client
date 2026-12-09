@@ -13,6 +13,7 @@ export component TimelineScroller inherits Rectangle {
     in property <int> anchor-index: -1;
     in property <int> timeline-token;
     in property <int> prepend-token;
+    in property <int> rows-put-above;
     in property <bool> backwards-loading;
     in property <bool> older-history-available;
     in property <bool> forwards-loading;
@@ -64,6 +65,10 @@ export component TimelineScroller inherits Rectangle {
         if FocusReveal.region == FocusRegion.timeline && !flickable.anchor-held {
             flickable.keep-clear(FocusReveal.y - root.absolute-position.y, FocusReveal.height);
         }
+    }
+
+    changed prepend-token => {
+        flickable.ask-pushed-row();
     }
 
     changed list-y => {
@@ -178,6 +183,7 @@ export component TimelineScroller inherits Rectangle {
         property <length> scroll-threshold: 40px;
         property <length> scroll-end-epsilon: 0.5px;
         property <length> move-epsilon: 0.5px;
+        property <length> seek-lead: 1px;
         property <float> length-precision: Math.pow(2, -21);
         property <bool> auto-scroll: true;
         property <bool> programmatic-scroll: false;
@@ -254,6 +260,16 @@ export component TimelineScroller inherits Rectangle {
             && self.prev-content-height > 0
             && self.prev-item-count > 0
             && self.item-count > self.prev-item-count;
+        property <int> prev-rows-put-above: 0;
+        property <string> pushed-id;
+        property <string> below-id;
+        property <bool> pushed-row-built: false;
+        property <bool> below-built: false;
+        property <length> pushed-bottom: 0;
+        property <int> pushed-asks: 0;
+        property <int> pushed-seeks: 0;
+        property <int> sought-asks: 0;
+        property <bool> history-pushed-rows: self.history-prepended && self.pushed-row-built;
 
         property <int> seen-timeline-token: 0;
         property <int> counted: 0;
@@ -268,6 +284,10 @@ export component TimelineScroller inherits Rectangle {
 
         changed anchor-rows-built => {
             self.ask-anchor();
+        }
+
+        changed pushed-seeks => {
+            self.sought-asks += 1;
         }
 
         changed rows-built => {
@@ -297,8 +317,8 @@ export component TimelineScroller inherits Rectangle {
             root.list-height = self.content-height;
             if self.follows-end() {
                 self.scroll-to-bottom();
-            } else if self.history-prepended && !self.anchor-held {
-                self.scroll-content-to(self.anchor-content-y());
+            } else if self.history-pushed-rows && !self.anchor-held {
+                self.seek-pushed-row();
             }
             self.seen-prepend-token = root.prepend-token;
             self.note-layout();
@@ -395,6 +415,7 @@ export component TimelineScroller inherits Rectangle {
         function note-layout() {
             self.prev-content-height = self.content-height;
             self.prev-item-count = self.item-count;
+            self.prev-rows-put-above = root.rows-put-above;
         }
 
         function scroll-content-to(target: length) {
@@ -562,10 +583,48 @@ export component TimelineScroller inherits Rectangle {
             max(min(target, 0px), -max(self.max-scroll-y, 0px))
         }
 
-        pure function anchor-content-y() -> length {
-            -((-self.content-y / (self.prev-content-height / self.prev-item-count))
-                + (self.item-count - self.prev-item-count))
-                * (self.content-height / self.item-count)
+        public function ask-pushed-row() {
+            let first-kept = root.rows-put-above - self.prev-rows-put-above;
+            self.pushed-id = RoomView.timeline[first-kept].unique-id;
+            self.below-id = RoomView.timeline[first-kept + 1].unique-id;
+            self.pushed-row-built = false;
+            self.below-built = false;
+            self.pushed-asks += 1;
+        }
+
+        public function note-pushed-row(bottom: length) {
+            self.pushed-row-built = true;
+            if !self.below-built {
+                self.pushed-bottom = bottom;
+            }
+        }
+
+        public function note-row-below(top: length) {
+            self.below-built = true;
+            self.pushed-bottom = top;
+        }
+
+        function seek-pushed-row() {
+            let row = Actions.timeline-row-of(self.pushed-id);
+            if row <= 0 {
+                return;
+            }
+            let before = self.content-y;
+            self.content-y = self.clamped-content-y(
+                -row * self.content-height / self.item-count - self.seek-lead);
+            self.ensure-row-visible(row, ScrollBehavior.instant);
+            if self.content-y != before {
+                self.programmatic-scroll = true;
+            }
+            self.pushed-seeks += 1;
+        }
+
+        public function put-back-pushed-bottom(bottom: length) {
+            self.pushed-id = "";
+            self.below-id = "";
+            if !self.anchor-held {
+                self.scroll-content-to(self.clamped-content-y(self.content-y - (bottom - self.pushed-bottom)));
+            }
         }
 
         for msg[row] in RoomView.timeline: VerticalLayout {
@@ -634,6 +693,28 @@ export component TimelineScroller inherits Rectangle {
                 changed mention-sweep => {
                     if self.seen-mention != "" {
                         Actions.mention-seen(self.seen-mention);
+                    }
+                }
+
+                property <length> top-edge: self.absolute-position.y - root.absolute-position.y;
+                property <length> bottom-edge: self.top-edge + self.height;
+                property <int> pushed-asks: flickable.pushed-asks;
+                property <int> sought-asks: flickable.sought-asks;
+
+                changed pushed-asks => {
+                    if msg.unique-id == flickable.pushed-id {
+                        flickable.note-pushed-row(self.bottom-edge);
+                    }
+                    if msg.unique-id == flickable.below-id {
+                        flickable.note-row-below(self.top-edge);
+                    }
+                }
+
+                changed sought-asks => {
+                    if msg.unique-id == flickable.pushed-id {
+                        flickable.put-back-pushed-bottom(self.bottom-edge);
+                    } else if msg.unique-id == flickable.below-id {
+                        flickable.put-back-pushed-bottom(self.top-edge);
                     }
                 }
 
