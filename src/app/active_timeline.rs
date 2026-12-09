@@ -42,7 +42,7 @@ pub(super) struct ActiveTimeline {
     generation: i32,
     at_bottom: bool,
     new_messages: u32,
-    live: bool,
+    focus: TimelineFocus,
     visibility: TimelineVisibility,
     receipt_withheld: bool,
     read_boundary: ReadBoundary,
@@ -62,7 +62,7 @@ impl ActiveTimeline {
             generation: 0,
             at_bottom: true,
             new_messages: 0,
-            live: true,
+            focus: TimelineFocus::ReadPosition,
             visibility: TimelineVisibility::default(),
             receipt_withheld: false,
             read_boundary: ReadBoundary::Resolved,
@@ -103,7 +103,7 @@ impl ActiveTimeline {
     }
 
     pub(super) fn is_live(&self) -> bool {
-        self.live
+        self.focus.is_live()
     }
 
     pub(super) async fn select_room(
@@ -116,18 +116,17 @@ impl ActiveTimeline {
         tracing::info!(%room_id, generation, ?focus, "opening timeline");
         self.tasks.cancel_and_detach();
 
-        let live = focus.is_live();
         self.viewport = ViewportController::new(&focus);
         self.active_room_id = Some(room_id.clone());
         self.generation = generation;
         self.at_bottom = true;
         self.new_messages = 0;
-        self.live = live;
+        self.focus = focus.clone();
         self.receipt_withheld = false;
         self.read_boundary = ReadBoundary::Resolved;
         self.emit_pagination_state();
 
-        self.emit_reset(room_id.clone(), generation, live).await;
+        self.emit_reset(room_id.clone()).await;
 
         let (tl_tx, mut tl_rx) = mpsc::channel::<TimelineUpdate>(TIMELINE_CHANNEL_CAP);
         let (tl_cmd_tx, tl_cmd_rx) = mpsc::unbounded_channel::<TimelineCommand>();
@@ -285,9 +284,9 @@ impl ActiveTimeline {
             return;
         }
 
-        let caught_up_with_live = !self.live;
+        let caught_up_with_live = !self.is_live();
         if caught_up_with_live {
-            self.refocus(room_id, generation, TimelineFocus::ReadPosition);
+            self.refocus(room_id, generation, self.focus.once_caught_up());
             return;
         }
 
@@ -496,7 +495,7 @@ impl ActiveTimeline {
     }
 
     fn mark_read(&mut self) {
-        if !self.live {
+        if !self.is_live() {
             return;
         }
         if self.visibility == TimelineVisibility::Hidden {
@@ -521,7 +520,7 @@ impl ActiveTimeline {
         self.generation = 0;
         self.at_bottom = true;
         self.new_messages = 0;
-        self.live = true;
+        self.focus = TimelineFocus::ReadPosition;
         self.receipt_withheld = false;
         self.read_boundary = ReadBoundary::Resolved;
     }
@@ -536,16 +535,13 @@ impl ActiveTimeline {
         }));
     }
 
-    async fn emit_reset(&self, room_id: RoomId, generation: i32, live: bool) {
+    async fn emit_reset(&self, room_id: RoomId) {
+        let generation = self.generation;
         self.output
             .emit(Effect::TimelineStatus {
                 room_id: room_id.clone(),
                 generation,
-                status: if live {
-                    TimelineStatus::Loading
-                } else {
-                    TimelineStatus::LoadingFocus
-                },
+                status: TimelineStatus::opening(&self.focus),
             })
             .await;
         self.output

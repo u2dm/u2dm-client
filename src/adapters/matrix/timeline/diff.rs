@@ -78,7 +78,10 @@ fn apply_insert(
     })
 }
 
-fn with_current_pronouns(message: TimelineMessage, ctx: &TimelineContext<'_>) -> TimelineMessage {
+pub(super) fn with_current_pronouns(
+    message: TimelineMessage,
+    ctx: &TimelineContext<'_>,
+) -> TimelineMessage {
     TimelineMessage {
         sender_pronouns: ctx.pronouns.resolved(&message.sender),
         ..message
@@ -135,22 +138,13 @@ fn apply_truncate(items: &mut TimelineItems, length: usize) -> TimelinePatch {
     TimelinePatch::Truncate { length: msg_length }
 }
 
-fn apply_reset(
-    items: &mut TimelineItems,
-    values: Vec<Arc<TimelineItem>>,
-    ctx: &TimelineContext<'_>,
-) -> TimelinePatch {
-    let msgs = items.reset(values, ctx);
-    enrich_messages(items.rendered_from(0), ctx);
-    TimelinePatch::Reset(msgs)
-}
-
-pub(crate) fn diff_to_patch(
+pub(crate) fn apply_diff(
     items: &mut TimelineItems,
     diff: VectorDiff<Arc<TimelineItem>>,
+    batch: &mut Vec<TimelinePatch>,
     ctx: &TimelineContext<'_>,
-) -> Option<TimelinePatch> {
-    match diff {
+) {
+    let patch = match diff {
         VectorDiff::Append { values } => {
             let values: Vec<Arc<TimelineItem>> = values.into_iter().collect();
             apply_append(items, values, ctx)
@@ -168,10 +162,11 @@ pub(crate) fn diff_to_patch(
         VectorDiff::Remove { index } => apply_remove(items, index),
         VectorDiff::Truncate { length } => Some(apply_truncate(items, length)),
         VectorDiff::Reset { values } => {
-            let values: Vec<Arc<TimelineItem>> = values.into_iter().collect();
-            Some(apply_reset(items, values, ctx))
+            batch.extend(items.replace(values.into_iter().collect(), ctx));
+            None
         }
-    }
+    };
+    batch.extend(patch);
 }
 
 pub(crate) fn stamp_editable_polls(

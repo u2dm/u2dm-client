@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use matrix_sdk::ruma::OwnedEventId;
 use matrix_sdk::{Client, Room};
-use matrix_sdk_ui::timeline::{Timeline, TimelineItem};
+use matrix_sdk_ui::timeline::{EventTimelineItem, Timeline, TimelineItem};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tracing::Instrument;
@@ -13,6 +13,7 @@ use crate::adapters::matrix::profile::PronounCache;
 use crate::adapters::matrix::timeline::convert::event_media;
 use crate::adapters::matrix::timeline::emoji_files::{Settled, download_emoji_files};
 use crate::adapters::matrix::timeline::members::{Batch, resolve_members};
+use crate::adapters::matrix::timeline::quotes::Quotes;
 use crate::adapters::matrix::timeline::refused::reveal;
 use crate::adapters::matrix::timeline::{EnrichmentClaim, EnrichmentPool, TimelineContext};
 use crate::domain::media::{ContentKey, ThumbnailOutcome};
@@ -197,27 +198,28 @@ pub(super) fn spawn_thumbnail_fetch(
     ctx.enrich.tracker.spawn(fetch.in_current_span());
 }
 
-pub(super) fn spawn_reply_detail_fetches(
+pub(super) fn spawn_quote_fetches(
     items: &[Arc<TimelineItem>],
     timeline: &Arc<Timeline>,
-    fetched: &mut HashSet<String>,
+    quotes: &Quotes,
+    fetched: &mut HashSet<OwnedEventId>,
     reply_limit: &Arc<Semaphore>,
     side_tasks: &mut JoinSet<()>,
 ) {
     for item in items {
-        let Some(event) = item.as_event() else {
+        let Some(event) = item.as_event().filter(|event| keeps_fetched_quote(event)) else {
             continue;
         };
         let Some(details) = event.content().in_reply_to() else {
             continue;
         };
-        if !details.event.is_unavailable() {
+        if !details.event.is_unavailable() || quotes.holds(&details.event_id) {
             continue;
         }
-        let Some(event_id) = event.event_id().map(ToString::to_string) else {
+        let Some(reply) = event.event_id().map(ToOwned::to_owned) else {
             continue;
         };
-        if !fetched.insert(event_id.clone()) {
+        if !fetched.insert(details.event_id.clone()) {
             continue;
         }
         let timeline = Arc::clone(timeline);
@@ -226,15 +228,16 @@ pub(super) fn spawn_reply_detail_fetches(
             let Ok(_permit) = reply_limit.acquire().await else {
                 return;
             };
-            let Ok(id) = OwnedEventId::try_from(event_id.as_str()) else {
-                return;
-            };
-            if let Err(e) = timeline.fetch_details_for_event(&id).await {
+            if let Err(e) = timeline.fetch_details_for_event(&reply).await {
                 tracing::debug!("failed to fetch reply details: {e}");
             }
         };
         side_tasks.spawn(fetch.in_current_span());
     }
+}
+
+fn keeps_fetched_quote(reply: &EventTimelineItem) -> bool {
+    reply.content().as_message().is_some()
 }
 
 pub(super) fn spawn_member_fetch(

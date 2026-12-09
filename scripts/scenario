@@ -13,6 +13,7 @@ scenario_env() {
     unread-anchor)   echo 'U2DM_DEMO_TIMELINE=deep,late-reset' ;;
     all-unread)      echo 'U2DM_DEMO_TIMELINE=deep,all-unread' ;;
     unread-unresolved) echo 'U2DM_DEMO_TIMELINE=deep,unread-unresolved' ;;
+    unread-far)      echo 'U2DM_DEMO_TIMELINE=deep,unread-far' ;;
     reactions-late)  echo 'U2DM_DEMO_TIMELINE=deep U2DM_DEMO_REACTIONS=late,overflow,crowd' ;;
     sticker-trickle) echo 'U2DM_DEMO_STICKERS=trickle,slow,encrypted' ;;
     jump-to-reply)   echo 'U2DM_DEMO_TIMELINE=deep,jump-far' ;;
@@ -204,7 +205,7 @@ scenario_env() {
 
 scenario_steps() {
   case $1 in
-    unread-anchor|reactions-late|jump-to-reply|compact-layout|all-unread|unread-unresolved)
+    unread-anchor|reactions-late|jump-to-reply|compact-layout|all-unread|unread-unresolved|unread-far)
       echo '{"op":"select_room","room_id":"!rust:demo.local"}' ;;
     sticker-trickle)
       echo '{"op":"select_room","room_id":"!stickers:demo.local"}' ;;
@@ -1373,6 +1374,7 @@ scenario_note() {
     unread-anchor)   echo 'deep history, a repeated Reset: anchor_index must equal the one first_unread row' ;;
     all-unread)      echo 'every loaded message unread, so the anchor is the top row' ;;
     unread-unresolved) echo 'the read position cannot be placed, so opening the room withholds the receipt' ;;
+    unread-far)      echo 'the first unread message is further back than the search goes: the room opens in a detached window at its divider, with no badge count' ;;
     reactions-late)  echo 'every chip arrives as a Set, with an overflow run and a crowd of reactors' ;;
     sticker-trickle) echo 'images arrive one batch at a time over a slow catalog, in an encrypted room' ;;
     jump-to-reply)   echo 'a short live window, so a reply quote must take the focused /context path' ;;
@@ -1573,7 +1575,7 @@ check_window() {
 }
 
 names() {
-  printf '%s\n' unread-anchor all-unread unread-unresolved reactions-late sticker-trickle jump-to-reply \
+  printf '%s\n' unread-anchor all-unread unread-unresolved unread-far reactions-late sticker-trickle jump-to-reply \
     pinned-bar media-failures compact-layout login-oauth login-confirm-identity login-confirm-recovery-key \
     login-confirm-skip logout-left-behind identity-diverged \
     login-no-sliding-sync sync-unsupported verify-self verify-refused verify-session-only \

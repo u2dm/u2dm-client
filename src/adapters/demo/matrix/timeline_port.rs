@@ -302,11 +302,9 @@ impl DemoAuthed {
         mut cmd_rx: mpsc::UnboundedReceiver<TimelineCommand>,
     ) -> Result<()> {
         let scenario = timeline::scenario();
-        if scenario.resolving_unread && focus.opens_at_read_position() {
-            drop(timeline_tx.send(TimelineUpdate::ResolvingUnread).await);
-        }
-        if scenario.unread_boundary_is_unresolved && focus.opens_at_read_position() {
-            drop(timeline_tx.send(TimelineUpdate::UnreadUnresolved).await);
+        if focus == TimelineFocus::ReadPosition {
+            self.look_back(room_id, rows, scenario, &timeline_tx)
+                .await?;
         }
         if scenario.reset_is_slow {
             sleep(timeline::SLOW_RESET_DELAY).await;

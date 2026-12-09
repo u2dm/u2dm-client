@@ -28,7 +28,7 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "late-reset",
-            effect: "a second Reset follows the first, as the event cache replaces its events",
+            effect: "a second Reset follows the first and replaces every row",
             note: "",
         },
         Flag {
@@ -72,6 +72,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "excluded from `all`; the evidence is the `withholding the read receipt until the unread boundary resolves` line",
         },
         Flag {
+            value: "unread-far",
+            effect: "the first unread message is further back than the search goes, so the room opens in a window around it",
+            note: "excluded from `all`; combine with `deep`, whose history is longer than the window",
+        },
+        Flag {
             value: "jump-far",
             effect: "the live window holds only the newest few messages, forcing a focused /context jump",
             note: "excluded from `all`",
@@ -99,7 +104,7 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "all",
             effect: "slow, batch, late-reset, churn, sync, append, prepend and deep",
-            note: "excludes drop-anchor, all-unread, unread-resolving, unread-unresolved, jump-far, send-fails, send-refused, edit-refused and edit-fails",
+            note: "excludes drop-anchor, all-unread, unread-resolving, unread-unresolved, unread-far, jump-far, send-fails, send-refused, edit-refused and edit-fails",
         },
     ],
     notes: &["unknown flags warn and are ignored, never rejected"],
@@ -107,6 +112,7 @@ pub const CATALOG: Scenarios = Scenarios {
 
 pub const SLOW_RESET_DELAY: Duration = Duration::from_millis(1500);
 pub const REPEATED_RESET_DELAY: Duration = Duration::from_millis(700);
+pub const FAR_LOOKBACK: Duration = Duration::from_millis(1500);
 pub const RESIZE_INTERVAL: Duration = Duration::from_millis(150);
 pub const RESIZE_ROUNDS: usize = 8;
 pub const ROOM_LIST_INTERVAL: Duration = Duration::from_millis(400);
@@ -135,6 +141,7 @@ pub struct Scenario {
     pub read_position_precedes_history: bool,
     pub resolving_unread: bool,
     pub unread_boundary_is_unresolved: bool,
+    pub first_unread_is_far: bool,
     pub window_is_short: bool,
     pub sends_fail: bool,
     pub sends_are_refused: bool,
@@ -164,6 +171,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "all-unread" => scenario.read_position_precedes_history = true,
         "unread-resolving" => scenario.resolving_unread = true,
         "unread-unresolved" => scenario.unread_boundary_is_unresolved = true,
+        "unread-far" => scenario.first_unread_is_far = true,
         "jump-far" => scenario.window_is_short = true,
         "send-fails" => scenario.sends_fail = true,
         "send-refused" => scenario.sends_are_refused = true,
@@ -183,6 +191,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
                 read_position_precedes_history: false,
                 resolving_unread: false,
                 unread_boundary_is_unresolved: false,
+                first_unread_is_far: false,
                 window_is_short: false,
                 sends_fail: false,
                 sends_are_refused: false,

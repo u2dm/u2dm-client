@@ -313,22 +313,40 @@ pub struct MessageReaders {
 pub enum TimelineFocus {
     ReadPosition,
     Latest,
+    FirstUnread(String),
     Event(String),
 }
 
 impl TimelineFocus {
     pub fn is_live(&self) -> bool {
-        matches!(self, Self::ReadPosition | Self::Latest)
+        self.center().is_none()
     }
 
-    pub fn opens_at_read_position(&self) -> bool {
-        matches!(self, Self::ReadPosition)
+    pub fn center(&self) -> Option<&str> {
+        match self {
+            Self::ReadPosition | Self::Latest => None,
+            Self::FirstUnread(event_id) | Self::Event(event_id) => Some(event_id),
+        }
     }
 
     pub fn target(&self) -> Option<&str> {
         match self {
-            Self::ReadPosition | Self::Latest => None,
+            Self::ReadPosition | Self::Latest | Self::FirstUnread(_) => None,
             Self::Event(event_id) => Some(event_id),
+        }
+    }
+
+    pub fn once_caught_up(&self) -> Self {
+        match self {
+            Self::Latest | Self::FirstUnread(_) => Self::Latest,
+            Self::ReadPosition | Self::Event(_) => Self::ReadPosition,
+        }
+    }
+
+    pub fn to_open_anew(&self) -> Self {
+        match self {
+            Self::ReadPosition | Self::Latest => Self::ReadPosition,
+            Self::FirstUnread(_) | Self::Event(_) => self.clone(),
         }
     }
 }
@@ -370,6 +388,16 @@ pub enum TimelineStatus {
         retryable: bool,
     },
     Disconnected,
+}
+
+impl TimelineStatus {
+    pub fn opening(focus: &TimelineFocus) -> Self {
+        match focus {
+            TimelineFocus::ReadPosition | TimelineFocus::Latest => Self::Loading,
+            TimelineFocus::FirstUnread(_) => Self::LoadingUnread,
+            TimelineFocus::Event(_) => Self::LoadingFocus,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

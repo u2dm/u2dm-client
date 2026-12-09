@@ -1,8 +1,8 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use matrix_sdk::ruma::events::fully_read::FullyReadEventContent;
 use matrix_sdk::ruma::{EventId, OwnedEventId, UserId};
-use matrix_sdk_ui::timeline::{EventTimelineItem, Timeline, TimelineItem, VirtualTimelineItem};
+use matrix_sdk_ui::timeline::{EventTimelineItem, TimelineItem, VirtualTimelineItem};
 use tokio::sync::mpsc;
 
 use crate::adapters::matrix::timeline::convert::renders;
@@ -101,21 +101,6 @@ pub(super) async fn report_readers(
     );
 }
 
-async fn fully_read_marker(timeline: &Timeline) -> Option<OwnedEventId> {
-    match timeline
-        .room()
-        .account_data_static::<FullyReadEventContent>()
-        .await
-    {
-        Ok(Some(raw)) => raw.deserialize().ok().map(|event| event.content.event_id),
-        Ok(None) => None,
-        Err(e) => {
-            tracing::debug!("the fully-read marker could not be read: {e}");
-            None
-        }
-    }
-}
-
 #[derive(Debug)]
 pub(super) enum UnreadBoundary {
     UnreadFrom(usize),
@@ -143,80 +128,48 @@ impl UnreadBoundary {
     }
 }
 
-pub(super) async fn acknowledged_event(
-    timeline: &Timeline,
-    own_user_id: Option<&UserId>,
-) -> Option<OwnedEventId> {
-    if let Some(user_id) = own_user_id
-        && let Some((event_id, _)) = timeline.latest_user_read_receipt(user_id).await
-    {
-        return Some(event_id);
+impl From<Option<usize>> for UnreadBoundary {
+    fn from(first_unread: Option<usize>) -> Self {
+        first_unread.map_or(Self::Unresolved, Self::UnreadFrom)
     }
-    fully_read_marker(timeline).await
 }
 
-fn event_id_of(item: &TimelineItem) -> Option<&EventId> {
+pub(super) fn event_id_of(item: &TimelineItem) -> Option<&EventId> {
     item.as_event().and_then(EventTimelineItem::event_id)
 }
 
-pub(super) async fn locate_unread(
-    timeline: &Timeline,
-    items: &[Arc<TimelineItem>],
-    acknowledged: Option<&EventId>,
-    own_user_id: Option<&UserId>,
-) -> UnreadBoundary {
-    let Some(first_unread) = first_unread_index(timeline, items, acknowledged, own_user_id).await
-    else {
-        return match acknowledged {
-            Some(_) => UnreadBoundary::Unresolved,
-            None => UnreadBoundary::CaughtUp,
-        };
-    };
-    UnreadBoundary::UnreadFrom(first_unread)
+pub(super) fn row_of_event(items: &[Arc<TimelineItem>], event_id: &EventId) -> Option<usize> {
+    items
+        .iter()
+        .position(|item| event_id_of(item) == Some(event_id))
 }
 
-async fn first_unread_index(
-    timeline: &Timeline,
+pub(super) fn row_of_first(
     items: &[Arc<TimelineItem>],
-    acknowledged: Option<&EventId>,
-    own_user_id: Option<&UserId>,
+    events: &HashSet<OwnedEventId>,
 ) -> Option<usize> {
-    let after_marker = row_after_read_marker(items);
-    let after_acknowledged =
-        row_after_acknowledged(timeline, items, acknowledged, own_user_id).await;
-    match (after_marker, after_acknowledged) {
-        (Some(marker), Some(acknowledged)) => Some(marker.max(acknowledged)),
-        (marker, acknowledged) => marker.or(acknowledged),
-    }
+    items.iter().position(|item| is_one_of(item, events))
 }
 
-fn row_after_read_marker(items: &[Arc<TimelineItem>]) -> Option<usize> {
+pub(super) fn row_after_last_of(
+    items: &[Arc<TimelineItem>],
+    events: &HashSet<OwnedEventId>,
+) -> usize {
+    items
+        .iter()
+        .rposition(|item| is_one_of(item, events))
+        .map_or(0, |last| last.saturating_add(1))
+}
+
+fn is_one_of(item: &TimelineItem, events: &HashSet<OwnedEventId>) -> bool {
+    event_id_of(item).is_some_and(|event_id| events.contains(event_id))
+}
+
+pub(super) fn row_after_read_marker(items: &[Arc<TimelineItem>]) -> Option<usize> {
     items
         .iter()
         .rposition(|item| matches!(item.as_virtual(), Some(VirtualTimelineItem::ReadMarker)))
         .map(|marker| marker.saturating_add(1))
-}
-
-async fn row_after_acknowledged(
-    timeline: &Timeline,
-    items: &[Arc<TimelineItem>],
-    acknowledged: Option<&EventId>,
-    own_user_id: Option<&UserId>,
-) -> Option<usize> {
-    if let Some(row) = row_after_event(items, acknowledged?) {
-        return Some(row);
-    }
-    let shown_receipt = timeline
-        .latest_user_read_receipt_timeline_event_id(own_user_id?)
-        .await?;
-    row_after_event(items, &shown_receipt)
-}
-
-fn row_after_event(items: &[Arc<TimelineItem>], event_id: &EventId) -> Option<usize> {
-    items
-        .iter()
-        .rposition(|item| event_id_of(item) == Some(event_id))
-        .map(|index| index.saturating_add(1))
 }
 
 fn first_unread_event_id(

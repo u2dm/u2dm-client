@@ -158,7 +158,8 @@ impl Forwarder {
     }
 
     async fn forward_patch(&mut self, patch: Box<TimelinePatch>, arrivals: Arrivals) {
-        if let Some(advance) = read_position_advance(patch.as_ref(), arrivals, self.next_snapshot) {
+        let opening = (self.next_snapshot == Snapshot::Opening).then_some(&self.focus);
+        if let Some(advance) = read_position_advance(patch.as_ref(), arrivals, opening) {
             self.send_advance(advance);
         }
         if patch.opens_room() {
@@ -224,6 +225,7 @@ impl Forwarder {
                 );
                 self.fall_back_to_live();
             }
+            Err(AppError::ReopenTimeline(focus)) => self.open_again_at(focus),
             Err(e) => {
                 tracing::warn!("timeline subscription failed: {e}");
                 self.emit_status(TimelineStatus::Failed { retryable: true })
@@ -244,6 +246,11 @@ impl Forwarder {
                 status,
             })
             .await;
+    }
+
+    fn open_again_at(&self, focus: TimelineFocus) {
+        tracing::info!(?focus, "opening the room again");
+        self.refocus(focus);
     }
 
     fn fall_back_to_live(&self) {
@@ -278,13 +285,14 @@ impl Forwarder {
 fn read_position_advance(
     patch: &TimelinePatch,
     arrivals: Arrivals,
-    snapshot: Snapshot,
+    opening: Option<&TimelineFocus>,
 ) -> Option<TimelineAdvance> {
-    if snapshot == Snapshot::Opening
+    if let Some(focus) = opening
         && let Some(anchor) = patch.unread_anchor()
     {
+        let holds_every_unread = !matches!(focus, TimelineFocus::FirstUnread(_));
         return Some(TimelineAdvance::Anchored {
-            count: anchor.count,
+            count: if holds_every_unread { anchor.count } else { 0 },
         });
     }
 

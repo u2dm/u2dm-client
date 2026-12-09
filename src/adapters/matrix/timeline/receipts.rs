@@ -16,18 +16,25 @@ struct ReceiptTarget {
 }
 
 pub(in crate::adapters::matrix) struct ReceiptLane {
+    timeline: watch::Sender<Arc<Timeline>>,
     latest_target: watch::Sender<Option<ReceiptTarget>>,
     task: AbortOnDropHandle<()>,
 }
 
 impl ReceiptLane {
     pub(super) fn spawn(timeline: &Arc<Timeline>) -> Self {
+        let (timeline, current) = watch::channel(Arc::clone(timeline));
         let (latest_target, targets) = watch::channel(None);
-        let task = tokio::spawn(send_in_order(Arc::clone(timeline), targets).in_current_span());
+        let task = tokio::spawn(send_in_order(current, targets).in_current_span());
         Self {
+            timeline,
             latest_target,
             task: AbortOnDropHandle::new(task),
         }
+    }
+
+    pub(super) fn follow(&self, timeline: &Arc<Timeline>) {
+        self.timeline.send_replace(Arc::clone(timeline));
     }
 
     pub(super) async fn mark_read(&self, timeline: &Timeline, visibility: ReceiptVisibility) {
@@ -56,12 +63,13 @@ pub(in crate::adapters::matrix) fn read_up_to(
 }
 
 async fn send_in_order(
-    timeline: Arc<Timeline>,
+    timeline: watch::Receiver<Arc<Timeline>>,
     mut targets: watch::Receiver<Option<ReceiptTarget>>,
 ) {
     while targets.changed().await.is_ok() {
         let target = targets.borrow_and_update().clone();
         if let Some(target) = target {
+            let timeline = Arc::clone(&timeline.borrow());
             send_receipts(&timeline, target).await;
         }
     }

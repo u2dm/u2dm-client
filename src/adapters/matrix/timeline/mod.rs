@@ -8,12 +8,15 @@ mod event_filter;
 mod filter;
 mod identity_hold;
 mod members;
+mod merge;
 mod missing_keys;
 mod pinned;
 mod poll_ends;
 mod polls;
+mod quotes;
 pub(in crate::adapters::matrix) mod receipts;
 mod refused;
+mod row_ids;
 mod rowless_sends;
 mod send_gate;
 mod size_limit;
@@ -57,8 +60,10 @@ pub(super) use self::identity_hold::refuse_held;
 use self::members::Members;
 pub(super) use self::pinned::MatrixPinned;
 use self::poll_ends::EndingPolls;
+use self::quotes::Quotes;
 use self::receipts::ReceiptLane;
 use self::refused::RefusedMessages;
+use self::row_ids::RowIds;
 pub(super) use self::send_gate::refuse_unpermitted;
 pub(super) use self::size_limit::refuse_oversized;
 use self::subscribe::{Opening, subscribe_timeline};
@@ -98,6 +103,8 @@ pub(super) struct TimelineContext<'a> {
     pub(super) undecrypted: &'a UndecryptedResponses,
     pub(super) refused: &'a Arc<RefusedMessages>,
     pub(super) discarded: &'a DiscardedEdits,
+    pub(super) row_ids: &'a RowIds,
+    pub(super) quotes: &'a Quotes,
     pub(super) own_user_id: Option<&'a str>,
     pub(super) focused: bool,
     pub(super) first_unread: Option<&'a str>,

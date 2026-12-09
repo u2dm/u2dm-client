@@ -4,6 +4,7 @@ use thiserror::Error;
 
 use crate::domain::event_size::Oversize;
 use crate::domain::link::InsecureSignInPage;
+use crate::domain::timeline::TimelineFocus;
 
 #[derive(Debug, Error)]
 pub enum AppError {
@@ -37,6 +38,9 @@ pub enum AppError {
 
     #[error("the message the timeline should open around cannot be loaded")]
     FocusedEventUnavailable,
+
+    #[error("the room has to be opened again at {0:?}")]
+    ReopenTimeline(TimelineFocus),
 
     #[error("the attachment is larger than the {limit} byte upload limit")]
     AttachmentTooLarge { limit: u64 },

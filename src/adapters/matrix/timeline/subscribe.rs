@@ -1,38 +1,47 @@
 mod enrichment;
+mod far_unread;
+mod lookback;
 mod lookups;
 mod opening;
 mod reactions;
+mod read_marks;
+mod rejoin;
 mod row_fetches;
 
 use std::collections::HashSet;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use futures_util::{Stream, StreamExt};
-use matrix_sdk::ruma::EventId;
+use futures_util::StreamExt;
+use matrix_sdk::ruma::{EventId, OwnedEventId};
 use matrix_sdk_ui::eyeball_im::VectorDiff;
 use matrix_sdk_ui::timeline::{Timeline, TimelineItem};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tracing::Instrument;
 
-use self::enrichment::{REPLY_FETCH_INFLIGHT, spawn_reply_detail_fetches};
+use self::enrichment::{REPLY_FETCH_INFLIGHT, spawn_quote_fetches};
 pub(super) use self::enrichment::{enrich_message, enrich_messages};
 use self::lookups::{report_audio, report_jump, report_readers, report_source};
-use self::opening::{InitialView, OpenedTimeline, open_timeline};
+use self::opening::{ItemUpdates, OpenedTimeline, open_timeline};
 use self::reactions::toggle_reaction;
+use self::rejoin::{Rejoins, drops_every_row};
 use self::row_fetches::{
-    Fetched, RowFetches, fetched_patch, load_row_media, recheck_media, send_patch,
+    Fetched, RowFetches, fetched_patch, load_row_media, recheck_media, reconvert_rows, send_patch,
 };
 use super::commands::Commands;
-use super::diff::{diff_to_patch, stamp_editable_polls, stamp_read_marks};
+use super::convert::quotes_one_of;
+use super::diff::{apply_diff, stamp_editable_polls, stamp_read_marks};
 use super::edits::DiscardedEdits;
 use super::emoji_files::EmojiFiles;
 use super::filter::TimelineItems;
 use super::members::Members;
 use super::missing_keys::MissingKeys;
 use super::poll_ends::EndingPolls;
+use super::quotes::Quotes;
 use super::receipts::ReceiptLane;
 use super::refused::RefusedMessages;
+use super::row_ids::RowIds;
 use super::rowless_sends::{RowlessSendEvent, RowlessSendGuard};
 use super::undecrypted::UndecryptedResponses;
 use super::{EnrichmentPool, TimelineContext, polls};
@@ -45,12 +54,12 @@ use crate::domain::timeline::{
     TimelineUpdate,
 };
 use crate::domain::viewport::PAGINATION_BATCH_SIZE;
-use crate::error::Result;
+use crate::error::{AppError, Result};
 
 async fn send_initial_timeline(
     initial_items: Vec<Arc<TimelineItem>>,
     rows: RowFilter,
-    backwards_outcome: PaginationOutcome,
+    older: PaginationOutcome,
     ctx: &TimelineContext<'_>,
     room_id: &RoomId,
 ) -> Option<TimelineItems> {
@@ -70,7 +79,7 @@ async fn send_initial_timeline(
     ctx.timeline_tx
         .send(TimelineUpdate::Pagination {
             direction: PaginationDirection::Backwards,
-            outcome: backwards_outcome,
+            outcome: older,
         })
         .await
         .ok()?;
@@ -86,12 +95,25 @@ fn process_diffs(
     let earlier = items.items().to_vec();
     let mut batch = Vec::new();
     for diff in diffs {
-        if let Some(patch) = diff_to_patch(items, diff, ctx) {
-            tracing::debug!(patch = patch.label(), "diff produced patch");
-            batch.push(patch);
-        }
+        apply_diff(items, diff, &mut batch, ctx);
     }
-    let arrivals = items.arrivals_since(&earlier);
+    tracing::debug!(patches = batch.len(), "diffs produced patches");
+    rows_changed(items, &earlier, batch, ctx)
+}
+
+fn rows_changed(
+    items: &mut TimelineItems,
+    earlier: &[Arc<TimelineItem>],
+    mut batch: Vec<TimelinePatch>,
+    ctx: &TimelineContext<'_>,
+) -> Option<TimelineUpdate> {
+    let arrivals = items.arrivals_since(earlier);
+    let learnt = ctx.quotes.take_learnt();
+    if !learnt.is_empty() {
+        batch.extend(reconvert_rows(items, ctx, |item, _| {
+            quotes_one_of(item, &learnt)
+        }));
+    }
     stamp_editable_polls(items, &mut batch, ctx);
     stamp_read_marks(items, &mut batch, ctx);
     let result = bundled(batch);
@@ -335,41 +357,31 @@ pub(crate) async fn subscribe_timeline(
     let room = known_room(&client, room_id)?;
     let ending = Arc::new(EndingPolls::default());
     let discarded = Arc::new(DiscardedEdits::default());
-    let opening = open_timeline(
-        &client,
-        media,
-        room,
-        &ending,
-        &discarded,
-        focus,
-        &timeline_tx,
-    );
-    let opened = tokio::select! {
+    let opening = async {
+        let sends = RowlessSendGuard::watch(
+            room.clone(),
+            Arc::clone(&ending),
+            Arc::clone(&discarded),
+            &timeline_tx,
+        )
+        .await;
+        media.ensure_dirs().await;
+        let (opened, unread) = open_timeline(&room, focus, &timeline_tx).await?;
+        Ok::<_, AppError>((sends, opened, unread))
+    };
+    let (sends, opened, unread) = tokio::select! {
         biased;
         () = commands.closed() => return Ok(()),
         opened = opening => opened?,
     };
     let OpenedTimeline {
-        sends,
         timeline,
-        acknowledged,
-        view,
-        backwards_outcome,
-    } = opened;
-    let InitialView {
         items: initial_items,
-        updates: stream,
-        unread,
-    } = view;
-
-    let mut side_tasks = JoinSet::new();
-    side_tasks.spawn({
-        let timeline = Arc::clone(&timeline);
-        async move { timeline.fetch_members().await }.in_current_span()
-    });
+        updates,
+        older,
+    } = opened;
 
     tracing::debug!(
-        ?acknowledged,
         ?unread,
         items = initial_items.len(),
         %room_id,
@@ -387,6 +399,8 @@ pub(crate) async fn subscribe_timeline(
     let emoji_files = EmojiFiles::default();
     let undecrypted = UndecryptedResponses::default();
     let refused = Arc::new(RefusedMessages::default());
+    let row_ids = RowIds::default();
+    let quotes = Quotes::default();
     let ctx = TimelineContext {
         matrix,
         client: &client,
@@ -398,17 +412,17 @@ pub(crate) async fn subscribe_timeline(
         undecrypted: &undecrypted,
         refused: &refused,
         discarded: &discarded,
+        row_ids: &row_ids,
+        quotes: &quotes,
         own_user_id: own_user_id.as_deref(),
-        focused: focus.target().is_some(),
+        focused: !focus.is_live(),
         first_unread: first_unread.as_deref(),
         timeline_tx: &timeline_tx,
         enrich: &enrich,
         receipts: &receipts,
     };
 
-    let Some(items) =
-        send_initial_timeline(initial_items, rows, backwards_outcome, &ctx, room_id).await
-    else {
+    let Some(items) = send_initial_timeline(initial_items, rows, older, &ctx, room_id).await else {
         return Ok(());
     };
 
@@ -416,9 +430,13 @@ pub(crate) async fn subscribe_timeline(
         report_jump(target.to_owned(), &items, &timeline_tx).await;
     }
 
-    run_timeline_loop(&ctx, &timeline, sends, items, side_tasks, commands, stream).await;
-
-    Ok(())
+    let shown = ShownTimeline {
+        timeline,
+        items,
+        updates,
+        rejoins: Rejoins::of(focus),
+    };
+    run_timeline_loop(&ctx, shown, sends, commands).await
 }
 
 fn bundled(mut patches: Vec<TimelinePatch>) -> Option<TimelinePatch> {
@@ -429,66 +447,147 @@ fn bundled(mut patches: Vec<TimelinePatch>) -> Option<TimelinePatch> {
     }
 }
 
-async fn run_timeline_loop<S>(
+struct ShownTimeline {
+    timeline: Arc<Timeline>,
+    items: TimelineItems,
+    updates: ItemUpdates,
+    rejoins: Rejoins,
+}
+
+enum Followed {
+    SameTimeline,
+    NewTimeline,
+}
+
+impl ShownTimeline {
+    async fn follow(
+        &mut self,
+        diffs: Vec<VectorDiff<Arc<TimelineItem>>>,
+        commands: &Commands,
+        ctx: &TimelineContext<'_>,
+    ) -> ControlFlow<Result<()>, Followed> {
+        if drops_every_row(self.items.items(), &diffs) {
+            return self.rejoin(commands, ctx).await;
+        }
+        if let Some(update) = process_diffs(&mut self.items, diffs, ctx)
+            && ctx.timeline_tx.send(update).await.is_err()
+        {
+            return ControlFlow::Break(Ok(()));
+        }
+        ControlFlow::Continue(Followed::SameTimeline)
+    }
+
+    async fn rejoin(
+        &mut self,
+        commands: &Commands,
+        ctx: &TimelineContext<'_>,
+    ) -> ControlFlow<Result<()>, Followed> {
+        let loading = Box::pin(self.rejoins.load_rows_again(&self.timeline, &self.items));
+        let loaded = tokio::select! {
+            biased;
+            () = commands.closed() => return ControlFlow::Break(Ok(())),
+            loaded = loading => loaded,
+        };
+        let opened = match loaded {
+            Ok(opened) => opened,
+            Err(open_anew) => return ControlFlow::Break(Err(open_anew)),
+        };
+        ctx.receipts.follow(&opened.timeline);
+        self.timeline = opened.timeline;
+        self.updates = opened.updates;
+        let earlier = self.items.items().to_vec();
+        let batch = self.items.replace(opened.items, ctx);
+        let rows = rows_changed(&mut self.items, &earlier, batch, ctx);
+        let older = TimelineUpdate::Pagination {
+            direction: PaginationDirection::Backwards,
+            outcome: opened.older,
+        };
+        for update in rows.into_iter().chain([older]) {
+            if ctx.timeline_tx.send(update).await.is_err() {
+                return ControlFlow::Break(Ok(()));
+            }
+        }
+        ControlFlow::Continue(Followed::NewTimeline)
+    }
+}
+
+fn spawn_member_sync(timeline: &Arc<Timeline>, side_tasks: &mut JoinSet<()>) {
+    let timeline = Arc::clone(timeline);
+    side_tasks.spawn(async move { timeline.fetch_members().await }.in_current_span());
+}
+
+async fn run_timeline_loop(
     ctx: &TimelineContext<'_>,
-    timeline: &Arc<Timeline>,
+    mut shown: ShownTimeline,
     mut sends: RowlessSendGuard,
-    mut items: TimelineItems,
-    mut side_tasks: JoinSet<()>,
     mut commands: Commands,
-    mut stream: S,
-) where
-    S: Stream<Item = Vec<VectorDiff<Arc<TimelineItem>>>> + Unpin,
-{
-    let mut fetched_reply_details: HashSet<String> = HashSet::new();
+) -> Result<()> {
+    let mut side_tasks = JoinSet::new();
+    spawn_member_sync(&shown.timeline, &mut side_tasks);
+    let mut fetched_quotes: HashSet<OwnedEventId> = HashSet::new();
     let reply_limit = Arc::new(Semaphore::new(REPLY_FETCH_INFLIGHT));
-    spawn_reply_detail_fetches(
-        items.items(),
-        timeline,
-        &mut fetched_reply_details,
+    spawn_quote_fetches(
+        shown.items.items(),
+        &shown.timeline,
+        ctx.quotes,
+        &mut fetched_quotes,
         &reply_limit,
         &mut side_tasks,
     );
 
     let mut row_fetches = RowFetches::new();
-    row_fetches.spawn(ctx, timeline, &mut side_tasks);
-    let mut missing_keys = MissingKeys::new(ctx.client, timeline.room().room_id().to_owned());
+    row_fetches.spawn(ctx, &shown.timeline, &mut side_tasks);
+    let room_id = shown.timeline.room().room_id().to_owned();
+    let mut missing_keys = MissingKeys::new(ctx.client, room_id);
 
-    loop {
+    let ended = loop {
         tokio::select! {
             biased;
             command = commands.recv() => {
-                let Some(command) = command else { break };
-                run_command(command, &commands, timeline, &mut items, ctx, &sends).await;
-                row_fetches.spawn(ctx, timeline, &mut side_tasks);
+                let Some(command) = command else { break Ok(()) };
+                run_command(command, &commands, &shown.timeline, &mut shown.items, ctx, &sends).await;
+                row_fetches.spawn(ctx, &shown.timeline, &mut side_tasks);
             }
             Some(_) = side_tasks.join_next(), if !side_tasks.is_empty() => {}
-            event = sends.next() => settle_rowless_send(&mut sends, event, &mut items, ctx).await,
+            event = sends.next() => {
+                settle_rowless_send(&mut sends, event, &mut shown.items, ctx).await;
+            }
             Some(fetched) = row_fetches.next() => {
                 let new_content = matches!(fetched, Fetched::Revealed(_));
-                if send_patch(ctx, fetched_patch(&mut items, fetched, ctx)).await.is_break() {
-                    break;
+                if send_patch(ctx, fetched_patch(&mut shown.items, fetched, ctx)).await.is_break() {
+                    break Ok(());
                 }
                 if new_content {
-                    row_fetches.spawn(ctx, timeline, &mut side_tasks);
+                    row_fetches.spawn(ctx, &shown.timeline, &mut side_tasks);
                 }
             }
-            from_backup = missing_keys.step(ctx.client, items.items()) => {
-                from_backup.retry_decryption(timeline).await;
+            from_backup = missing_keys.step(ctx.client, shown.items.items()) => {
+                from_backup.retry_decryption(&shown.timeline).await;
             }
-            diffs = stream.next() => {
-                let Some(diffs) = diffs else { break };
-                if let Some(update) = process_diffs(&mut items, diffs, ctx)
-                    && ctx.timeline_tx.send(update).await.is_err()
-                {
-                    break;
+            diffs = shown.updates.next() => {
+                let Some(diffs) = diffs else { break Ok(()) };
+                match shown.follow(diffs, &commands, ctx).await {
+                    ControlFlow::Continue(Followed::SameTimeline) => {}
+                    ControlFlow::Continue(Followed::NewTimeline) => {
+                        fetched_quotes.clear();
+                        spawn_member_sync(&shown.timeline, &mut side_tasks);
+                    }
+                    ControlFlow::Break(ended) => break ended,
                 }
-                spawn_reply_detail_fetches(items.items(), timeline, &mut fetched_reply_details, &reply_limit, &mut side_tasks);
-                row_fetches.spawn(ctx, timeline, &mut side_tasks);
+                spawn_quote_fetches(shown.items.items(), &shown.timeline, ctx.quotes, &mut fetched_quotes, &reply_limit, &mut side_tasks);
+                row_fetches.spawn(ctx, &shown.timeline, &mut side_tasks);
             }
         }
-    }
+    };
 
     ctx.receipts.abandon();
-    hand_over_event_sends(&mut commands, timeline, &mut items, ctx, &mut sends).await;
+    hand_over_event_sends(
+        &mut commands,
+        &shown.timeline,
+        &mut shown.items,
+        ctx,
+        &mut sends,
+    )
+    .await;
+    ended
 }

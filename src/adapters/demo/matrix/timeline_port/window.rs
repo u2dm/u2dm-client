@@ -158,6 +158,33 @@ impl DemoAuthed {
         }))
     }
 
+    pub(super) async fn look_back(
+        &self,
+        room_id: &RoomId,
+        rows: RowFilter,
+        scenario: timeline::Scenario,
+        timeline_tx: &mpsc::Sender<TimelineUpdate>,
+    ) -> Result<()> {
+        if scenario.resolving_unread || scenario.first_unread_is_far {
+            drop(timeline_tx.send(TimelineUpdate::ResolvingUnread).await);
+        }
+        if scenario.unread_boundary_is_unresolved {
+            drop(timeline_tx.send(TimelineUpdate::UnreadUnresolved).await);
+        }
+        let first_unread = shown_rows(self.room_history(room_id), rows)
+            .into_iter()
+            .find(|message| message.is_first_unread)
+            .and_then(|message| message.event_id);
+        match first_unread {
+            Some(first_unread) if scenario.first_unread_is_far => {
+                sleep(timeline::FAR_LOOKBACK).await;
+                let focus = TimelineFocus::FirstUnread(first_unread);
+                Err(AppError::ReopenTimeline(focus))
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub(super) fn loaded_row_of(&self, event_id: &str) -> JumpTarget {
         let row = self.active.lock().ok().and_then(|guard| {
             let active = guard.as_ref()?;
@@ -337,8 +364,8 @@ fn opening_window(
     focus: &TimelineFocus,
     scenario: timeline::Scenario,
 ) -> Result<Range<usize>> {
-    match focus.target() {
-        Some(target) => focused_window(all, target),
+    match focus.center() {
+        Some(center) => focused_window(all, center),
         None if scenario.window_is_short => Ok(newest(all, timeline::SHORT_WINDOW)),
         None => Ok(0..all.len()),
     }
@@ -366,10 +393,10 @@ fn newest(messages: &[TimelineMessage], count: usize) -> Range<usize> {
     messages.len().saturating_sub(count)..messages.len()
 }
 
-fn focused_window(messages: &[TimelineMessage], target: &str) -> Result<Range<usize>> {
+fn focused_window(messages: &[TimelineMessage], center: &str) -> Result<Range<usize>> {
     let index = messages
         .iter()
-        .position(|message| message.event_id.as_deref() == Some(target))
+        .position(|message| message.event_id.as_deref() == Some(center))
         .ok_or(AppError::FocusedEventUnavailable)?;
     let start = index.saturating_sub(timeline::FOCUS_CONTEXT);
     let end = messages

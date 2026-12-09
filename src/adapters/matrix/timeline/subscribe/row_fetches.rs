@@ -186,7 +186,7 @@ pub(super) async fn recheck_media(items: &mut TimelineItems, ctx: &TimelineConte
     }
 }
 
-fn reconvert_rows(
+pub(super) fn reconvert_rows(
     items: &mut TimelineItems,
     ctx: &TimelineContext<'_>,
     involved: impl Fn(&TimelineItem, Option<&TimelineMessage>) -> bool,

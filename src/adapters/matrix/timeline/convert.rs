@@ -3,10 +3,10 @@ mod revealed;
 
 use std::collections::{BTreeMap, HashSet};
 
-use matrix_sdk::ruma::EventId;
 use matrix_sdk::ruma::events::StateEventContentChange;
 use matrix_sdk::ruma::events::room::message::MessageType;
 use matrix_sdk::ruma::events::rtc::notification::CallIntent;
+use matrix_sdk::ruma::{EventId, OwnedEventId};
 use matrix_sdk_base::crypto::types::events::UtdCause;
 use matrix_sdk_ui::timeline::{
     EmbeddedEvent, EncryptedMessage, EventSendState, EventTimelineItem, MemberProfileChange,
@@ -439,9 +439,30 @@ pub(super) fn content_preview(content: &TimelineItemContent) -> (MessagePreviewK
 fn extract_reply(content: &TimelineItemContent, ctx: &TimelineContext<'_>) -> Option<ReplyInfo> {
     let details = content.in_reply_to()?;
     let TimelineDetails::Ready(embedded) = &details.event else {
-        return None;
+        return kept_quote(&details.event_id, ctx);
     };
-    Some(reply_info(&details.event_id, embedded, ctx))
+    let quote = reply_info(&details.event_id, embedded, ctx);
+    ctx.quotes.keep(&details.event_id, &quote);
+    Some(quote)
+}
+
+fn kept_quote(event_id: &EventId, ctx: &TimelineContext<'_>) -> Option<ReplyInfo> {
+    let quote = ctx.quotes.kept(event_id)?;
+    let NamedUser { user_id, name } = quote.sender;
+    let name = ctx.members.names.confirm(&user_id, name);
+    Some(ReplyInfo {
+        sender: NamedUser { user_id, name },
+        ..quote
+    })
+}
+
+pub(super) fn quotes_one_of(item: &TimelineItem, learnt: &HashSet<OwnedEventId>) -> bool {
+    item.as_event()
+        .and_then(|event| event.content().in_reply_to())
+        .is_some_and(|details| {
+            !matches!(details.event, TimelineDetails::Ready(_))
+                && learnt.contains(&details.event_id)
+        })
 }
 
 fn reply_info(
@@ -471,7 +492,7 @@ pub(super) fn convert_timeline_item(
     ctx: &TimelineContext<'_>,
 ) -> Option<TimelineMessage> {
     let event = item.as_event()?;
-    let unique_id = item.unique_id().0.clone();
+    let unique_id = ctx.row_ids.first_given_to(item, event);
     convert_event_item_with_uid(unique_id, event, rows, ctx)
 }
 

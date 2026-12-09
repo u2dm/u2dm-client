@@ -1,13 +1,15 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::mem;
 use std::sync::Arc;
 
-use matrix_sdk::ruma::EventId;
+use matrix_sdk::ruma::{EventId, OwnedEventId};
 use matrix_sdk_ui::timeline::{EventItemOrigin, EventTimelineItem, TimelineItem};
 
 use super::TimelineContext;
 use super::convert::{convert_timeline_item, renders};
-use super::subscribe::enrich_message;
+use super::diff::with_current_pronouns;
+use super::merge::changes_between;
+use super::subscribe::{enrich_message, enrich_messages};
 use crate::domain::message::{ReadScan, TimelineMessage};
 use crate::domain::settings::RowFilter;
 use crate::domain::timeline::{Arrivals, JumpTarget, MessageReaders, TimelinePatch};
@@ -195,6 +197,43 @@ impl TimelineItems {
         self.messages_from(0).cloned().collect()
     }
 
+    pub(super) fn remote_events(&self) -> HashSet<OwnedEventId> {
+        self.items
+            .iter()
+            .filter_map(|item| remote_event_id(item))
+            .map(ToOwned::to_owned)
+            .collect()
+    }
+
+    pub(super) fn replace(
+        &mut self,
+        values: Vec<Arc<TimelineItem>>,
+        ctx: &TimelineContext<'_>,
+    ) -> Vec<TimelinePatch> {
+        let shown: Vec<TimelineMessage> = mem::take(&mut self.messages)
+            .into_iter()
+            .flatten()
+            .map(|message| with_current_pronouns(message, ctx))
+            .collect();
+        self.items.clear();
+        self.store(values, ctx);
+        let mut gone: HashMap<&str, &TimelineMessage> = shown
+            .iter()
+            .map(|message| (message.unique_id.as_str(), message))
+            .collect();
+        for message in self.messages.iter_mut().flatten() {
+            if let Some(earlier) = gone.remove(message.unique_id.as_str()) {
+                message.read_by.clone_from(&earlier.read_by);
+            }
+        }
+        for unique_id in gone.into_keys() {
+            ctx.enrich.invalidate(unique_id);
+        }
+        enrich_messages(self.rendered_from(0), ctx);
+        let now: Vec<&TimelineMessage> = self.messages_from(0).collect();
+        changes_between(shown, &now)
+    }
+
     pub(super) fn check_editable_polls(
         &mut self,
         ctx: &TimelineContext<'_>,
@@ -346,7 +385,7 @@ impl TimelineItems {
     }
 }
 
-fn remote_event_id(item: &TimelineItem) -> Option<&EventId> {
+pub(super) fn remote_event_id(item: &TimelineItem) -> Option<&EventId> {
     item.as_event()
         .filter(|event| event.is_remote_event())
         .and_then(EventTimelineItem::event_id)
