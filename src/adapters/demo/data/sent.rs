@@ -94,6 +94,7 @@ pub fn posted(id: &str, sender: &str, at: u64, body: MessageBody) -> TimelineMes
         body_emoji: BTreeMap::new(),
         body,
         mentions_room: false,
+        highlighted: false,
         timestamp: at,
         is_own: false,
         reply: None,

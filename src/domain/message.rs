@@ -356,6 +356,7 @@ pub struct TimelineMessage {
     pub body: MessageBody,
     pub body_emoji: BTreeMap<String, CustomEmoji>,
     pub mentions_room: bool,
+    pub highlighted: bool,
     pub timestamp: u64,
     pub is_own: bool,
     pub reply: Option<ReplyInfo>,
@@ -368,9 +369,23 @@ pub struct TimelineMessage {
     pub read_by: ReadBy,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Highlight {
+    pub event_id: String,
+}
+
 impl TimelineMessage {
     pub fn counts_as_unread(&self) -> bool {
         !self.is_own && self.body.service().is_none()
+    }
+
+    pub fn highlight(&self) -> Option<Highlight> {
+        if !self.highlighted || !self.counts_as_unread() {
+            return None;
+        }
+        Some(Highlight {
+            event_id: self.event_id.clone()?,
+        })
     }
 
     pub fn editable_text(&self) -> Option<&str> {

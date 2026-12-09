@@ -145,6 +145,8 @@ impl AppService {
     }
 
     pub(super) fn mark_room_read(&mut self, room_id: &RoomId) {
+        self.unseen_mentions.dismiss(room_id);
+        self.follow_seen_mentions();
         if let Some(port) = self.port(|a| &a.room_info) {
             self.room_info
                 .mark_read(port, self.room_directory.room(room_id));

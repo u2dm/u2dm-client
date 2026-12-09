@@ -1,5 +1,5 @@
 use crate::domain::media::{AudioKind, AudioMeta, ContentKey, ThumbnailOutcome};
-use crate::domain::message::{MessageEdit, TimelineMessage};
+use crate::domain::message::{Highlight, MessageEdit, TimelineMessage};
 use crate::domain::poll::{PollAction, PollDraft};
 use crate::domain::settings::{ReceiptVisibility, RowFilter};
 
@@ -15,25 +15,27 @@ pub enum FailedSend {
     Discard,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Arrivals {
     pub new_messages: u32,
     pub from_others: bool,
+    pub highlights: Vec<Highlight>,
 }
 
 impl Arrivals {
     pub fn of<'a>(messages: impl IntoIterator<Item = &'a TimelineMessage>) -> Self {
-        messages
-            .into_iter()
-            .fold(Self::default(), |arrivals, message| Self {
-                new_messages: arrivals
-                    .new_messages
-                    .saturating_add(u32::from(message.counts_as_unread())),
-                from_others: arrivals.from_others || !message.is_own,
-            })
+        let mut arrivals = Self::default();
+        for message in messages {
+            arrivals.new_messages = arrivals
+                .new_messages
+                .saturating_add(u32::from(message.counts_as_unread()));
+            arrivals.from_others |= !message.is_own;
+            arrivals.highlights.extend(message.highlight());
+        }
+        arrivals
     }
 
-    pub fn is_silent(self) -> bool {
+    pub fn is_silent(&self) -> bool {
         self.new_messages == 0 && !self.from_others
     }
 }
@@ -97,10 +99,8 @@ impl TimelinePatch {
     }
 
     pub fn unread_anchor(&self) -> Option<UnreadAnchor> {
-        let messages = self.last_reset()?;
-        let row = messages.iter().position(|m| m.is_first_unread)?;
-        let unread = messages
-            .get(row..)?
+        let (row, run) = self.unread_run()?;
+        let unread = run
             .iter()
             .filter(|message| message.counts_as_unread())
             .count();
@@ -108,6 +108,18 @@ impl TimelinePatch {
             row,
             count: u32::try_from(unread).unwrap_or(u32::MAX),
         })
+    }
+
+    pub fn unread_highlights(&self) -> Vec<Highlight> {
+        self.unread_run()
+            .map(|(_, run)| run.iter().filter_map(TimelineMessage::highlight).collect())
+            .unwrap_or_default()
+    }
+
+    fn unread_run(&self) -> Option<(usize, &[TimelineMessage])> {
+        let messages = self.last_reset()?;
+        let row = messages.iter().position(|m| m.is_first_unread)?;
+        Some((row, messages.get(row..)?))
     }
 
     pub fn shifts_rows(&self) -> bool {
@@ -351,10 +363,10 @@ impl TimelineFocus {
     }
 }
 
-#[derive(Clone, Copy)]
 pub enum TimelineAdvance {
     Anchored {
         count: u32,
+        highlights: Vec<Highlight>,
     },
     UnreadUnresolved,
     Arrived {

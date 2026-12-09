@@ -44,7 +44,7 @@ pub struct Room {
     pub call: Option<Arc<RoomCall>>,
     pub member_count: u64,
     pub has_unread: bool,
-    pub has_mentions: bool,
+    pub mentions: UnreadMentions,
     pub has_activity: bool,
     pub notify: NotifyMode,
     pub last_activity_ts: u64,
@@ -64,11 +64,11 @@ impl Room {
     }
 
     pub fn alert(&self) -> bool {
-        !self.muted() && (self.has_unread || self.has_mentions)
+        !self.muted() && (self.has_unread || self.mentions.any_unseen())
     }
 
     pub fn mention(&self) -> bool {
-        self.has_mentions && !self.muted()
+        self.mentions.any_unseen() && !self.muted()
     }
 
     pub fn hint(&self) -> bool {
@@ -81,6 +81,37 @@ impl Room {
 
     pub fn readable_by_anyone(&self) -> bool {
         self.history_visibility == HistoryVisibility::WorldReadable && !self.is_encrypted
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UnreadMentions {
+    pub counted: u64,
+    pub seen: u64,
+}
+
+impl UnreadMentions {
+    pub const fn new(counted: u64) -> Self {
+        Self { counted, seen: 0 }
+    }
+
+    pub const fn any_unseen(self) -> bool {
+        self.counted > self.seen
+    }
+
+    pub const fn seen_except(self, unseen: u64) -> Self {
+        Self {
+            counted: self.counted,
+            seen: self.counted.saturating_sub(unseen),
+        }
+    }
+
+    pub const fn recounted(self, counted: u64) -> Self {
+        let passed = self.counted.saturating_sub(counted);
+        Self {
+            counted,
+            seen: self.seen.saturating_sub(passed),
+        }
     }
 }
 

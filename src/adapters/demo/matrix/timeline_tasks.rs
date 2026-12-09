@@ -275,19 +275,28 @@ pub(super) fn spawn_poll_refusal(
     });
 }
 
+const LATE_MESSAGE: &str = "posted while the timeline was settling";
+
+fn late_message() -> TimelineMessage {
+    let mut message = data::own_message(9_000, LATE_MESSAGE, &[], None, SendState::Sent);
+    message.is_own = false;
+    "@sarah:matrix.org".clone_into(&mut message.sender);
+    message.sender_name = MemberName::Unique("Sarah Chen".to_owned());
+    if timeline::scenario().late_message_mentions_you {
+        let own = data::own_user();
+        message.body = MessageBody::Text(RichText::formatted(
+            format!("{own}: {LATE_MESSAGE}"),
+            format!("<a href=\"https://matrix.to/#/{own}\">{own}</a>: {LATE_MESSAGE}"),
+        ));
+        message.highlighted = true;
+    }
+    message
+}
+
 fn spawn_late_append(active: SharedActiveRoom, timeline_tx: mpsc::Sender<TimelineUpdate>) {
     tokio::spawn(async move {
         sleep(timeline::LATE_MESSAGE_DELAY).await;
-        let mut message = data::own_message(
-            9_000,
-            "posted while the timeline was settling",
-            &[],
-            None,
-            SendState::Sent,
-        );
-        message.is_own = false;
-        "@sarah:matrix.org".clone_into(&mut message.sender);
-        message.sender_name = MemberName::Unique("Sarah Chen".to_owned());
+        let message = late_message();
         let above_pending = active.lock().ok().and_then(|mut guard| {
             let room = guard
                 .as_mut()

@@ -47,6 +47,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "lands above your sends still pending at the bottom, as the SDK inserts it; reopen a room holding a send-fails send to see that",
         },
         Flag {
+            value: "append-mention",
+            effect: "as append, and the message that lands mentions you",
+            note: "excluded from `all`; combine with `deep`, so the message lands below the screen and the mention button counts it",
+        },
+        Flag {
             value: "prepend",
             effect: "back-pagination returns history, so every row index shifts",
             note: "",
@@ -104,7 +109,7 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "all",
             effect: "slow, batch, late-reset, churn, sync, append, prepend and deep",
-            note: "excludes drop-anchor, all-unread, unread-resolving, unread-unresolved, unread-far, jump-far, send-fails, send-refused, edit-refused and edit-fails",
+            note: "excludes drop-anchor, append-mention, all-unread, unread-resolving, unread-unresolved, unread-far, jump-far, send-fails, send-refused, edit-refused and edit-fails",
         },
     ],
     notes: &["unknown flags warn and are ignored, never rejected"],
@@ -136,6 +141,7 @@ pub struct Scenario {
     pub rows_keep_resizing: bool,
     pub room_list_keeps_updating: bool,
     pub message_arrives_late: bool,
+    pub late_message_mentions_you: bool,
     pub pagination_returns_history: bool,
     pub history_is_long: bool,
     pub read_position_precedes_history: bool,
@@ -165,6 +171,10 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         }
         "churn" => scenario.rows_keep_resizing = true,
         "append" => scenario.message_arrives_late = true,
+        "append-mention" => {
+            scenario.message_arrives_late = true;
+            scenario.late_message_mentions_you = true;
+        }
         "prepend" => scenario.pagination_returns_history = true,
         "sync" => scenario.room_list_keeps_updating = true,
         "deep" => scenario.history_is_long = true,
@@ -186,6 +196,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
                 rows_keep_resizing: true,
                 room_list_keeps_updating: true,
                 message_arrives_late: true,
+                late_message_mentions_you: false,
                 pagination_returns_history: true,
                 history_is_long: true,
                 read_position_precedes_history: false,

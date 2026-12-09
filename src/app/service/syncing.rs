@@ -19,6 +19,7 @@ impl AppService {
             return;
         }
         if self.room_directory.store_rooms(rooms) {
+            self.see_open_room_mentions();
             self.refresh_selected_room().await;
             self.room_directory.emit_directory(&self.selection);
             self.follow_removals();

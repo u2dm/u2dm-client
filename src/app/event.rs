@@ -226,6 +226,10 @@ pub(super) enum TimelineEvent {
         request: u64,
         readers: Option<Box<MessageReaders>>,
     },
+    Unshowable {
+        room_id: RoomId,
+        event_id: String,
+    },
 }
 
 impl TimelineEvent {
@@ -237,6 +241,7 @@ impl TimelineEvent {
             Self::AudioLocated { .. } => "AudioLocated",
             Self::SourceLocated { .. } => "SourceLocated",
             Self::ReadersLocated { .. } => "ReadersLocated",
+            Self::Unshowable { .. } => "UnshowableEvent",
         }
     }
 }

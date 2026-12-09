@@ -25,6 +25,7 @@ export component TimelineScroller inherits Rectangle {
     in property <int> cursor-asks;
     in property <bool> cursor-waits;
     in property <int> keyboard-row: -1;
+    in property <bool> watched;
 
     callback cursor-taken(int, string);
 
@@ -109,6 +110,15 @@ export component TimelineScroller inherits Rectangle {
         }
     }
 
+    sweep-mentions := Timer {
+        interval: root.settle-interval;
+        running: false;
+        triggered => {
+            self.running = false;
+            flickable.mention-sweeps += 1;
+        }
+    }
+
     adopt-unseen-token := Timer {
         interval: 1ms;
         running: root.timeline-token != flickable.seen-timeline-token;
@@ -190,6 +200,7 @@ export component TimelineScroller inherits Rectangle {
         property <int> prev-item-count: 0;
         property <int> rows-built: 0;
         property <int> prev-rows-built: 0;
+        property <int> mention-sweeps: 0;
 
         property <length> max-scroll-y:
             self.content-height - self.visible-height;
@@ -225,6 +236,8 @@ export component TimelineScroller inherits Rectangle {
             self.adopt-timeline();
             self.note-layout();
             self.prev-rows-built = self.rows-built;
+            sweep-mentions.running = true;
+            sweep-mentions.restart();
         }
 
         changed visible-height => {
@@ -541,6 +554,29 @@ export component TimelineScroller inherits Rectangle {
                 changed crosses-reading-edge => {
                     if self.crosses-reading-edge {
                         flickable.note-reading-edge(row);
+                    }
+                }
+
+                property <length> band-top: root.absolute-position.y + root.top-inset;
+                property <length> shown-height: min(self.absolute-position.y + self.height, root.composer-top)
+                    - max(self.absolute-position.y, self.band-top);
+                property <bool> shows-unseen-mention: msg.unseen-mention && root.watched
+                    && !flickable.anchor-held
+                    && self.height > 0
+                    && self.shown-height > 0
+                    && self.shown-height * 2 >= min(self.height, root.composer-top - self.band-top);
+                property <string> seen-mention: self.shows-unseen-mention ? msg.event-id : "";
+                property <int> mention-sweep: msg.unseen-mention ? flickable.mention-sweeps : -1;
+
+                changed seen-mention => {
+                    if self.seen-mention != "" {
+                        Actions.mention-seen(self.seen-mention);
+                    }
+                }
+
+                changed mention-sweep => {
+                    if self.seen-mention != "" {
+                        Actions.mention-seen(self.seen-mention);
                     }
                 }
 

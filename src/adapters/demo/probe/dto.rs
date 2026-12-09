@@ -25,8 +25,8 @@ use self::rooms::{
 use self::settings::{SettingsDto, settings};
 use self::timeline::{
     AttachmentDto, LinkDto, NotificationDto, NowPlayingDto, PacksDto, PaginationDto, PinnedDto,
-    SourceDto, UnsentDto, VideoDto, attachment, audio, event_source, image_packs, link,
-    notifications, pagination, pinned, unsent, video,
+    SourceDto, UnseenMentionsDto, UnsentDto, VideoDto, attachment, audio, event_source,
+    image_packs, link, notifications, pagination, pinned, unseen_mentions, unsent, video,
 };
 use super::names;
 use crate::commands::messages::UserMessage;
@@ -49,6 +49,7 @@ pub struct ViewDto {
     user_info: UserInfoDto,
     pagination: PaginationDto,
     pinned: PinnedDto,
+    unseen_mentions: UnseenMentionsDto,
     image_packs: PacksDto,
     attachment: AttachmentDto,
     video: VideoDto,
@@ -102,6 +103,7 @@ pub fn view(source: &AppViewState) -> ViewDto {
         user_info: user_info(&source.user_info),
         pagination: pagination(source.pagination),
         pinned: pinned(&source.pinned),
+        unseen_mentions: unseen_mentions(&source.unseen_mentions),
         image_packs: image_packs(&source.image_packs),
         attachment: attachment(&source.attachment),
         video: video(&source.video),

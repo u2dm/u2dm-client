@@ -53,6 +53,7 @@ use super::space_leave::SpaceLeave;
 use super::submissions::Submissions;
 use super::task_group::TaskGroup;
 use super::typing::Typing;
+use super::unseen_mentions::UnseenMentions;
 use super::upgrades::{RoomUpgrades, Toward};
 use super::user_info::UserInfo;
 use super::verification::{VerificationAction, VerificationController};
@@ -155,6 +156,7 @@ pub struct AppService {
     room_directory: RoomDirectory,
     active_timeline: ActiveTimeline,
     pinned: PinnedMessages,
+    unseen_mentions: UnseenMentions,
     verification: VerificationController,
     identity_alerts: IdentityAlerts,
     encryption: Encryption,
@@ -234,6 +236,7 @@ impl AppService {
             room_directory: RoomDirectory::new(Arc::clone(&output)),
             active_timeline: ActiveTimeline::new(events.clone(), Arc::clone(&output)),
             pinned: PinnedMessages::new(Arc::clone(&output), events.clone()),
+            unseen_mentions: UnseenMentions::new(Arc::clone(&output)),
             verification: VerificationController::new(Arc::clone(&output), events.clone()),
             identity_alerts: IdentityAlerts::new(Arc::clone(&output), events.clone()),
             media: MediaActions::new(Arc::clone(&media_files), Arc::clone(&output)),
@@ -681,6 +684,8 @@ impl AppService {
             UiCommand::JumpToEvent { event_id } => {
                 self.active_timeline.jump_to_event(event_id);
             }
+            UiCommand::OpenNextMention => self.open_next_mention(),
+            UiCommand::MentionSeen { event_id } => self.saw_mention(&event_id),
             UiCommand::OpenPinned { event_id } => {
                 self.open_pinned(event_id);
             }

@@ -201,6 +201,7 @@ impl AppService {
         self.room_directory.reset();
         self.verification.reset();
         self.notifications.reset();
+        self.unseen_mentions.reset();
         self.selection = Selection::default();
         self.last_selected_room = None;
         self.held_session = HeldSession::None;

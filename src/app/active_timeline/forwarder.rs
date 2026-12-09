@@ -183,6 +183,7 @@ impl Forwarder {
             }
             JumpTarget::NotRenderable => {
                 self.report_not_showable();
+                self.give_up_on(event_id);
                 return;
             }
         };
@@ -258,6 +259,9 @@ impl Forwarder {
             self.output.as_ref(),
             Toast::Error(UserMessage::new(UserMessageKind::MessageNotFound)),
         );
+        if let Some(event_id) = self.focus.target() {
+            self.give_up_on(event_id.to_owned());
+        }
         self.refocus(TimelineFocus::ReadPosition);
     }
 
@@ -268,9 +272,14 @@ impl Forwarder {
                 self.output.as_ref(),
                 Toast::Error(UserMessage::new(UserMessageKind::MessageNotFound)),
             );
+            self.give_up_on(event_id);
         } else {
             self.refocus(TimelineFocus::Event(event_id));
         }
+    }
+
+    fn give_up_on(&self, event_id: String) {
+        self.tell(|room_id, _| TimelineEvent::Unshowable { room_id, event_id });
     }
 
     fn refocus(&self, focus: TimelineFocus) {
@@ -293,6 +302,7 @@ fn read_position_advance(
         let holds_every_unread = !matches!(focus, TimelineFocus::FirstUnread(_));
         return Some(TimelineAdvance::Anchored {
             count: if holds_every_unread { anchor.count } else { 0 },
+            highlights: patch.unread_highlights(),
         });
     }
 

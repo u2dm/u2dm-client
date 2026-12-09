@@ -173,6 +173,7 @@ impl AppService {
         self.readers.close();
         self.mentions.reset();
         self.sync_selected_room(Some(&room_id));
+        self.unseen_mentions.show(Some(&room_id));
         self.follow_pinned(room_id.clone());
         self.follow_identity_alerts(room_id.clone());
         self.follow_typing(room_id.clone());
@@ -241,6 +242,40 @@ impl AppService {
             return;
         }
         self.active_timeline.jump_to_event(event_id);
+    }
+
+    pub(super) fn open_next_mention(&mut self) {
+        let Some(room_id) = self.active_timeline.room_id() else {
+            return;
+        };
+        let Some(event_id) = self.unseen_mentions.oldest(room_id) else {
+            return;
+        };
+        tracing::debug!(%room_id, event_id, "jumping to the oldest mention of you not seen yet");
+        self.active_timeline.jump_to_event(event_id);
+    }
+
+    pub(super) fn saw_mention(&mut self, event_id: &str) {
+        self.unseen_mentions.saw(event_id);
+        self.follow_seen_mentions();
+    }
+
+    pub(super) fn follow_seen_mentions(&mut self) {
+        if !self.see_open_room_mentions() {
+            return;
+        }
+        self.room_directory.emit_directory(&self.selection);
+        self.notifications.directory_changed(&self.room_directory);
+        self.calls.directory_changed(&self.room_directory);
+        self.follow_room_info();
+    }
+
+    pub(super) fn see_open_room_mentions(&mut self) -> bool {
+        let Some(room_id) = self.active_timeline.room_holding_every_unread() else {
+            return false;
+        };
+        let unseen = self.unseen_mentions.unseen_in(room_id);
+        self.room_directory.see_mentions(room_id, unseen)
     }
 
     pub(super) fn step_pinned(&mut self, event_id: &str, direction: PinDirection) {
@@ -339,6 +374,7 @@ impl AppService {
         .await;
         self.packs.clear_room();
         self.sync_selected_room(None);
+        self.unseen_mentions.show(None);
         self.pinned.clear();
         self.identity_alerts.clear();
         self.typing.clear();

@@ -57,6 +57,7 @@ export global Motion {
     out property <duration> zoom-settle: 150ms;
     out property <duration> typeahead-pause: 1000ms;
     out property <duration> announce-settle: 250ms;
+    out property <duration> mention-settle: 150ms;
     out property <duration> focus-wait: 1000ms;
 
     public pure function travel(span: duration) -> duration {
@@ -382,6 +383,9 @@ export global Metrics {
     out property <length> row-action-pill: Size.target-min + 2 * Space.xs;
     out property <length> row-action-overlap: Space.sm;
     out property <length> row-action-overhang: root.row-action-pill - root.row-action-overlap;
+    out property <length> jump-badge: Size.xs;
+    out property <length> jump-badge-overhang: root.jump-badge / 2 - Space.xs;
+    out property <length> jump-button-gap: root.jump-badge-overhang + Space.md;
     out property <length> reaction-detail-width: 260px;
     out property <length> reaction-detail-height: 260px;
     out property <length> unread-dot: 12px;

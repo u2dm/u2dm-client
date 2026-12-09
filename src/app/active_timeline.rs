@@ -12,6 +12,7 @@ use crate::commands::effects::Effect;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::ui::TimelineVisibility;
 use crate::commands::view::Toast;
+use crate::domain::message::Highlight;
 use crate::domain::poll::{PollAction, PollDraft};
 use crate::domain::room::RoomId;
 use crate::domain::settings::{ReceiptVisibility, RowFilter};
@@ -32,6 +33,12 @@ enum ReadBoundary {
     Unresolved,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnreadReach {
+    Partial,
+    Whole,
+}
+
 pub(super) struct ActiveTimeline {
     events: EventSender,
     output: Arc<dyn AppOutputPort>,
@@ -46,6 +53,7 @@ pub(super) struct ActiveTimeline {
     visibility: TimelineVisibility,
     receipt_withheld: bool,
     read_boundary: ReadBoundary,
+    unread_reach: UnreadReach,
     receipts: ReceiptVisibility,
     rows: RowFilter,
 }
@@ -66,6 +74,7 @@ impl ActiveTimeline {
             visibility: TimelineVisibility::default(),
             receipt_withheld: false,
             read_boundary: ReadBoundary::Resolved,
+            unread_reach: UnreadReach::Partial,
             receipts: ReceiptVisibility::default(),
             rows: RowFilter::default(),
         }
@@ -106,6 +115,12 @@ impl ActiveTimeline {
         self.focus.is_live()
     }
 
+    pub(super) fn room_holding_every_unread(&self) -> Option<&RoomId> {
+        self.active_room_id
+            .as_ref()
+            .filter(|_| self.unread_reach == UnreadReach::Whole)
+    }
+
     pub(super) async fn select_room(
         &mut self,
         timeline: Arc<dyn TimelinePort>,
@@ -124,6 +139,7 @@ impl ActiveTimeline {
         self.focus = focus.clone();
         self.receipt_withheld = false;
         self.read_boundary = ReadBoundary::Resolved;
+        self.unread_reach = UnreadReach::Partial;
         self.emit_pagination_state();
 
         self.emit_reset(room_id.clone()).await;
@@ -300,23 +316,35 @@ impl ActiveTimeline {
         room_id: &RoomId,
         generation: i32,
         advance: TimelineAdvance,
-    ) {
+    ) -> Vec<Highlight> {
         if !self.is_current(room_id, generation) {
-            return;
+            return Vec::new();
         }
         match advance {
-            TimelineAdvance::Focused => self.at_bottom = false,
+            TimelineAdvance::Focused => {
+                self.at_bottom = false;
+                Vec::new()
+            }
             TimelineAdvance::UnreadUnresolved => {
                 self.read_boundary = ReadBoundary::Unresolved;
+                Vec::new()
             }
-            TimelineAdvance::Anchored { count } => {
+            TimelineAdvance::Anchored { count, highlights } => {
                 self.at_bottom = false;
                 self.add_new_messages(generation, count);
+                if self.is_live() {
+                    self.unread_reach = UnreadReach::Whole;
+                }
+                highlights
             }
             TimelineAdvance::Arrived {
                 arrivals,
                 opens_room,
             } => {
+                if opens_room && self.opened_at_read_position() {
+                    self.unread_reach = UnreadReach::Whole;
+                }
+                let watched = self.at_bottom && self.visibility == TimelineVisibility::Visible;
                 if self.at_bottom {
                     if opens_room || arrivals.from_others {
                         self.mark_read_if_resolved();
@@ -324,8 +352,17 @@ impl ActiveTimeline {
                 } else if arrivals.new_messages > 0 {
                     self.add_new_messages(generation, arrivals.new_messages);
                 }
+                if watched {
+                    Vec::new()
+                } else {
+                    arrivals.highlights
+                }
             }
         }
+    }
+
+    fn opened_at_read_position(&self) -> bool {
+        self.focus == TimelineFocus::ReadPosition && self.read_boundary == ReadBoundary::Resolved
     }
 
     fn add_new_messages(&mut self, generation: i32, count: u32) {
@@ -510,7 +547,9 @@ impl ActiveTimeline {
         tracing::debug!("marking the room read");
         if tx.send(TimelineCommand::MarkRead(self.receipts)).is_err() {
             tracing::debug!("timeline command channel closed");
+            return;
         }
+        self.unread_reach = UnreadReach::Whole;
     }
 
     fn reset_state(&mut self) {
@@ -523,6 +562,7 @@ impl ActiveTimeline {
         self.focus = TimelineFocus::ReadPosition;
         self.receipt_withheld = false;
         self.read_boundary = ReadBoundary::Resolved;
+        self.unread_reach = UnreadReach::Partial;
     }
 
     fn emit_pagination_state(&self) {

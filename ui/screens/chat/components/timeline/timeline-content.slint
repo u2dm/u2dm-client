@@ -1,25 +1,27 @@
 import { Palette } from "std-widgets.slint";
-import { IconDisplay, IconSet } from "@lucide";
+import { Icon, IconDisplay, IconSet } from "@lucide";
 
 import { StatusPill } from "../../../../components/status-pill.slint";
 import { TimelineScroller } from "./timeline-scroller.slint";
 import { Composer, FocusHome, FocusRegion, Probe, TextSelection, TimelineCursor } from "../../../../local.slint";
 import { ClickArea, Interaction, RovingList } from "../../../../components/a11y.slint";
-import { DirectoryView, RoomView } from "../../../../views.slint";
+import { DirectoryView, RoomView, WindowView } from "../../../../views.slint";
 import { MessageKind } from "../../../../enums.slint";
 import { Shortcuts } from "../../../../shortcuts.slint";
 import { Actions } from "../../../../actions.slint";
-import { AppStyle, Fonts, IconSize, Metrics, Radius, Size, Space, Weight } from "../../../../theme.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../../theme.slint";
 import { StateLayer } from "../../../../components/state-layer.slint";
 
-component JumpToLatestButton inherits ClickArea {
+component FloatingJumpButton inherits ClickArea {
+    in property <Icon> icon;
+    in property <int> count;
+
     width: Size.xl;
     height: Size.xl;
     border-radius: self.height / 2;
     ring-inset: -Metrics.ring-outset;
     ring-radius: self.height / 2 + Metrics.ring-outset;
     background: AppStyle.elevated;
-    label: @tr("Jump to latest messages");
 
     StateLayer {
         border-radius: root.border-radius;
@@ -30,23 +32,23 @@ component JumpToLatestButton inherits ClickArea {
     IconDisplay {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        icon: IconSet.ChevronDown;
+        icon: root.icon;
         size: IconSize.md;
         stroke: Palette.foreground;
     }
 
-    if RoomView.new-messages-count > 0: Rectangle {
+    if root.count > 0: Rectangle {
         x: (parent.width - self.width) / 2;
-        y: -self.height / 2 + Space.xs;
-        width: Math.max(Size.xs, badge-text.preferred-width + Space.md);
-        height: Size.xs;
+        y: -Metrics.jump-badge-overhang;
+        width: Math.max(Metrics.jump-badge, badge-text.preferred-width + Space.md);
+        height: Metrics.jump-badge;
         border-radius: Radius.md;
         background: Palette.accent-background;
 
         badge-text := Text {
             width: parent.width;
             height: parent.height;
-            text: RoomView.new-messages-count;
+            text: root.count;
             font-size: Fonts.caption;
             font-weight: Weight.bold;
             color: Palette.accent-foreground;
@@ -61,6 +63,7 @@ export component TimelineContent inherits Rectangle {
     in property <length> top-inset;
     in property <length> bottom-inset;
     in property <length> composer-top;
+    in property <bool> watched;
 
     callback leave(bool);
 
@@ -70,6 +73,12 @@ export component TimelineContent inherits Rectangle {
     property <string> jumped-to: RoomView.focus-event-id;
     property <string> room: DirectoryView.selected-room-id;
     property <bool> keyboard-here: FocusHome.region == FocusRegion.timeline;
+    property <bool> offers-latest: !scroller.following && RoomView.timeline.length > 0;
+    property <bool> mention-to-offer: RoomView.unseen-mentions > 0 && RoomView.timeline.length > 0
+        && (!scroller.anchor-held || root.jumped-to != "");
+    property <bool> mention-settled;
+    property <bool> offers-mention: self.mention-to-offer && self.mention-settled;
+    property <length> jump-button-y: self.height - Size.xl - Space.xl - root.bottom-inset;
 
     clip: true;
     accessible-role: main;
@@ -150,6 +159,20 @@ export component TimelineContent inherits Rectangle {
         timeline-keys.cursor-key = "";
     }
 
+    changed mention-to-offer => {
+        if !self.mention-to-offer {
+            self.mention-settled = false;
+        }
+    }
+
+    settle-mention := Timer {
+        interval: Motion.mention-settle;
+        running: root.mention-to-offer && !root.mention-settled;
+        triggered => {
+            root.mention-settled = true;
+        }
+    }
+
     timeline-keys := RovingList {
         count: RoomView.timeline.length;
         unbuilt-rows: true;
@@ -220,10 +243,12 @@ export component TimelineContent inherits Rectangle {
                 top-inset: root.top-inset;
                 bottom-inset: root.bottom-inset;
                 floating-band: RoomView.timeline.length > 0
-                    && (!self.following || RoomView.backwards-loading || RoomView.forwards-loading)
-                    ? Space.xl + Size.xl
+                    && (!self.following || RoomView.backwards-loading || RoomView.forwards-loading
+                        || root.offers-mention)
+                    ? Space.xl + Size.xl + (root.offers-latest && root.offers-mention ? Metrics.jump-button-gap + Size.xl : 0)
                     : 0;
                 composer-top: root.composer-top;
+                watched: root.watched;
                 cursor: timeline-keys.cursor;
                 cursor-asks: timeline-keys.asks;
                 cursor-waits: timeline-keys.waiting;
@@ -275,9 +300,29 @@ export component TimelineContent inherits Rectangle {
         loading: true;
     }
 
-    if !scroller.following && RoomView.timeline.length > 0: JumpToLatestButton {
+    if root.offers-mention: FloatingJumpButton {
         x: parent.width - self.width - Space.xl;
-        y: parent.height - self.height - Space.xl - root.bottom-inset;
+        y: root.offers-latest ? root.jump-button-y - Metrics.jump-button-gap - self.height : root.jump-button-y;
+        icon: IconSet.AtSign;
+        count: RoomView.unseen-mentions;
+        label: @tr("Jump to next mention");
+        accessible-description: @tr("{n} mention you have not seen" | "{n} mentions you have not seen" % RoomView.unseen-mentions);
+        clicked => {
+            if self.has-focus && WindowView.keyboard-in-use {
+                FocusHome.entered(FocusRegion.timeline, "");
+            } else if self.has-focus {
+                FocusHome.ask(FocusRegion.composer);
+            }
+            Actions.open-next-mention();
+        }
+    }
+
+    if root.offers-latest: FloatingJumpButton {
+        x: parent.width - self.width - Space.xl;
+        y: root.jump-button-y;
+        icon: IconSet.ChevronDown;
+        count: RoomView.new-messages-count;
+        label: @tr("Jump to latest messages");
         clicked => {
             if self.has-focus {
                 FocusHome.ask(FocusRegion.composer);

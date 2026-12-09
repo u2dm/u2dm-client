@@ -463,6 +463,8 @@ macro_rules! simple_callbacks {
         on_open_link "open-link" open_link manual_string OpenLink;
         on_open_external_link "open-external-link" open_external_link manual_string OpenExternalLink;
         on_jump_to_event "jump-to-event" jump_to_event event JumpToEvent;
+        on_open_next_mention "open-next-mention" open_next_mention plain OpenNextMention;
+        on_mention_seen "mention-seen" mention_seen event MentionSeen;
         on_open_pinned "open-pinned" open_pinned event OpenPinned;
         on_previous_pinned "previous-pinned" previous_pinned event PreviousPinned;
         on_next_pinned "next-pinned" next_pinned event NextPinned;
@@ -651,6 +653,7 @@ pub(crate) use bool_props;
 macro_rules! int_props {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         NewMessagesCount RoomView "RoomView" "new-messages-count" set_new_messages_count get_new_messages_count;
+        UnseenMentions RoomView "RoomView" "unseen-mentions" set_unseen_mentions get_unseen_mentions;
         AccountUnverifiedSessions AccountView "AccountView" "unverified-sessions" set_unverified_sessions get_unverified_sessions;
         AnchorIndex RoomView "RoomView" "anchor-index" set_anchor_index get_anchor_index;
         TimelineToken RoomView "RoomView" "timeline-token" set_timeline_token get_timeline_token;
@@ -2554,6 +2557,7 @@ macro_rules! message_fields {
         text_editable set_text_editable "text-editable" flag;
         edit_text set_edit_text "edit-text" text;
         pinned set_pinned "pinned" flag;
+        unseen_mention set_unseen_mention "unseen-mention" flag;
         first_unread set_first_unread "first-unread" flag;
         counts_as_unread set_counts_as_unread "counts-as-unread" flag;
         send_state set_send_state "send-state" enumk(SendState);

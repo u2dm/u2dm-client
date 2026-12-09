@@ -311,6 +311,8 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::PaginateForwards { .. }
         | UiCommand::JumpToLatest { .. }
         | UiCommand::JumpToEvent { .. }
+        | UiCommand::OpenNextMention
+        | UiCommand::MentionSeen { .. }
         | UiCommand::OpenPinned { .. }
         | UiCommand::PreviousPinned { .. }
         | UiCommand::NextPinned { .. }

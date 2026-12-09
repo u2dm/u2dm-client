@@ -4,7 +4,7 @@ use crate::adapters::demo::probe::names;
 use crate::commands::ui::Draft;
 use crate::commands::view::{
     AttachmentView, AudioView, CopiedLink, NotificationsView, PackView, PaginationView, PinnedView,
-    SourceState, TrackFile, UnsentMessage, VideoView,
+    SourceState, TrackFile, UnseenMentionsView, UnsentMessage, VideoView,
 };
 use crate::domain::event_size::Oversize;
 use crate::domain::image_pack::{ImagePack, ImageUsage, PackOrigin, PackTitle};
@@ -62,6 +62,12 @@ pub(super) struct PinnedDto {
     shown: usize,
     messages: Vec<PinnedMessageDto>,
     pinned_ids: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub(super) struct UnseenMentionsDto {
+    room_id: Option<String>,
+    event_ids: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -231,6 +237,13 @@ pub(super) fn pinned(source: &PinnedView) -> PinnedDto {
         shown: source.shown,
         messages: source.messages.iter().map(pinned_message).collect(),
         pinned_ids: source.pinned_ids.iter().cloned().collect(),
+    }
+}
+
+pub(super) fn unseen_mentions(source: &UnseenMentionsView) -> UnseenMentionsDto {
+    UnseenMentionsDto {
+        room_id: source.room_id.as_ref().map(ToString::to_string),
+        event_ids: source.event_ids.iter().cloned().collect(),
     }
 }
 

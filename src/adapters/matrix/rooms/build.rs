@@ -29,7 +29,9 @@ use crate::adapters::matrix::rtc::room_call;
 use crate::adapters::matrix::server_notices::previews_ignored_notice;
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessagePreviewKind, RichText, ServiceEvent};
-use crate::domain::room::{NotifyMode, Room as DomainRoom, RoomId, Space as DomainSpace};
+use crate::domain::room::{
+    NotifyMode, Room as DomainRoom, RoomId, Space as DomainSpace, UnreadMentions,
+};
 use crate::domain::user_info::UserId;
 use crate::util::unix_now_ms;
 
@@ -51,7 +53,7 @@ pub(super) async fn room_avatar_mxc(room: &Room, is_direct: bool) -> Option<Stri
 
 pub(super) struct UnreadFlags {
     pub(super) has_unread: bool,
-    pub(super) has_mentions: bool,
+    pub(super) mentions: u64,
     pub(super) has_activity: bool,
     pub(super) notify: NotifyMode,
 }
@@ -107,7 +109,7 @@ pub(super) async fn unread_flags(room: &Room, settings: &NotificationSettings) -
     );
     UnreadFlags {
         has_unread: notifications > 0,
-        has_mentions: mentions > 0,
+        mentions,
         has_activity: messages > 0,
         notify,
     }
@@ -148,7 +150,7 @@ async fn build_room(room: &Room, settings: &NotificationSettings) -> DomainRoom 
         call: room_call(room, unix_now_ms()).await,
         member_count,
         has_unread: flags.has_unread,
-        has_mentions: flags.has_mentions,
+        mentions: UnreadMentions::new(flags.mentions),
         has_activity: flags.has_activity,
         notify: flags.notify,
         last_activity_ts,

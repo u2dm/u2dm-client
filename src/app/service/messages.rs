@@ -134,9 +134,13 @@ impl AppService {
                 room_id,
                 generation,
                 advance,
-            } => self
-                .active_timeline
-                .settle_read_position(&room_id, generation, advance),
+            } => {
+                let missed = self
+                    .active_timeline
+                    .settle_read_position(&room_id, generation, advance);
+                self.unseen_mentions.learn(&room_id, missed);
+                self.follow_seen_mentions();
+            }
             TimelineEvent::PaginationCompleted {
                 room_id,
                 generation,
@@ -172,6 +176,10 @@ impl AppService {
                 request,
                 readers,
             } => self.settle_readers_lookup(room_id, generation, request, readers),
+            TimelineEvent::Unshowable { room_id, event_id } => {
+                self.unseen_mentions.forget(&room_id, &event_id);
+                self.follow_seen_mentions();
+            }
         }
     }
 

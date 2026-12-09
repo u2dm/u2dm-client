@@ -43,6 +43,7 @@ export component TimelineView inherits Rectangle {
     in property <bool> room-info-pane-fits: false;
     in property <bool> room-info-pane-shown: false;
     in property <length> room-info-pane-width;
+    in property <bool> watched;
 
     property <string> room-id: DirectoryView.selected-room-id;
     property <length> header-height: Metrics.header-row;
@@ -488,6 +489,7 @@ export component TimelineView inherits Rectangle {
                 top-inset: stage.call-above-chat + root.pinned-height + root.now-playing-height;
                 bottom-inset: input.height + root.spacing + root.dock-height;
                 composer-top: stage.height - root.dock-height - input.height;
+                watched: root.watched;
                 leave(forward) => {
                     if forward {
                         timeline-after.focus();

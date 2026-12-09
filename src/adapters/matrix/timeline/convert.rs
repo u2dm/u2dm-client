@@ -267,6 +267,7 @@ fn base_message(
         body: MessageBody::UnableToDecrypt(DecryptionFailure::Unexplained),
         body_emoji: BTreeMap::new(),
         mentions_room: false,
+        highlighted: event.is_highlighted(),
         timestamp: ts,
         is_own,
         reply: None,

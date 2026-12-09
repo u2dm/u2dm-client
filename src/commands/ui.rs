@@ -246,6 +246,11 @@ pub enum UiCommand {
     JumpToEvent {
         event_id: String,
     },
+    OpenNextMention,
+    #[strum(to_string = "MentionSeen({event_id})")]
+    MentionSeen {
+        event_id: String,
+    },
     #[strum(to_string = "OpenPinned({event_id})")]
     OpenPinned {
         event_id: String,
@@ -489,6 +494,8 @@ impl UiCommand {
             | Self::DismissUnsent { .. }
             | Self::CancelAttachment
             | Self::JumpToEvent { .. }
+            | Self::OpenNextMention
+            | Self::MentionSeen { .. }
             | Self::OpenPinned { .. }
             | Self::PreviousPinned { .. }
             | Self::NextPinned { .. }

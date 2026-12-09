@@ -11,7 +11,7 @@ use crate::domain::departure::{Removal, RemovalKind};
 use crate::domain::invite::Invite;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessagePreviewKind, RichText};
-use crate::domain::room::{NotifyMode, Room, RoomId, Space, SpacePowers};
+use crate::domain::room::{NotifyMode, Room, RoomId, Space, SpacePowers, UnreadMentions};
 use crate::domain::room_info::RoomAbout;
 use crate::domain::user_info::{UserId, localpart};
 use crate::util::unix_now_ms;
@@ -277,7 +277,7 @@ fn arrived_when_marked(mut room: Room, arrivals: &HashMap<String, Arrived>) -> R
         NotifyMode::MentionsOnly => arrived.highlight,
         NotifyMode::Muted => false,
     };
-    room.has_mentions |= arrived.highlight;
+    room.mentions.counted += u64::from(arrived.highlight);
     room.last_message_sender.clone_from(&arrived.sender);
     room.last_message_kind = arrived.kind;
     room.last_message_body = arrived.body.clone();
@@ -291,7 +291,7 @@ fn arrived_when_marked(mut room: Room, arrivals: &HashMap<String, Arrived>) -> R
 fn read_when_marked(mut room: Room, read: &HashSet<String>) -> Room {
     if read.contains(room.id.as_ref()) {
         room.has_unread = false;
-        room.has_mentions = false;
+        room.mentions = UnreadMentions::default();
         room.has_activity = false;
     }
     room

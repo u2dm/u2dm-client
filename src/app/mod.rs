@@ -45,6 +45,7 @@ mod submissions;
 mod task_group;
 mod typing;
 mod uia;
+mod unseen_mentions;
 mod upgrades;
 mod user_info;
 mod verification;

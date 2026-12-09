@@ -19,7 +19,7 @@ use crate::domain::invite::{Invite, InviteList};
 use crate::domain::message::MessagePermissions;
 use crate::domain::poll::PollPermissions;
 use crate::domain::room::{
-    Room, RoomId, RoomList, Space, SpacePowers, UnreadFlags, without_replaced,
+    Room, RoomId, RoomList, Space, SpacePowers, UnreadFlags, UnreadMentions, without_replaced,
 };
 use crate::domain::room_search::TitleQuery;
 use crate::domain::space_index::JoinRule;
@@ -111,6 +111,7 @@ pub(super) struct RoomDirectory {
     output: Arc<dyn AppOutputPort>,
     all_rooms: RoomList,
     listable: RoomList,
+    seen_mentions: HashMap<RoomId, UnreadMentions>,
     received_invites: InviteList,
     invites: InviteList,
     received_removals: RemovalList,
@@ -137,6 +138,7 @@ impl RoomDirectory {
             output,
             all_rooms: Arc::from(Vec::new()),
             listable: Arc::from(Vec::new()),
+            seen_mentions: HashMap::new(),
             received_invites: Arc::from(Vec::new()),
             invites: Arc::from(Vec::new()),
             received_removals: Arc::from(Vec::new()),
@@ -166,13 +168,86 @@ impl RoomDirectory {
         if !self.connected {
             return false;
         }
-        self.listable = without_replaced(&rooms);
-        self.all_rooms = rooms;
+        self.recount_seen_mentions(&rooms);
+        self.settle_rooms(rooms);
         self.rooms_landed = true;
         self.settle_removals();
         let pending_changed = self.settle_invites();
         self.rail_dirty |= self.recompute_flags() || pending_changed;
         true
+    }
+
+    pub(super) fn see_mentions(&mut self, room_id: &RoomId, unseen: u64) -> bool {
+        let Some(room) = self.room(room_id) else {
+            return false;
+        };
+        let mentions = room.mentions.seen_except(unseen);
+        if mentions == room.mentions {
+            return false;
+        }
+        tracing::debug!(
+            %room_id,
+            counted = mentions.counted,
+            seen = mentions.seen,
+            "counted the mentions of you seen here"
+        );
+        if mentions.seen == 0 {
+            self.seen_mentions.remove(room_id);
+        } else {
+            self.seen_mentions.insert(room_id.clone(), mentions);
+        }
+        self.settle_rooms(Arc::clone(&self.all_rooms));
+        self.rail_dirty |= self.recompute_flags();
+        true
+    }
+
+    fn recount_seen_mentions(&mut self, rooms: &RoomList) {
+        if self.seen_mentions.is_empty() {
+            return;
+        }
+        self.seen_mentions = rooms
+            .iter()
+            .filter_map(|room| {
+                let mentions = self
+                    .seen_mentions
+                    .get(&room.id)?
+                    .recounted(room.mentions.counted);
+                (mentions.seen > 0).then(|| (room.id.clone(), mentions))
+            })
+            .collect();
+    }
+
+    fn settle_rooms(&mut self, rooms: RoomList) {
+        self.all_rooms = self.with_seen_mentions(rooms);
+        self.listable = without_replaced(&self.all_rooms);
+    }
+
+    fn with_seen_mentions(&self, rooms: RoomList) -> RoomList {
+        let untouched = |room: &Arc<Room>| {
+            room.mentions.seen == 0 && !self.seen_mentions.contains_key(&room.id)
+        };
+        if rooms.iter().all(untouched) {
+            return rooms;
+        }
+        rooms
+            .iter()
+            .map(|room| {
+                let mentions = self
+                    .seen_mentions
+                    .get(&room.id)
+                    .copied()
+                    .unwrap_or(UnreadMentions::new(room.mentions.counted));
+                if mentions == room.mentions {
+                    Arc::clone(room)
+                } else {
+                    Arc::new(Room {
+                        mentions,
+                        ..Room::clone(room)
+                    })
+                }
+            })
+            .collect::<Vec<Arc<Room>>>()
+            .into()
     }
 
     pub(super) fn store_invites(&mut self, invites: InviteList) -> bool {
@@ -274,6 +349,7 @@ impl RoomDirectory {
         self.rooms_landed = false;
         self.all_rooms = Arc::from(Vec::new());
         self.listable = Arc::from(Vec::new());
+        self.seen_mentions.clear();
         self.received_invites = Arc::from(Vec::new());
         self.invites = Arc::from(Vec::new());
         self.received_removals = Arc::from(Vec::new());

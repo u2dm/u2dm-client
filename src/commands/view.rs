@@ -69,6 +69,7 @@ pub struct AppViewState {
     pub user_info: UserInfoView,
     pub pagination: PaginationView,
     pub pinned: PinnedView,
+    pub unseen_mentions: UnseenMentionsView,
     pub image_packs: PackView,
     pub attachment: AttachmentView,
     pub video: VideoView,
@@ -366,6 +367,22 @@ impl PinnedView {
             return None;
         }
         self.messages.get(self.shown)
+    }
+}
+
+#[derive(Clone, Default, PartialEq)]
+pub struct UnseenMentionsView {
+    pub room_id: Option<RoomId>,
+    pub event_ids: Arc<BTreeSet<String>>,
+}
+
+impl UnseenMentionsView {
+    pub fn count_in(&self, room_id: &str) -> usize {
+        if self.room_id.as_deref() == Some(room_id) {
+            self.event_ids.len()
+        } else {
+            0
+        }
     }
 }
 

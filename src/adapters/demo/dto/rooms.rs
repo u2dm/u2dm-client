@@ -9,7 +9,7 @@ use crate::domain::event_size::EventIds;
 use crate::domain::invite::{Invite, InviteKind};
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessagePreviewKind, RichText};
-use crate::domain::room::{NotifyMode, Room, RoomId, Space};
+use crate::domain::room::{NotifyMode, Room, RoomId, Space, UnreadMentions};
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_state::HistoryVisibility;
@@ -244,7 +244,7 @@ impl RoomDto {
             history_visibility: self.history_visibility.to_visibility(),
             member_count: self.members,
             has_unread: self.unread > 0 && notify == NotifyMode::AllMessages,
-            has_mentions: self.mentions > 0,
+            mentions: UnreadMentions::new(self.mentions),
             has_activity: self.unread > 0,
             notify,
             last_message_sender: self.last_message.named_sender(&self.id),
@@ -524,7 +524,7 @@ pub fn quiet_room(id: RoomId, display_name: String, last_activity_ts: u64) -> Ro
         call: None,
         member_count: 1,
         has_unread: false,
-        has_mentions: false,
+        mentions: UnreadMentions::default(),
         has_activity: false,
         notify: NotifyMode::AllMessages,
         last_activity_ts,

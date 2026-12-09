@@ -471,6 +471,7 @@ impl MessageDto {
             body_emoji: media::emoji_states(&body),
             body,
             mentions_room: self.mentions_room,
+            highlighted: false,
             timestamp: ago_ms(now_ms, self.minutes_ago, self.days_ago),
             is_own: self.sender == own_user,
             reply: self.reply.as_ref().map(|reply| ReplyInfo {

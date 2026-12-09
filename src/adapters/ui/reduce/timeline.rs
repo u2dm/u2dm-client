@@ -8,7 +8,7 @@ use crate::adapters::ui::backend::{
     UiBackend, UiEventContext, enrich_message, keep_shown_enrichment,
 };
 use crate::adapters::ui::dto::{
-    QuotedMessage, message_to_dto, preview_line, quoted_message, reader_to_dto,
+    QuotedMessage, RowMarks, message_to_dto, preview_line, quoted_message, reader_to_dto,
 };
 use crate::adapters::ui::fields::{MemberRowFields, MessageFields};
 use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
@@ -18,7 +18,7 @@ use crate::adapters::ui::session::{active_generation, from_snapshot, with_sessio
 use crate::adapters::ui::splice_model::SpliceModel;
 use crate::commands::view::{
     AppViewState, CopiedLink, PaginationView, PinnedView, PresenceView, ReadersView, SourceState,
-    TypingView,
+    TypingView, UnseenMentionsView,
 };
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessagePreviewKind, TimelineMessage};
@@ -73,11 +73,21 @@ pub(super) fn apply_timeline<B: UiBackend>(
     }
 
     let anchor_row_moved = patch.shifts_rows() || replaces_loaded_window;
-    let pinned_ids = from_snapshot(|view| Arc::clone(&view.pinned.pinned_ids)).unwrap_or_default();
+    let (pinned_ids, unseen_ids) = from_snapshot(|view| {
+        (
+            Arc::clone(&view.pinned.pinned_ids),
+            Arc::clone(&view.unseen_mentions.event_ids),
+        )
+    })
+    .unwrap_or_default();
+    let marks = |m: &TimelineMessage| RowMarks {
+        pinned: is_listed(&pinned_ids, m),
+        unseen_mention: is_listed(&unseen_ids, m),
+    };
     apply_timeline_patch(
         &ctx.models.timeline,
         *patch,
-        &|m| message_to_dto(m, is_pinned(&pinned_ids, m), ctx.media).into(),
+        &|m| message_to_dto(m, marks(m), ctx.media).into(),
         &keep_shown_enrichment::<B>,
         &|entry, delta| enrich_message::<B>(entry, delta, ctx.media),
         &|entry| entry.unique_id(),
@@ -87,17 +97,49 @@ pub(super) fn apply_timeline<B: UiBackend>(
     }
 }
 
-fn is_pinned(pinned_ids: &BTreeSet<String>, message: &TimelineMessage) -> bool {
+fn is_listed(event_ids: &BTreeSet<String>, message: &TimelineMessage) -> bool {
     message
         .event_id
         .as_ref()
-        .is_some_and(|event_id| pinned_ids.contains(event_id))
+        .is_some_and(|event_id| event_ids.contains(event_id))
 }
 
 pub(super) fn apply_pin_marks<B: UiBackend>(
     last: Option<&BTreeSet<String>>,
     next: &BTreeSet<String>,
     ctx: &UiEventContext<'_, B>,
+) {
+    mark_rows::<B>(last, next, ctx, B::Message::set_pinned);
+}
+
+pub(super) fn apply_unseen_mentions<B: UiBackend>(
+    w: &impl UiProps,
+    last: Option<&UnseenMentionsView>,
+    next: &UnseenMentionsView,
+    ctx: &UiEventContext<'_, B>,
+) {
+    show_unseen_mention_count(w, next);
+    mark_rows::<B>(
+        last.map(|last| &*last.event_ids),
+        &next.event_ids,
+        ctx,
+        B::Message::set_unseen_mention,
+    );
+}
+
+pub(super) fn show_unseen_mention_count(w: &impl UiProps, view: &UnseenMentionsView) {
+    let selected = w.get_string(StringProp::SelectedRoomId);
+    w.set_int(
+        IntProp::UnseenMentions,
+        saturating_i32(view.count_in(selected.as_str())),
+    );
+}
+
+fn mark_rows<B: UiBackend>(
+    last: Option<&BTreeSet<String>>,
+    next: &BTreeSet<String>,
+    ctx: &UiEventContext<'_, B>,
+    mark: impl Fn(&mut B::Message, bool),
 ) {
     let changed: HashSet<&str> = match last {
         Some(last) => last
@@ -114,8 +156,8 @@ pub(super) fn apply_pin_marks<B: UiBackend>(
         &changed,
         &B::Message::event_id,
         |entry| {
-            let pinned = next.contains(entry.event_id());
-            entry.set_pinned(pinned);
+            let listed = next.contains(entry.event_id());
+            mark(entry, listed);
         },
     );
 }

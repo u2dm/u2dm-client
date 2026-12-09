@@ -110,6 +110,7 @@ pub struct MessageDto {
     pub text_editable: bool,
     pub edit_text: SharedString,
     pub pinned: bool,
+    pub unseen_mention: bool,
     pub first_unread: bool,
     pub counts_as_unread: bool,
     pub send_state: SendState,
@@ -380,7 +381,13 @@ pub fn quoted_message(message: Option<&TimelineMessage>) -> QuotedMessage {
     }
 }
 
-pub fn message_to_dto(m: &TimelineMessage, pinned: bool, media: &dyn MediaCache) -> MessageDto {
+#[derive(Clone, Copy)]
+pub struct RowMarks {
+    pub pinned: bool,
+    pub unseen_mention: bool,
+}
+
+pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCache) -> MessageDto {
     let item = TimelineItemKey::current(&m.unique_id);
     let (reactions, all_reactions) = reaction_dtos(&item, &m.reactions, media);
     let (readers, hidden_readers) = reader_labels(&m.read_by);
@@ -420,7 +427,8 @@ pub fn message_to_dto(m: &TimelineMessage, pinned: bool, media: &dyn MediaCache)
         edited: m.edited,
         text_editable: m.editable_text().is_some(),
         edit_text: SharedString::from(m.editable_text().unwrap_or_default()),
-        pinned,
+        pinned: marks.pinned,
+        unseen_mention: marks.unseen_mention,
         first_unread: m.is_first_unread,
         counts_as_unread: m.counts_as_unread(),
         send_state: m.send_state,

@@ -27,7 +27,8 @@ use self::sheets::{
 };
 use self::timeline::{
     apply_copied_links, apply_pin_marks, apply_pinned, apply_readers, apply_room_people,
-    apply_source, apply_timeline, apply_timeline_status, is_active, sync_timeline_chrome,
+    apply_source, apply_timeline, apply_timeline_status, apply_unseen_mentions, is_active,
+    show_unseen_mention_count, sync_timeline_chrome,
 };
 use super::backend::{UiBackend, UiEventContext};
 use super::call::apply_call;
@@ -203,10 +204,17 @@ pub fn dispatch_effect<B: UiBackend>(w: &B::Window, event: Effect, ctx: &UiEvent
             w.set_bool(BoolProp::SelectedRoomReadableByAnyone, readable_by_anyone);
             apply_poll_permissions(w, polls);
             apply_message_permissions(w, messages);
-            let (pagination, pinned) =
-                from_snapshot(|view| (view.pagination, view.pinned.clone())).unwrap_or_default();
+            let (pagination, pinned, unseen_mentions) = from_snapshot(|view| {
+                (
+                    view.pagination,
+                    view.pinned.clone(),
+                    view.unseen_mentions.clone(),
+                )
+            })
+            .unwrap_or_default();
             sync_timeline_chrome(w, &pagination);
             apply_pinned(w, &pinned);
+            show_unseen_mention_count(w, &unseen_mentions);
         }
         Effect::Timeline {
             room_id,
@@ -278,6 +286,7 @@ fn apply_snapshot<B: UiBackend>(
         user_info,
         pagination,
         pinned,
+        unseen_mentions,
         image_packs: stickers,
         attachment,
         video,
@@ -328,6 +337,9 @@ fn apply_snapshot<B: UiBackend>(
     let last_pinned_ids = last.map(|l| Arc::clone(&l.pinned.pinned_ids));
     if last_pinned_ids.as_ref() != Some(&pinned.pinned_ids) {
         apply_pin_marks::<B>(last_pinned_ids.as_deref(), &pinned.pinned_ids, ctx);
+    }
+    if last.is_none_or(|l| l.unseen_mentions != *unseen_mentions) {
+        apply_unseen_mentions::<B>(w, last.map(|l| &l.unseen_mentions), unseen_mentions, ctx);
     }
     if last.is_none_or(|l| {
         !Arc::ptr_eq(&l.image_packs.packs, &stickers.packs)

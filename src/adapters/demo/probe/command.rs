@@ -531,6 +531,10 @@ pub enum ProbeCommand {
     JumpToEvent {
         event_id: String,
     },
+    OpenNextMention,
+    MentionSeen {
+        event_id: String,
+    },
     OpenPinned {
         event_id: String,
     },

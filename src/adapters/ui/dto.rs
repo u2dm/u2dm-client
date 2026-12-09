@@ -19,8 +19,8 @@ pub(super) use self::call_rows::{
 };
 pub(super) use self::message::{
     EmojiArt, LinkKind, MediaFailureKind, MediaState, MessageDto, PollAnswerDto, QuotedMessage,
-    REVEALABLE, SpoilerState, ThumbUpdate, audio_row_update, decode_failure_kind, enrich_to_update,
-    message_to_dto, quoted_message,
+    REVEALABLE, RowMarks, SpoilerState, ThumbUpdate, audio_row_update, decode_failure_kind,
+    enrich_to_update, message_to_dto, quoted_message,
 };
 pub(super) use self::packs::{
     PackArt, PackBrowse, PackCellDto, PackGrid, PackRowDto, PackSurface, PackTabDto, cell_pack,

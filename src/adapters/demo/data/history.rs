@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::people::{names_in, person_name};
 use super::sent::{body_preview, last_message_only};
@@ -33,6 +33,7 @@ pub fn messages(room_id: &RoomId) -> Vec<TimelineMessage> {
     names::apply_scenario(room_id, &mut messages, now);
     shields::apply_scenario(room_id, &mut messages, now);
     name_messages(room_id, &mut messages);
+    mark_highlights(&mut messages);
     receipts::apply_scenario(&mut messages);
     mark_first_unread(room_id, &mut messages);
     messages
@@ -82,6 +83,26 @@ fn name_messages(room_id: &RoomId, messages: &mut [TimelineMessage]) {
                 voter.name = book.of(&voter.user_id);
             }
         }
+    }
+}
+
+fn mark_highlights(messages: &mut [TimelineMessage]) {
+    let own = own_user();
+    let tag = format!("matrix.to/#/{own}");
+    let yours: HashSet<String> = messages
+        .iter()
+        .filter(|message| message.is_own)
+        .filter_map(fixture_id)
+        .map(str::to_owned)
+        .collect();
+    for message in messages {
+        let replies_to_you = message
+            .reply
+            .as_ref()
+            .is_some_and(|reply| reply.sender.user_id == own || yours.contains(&reply.event_id));
+        let tags_you = message.body.html().is_some_and(|html| html.contains(&tag));
+        message.highlighted =
+            !message.is_own && (message.mentions_room || replies_to_you || tags_you);
     }
 }
 

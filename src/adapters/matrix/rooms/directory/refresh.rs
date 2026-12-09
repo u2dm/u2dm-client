@@ -11,7 +11,7 @@ use super::Directory;
 use crate::adapters::matrix::rooms::build::{build_single_room, unread_flags};
 use crate::adapters::matrix::rooms::invites::build_invite;
 use crate::adapters::matrix::rooms::removals::build_removal;
-use crate::domain::room::Room as DomainRoom;
+use crate::domain::room::{Room as DomainRoom, UnreadMentions};
 
 const REBUILD_REASONS: RoomInfoNotableUpdateReasons = RoomInfoNotableUpdateReasons::LATEST_EVENT
     .union(RoomInfoNotableUpdateReasons::MEMBERSHIP)
@@ -81,7 +81,7 @@ pub(super) fn changed_facets(before: &DomainRoom, after: &DomainRoom) -> Vec<&'s
         call,
         member_count,
         has_unread,
-        has_mentions,
+        mentions,
         has_activity,
         notify,
         last_activity_ts,
@@ -101,7 +101,7 @@ pub(super) fn changed_facets(before: &DomainRoom, after: &DomainRoom) -> Vec<&'s
         || before.last_message_is_own != *last_message_is_own
         || before.last_message_edited != *last_message_edited;
     let unread_changed = before.has_unread != *has_unread
-        || before.has_mentions != *has_mentions
+        || before.mentions != *mentions
         || before.has_activity != *has_activity;
     [
         ("name", before.display_name != *display_name),
@@ -303,7 +303,7 @@ impl Directory {
             return;
         };
         if entry.has_unread == flags.has_unread
-            && entry.has_mentions == flags.has_mentions
+            && entry.mentions.counted == flags.mentions
             && entry.has_activity == flags.has_activity
             && entry.notify == flags.notify
         {
@@ -313,14 +313,14 @@ impl Directory {
         tracing::debug!(
             room_id = key,
             unread = flags.has_unread,
-            mentions = flags.has_mentions,
+            mentions = flags.mentions,
             activity = flags.has_activity,
             notify = ?flags.notify,
             "the unread flags changed"
         );
         let current = Arc::make_mut(entry);
         current.has_unread = flags.has_unread;
-        current.has_mentions = flags.has_mentions;
+        current.mentions = UnreadMentions::new(flags.mentions);
         current.has_activity = flags.has_activity;
         current.notify = flags.notify;
         self.mark_rooms();
