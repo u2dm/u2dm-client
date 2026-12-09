@@ -272,11 +272,7 @@ fn arrived_when_marked(mut room: Room, arrivals: &HashMap<String, Arrived>) -> R
         return room;
     };
     room.has_activity = true;
-    room.has_unread |= match room.notify {
-        NotifyMode::AllMessages => true,
-        NotifyMode::MentionsOnly => arrived.highlight,
-        NotifyMode::Muted => false,
-    };
+    room.notifies_besides_mentions |= room.notify == NotifyMode::AllMessages && !arrived.highlight;
     room.mentions.counted += u64::from(arrived.highlight);
     room.last_message_sender.clone_from(&arrived.sender);
     room.last_message_kind = arrived.kind;
@@ -290,7 +286,7 @@ fn arrived_when_marked(mut room: Room, arrivals: &HashMap<String, Arrived>) -> R
 
 fn read_when_marked(mut room: Room, read: &HashSet<String>) -> Room {
     if read.contains(room.id.as_ref()) {
-        room.has_unread = false;
+        room.notifies_besides_mentions = false;
         room.mentions = UnreadMentions::default();
         room.has_activity = false;
     }

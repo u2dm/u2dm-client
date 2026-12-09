@@ -243,7 +243,8 @@ impl RoomDto {
             is_encrypted: self.encrypted,
             history_visibility: self.history_visibility.to_visibility(),
             member_count: self.members,
-            has_unread: self.unread > 0 && notify == NotifyMode::AllMessages,
+            notifies_besides_mentions: notify == NotifyMode::AllMessages
+                && self.unread > self.mentions,
             mentions: UnreadMentions::new(self.mentions),
             has_activity: self.unread > 0,
             notify,
@@ -523,7 +524,7 @@ pub fn quiet_room(id: RoomId, display_name: String, last_activity_ts: u64) -> Ro
         may_join_calls: true,
         call: None,
         member_count: 1,
-        has_unread: false,
+        notifies_besides_mentions: false,
         mentions: UnreadMentions::default(),
         has_activity: false,
         notify: NotifyMode::AllMessages,

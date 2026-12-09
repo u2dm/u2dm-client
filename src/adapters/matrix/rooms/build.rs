@@ -52,7 +52,7 @@ pub(super) async fn room_avatar_mxc(room: &Room, is_direct: bool) -> Option<Stri
 }
 
 pub(super) struct UnreadFlags {
-    pub(super) has_unread: bool,
+    pub(super) notifies_besides_mentions: bool,
     pub(super) mentions: u64,
     pub(super) has_activity: bool,
     pub(super) notify: NotifyMode,
@@ -108,7 +108,7 @@ pub(super) async fn unread_flags(room: &Room, settings: &NotificationSettings) -
         "unread flags"
     );
     UnreadFlags {
-        has_unread: notifications > 0,
+        notifies_besides_mentions: notifications > mentions,
         mentions,
         has_activity: messages > 0,
         notify,
@@ -149,7 +149,7 @@ async fn build_room(room: &Room, settings: &NotificationSettings) -> DomainRoom 
         may_join_calls: permissions.calls,
         call: room_call(room, unix_now_ms()).await,
         member_count,
-        has_unread: flags.has_unread,
+        notifies_besides_mentions: flags.notifies_besides_mentions,
         mentions: UnreadMentions::new(flags.mentions),
         has_activity: flags.has_activity,
         notify: flags.notify,

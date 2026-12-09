@@ -80,7 +80,7 @@ pub(super) fn changed_facets(before: &DomainRoom, after: &DomainRoom) -> Vec<&'s
         may_join_calls,
         call,
         member_count,
-        has_unread,
+        notifies_besides_mentions,
         mentions,
         has_activity,
         notify,
@@ -100,7 +100,7 @@ pub(super) fn changed_facets(before: &DomainRoom, after: &DomainRoom) -> Vec<&'s
         || before.last_message_service != *last_message_service
         || before.last_message_is_own != *last_message_is_own
         || before.last_message_edited != *last_message_edited;
-    let unread_changed = before.has_unread != *has_unread
+    let unread_changed = before.notifies_besides_mentions != *notifies_besides_mentions
         || before.mentions != *mentions
         || before.has_activity != *has_activity;
     [
@@ -302,7 +302,7 @@ impl Directory {
         let Some(entry) = self.rooms.get_mut(key) else {
             return;
         };
-        if entry.has_unread == flags.has_unread
+        if entry.notifies_besides_mentions == flags.notifies_besides_mentions
             && entry.mentions.counted == flags.mentions
             && entry.has_activity == flags.has_activity
             && entry.notify == flags.notify
@@ -312,14 +312,14 @@ impl Directory {
         }
         tracing::debug!(
             room_id = key,
-            unread = flags.has_unread,
+            besides_mentions = flags.notifies_besides_mentions,
             mentions = flags.mentions,
             activity = flags.has_activity,
             notify = ?flags.notify,
             "the unread flags changed"
         );
         let current = Arc::make_mut(entry);
-        current.has_unread = flags.has_unread;
+        current.notifies_besides_mentions = flags.notifies_besides_mentions;
         current.mentions = UnreadMentions::new(flags.mentions);
         current.has_activity = flags.has_activity;
         current.notify = flags.notify;

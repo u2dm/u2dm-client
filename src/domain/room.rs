@@ -43,7 +43,7 @@ pub struct Room {
     pub may_join_calls: bool,
     pub call: Option<Arc<RoomCall>>,
     pub member_count: u64,
-    pub has_unread: bool,
+    pub notifies_besides_mentions: bool,
     pub mentions: UnreadMentions,
     pub has_activity: bool,
     pub notify: NotifyMode,
@@ -64,7 +64,7 @@ impl Room {
     }
 
     pub fn alert(&self) -> bool {
-        !self.muted() && (self.has_unread || self.mentions.any_unseen())
+        !self.muted() && (self.notifies_besides_mentions || self.mentions.any_unseen())
     }
 
     pub fn mention(&self) -> bool {
