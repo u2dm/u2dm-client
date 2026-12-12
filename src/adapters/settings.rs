@@ -13,9 +13,9 @@ use crate::domain::settings::quick_reactions::{
     QUICK_REACTION_COUNT, QuickReaction, QuickReactions, ReactionSlot,
 };
 use crate::domain::settings::{
-    Alerts, Appearance, CallLayout, CallPreferences, ClockChoice, MediaPreferences, Messaging,
-    MotionChoice, ReactionPreferences, ReceiptVisibility, RowFilter, SendKey, Settings, SkinTone,
-    ThemeChoice,
+    Alerts, Appearance, BackgroundPreferences, CallLayout, CallPreferences, ClockChoice,
+    MediaPreferences, Messaging, MotionChoice, ReactionPreferences, ReceiptVisibility, RowFilter,
+    SendKey, Settings, SkinTone, ThemeChoice,
 };
 use crate::domain::shortcut::{Binding, KeyChord, ShortcutCommand, ShortcutTable};
 use crate::error::Result;
@@ -174,6 +174,14 @@ struct StoredMedia {
 }
 
 #[derive(Default, Deserialize, Serialize)]
+struct StoredBackground {
+    #[serde(default, deserialize_with = "lenient")]
+    keep_running: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
+    start_at_login: Option<bool>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
 struct StoredSettings {
     #[serde(default, deserialize_with = "lenient")]
     appearance: Option<StoredAppearance>,
@@ -189,6 +197,8 @@ struct StoredSettings {
     calls: Option<StoredCalls>,
     #[serde(default, deserialize_with = "lenient")]
     media: Option<StoredMedia>,
+    #[serde(default, deserialize_with = "lenient")]
+    background: Option<StoredBackground>,
     #[serde(default)]
     shortcuts: Value,
 }
@@ -312,6 +322,7 @@ const fn stored_command_name(command: ShortcutCommand) -> &'static str {
         ShortcutCommand::Reply => "reply",
         ShortcutCommand::Edit => "edit",
         ShortcutCommand::FirstUnread => "first-unread",
+        ShortcutCommand::Quit => "quit",
     }
 }
 
@@ -484,6 +495,11 @@ impl From<&Settings> for StoredSettings {
                     play_animations,
                     voice_in_a_row,
                 },
+            background:
+                BackgroundPreferences {
+                    keep_running,
+                    start_at_login,
+                },
             ref shortcuts,
         } = *settings;
         Self {
@@ -526,6 +542,10 @@ impl From<&Settings> for StoredSettings {
                 play_animations: Some(play_animations),
                 voice_in_a_row: Some(voice_in_a_row),
             }),
+            background: Some(StoredBackground {
+                keep_running: Some(keep_running),
+                start_at_login: Some(start_at_login),
+            }),
             shortcuts: stored_shortcuts(shortcuts),
         }
     }
@@ -547,6 +567,7 @@ impl From<StoredSettings> for Settings {
             .filter(|_| remember_devices)
             .unwrap_or_default();
         let media = stored.media.unwrap_or_default();
+        let background = stored.background.unwrap_or_default();
         Self {
             appearance: Appearance {
                 theme: appearance
@@ -620,6 +641,14 @@ impl From<StoredSettings> for Settings {
                 voice_in_a_row: media
                     .voice_in_a_row
                     .unwrap_or(defaults.media.voice_in_a_row),
+            },
+            background: BackgroundPreferences {
+                keep_running: background
+                    .keep_running
+                    .unwrap_or(defaults.background.keep_running),
+                start_at_login: background
+                    .start_at_login
+                    .unwrap_or(defaults.background.start_at_login),
             },
             shortcuts: read_shortcuts(&stored.shortcuts),
         }

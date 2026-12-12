@@ -77,6 +77,7 @@ use super::schema::{
     user_device_fields,
 };
 use super::session::active_models;
+use super::standby::{self, Opening};
 use super::video::{self, millis_to_duration};
 use super::{
     about, audio, drafts, emoji, emote, list_keys, mention, motion, reduce, router,
@@ -318,6 +319,7 @@ fn bind_hooks(actions: &Actions<'_>, hooks: WindowHooks) {
         close_call_window,
         show_call_chat,
         show_main_window,
+        quit,
     } = hooks;
     actions.on_call_tile_seen(move |feed, width, height, shown| {
         call_tile_seen(&feed, width, height, shown);
@@ -329,6 +331,7 @@ fn bind_hooks(actions: &Actions<'_>, hooks: WindowHooks) {
     actions.on_close_call_window(close_call_window);
     actions.on_show_call_chat(show_call_chat);
     actions.on_show_main_window(show_main_window);
+    actions.on_quit(quit);
 }
 
 macro_rules! write_shortcuts {
@@ -1086,8 +1089,12 @@ impl SlintUiAdapter {
         reduce::seed_settings(&self.window, settings);
     }
 
-    pub fn run(&self) -> Result<()> {
-        self.window.run()?;
+    pub fn quitter(&self) -> impl Fn() + Send + 'static {
+        standby::quitter::<CompiledBackend>(&self.window)
+    }
+
+    pub fn run(&self, opening: Opening, attention: &watch::Sender<WindowAttention>) -> Result<()> {
+        standby::run::<CompiledBackend>(&self.window, opening, attention)?;
         Ok(())
     }
 

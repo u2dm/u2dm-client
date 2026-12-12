@@ -44,6 +44,7 @@ pub mod callback {
     pub const CLOSE_CALL_WINDOW: &str = "close-call-window";
     pub const SHOW_CALL_CHAT: &str = "show-call-chat";
     pub const SHOW_MAIN_WINDOW: &str = "show-main-window";
+    pub const QUIT: &str = "quit";
     pub const CALL_PREVIEW_SEEN: &str = "call-preview-seen";
     pub const EMOTE_AT: &str = "emote-at";
     pub const PLACE_EMOTE: &str = "place-emote";

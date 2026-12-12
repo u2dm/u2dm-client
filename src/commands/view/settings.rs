@@ -1,3 +1,4 @@
+use crate::commands::messages::UserMessageKind;
 use crate::domain::media::MediaUsage;
 use crate::domain::member_name::MemberName;
 use crate::domain::server_rules::RoomDefault;
@@ -14,6 +15,21 @@ pub struct SettingsView {
     pub ignored: IgnoredUsersView,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WithoutWindow {
+    #[default]
+    Runs,
+    NeedsWindow,
+    Quits,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct StandbyView {
+    pub without_window: WithoutWindow,
+    pub offered: bool,
+    pub denied: bool,
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct SettingsDialog {
     pub page: SettingsPage,
@@ -21,11 +37,17 @@ pub struct SettingsDialog {
     pub layout: SettingsLayout,
     pub storage: DownloadedMedia,
     pub clear_failed: bool,
+    pub start_problem: UserMessageKind,
 }
 
 impl SettingsDialog {
     pub fn shows(&self, page: SettingsPage) -> bool {
         !self.listing && self.page == page
+    }
+
+    pub fn forget_failures(&mut self) {
+        self.clear_failed = false;
+        self.start_problem = UserMessageKind::None;
     }
 }
 

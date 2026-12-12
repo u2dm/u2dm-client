@@ -641,6 +641,7 @@ pub enum ProbeCommand {
         permille: i32,
     },
     ContextPress,
+    CloseWindow,
     CloseCallWindow,
     ClickNotification {
         room_id: String,

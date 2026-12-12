@@ -2,8 +2,9 @@ use std::env;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use super::probe;
 use crate::adapters::handoff::DesktopHandoff;
-use crate::ports::handoff::{Handoff, HandoffPort, HandoffSink};
+use crate::ports::handoff::{Handoff, HandoffPort, HandoffReach, HandoffSink};
 
 pub const ENV_VAR: &str = "U2DM_DEMO_HANDOFF";
 
@@ -43,12 +44,20 @@ pub fn hand_off(handoff: Handoff) -> bool {
 }
 
 impl HandoffPort for DemoHandoff {
-    fn on_handoff(&self, sink: HandoffSink) {
-        if let Some(socket) = &self.socket {
-            socket.on_handoff(Arc::clone(&sink));
-        }
+    fn on_handoff(&self, sink: HandoffSink) -> HandoffReach {
+        let by_socket = self
+            .socket
+            .as_ref()
+            .map_or(HandoffReach::Unreachable, |socket| {
+                socket.on_handoff(Arc::clone(&sink))
+            });
         if let Ok(mut slot) = self.sink.lock() {
             *slot = Some(sink);
+        }
+        if probe::is_on() {
+            HandoffReach::Reachable
+        } else {
+            by_socket
         }
     }
 }

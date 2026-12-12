@@ -88,6 +88,8 @@ pub enum SettingFlag {
     VoiceInARow,
     JoinsAndLeaves,
     ProfileChanges,
+    KeepRunning,
+    StartAtLogin,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -211,6 +213,21 @@ impl Default for MediaPreferences {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BackgroundPreferences {
+    pub keep_running: bool,
+    pub start_at_login: bool,
+}
+
+impl Default for BackgroundPreferences {
+    fn default() -> Self {
+        Self {
+            keep_running: true,
+            start_at_login: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
     pub appearance: Appearance,
@@ -221,6 +238,7 @@ pub struct Settings {
     pub calls: CallPreferences,
     pub remembered_devices: DeviceChoices,
     pub media: MediaPreferences,
+    pub background: BackgroundPreferences,
     pub shortcuts: ShortcutTable,
 }
 
@@ -285,6 +303,8 @@ impl Settings {
             SettingFlag::VoiceInARow => &mut self.media.voice_in_a_row,
             SettingFlag::JoinsAndLeaves => &mut self.timeline.joins_and_leaves,
             SettingFlag::ProfileChanges => &mut self.timeline.profile_changes,
+            SettingFlag::KeepRunning => &mut self.background.keep_running,
+            SettingFlag::StartAtLogin => &mut self.background.start_at_login,
         }
     }
 }

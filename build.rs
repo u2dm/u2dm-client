@@ -293,6 +293,7 @@ const SCENARIO_SOURCES: &[(&str, &[&str])] = &[
     ("src/adapters/demo/sync.rs", &[]),
     ("src/adapters/demo/motion.rs", &[]),
     ("src/adapters/demo/settings.rs", &["file=<path>"]),
+    ("src/adapters/demo/background.rs", &[]),
     (
         "src/adapters/demo/attachments.rs",
         &["pick=<path>", "save-to=<dir>"],

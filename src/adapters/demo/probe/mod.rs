@@ -40,6 +40,10 @@ pub struct Probe {
     selected: Arc<Selected>,
 }
 
+pub fn is_on() -> bool {
+    port().is_some()
+}
+
 pub fn wrap_output(inner: Arc<dyn AppOutputPort>) -> (Arc<dyn AppOutputPort>, Option<Probe>) {
     if port().is_none() {
         return (inner, None);

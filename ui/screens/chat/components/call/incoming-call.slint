@@ -9,7 +9,7 @@ import { AppStyle, Fonts, Glyph, IconSize, Metrics, Size, Space, Weight } from "
 import { CallView } from "../../../../views.slint";
 import { CallWords } from "../../../../messages.slint";
 import { Actions } from "../../../../actions.slint";
-import { CallPanel, FocusKeeper, Shell, TipScope } from "../../../../local.slint";
+import { CallPanel, FocusKeeper, QuitKey, Shell, TipScope } from "../../../../local.slint";
 
 export component IncomingCallCard inherits FocusScope {
     in property <length> available-width;
@@ -30,6 +30,10 @@ export component IncomingCallCard inherits FocusScope {
     focus-on-tab-navigation: false;
     accessible-role: groupbox;
     accessible-label: CallWords.incoming(CallView.ring-video);
+
+    capture-key-pressed(event) => {
+        return QuitKey.takes(event) ? EventResult.accept : EventResult.reject;
+    }
 
     key-pressed(event) => {
         if event.text != Key.Escape {

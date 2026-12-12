@@ -24,6 +24,24 @@ pub(super) enum AppPhase {
     CleaningUp,
 }
 
+impl AppPhase {
+    pub(super) const fn runs_unattended(self) -> bool {
+        match self {
+            Self::Starting | Self::Restoring | Self::Syncing => true,
+            Self::RestorePaused
+            | Self::Blocked
+            | Self::LoggedOut
+            | Self::Authenticating
+            | Self::CancellingAuth
+            | Self::SoftLoggedOut
+            | Self::Reauthenticating
+            | Self::CancellingReauth
+            | Self::LoggingOut
+            | Self::CleaningUp => false,
+        }
+    }
+}
+
 pub(super) enum Settled {
     Awaited,
     Cancelled,

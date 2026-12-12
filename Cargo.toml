@@ -24,6 +24,7 @@ matrix = [
     "dep:apple-native-keyring-store",
     "dep:windows-native-keyring-store",
     "dep:ashpd",
+    "ashpd/background",
     "ashpd/settings",
 ]
 demo = ["dep:axum"]
@@ -143,6 +144,7 @@ tokio = { version = "1.54.1", features = [
     "rt-multi-thread",
     "macros",
     "net",
+    "signal",
     "sync",
     "time",
     "fs",

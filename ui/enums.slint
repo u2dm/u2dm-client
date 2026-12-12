@@ -212,6 +212,10 @@ export enum UserMessageKind {
     settings-not-saved,
     downloaded-media-not-cleared,
     notification-rules-not-changed,
+    background-not-allowed,
+    start-at-login-no-portal,
+    start-at-login-not-installed,
+    start-at-login-failed,
     identity-reset-failed,
     encryption-setup-failed,
     key-export-failed,
@@ -724,6 +728,8 @@ export enum SettingKey {
     desktop-notifications,
     hide-message-text,
     notification-sound,
+    keep-running,
+    start-at-login,
     account-notifications,
     direct-default,
     group-default,
@@ -747,6 +753,7 @@ export enum SettingKey {
     shortcut-show-shortcuts,
     shortcut-next-region,
     shortcut-previous-region,
+    shortcut-quit,
     shortcut-previous-room,
     shortcut-next-room,
     shortcut-previous-unread-room,
@@ -780,6 +787,7 @@ export enum Shortcut {
     reply,
     edit,
     first-unread,
+    quit,
 }
 
 export enum ShortcutEdit {
@@ -851,6 +859,8 @@ export enum SettingFlag {
     voice-in-a-row,
     joins-and-leaves,
     profile-changes,
+    keep-running,
+    start-at-login,
 }
 
 export enum CallLayout {

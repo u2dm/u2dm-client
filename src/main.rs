@@ -11,11 +11,11 @@ use std::time::Duration;
 use adapters::demo;
 use adapters::handoff::{self, Forwarding};
 use adapters::image_codecs::{self, svg};
-use adapters::private_fs;
 use adapters::room_log::{self, RoomLogs};
 #[cfg(feature = "demo")]
 use adapters::ui::install_timeline_dump;
-use adapters::ui::{SlintUiAdapter, UiEventOutput, open_external_link};
+use adapters::ui::{Opening, SlintUiAdapter, UiEventOutput, open_external_link};
+use adapters::{private_fs, termination};
 use app::AppService;
 use app::input::CommandSender;
 use commands::effects::Effect;
@@ -25,6 +25,8 @@ use commands::ui::{
 };
 use commands::view::AppViewState;
 use composition::Backend;
+use config::START_IN_BACKGROUND;
+use domain::settings::Settings;
 use error::Result;
 use ports::handoff::Handoff;
 use ports::output::AppOutputPort;
@@ -123,7 +125,13 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
     let rt = Runtime::new()?;
     let cfg = config::AppConfig::from_env()?;
     let link = launch_link();
-    if hands_over_to_running_instance(&cfg, link.as_deref()) {
+    let in_background = link.is_none() && asks_for_background();
+    let leaves_it_to_another = if in_background {
+        runs_already(&cfg)
+    } else {
+        hands_over_to_running_instance(&cfg, link.as_deref())
+    };
+    if leaves_it_to_another {
         return Ok(());
     }
     tracing::info!(data_dir = %cfg.data_dir.display(), cache_dir = %cfg.cache_dir.display(), "starting U2DM");
@@ -156,7 +164,12 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
 
     let enter_guard = rt.enter();
     let backend = Backend::select(&cfg, rt.handle());
-    let loaded_settings = backend.settings.load();
+    let loaded_settings = load_settings(&backend);
+    let opening = if in_background && loaded_settings.background.keep_running {
+        Opening::InBackground
+    } else {
+        Opening::Shown
+    };
     ui.seed_settings(&loaded_settings);
     let (view_out_tx, view_out_rx) =
         watch::channel::<Arc<AppViewState>>(Arc::new(AppViewState::seeded(&loaded_settings)));
@@ -187,6 +200,7 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
         room_logs,
         backend.call_media,
         backend.settings,
+        backend.background,
         loaded_settings,
         &cmd_tx,
         dir_in_tx,
@@ -205,7 +219,8 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
             .await;
     });
 
-    let ui_result = ui.run();
+    termination::on_request(ui.quitter());
+    let ui_result = ui.run(opening, &attention_tx);
     drop(enter_guard);
 
     shutdown(rt, &cmd_tx, service_handle);
@@ -217,6 +232,26 @@ fn launch_link() -> Option<String> {
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .find(|arg| !arg.starts_with('-'))
+}
+
+fn asks_for_background() -> bool {
+    env::args_os().skip(1).any(|arg| arg == START_IN_BACKGROUND)
+}
+
+fn load_settings(backend: &Backend) -> Settings {
+    let mut settings = backend.settings.load();
+    if let Some(starts_at_login) = backend.background.starts_at_login() {
+        settings.background.start_at_login = starts_at_login;
+    }
+    settings
+}
+
+fn runs_already(cfg: &config::AppConfig) -> bool {
+    let running = Backend::handoff_socket(cfg).is_some_and(|socket| handoff::is_listening(&socket));
+    if running {
+        tracing::info!("U2DM is already running, so this background start has nothing to do");
+    }
+    running
 }
 
 fn hands_over_to_running_instance(cfg: &config::AppConfig, link: Option<&str>) -> bool {

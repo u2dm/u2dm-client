@@ -27,6 +27,7 @@ use super::present::duration_label;
 use super::props::{BoolProp, IntProp, StringProp, UiProps};
 use super::reconcile::apply_call_tiles;
 use super::ringtone::{self, Tone};
+use super::standby::show_if_closed;
 use super::{audio, call_video, call_window, video};
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
@@ -85,6 +86,9 @@ pub fn apply_call<B: UiBackend>(
     }
     if last.is_none_or(|last| last.failed != next.failed) {
         apply_failed(w, next.failed.as_ref());
+        if next.failed.is_some() {
+            show_if_closed::<B>(w);
+        }
     }
 }
 

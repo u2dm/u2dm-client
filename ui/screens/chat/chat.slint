@@ -16,7 +16,7 @@ import { AppStyle, IconSize, Metrics, Motion, Radius, Size, Space } from "../../
 import { IconButton } from "../../components/button.slint";
 import { CallView, DirectoryView, RoomInfoView, RoomView, SpaceIndexView, WindowView } from "../../views.slint";
 import { Actions } from "../../actions.slint";
-import { CallPanel, FocusHome, FocusKeeper, FocusRegion, LocalState, MessageMenu, Overlays, RoomMenu, RoomSearch, ScreenKey, ScreenKeys, SettingsEntry, Shell, Subspaces } from "../../local.slint";
+import { CallPanel, FocusHome, FocusKeeper, FocusRegion, LocalState, MessageMenu, Overlays, QuitKey, RoomMenu, RoomSearch, ScreenKey, ScreenKeys, SettingsEntry, Shell, Subspaces } from "../../local.slint";
 import { Announcer, RegionScope } from "../../components/a11y.slint";
 import { Shortcuts } from "../../shortcuts.slint";
 
@@ -122,6 +122,9 @@ export component ChatScreen inherits FocusScope {
     focus-on-tab-navigation: false;
 
     capture-key-pressed(event) => {
+        if QuitKey.takes(event) {
+            return accept;
+        }
         if Shortcuts.matches(event, Shortcuts.open-settings) {
             if Shell.modal-over-nav || event.repeat {
                 return reject;

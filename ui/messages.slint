@@ -419,6 +419,18 @@ export global UserMessages {
         if kind == UserMessageKind.notification-rules-not-changed {
             return @tr("Your notification rules could not be changed. Please try again.");
         }
+        if kind == UserMessageKind.background-not-allowed {
+            return @tr("Your desktop does not let U2DM run in the background, so closing the window quits it. Allow it in your desktop's app settings, then start U2DM again.");
+        }
+        if kind == UserMessageKind.start-at-login-no-portal {
+            return @tr("Starting when you log in needs your desktop's Background portal (xdg-desktop-portal 1.19.4 or newer), which did not answer.");
+        }
+        if kind == UserMessageKind.start-at-login-not-installed {
+            return @tr("Your desktop does not know U2DM as an installed app, so it can't start it when you log in. Install U2DM's desktop entry, then try again.");
+        }
+        if kind == UserMessageKind.start-at-login-failed {
+            return @tr("Your desktop could not change whether U2DM starts when you log in. Please try again.");
+        }
         if kind == UserMessageKind.identity-reset-failed {
             return @tr("Could not reset your identity. Please try again.");
         }
@@ -1955,6 +1967,12 @@ export global SettingsWords {
         if key == SettingKey.notification-sound {
             return @tr("Notification sound");
         }
+        if key == SettingKey.keep-running {
+            return @tr("Keep running when the window is closed");
+        }
+        if key == SettingKey.start-at-login {
+            return @tr("Start when you log in");
+        }
         if key == SettingKey.account-notifications {
             return @tr("Notifications for this account");
         }
@@ -2020,6 +2038,9 @@ export global SettingsWords {
         }
         if key == SettingKey.shortcut-previous-region {
             return ShortcutWords.label(Shortcut.previous-region);
+        }
+        if key == SettingKey.shortcut-quit {
+            return ShortcutWords.label(Shortcut.quit);
         }
         if key == SettingKey.shortcut-previous-room {
             return ShortcutWords.label(Shortcut.previous-room);
@@ -2088,6 +2109,9 @@ export global SettingsWords {
         if key == SettingKey.notification-sound {
             return @tr("Desktop notifications play a sound when your notification rules ask for one");
         }
+        if key == SettingKey.keep-running {
+            return @tr("Messages, notifications and calls still arrive. Open U2DM again to bring the window back, or choose Quit in its menu to stop it");
+        }
         if key == SettingKey.account-notifications {
             return @tr("When off, none of your sessions notifies you, and rooms only show that there is something new");
         }
@@ -2131,6 +2155,12 @@ export global SettingsWords {
             return @tr("Anything you view again downloads again. Profile pictures, sticker packs, custom emoji and whatever is playing now stay.");
         }
         return "";
+    }
+
+    public pure function start-at-login-detail(keeps-running: bool) -> string {
+        return keeps-running
+            ? @tr("U2DM starts in the background when you log in to this computer")
+            : @tr("U2DM opens when you log in to this computer");
     }
 
     public pure function theme-segment(choice: ThemeChoice) -> string {
@@ -2419,6 +2449,9 @@ export global ShortcutWords {
         }
         if command == Shortcut.first-unread {
             return @tr("First unread message");
+        }
+        if command == Shortcut.quit {
+            return @tr("Quit U2DM");
         }
         return @tr("Find a room");
     }

@@ -18,6 +18,7 @@ use super::call_video::{self, Host};
 use super::props::{BoolProp, IntProp, UiProps};
 use super::router;
 use super::session::ActiveBackend;
+use super::standby::{bring_back, quit};
 use super::window_events::install_call_window_events;
 use crate::app::input::CommandSender;
 
@@ -42,6 +43,7 @@ pub struct WindowHooks {
     pub close_call_window: Box<dyn Fn()>,
     pub show_call_chat: Box<dyn Fn()>,
     pub show_main_window: Box<dyn Fn()>,
+    pub quit: Box<dyn Fn()>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -121,9 +123,10 @@ pub fn hooks<B: UiBackend>(main: &B::Window, host: Host) -> WindowHooks {
             }
         }),
         show_call_window: Box::new(on_main::<B>(main, show::<B>)),
-        close_call_window: Box::new(on_main::<B>(main, close::<B>)),
+        close_call_window: Box::new(on_main::<B>(main, move_to_main::<B>)),
         show_call_chat: Box::new(on_main::<B>(main, show_call_chat::<B>)),
         show_main_window: Box::new(on_main::<B>(main, raise_main::<B>)),
+        quit: Box::new(on_main::<B>(main, quit::<B>)),
     }
 }
 
@@ -132,22 +135,28 @@ fn reports<B: UiBackend>(host: Host) -> bool {
 }
 
 pub fn show<B: UiBackend>(main: &B::Window) {
-    if B::call_window().is_some() {
+    if B::call_window().is_some() || open::<B>(main) {
         raise_other::<B>(main.window(), Raised::Call, main);
-        return;
     }
+}
+
+pub fn takes_the_call<B: UiBackend>(main: &B::Window) -> bool {
+    main.get_int(IntProp::ActiveCall) == 0 || B::call_window().is_some() || open::<B>(main)
+}
+
+fn open<B: UiBackend>(main: &B::Window) -> bool {
     let call = main.get_int(IntProp::ActiveCall);
     if call == 0 {
-        return;
+        return false;
     }
     let Some(window) = B::new_call_window(main, hooks::<B>(main, Host::CallWindow)) else {
-        return;
+        return false;
     };
     install_call_window_events::<B>(&window, main);
     let closing = main.as_weak();
     window.window().on_close_requested(move || {
         if let Some(main) = closing.upgrade() {
-            close::<B>(&main);
+            close_requested::<B>(&main);
         }
         CloseRequestResponse::HideWindow
     });
@@ -156,12 +165,29 @@ pub fn show<B: UiBackend>(main: &B::Window) {
     if let Err(e) = window.show() {
         tracing::warn!("the call window could not open: {e}");
         close::<B>(main);
-        return;
+        return false;
     }
     tracing::debug!(call, "the call moved to its own window");
     main.set_bool(BoolProp::CallWindowed, true);
     main.window().request_redraw();
-    raise_other::<B>(main.window(), Raised::Call, main);
+    true
+}
+
+fn close_requested<B: UiBackend>(main: &B::Window) {
+    if !main.window().is_visible() {
+        tracing::info!("the last window closed, so the call in it ends");
+        if let Some(commands) = commands() {
+            router::leave_call(&commands);
+        }
+    }
+    close::<B>(main);
+}
+
+fn move_to_main<B: UiBackend>(main: &B::Window) {
+    if !main.window().is_visible() {
+        bring_back::<B>(main, None);
+    }
+    close::<B>(main);
 }
 
 pub fn close<B: UiBackend>(main: &B::Window) {
@@ -223,7 +249,7 @@ fn show_call_chat<B: UiBackend>(main: &B::Window) {
 fn raise_main<B: UiBackend>(main: &B::Window) {
     match B::call_window() {
         Some(window) => raise_other::<B>(window.window(), Raised::Main, main),
-        None => raise(main.window(), None),
+        None => bring_back::<B>(main, None),
     }
 }
 
@@ -236,7 +262,7 @@ fn raise_other<B: UiBackend>(asking: &Window, target: Raised, main: &B::Window) 
 
 fn raise_now<B: UiBackend>(target: Raised, token: Option<&str>, main: &B::Window) {
     match target {
-        Raised::Main => raise(main.window(), token),
+        Raised::Main => bring_back::<B>(main, token),
         Raised::Call => {
             if let Some(window) = B::call_window() {
                 raise(window.window(), token);

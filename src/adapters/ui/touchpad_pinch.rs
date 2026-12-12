@@ -76,7 +76,9 @@ struct Pinches {
 pub fn follow<B: UiBackend>(window: &B::Window, videos_shown: bool) {
     let ended = WATCH.with_borrow_mut(|watch| {
         if videos_shown && matches!(watch, Watch::Unopened) {
-            *watch = wayland_display(window.window()).map_or(Watch::Silent, open);
+            *watch = wayland_display(window.window())
+                .or_else(|| B::call_window().and_then(|call| wayland_display(call.window())))
+                .map_or(Watch::Silent, open);
         }
         match watch {
             Watch::Reading(reader) if videos_shown => {

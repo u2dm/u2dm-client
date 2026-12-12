@@ -1,4 +1,5 @@
 pub mod appearance;
+pub mod background;
 pub mod browser;
 pub mod call;
 pub mod handoff;

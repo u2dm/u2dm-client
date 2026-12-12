@@ -3,13 +3,13 @@ use serde::Serialize;
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
     DownloadedMedia, IgnoredPerson, IgnoredUsersView, KeywordRow, NotificationRulesView,
-    SettingsView,
+    SettingsView, StandbyView, WithoutWindow,
 };
 use crate::domain::call::devices::{ByKind, DeviceChoice};
 use crate::domain::settings::quick_reactions::QuickReaction;
 use crate::domain::settings::{
-    Alerts, Appearance, CallPreferences, MediaPreferences, Messaging, ReactionPreferences,
-    RowFilter, Settings,
+    Alerts, Appearance, BackgroundPreferences, CallPreferences, MediaPreferences, Messaging,
+    ReactionPreferences, RowFilter, Settings,
 };
 use crate::domain::shortcut::{ShortcutCommand, ShortcutTable};
 
@@ -21,6 +21,25 @@ pub(super) struct SettingsDto {
     media_cleared: u64,
     rules: RulesDto,
     ignored: IgnoredDto,
+}
+
+#[derive(Serialize)]
+pub(super) struct StandbyDto {
+    without_window: &'static str,
+    offered: bool,
+    denied: bool,
+}
+
+pub(super) const fn standby(source: StandbyView) -> StandbyDto {
+    StandbyDto {
+        without_window: match source.without_window {
+            WithoutWindow::Runs => "runs",
+            WithoutWindow::NeedsWindow => "needs-window",
+            WithoutWindow::Quits => "quits",
+        },
+        offered: source.offered,
+        denied: source.denied,
+    }
 }
 
 #[derive(Serialize)]
@@ -123,6 +142,8 @@ struct SettingsValuesDto {
     auto_load_media: bool,
     play_animations: bool,
     voice_in_a_row: bool,
+    keep_running: bool,
+    start_at_login: bool,
     shortcuts: Vec<ShortcutDto>,
 }
 
@@ -171,6 +192,7 @@ struct SettingsDialogDto {
     layout: &'static str,
     storage: StorageDto,
     clear_failed: bool,
+    start_problem: &'static str,
 }
 
 #[derive(Serialize)]
@@ -235,6 +257,11 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
                 play_animations,
                 voice_in_a_row,
             },
+        background:
+            BackgroundPreferences {
+                keep_running,
+                start_at_login,
+            },
         ref shortcuts,
     } = source.values;
     SettingsDto {
@@ -270,6 +297,8 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
             auto_load_media: auto_load,
             play_animations,
             voice_in_a_row,
+            keep_running,
+            start_at_login,
             shortcuts: shortcut_rows(shortcuts),
         },
         dialog: source.dialog.map(|dialog| SettingsDialogDto {
@@ -278,6 +307,7 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
             layout: names::settings_layout(dialog.layout),
             storage: dialog.storage.into(),
             clear_failed: dialog.clear_failed,
+            start_problem: names::user_message_kind(dialog.start_problem),
         }),
         media_cleared: source.media_cleared,
         rules: (&source.rules).into(),

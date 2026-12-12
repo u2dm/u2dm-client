@@ -20,10 +20,11 @@ pub enum ShortcutCommand {
     Reply,
     Edit,
     FirstUnread,
+    Quit,
 }
 
 impl ShortcutCommand {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::OpenSettings,
         Self::FindRoom,
         Self::ShowShortcuts,
@@ -40,6 +41,7 @@ impl ShortcutCommand {
         Self::Reply,
         Self::Edit,
         Self::FirstUnread,
+        Self::Quit,
     ];
 
     pub const fn default_chord(self) -> KeyChord {
@@ -68,6 +70,7 @@ impl ShortcutCommand {
             Self::Reply => KeyChord::of(Modifiers::NONE, ChordKey::Character('r')),
             Self::Edit => KeyChord::of(Modifiers::NONE, ChordKey::Character('e')),
             Self::FirstUnread => KeyChord::of(Modifiers::SHIFT, ChordKey::Named(NamedKey::PageUp)),
+            Self::Quit => KeyChord::of(Modifiers::CONTROL, ChordKey::Character('q')),
         }
     }
 
@@ -85,7 +88,8 @@ impl ShortcutCommand {
             | Self::PreviousUnreadRoom
             | Self::NextUnreadRoom
             | Self::ToggleMicrophone
-            | Self::ToggleCamera => ShortcutScope::Screen,
+            | Self::ToggleCamera
+            | Self::Quit => ShortcutScope::Screen,
         }
     }
 }

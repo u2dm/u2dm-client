@@ -6,6 +6,7 @@ use crate::adapters::ui::notices::NoticeWords;
 use crate::adapters::ui::present::{avatar_color_index, avatar_initials};
 use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
 use crate::adapters::ui::ringtone::{self, Tone};
+use crate::adapters::ui::standby::show_if_closed;
 use crate::adapters::ui::{audio, video};
 use crate::commands::view::{CallPhase, RingView};
 use crate::ports::media::MediaCache;
@@ -52,6 +53,9 @@ pub(super) fn apply_ring<B: UiBackend>(
         audio::pause(w);
         video::set_playing(w, false);
         ringtone::play(&w.as_weak(), Tone::Incoming);
+    }
+    if next.sounds && !next.desktop {
+        show_if_closed::<B>(w);
     }
     let was_desktop = last.is_some_and(|last| last.desktop && !fresh);
     match (was_desktop, next.desktop) {

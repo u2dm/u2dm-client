@@ -2,7 +2,7 @@ import { Actions } from "./actions.slint";
 import { ModalHost, Placement } from "./components/overlay.slint";
 import { ThemeFollower } from "./components/theme-follower.slint";
 import { TipLayer } from "./components/tip.slint";
-import { CallPanel, CallSize, Overlays, Shell } from "./local.slint";
+import { CallPanel, CallSize, Overlays, QuitKey, Shell } from "./local.slint";
 import { AppStyle, Metrics, Space } from "./theme.slint";
 import { CallView } from "./views.slint";
 import { CallAnnouncer } from "./screens/chat/components/call/call-announcer.slint";
@@ -24,6 +24,9 @@ component CallContent inherits FocusScope {
     focus-on-tab-navigation: false;
 
     capture-key-pressed(event) => {
+        if QuitKey.takes(event) {
+            return accept;
+        }
         let key = CallKeys.of(event);
         if !CallKeys.toggles(key) || Shell.modal-over-nav || !CallView.active {
             return reject;

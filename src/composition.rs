@@ -6,6 +6,8 @@ use tokio::runtime::Handle;
 #[cfg(feature = "matrix")]
 use crate::adapters::appearance;
 #[cfg(feature = "matrix")]
+use crate::adapters::background;
+#[cfg(feature = "matrix")]
 use crate::adapters::browser::DesktopBrowser;
 #[cfg(feature = "matrix")]
 use crate::adapters::call_media;
@@ -25,6 +27,7 @@ use crate::adapters::settings::JsonSettings;
 use crate::adapters::storage::SecureStorage;
 use crate::config::AppConfig;
 use crate::ports::appearance::AppearancePort;
+use crate::ports::background::BackgroundPort;
 use crate::ports::browser::BrowserPort;
 use crate::ports::call::{CallMediaPort, CallVideoPort};
 use crate::ports::handoff::HandoffPort;
@@ -49,6 +52,7 @@ pub struct Backend {
     pub handoff: Arc<dyn HandoffPort>,
     pub appearance: Arc<dyn AppearancePort>,
     pub settings: Arc<dyn SettingsPort>,
+    pub background: Arc<dyn BackgroundPort>,
     pub call_media: Option<Arc<dyn CallMediaPort>>,
     pub call_video: Option<Arc<dyn CallVideoPort>>,
 }
@@ -101,6 +105,7 @@ impl Backend {
             handoff: demo::handoff(),
             appearance: demo::appearance(),
             settings: demo::settings(),
+            background: demo::background(),
             call_media: Some(call_media),
             call_video: Some(call_video),
         }
@@ -128,6 +133,7 @@ impl Backend {
             handoff,
             appearance: appearance::desktop(),
             settings: Arc::new(JsonSettings::new(cfg.settings_file())),
+            background: background::desktop(cfg.autostart_entry()),
             call_media: calls.media,
             call_video: calls.video,
         }

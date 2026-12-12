@@ -50,6 +50,7 @@ use super::session::{EndingSession, SessionController, SuspendedSession};
 use super::settings::SettingsController;
 use super::space_index::SpaceIndex;
 use super::space_leave::SpaceLeave;
+use super::standby::Standby;
 use super::submissions::Submissions;
 use super::task_group::TaskGroup;
 use super::typing::Typing;
@@ -72,6 +73,7 @@ use crate::domain::room_creation::RoomKind;
 use crate::domain::settings::Settings;
 use crate::domain::timeline::FailedSend;
 use crate::domain::user_info::{IgnoreChange, Moderation};
+use crate::ports::background::BackgroundPort;
 use crate::ports::browser::BrowserPort;
 use crate::ports::call::CallMediaPort;
 use crate::ports::matrix::{AuthPort, AuthenticatedSession};
@@ -162,6 +164,7 @@ pub struct AppService {
     encryption: Encryption,
     account: Account,
     settings: SettingsController,
+    standby: Standby,
     media: MediaActions,
     audio: AudioController,
     video: VideoController,
@@ -205,6 +208,7 @@ impl AppService {
         room_logs: Arc<dyn RoomLogPort>,
         call_media: Option<Arc<dyn CallMediaPort>>,
         settings: Arc<dyn SettingsPort>,
+        background: Arc<dyn BackgroundPort>,
         loaded_settings: Settings,
         commands: &CommandSender,
         dir_in_tx: mpsc::UnboundedSender<DirectoryUpdate>,
@@ -220,6 +224,12 @@ impl AppService {
                 Arc::clone(&browser),
             ),
             account: Account::new(Arc::clone(&output), events.clone(), Arc::clone(&browser)),
+            standby: Standby::new(
+                Arc::clone(&output),
+                events.clone(),
+                background,
+                loaded_settings.background,
+            ),
             settings: SettingsController::new(
                 Arc::clone(&output),
                 events.clone(),
@@ -367,6 +377,7 @@ impl AppService {
                 }
             }
             self.sync_call_room();
+            self.standby.follow(self.lifecycle.phase());
         }
     }
 
@@ -890,6 +901,10 @@ impl AppService {
             AppEvent::Encryption(event) => self.handle_encryption(event),
             AppEvent::Account(event) => self.handle_account(event).await,
             AppEvent::Settings(event) => self.handle_settings_event(event),
+            AppEvent::BackgroundAnswered {
+                start_at_login,
+                answer,
+            } => self.settle_background(start_at_login, answer),
             AppEvent::RoomLogGrew => self.room_log.reread(),
         }
     }

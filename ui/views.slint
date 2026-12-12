@@ -19,6 +19,7 @@ import {
     IgnoredPersonEntry,
 } from "./types.slint";
 import { AccountActivity, AccountRule, AccountStep, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, LoginActivity, LoginMethodKind, LoginPhase, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoomDefault, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPeer, VerificationPhase, VerifyOffer } from "./enums.slint";
+import { Metrics } from "./theme.slint";
 
 export global LoginView {
     in property <LoginPhase> step: LoginPhase.loading;
@@ -54,6 +55,8 @@ export global WindowView {
     in property <int> call-answers;
     in property <bool> call-windowed;
     in property <int> call-chat-asks;
+    in property <int> min-width: Metrics.window-min-width / 1px;
+    in property <int> min-height: Metrics.window-min-height / 1px;
 }
 
 export global DirectoryView {
@@ -621,6 +624,11 @@ export global SettingsView {
     in property <bool> desktop-notifications: true;
     in property <bool> hide-message-text;
     in property <bool> notification-sound: true;
+    in property <bool> keep-running: true;
+    in property <bool> start-at-login;
+    in property <bool> background-offered: true;
+    in property <bool> background-denied;
+    in property <UserMessageKind> start-problem: UserMessageKind.none;
     in property <bool> ringtone: true;
     in property <bool> join-leave-sounds: true;
     in property <bool> remember-devices: true;

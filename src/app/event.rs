@@ -33,6 +33,7 @@ use crate::domain::timeline::{
 };
 use crate::domain::verification::VerificationEvent;
 use crate::error::AppError;
+use crate::ports::background::{BackgroundGrant, BackgroundRefusal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ActionOutcome {
@@ -139,6 +140,10 @@ pub(super) enum AppEvent {
     Encryption(EncryptionEvent),
     Account(AccountEvent),
     Settings(SettingsEvent),
+    BackgroundAnswered {
+        start_at_login: bool,
+        answer: Result<BackgroundGrant, BackgroundRefusal>,
+    },
     RoomLogGrew,
 }
 
@@ -186,6 +191,7 @@ impl AppEvent {
             Self::Encryption(event) => event.label(),
             Self::Account(event) => event.label(),
             Self::Settings(event) => event.label(),
+            Self::BackgroundAnswered { .. } => "BackgroundAnswered",
             Self::RoomLogGrew => "RoomLogGrew",
         }
     }

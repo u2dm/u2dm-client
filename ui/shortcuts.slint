@@ -17,6 +17,7 @@ export global Shortcuts {
     in property <ShortcutBinding> reply;
     in property <ShortcutBinding> edit;
     in property <ShortcutBinding> first-unread;
+    in property <ShortcutBinding> quit;
 
     public pure function matches(event: KeyEvent, binding: ShortcutBinding) -> bool {
         return binding.on && root.presses(event, binding.keys);

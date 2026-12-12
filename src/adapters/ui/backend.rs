@@ -5,7 +5,7 @@ mod queries;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use slint::{CloseRequestResponse, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use tokio::sync::{OwnedSemaphorePermit, mpsc, watch};
 
 pub(super) use self::art::{apply_pack_art, apply_pack_avatar};
@@ -16,7 +16,6 @@ pub(super) use self::queries::{
     newest_message_row, recent_speakers, row_of_key, row_of_message, selected_room_key,
     shown_room_log_text, unread_below,
 };
-use super::call_video;
 use super::call_video::Host;
 use super::call_window::{self, WindowHooks};
 use super::clock::install_clock_invalidation;
@@ -51,6 +50,7 @@ use super::session::begin_session;
 use super::splice_model::SpliceModel;
 use super::spoilers::mark_row;
 use super::window_events::install_window_events;
+use super::{call_video, standby};
 use crate::commands::effects::Effect;
 use crate::commands::view::AppViewState;
 use crate::config::APP_ID;
@@ -150,10 +150,6 @@ pub fn spawn_event_handler<B: UiBackend>(
     begin_session::<B>(window);
     call_video::install(call_video);
     B::bind_window_hooks(window, call_window::hooks::<B>(window, Host::Main));
-    window.window().on_close_requested(|| {
-        call_window::dismiss::<B>();
-        CloseRequestResponse::HideWindow
-    });
     let previewing = window.as_weak();
     B::bind_call_preview_seen(window, move |feed, width, height, shown| {
         if let Some(window) = previewing.upgrade() {
@@ -161,7 +157,7 @@ pub fn spawn_event_handler<B: UiBackend>(
         }
     });
     follow_activations::<B>(window, notifier.as_ref());
-    follow_handoffs::<B>(window, handoff);
+    standby::install::<B>(window, follow_handoffs::<B>(window, handoff));
 
     install_render_hooks::<B>(window.as_weak());
     install_clock_invalidation::<B>(window, Arc::clone(&media_cache));

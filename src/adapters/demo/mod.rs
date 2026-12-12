@@ -1,6 +1,7 @@
 mod account;
 mod attachments;
 pub mod audio;
+mod background;
 mod browser;
 mod call_devices;
 mod call_media;
@@ -56,6 +57,7 @@ use std::sync::Arc;
 
 use super::ui::SlintUiAdapter;
 use crate::ports::appearance::AppearancePort;
+use crate::ports::background::BackgroundPort;
 use crate::ports::browser::BrowserPort;
 use crate::ports::call::{CallMediaPort, CallVideoPort};
 use crate::ports::handoff::HandoffPort;
@@ -121,6 +123,10 @@ pub fn appearance() -> Arc<dyn AppearancePort> {
 
 pub fn settings() -> Arc<dyn SettingsPort> {
     settings::port()
+}
+
+pub fn background() -> Arc<dyn BackgroundPort> {
+    background::port()
 }
 
 pub fn handoff_socket() -> Option<PathBuf> {

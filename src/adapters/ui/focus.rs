@@ -55,15 +55,23 @@ fn follow_modality(write: impl Fn(bool)) -> impl FnMut(&WindowEvent) {
     }
 }
 
-pub fn focus_mirror<B: UiBackend>(window: &B::Window) -> impl FnMut(&Window) + use<B> {
+thread_local! {
+    static MIRRORED_FOCUS: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+pub fn lose_focus(window: &impl UiProps) {
+    MIRRORED_FOCUS.set(Some(false));
+    window.set_bool(BoolProp::WindowFocused, false);
+}
+
+pub fn focus_mirror<B: UiBackend>(window: &B::Window) -> impl Fn(&Window) + use<B> {
     let weak = window.as_weak();
-    let mirrored = Cell::new(None);
     move |slint_window: &Window| {
         let focused = slint_window.with_winit_window(WinitWindow::has_focus);
-        if focused != mirrored.get()
+        if focused != MIRRORED_FOCUS.get()
             && let (Some(focused), Some(window)) = (focused, weak.upgrade())
         {
-            mirrored.set(Some(focused));
+            MIRRORED_FOCUS.set(Some(focused));
             tracing::debug!(focused, "the window's focus changed");
             window.set_bool(BoolProp::WindowFocused, focused);
             if focused {

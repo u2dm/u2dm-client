@@ -13,9 +13,11 @@ use std::sync::Arc;
 
 use names::{callback, focus_keeper, notification_text, shortcuts, window_props};
 use slint::ModelRc;
+#[cfg(feature = "demo")]
+use slint_interpreter::ComponentHandle;
 use slint_interpreter::{
-    Compiler, ComponentDefinition, ComponentHandle, ComponentInstance, Diagnostic, DiagnosticLevel,
-    SharedString, Value,
+    Compiler, ComponentDefinition, ComponentInstance, Diagnostic, DiagnosticLevel, SharedString,
+    Value,
 };
 use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, watch};
@@ -35,8 +37,10 @@ use super::notices::NoticeWords;
 use super::props::{BoolProp, UiProps};
 use super::schema::model_props;
 use super::session::active_models;
+use super::standby::{self, Opening};
 use super::{about, motion, reduce};
 use crate::commands::effects::Effect;
+use crate::commands::ui::WindowAttention;
 use crate::commands::view::AppViewState;
 use crate::domain::settings::Settings;
 use crate::error::{AppError, Result};
@@ -344,8 +348,12 @@ impl SlintUiAdapter {
         reduce::seed_settings(&self.instance, settings);
     }
 
-    pub fn run(&self) -> Result<()> {
-        self.instance.run()?;
+    pub fn quitter(&self) -> impl Fn() + Send + 'static {
+        standby::quitter::<InterpretedBackend>(&self.instance)
+    }
+
+    pub fn run(&self, opening: Opening, attention: &watch::Sender<WindowAttention>) -> Result<()> {
+        standby::run::<InterpretedBackend>(&self.instance, opening, attention)?;
         Ok(())
     }
 

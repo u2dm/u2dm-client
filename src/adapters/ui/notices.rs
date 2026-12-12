@@ -4,11 +4,11 @@ use slint::winit_030::WinitWindowAccessor;
 use slint::winit_030::winit::window::UserAttentionType;
 use slint::{ComponentHandle, Window};
 
-use super::activation::raise;
 use super::backend::{UiBackend, in_event_loop};
 use super::dto::preview_line;
 use super::present::{ServiceKind, service_kind, service_target};
 use super::props::{IntProp, StringProp, UiProps};
+use super::standby::bring_back;
 use crate::commands::view::{AppViewState, NotificationsView, ShownNotice};
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::MessagePreviewKind;
@@ -154,7 +154,7 @@ fn decline_from_notification(window: &impl UiProps, activation: &NoticeActivatio
 
 fn open_from_notification<B: UiBackend>(window: &B::Window, activation: &NoticeActivation) {
     tracing::debug!(room_id = %activation.key, token = activation.token.is_some(), "a notification was clicked");
-    raise(window.window(), activation.token.as_deref());
+    bring_back::<B>(window, activation.token.as_deref());
     window.set_text(StringProp::NotificationRoom, activation.key.as_ref());
     window.bump(IntProp::NotificationOpens);
     window.window().request_redraw();

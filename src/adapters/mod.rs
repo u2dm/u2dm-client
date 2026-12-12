@@ -1,5 +1,7 @@
 #[cfg(feature = "matrix")]
 pub mod appearance;
+#[cfg(feature = "matrix")]
+pub mod background;
 pub mod body_emoji;
 #[cfg(feature = "matrix")]
 pub mod browser;
@@ -25,5 +27,6 @@ pub mod room_log;
 pub mod settings;
 #[cfg(feature = "matrix")]
 pub mod storage;
+pub mod termination;
 pub mod ui;
 pub mod video;

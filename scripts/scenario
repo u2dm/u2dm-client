@@ -199,6 +199,10 @@ scenario_env() {
     notifications)   echo 'U2DM_DEMO_NOTIFY=all U2DM_DEMO_WINDOW=900x760' ;;
     notifications-focused) echo 'U2DM_DEMO_NOTIFY=group,dm,mention U2DM_DEMO_WINDOW=900x760' ;;
     notifications-burst) echo 'U2DM_DEMO_NOTIFY=burst U2DM_DEMO_WINDOW=900x760' ;;
+    background-close) echo 'U2DM_DEMO_NOTIFY=dm,mention U2DM_DEMO_WINDOW=900x760' ;;
+    background-call) echo 'U2DM_DEMO_CALLS=active,cameras U2DM_DEMO_WINDOW=900x760' ;;
+    background-not-installed) echo 'U2DM_DEMO_BACKGROUND=not-installed,slow U2DM_DEMO_WINDOW=900x760' ;;
+    background-not-allowed) echo 'U2DM_DEMO_BACKGROUND=sandboxed,denied U2DM_DEMO_WINDOW=900x760' ;;
     *) return 1 ;;
   esac
 }
@@ -1235,6 +1239,26 @@ scenario_steps() {
       echo 'sleep 8'
       echo '{"op":"set_setting","name":"desktop-notifications","value":"false"}'
       echo 'sleep 2' ;;
+    background-close)
+      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
+      echo 'sleep 1'
+      echo '{"op":"close_window"}'
+      echo 'sleep 5'
+      echo '{"op":"click_notification","room_id":"!priya:demo.local"}'
+      echo 'sleep 1' ;;
+    background-call)
+      echo '{"op":"join_call","room_id":"!design:demo.local"}'
+      echo 'sleep 4'
+      echo '{"op":"close_window"}'
+      echo 'sleep 1' ;;
+    background-not-installed)
+      echo '{"op":"open_settings","page":"notifications"}'
+      echo 'sleep 1'
+      echo '{"op":"set_setting","name":"start-at-login","value":"true"}'
+      echo 'sleep 3' ;;
+    background-not-allowed)
+      echo '{"op":"open_settings","page":"notifications"}'
+      echo 'sleep 1' ;;
     settings-presence)
       echo '{"op":"select_room","room_id":"!rust:demo.local"}'
       echo 'sleep 2'
@@ -1560,6 +1584,10 @@ scenario_note() {
     notifications)   echo 'with the window unfocused, every scripted arrival notifies except the muted room; !rust is read elsewhere and withdrawn, Leo'"'"'s invite notifies, and a click on Priya'"'"'s opens her chat (notifications, directory.attention, title)' ;;
     notifications-focused) echo 'the window keeps focus: arrivals light their rooms and the title count, but nothing notifies (notifications, directory.attention)' ;;
     notifications-burst) echo 'three messages in !rust a second apart: one notification, replaced twice (notifications)' ;;
+    background-close) echo 'the window is closed on !rust and U2DM keeps running: two messages notify meanwhile, and clicking Priya'"'"'s notice brings the window back on their room (timeline.window, state.standby.without_window runs, notifications)' ;;
+    background-call) echo 'closing the window during a call moves the call to a window of its own, the main window hidden (timeline.window.visible false, timeline.call.window true)' ;;
+    background-not-installed) echo 'Start when you log in turns on, the portal answers 1.5s later that it knows no desktop entry, and the switch goes back with the reason under it (settings.values.start_at_login, settings.dialog.start_problem; the shot)' ;;
+    background-not-allowed) echo 'a sandboxed run the desktop does not let run in the background: the Notifications page says so and closing the window would quit (standby.denied, without_window quits; the shot)' ;;
   esac
 }
 
@@ -1603,6 +1631,7 @@ names() {
     call-portrait call-camera-toggles call-devices call-headset-unplugs call-webcam-unplugs \
     call-unreceived call-unreceived-media call-poor-connection call-connection-lost call-reactions \
     notifications notifications-focused notifications-burst \
+    background-close background-call background-not-installed background-not-allowed \
     encryption-unverified encryption-recovery-key encryption-new-account encryption-setup-refused \
     encryption-recovery-cue \
     identity-reset identity-reset-oauth room-keys \

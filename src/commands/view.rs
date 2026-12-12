@@ -31,7 +31,8 @@ pub(crate) use self::security::{
 };
 pub(crate) use self::settings::{
     AccountRule, DownloadedMedia, IgnoredPerson, IgnoredUsersView, KeywordRow,
-    NotificationRulesView, SettingsDialog, SettingsLayout, SettingsPage, SettingsView,
+    NotificationRulesView, SettingsDialog, SettingsLayout, SettingsPage, SettingsView, StandbyView,
+    WithoutWindow,
 };
 use super::messages::{UserMessage, UserMessageKind};
 use super::ui::Draft;
@@ -84,6 +85,7 @@ pub struct AppViewState {
     pub encryption: EncryptionView,
     pub account: AccountView,
     pub settings: SettingsView,
+    pub standby: StandbyView,
     pub logout: LogoutView,
     pub toast: Toast,
     pub message_link: CopiedLink,

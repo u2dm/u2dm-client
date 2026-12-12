@@ -161,6 +161,7 @@ pub(super) fn bind_hooks(window: &ComponentInstance, hooks: WindowHooks) -> Resu
         close_call_window,
         show_call_chat,
         show_main_window,
+        quit,
     } = hooks;
     bind_void(window, callback::CALL_TILE_SEEN, move |args| {
         let (feed, width, height, shown) = seen_args(args);
@@ -184,7 +185,8 @@ pub(super) fn bind_hooks(window: &ComponentInstance, hooks: WindowHooks) -> Resu
     bind_void(window, callback::SHOW_CALL_CHAT, move |_| show_call_chat())?;
     bind_void(window, callback::SHOW_MAIN_WINDOW, move |_| {
         show_main_window();
-    })
+    })?;
+    bind_void(window, callback::QUIT, move |_| quit())
 }
 
 impl SlintUiAdapter {

@@ -546,6 +546,10 @@ macro_rules! bool_props {
         SettingsVoiceInARow SettingsView "SettingsView" "voice-in-a-row" set_voice_in_a_row get_voice_in_a_row;
         SettingsJoinsAndLeaves SettingsView "SettingsView" "joins-and-leaves" set_joins_and_leaves get_joins_and_leaves;
         SettingsProfileChanges SettingsView "SettingsView" "profile-changes" set_profile_changes get_profile_changes;
+        SettingsKeepRunning SettingsView "SettingsView" "keep-running" set_keep_running get_keep_running;
+        SettingsStartAtLogin SettingsView "SettingsView" "start-at-login" set_start_at_login get_start_at_login;
+        BackgroundOffered SettingsView "SettingsView" "background-offered" set_background_offered get_background_offered;
+        BackgroundDenied SettingsView "SettingsView" "background-denied" set_background_denied get_background_denied;
         SettingsQuickReactionsCustom SettingsView "SettingsView" "quick-reactions-custom" set_quick_reactions_custom get_quick_reactions_custom;
         AboutCalls AboutView "AboutView" "calls" set_calls get_calls;
         AboutVideo AboutView "AboutView" "video" set_video get_video;
@@ -714,6 +718,8 @@ macro_rules! int_props {
         CallDeclines WindowView "WindowView" "call-declines" set_call_declines get_call_declines;
         CallAnswers WindowView "WindowView" "call-answers" set_call_answers get_call_answers;
         CallChatAsks WindowView "WindowView" "call-chat-asks" set_call_chat_asks get_call_chat_asks;
+        WindowMinWidth WindowView "WindowView" "min-width" set_min_width get_min_width;
+        WindowMinHeight WindowView "WindowView" "min-height" set_min_height get_min_height;
         PresencePartnerMinutes PresenceView "PresenceView" "partner-minutes" set_partner_minutes get_partner_minutes;
         PresencePersonMinutes PresenceView "PresenceView" "person-minutes" set_person_minutes get_person_minutes;
         SwipeTravel WindowView "WindowView" "swipe-travel" set_swipe_travel get_swipe_travel;
@@ -790,6 +796,8 @@ macro_rules! enum_props {
             SettingsView "SettingsView" "page" set_page get_page;
         DownloadedMedia set_downloaded_media(DownloadedMedia)
             SettingsView "SettingsView" "downloaded-media" set_downloaded_media get_downloaded_media;
+        StartProblem set_start_problem(UserMessageKind)
+            SettingsView "SettingsView" "start-problem" set_start_problem get_start_problem;
         AccountRule set_account_rule(AccountRule)
             SettingsView "SettingsView" "account-rule" set_account_rule get_account_rule;
         DirectDefault set_direct_default(RoomDefault)
@@ -971,6 +979,7 @@ macro_rules! shortcut_props {
         Reply              set_reply                get_reply                "reply";
         Edit               set_edit                 get_edit                 "edit";
         FirstUnread        set_first_unread         get_first_unread         "first-unread";
+        Quit               set_quit                 get_quit                 "quit";
     } };
 }
 pub(crate) use shortcut_props;
@@ -1433,6 +1442,10 @@ macro_rules! user_message_kinds {
         SettingsNotSaved          SettingsNotSaved        "settings-not-saved";
         DownloadedMediaNotCleared DownloadedMediaNotCleared "downloaded-media-not-cleared";
         NotificationRulesNotChanged NotificationRulesNotChanged "notification-rules-not-changed";
+        BackgroundNotAllowed      BackgroundNotAllowed    "background-not-allowed";
+        StartAtLoginNoPortal      StartAtLoginNoPortal    "start-at-login-no-portal";
+        StartAtLoginNotInstalled  StartAtLoginNotInstalled "start-at-login-not-installed";
+        StartAtLoginFailed        StartAtLoginFailed      "start-at-login-failed";
         IdentityResetFailed       IdentityResetFailed     "identity-reset-failed";
         EncryptionSetupFailed     EncryptionSetupFailed   "encryption-setup-failed";
         KeyExportFailed           KeyExportFailed         "key-export-failed";
@@ -1897,6 +1910,7 @@ macro_rules! shortcut_commands {
         Reply              Reply              "reply";
         Edit               Edit               "edit";
         FirstUnread        FirstUnread        "first-unread";
+        Quit               Quit               "quit";
     } };
 }
 pub(crate) use shortcut_commands;
@@ -2027,6 +2041,8 @@ macro_rules! setting_flags {
         VoiceInARow VoiceInARow "voice-in-a-row";
         JoinsAndLeaves JoinsAndLeaves "joins-and-leaves";
         ProfileChanges ProfileChanges "profile-changes";
+        KeepRunning KeepRunning "keep-running";
+        StartAtLogin StartAtLogin "start-at-login";
     } };
 }
 pub(crate) use setting_flags;

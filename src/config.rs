@@ -5,8 +5,10 @@ use directories::ProjectDirs;
 use crate::error::{AppError, Result};
 
 pub const APP_ID: &str = "chat.u2dm.Client";
+pub const START_IN_BACKGROUND: &str = "--background";
 
 const SETTINGS_FILE: &str = "settings.json";
+const AUTOSTART_DIR: &str = "autostart";
 
 #[allow(clippy::struct_field_names)]
 pub struct AppConfig {
@@ -28,5 +30,11 @@ impl AppConfig {
 
     pub fn settings_file(&self) -> PathBuf {
         self.config_dir.join(SETTINGS_FILE)
+    }
+
+    pub fn autostart_entry(&self) -> PathBuf {
+        self.config_dir
+            .with_file_name(AUTOSTART_DIR)
+            .join(format!("{APP_ID}.desktop"))
     }
 }

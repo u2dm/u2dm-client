@@ -40,6 +40,7 @@ use super::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
 use super::reconcile::RoomListing;
 use super::rows::{NO_ROW, row_index};
 use super::session::{begin_session, from_snapshot, with_session};
+use super::standby::apply_standby;
 use super::{call_window, emote, sending};
 use crate::commands::effects::Effect;
 use crate::commands::messages::UserMessageKind;
@@ -313,6 +314,7 @@ fn apply_snapshot<B: UiBackend>(
         encryption,
         account,
         settings,
+        standby,
         logout,
         toast,
         message_link,
@@ -382,6 +384,7 @@ fn apply_snapshot<B: UiBackend>(
     apply_notification_rules::<B>(w, last.map(|l| &l.settings.rules), &settings.rules, ctx);
     apply_ignored_users::<B>(w, last.map(|l| &l.settings.ignored), &settings.ignored, ctx);
     apply_logout(w, last.map(|l| &l.logout), logout);
+    apply_standby::<B>(w, last.map(|l| l.standby), *standby);
     apply_toast(w, last.map(|l| &l.toast), toast);
     apply_copied_links(w, last, message_link, room_link);
     if last.is_none_or(|l| l.source != *source) {

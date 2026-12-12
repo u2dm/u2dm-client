@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::Serialize;
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalSize, Model};
 use tokio::sync::oneshot;
 
@@ -75,7 +76,15 @@ pub struct RoomLogDump {
 }
 
 #[derive(Serialize)]
+pub struct WindowDump {
+    pub visible: bool,
+    pub focused: bool,
+    pub active: bool,
+}
+
+#[derive(Serialize)]
 pub struct TimelineDump {
+    pub window: WindowDump,
     pub selected_room_id: String,
     pub selected_room_name: String,
     pub selected_room_encrypted: bool,
@@ -117,6 +126,7 @@ pub enum Poke {
     SwipeTravel(i32),
     TouchpadPinch(i32),
     ContextPress,
+    CloseWindow,
     CloseCallWindow,
 }
 
@@ -172,6 +182,7 @@ fn apply_poke<B: UiBackend>(window: &B::Window, poke: Poke) {
         Poke::SwipeTravel(px) => window.set_int(IntProp::SwipeTravel, px),
         Poke::TouchpadPinch(permille) => touchpad_pinch::publish::<B>(window, permille),
         Poke::ContextPress => context_press::announce(window),
+        Poke::CloseWindow => window.window().dispatch_event(WindowEvent::CloseRequested),
         Poke::CloseCallWindow => call_window::request_close::<B>(),
     }
 }
@@ -185,6 +196,11 @@ fn collect<B: UiBackend>(window: &B::Window) -> TimelineDump {
             .collect()
     });
     TimelineDump {
+        window: WindowDump {
+            visible: window.window().is_visible(),
+            focused: window.get_bool(BoolProp::WindowFocused),
+            active: window.get_bool(BoolProp::WindowActive),
+        },
         selected_room_id: window.get_string(StringProp::SelectedRoomId).to_string(),
         selected_room_name: window.get_string(StringProp::SelectedRoomName).to_string(),
         selected_room_encrypted: window.get_bool(BoolProp::SelectedRoomEncrypted),

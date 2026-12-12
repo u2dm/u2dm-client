@@ -23,7 +23,7 @@ use crate::domain::media::MediaUsage;
 use crate::domain::member_name::MemberName;
 use crate::domain::server_rules::ServerRules;
 use crate::domain::settings::quick_reactions::QuickReactionChange;
-use crate::domain::settings::{SettingChange, Settings};
+use crate::domain::settings::{SettingChange, SettingFlag, Settings};
 use crate::domain::shortcut::ShortcutChange;
 use crate::domain::user_info::UserId;
 use crate::ports::matrix::{MediaPort, ServerRulesPort, UserInfoPort};
@@ -123,7 +123,7 @@ impl SettingsController {
         let left = (!dialog.listing).then_some(dialog.page);
         dialog.page = page;
         dialog.listing = false;
-        dialog.clear_failed = false;
+        dialog.forget_failures();
         self.last_page = page;
         if let Some(left) = left {
             self.leave(left);
@@ -142,7 +142,7 @@ impl SettingsController {
         };
         tracing::debug!("showing the list of settings pages");
         dialog.listing = true;
-        dialog.clear_failed = false;
+        dialog.forget_failures();
         let left = dialog.page;
         self.leave(left);
         self.publish();
@@ -355,7 +355,29 @@ impl SettingsController {
             return;
         }
         tracing::info!(?change, "a setting changed");
+        if matches!(change, SettingChange::Flag(SettingFlag::StartAtLogin, _))
+            && let Some(dialog) = self.dialog.as_mut()
+        {
+            dialog.start_problem = UserMessageKind::None;
+        }
         self.save_and_publish();
+    }
+
+    pub(super) fn start_stays(&mut self, starts_at_login: bool, why: UserMessageKind) {
+        self.change(SettingChange::Flag(
+            SettingFlag::StartAtLogin,
+            starts_at_login,
+        ));
+        let showing = self
+            .dialog
+            .as_mut()
+            .filter(|dialog| dialog.shows(SettingsPage::Notifications));
+        if let Some(dialog) = showing {
+            dialog.start_problem = why;
+        } else {
+            show_toast(self.output.as_ref(), Toast::Error(UserMessage::new(why)));
+        }
+        self.publish();
     }
 
     pub(super) fn change_quick_reactions(&mut self, change: &QuickReactionChange) {

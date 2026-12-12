@@ -2,17 +2,20 @@ use std::sync::Arc;
 
 use slint::ComponentHandle;
 
-use super::activation::raise;
 use super::backend::{UiBackend, in_event_loop};
 use super::props::{IntProp, StringProp, UiProps};
-use crate::ports::handoff::{Handoff, HandoffPort};
+use super::standby::bring_back;
+use crate::ports::handoff::{Handoff, HandoffPort, HandoffReach};
 
-pub fn follow_handoffs<B: UiBackend>(window: &B::Window, handoff: &dyn HandoffPort) {
+pub fn follow_handoffs<B: UiBackend>(
+    window: &B::Window,
+    handoff: &dyn HandoffPort,
+) -> HandoffReach {
     handoff.on_handoff(Arc::new(in_event_loop::<B, Handoff>(
         window,
         "a hand-off",
         |window, handoff| take_handoff::<B>(window, &handoff),
-    )));
+    )))
 }
 
 fn take_handoff<B: UiBackend>(window: &B::Window, handoff: &Handoff) {
@@ -21,7 +24,7 @@ fn take_handoff<B: UiBackend>(window: &B::Window, handoff: &Handoff) {
         token = handoff.token.is_some(),
         "another launch handed over to this one"
     );
-    raise(window.window(), handoff.token.as_deref());
+    bring_back::<B>(window, handoff.token.as_deref());
     let Some(link) = handoff.link.as_deref() else {
         return;
     };

@@ -69,6 +69,7 @@ impl fmt::Display for Driven {
             Self::Poke(Poke::TouchpadPinch(permille)) => write!(f, "TouchpadPinch({permille}‰)"),
             Self::HandOff(handoff) => write!(f, "HandOff(link: {})", handoff.link.is_some()),
             Self::Poke(Poke::ContextPress) => f.write_str("ContextPress"),
+            Self::Poke(Poke::CloseWindow) => f.write_str("CloseWindow"),
             Self::Poke(Poke::CloseCallWindow) => f.write_str("CloseCallWindow"),
             Self::NotificationClick { room_id, .. } => write!(f, "ClickNotification({room_id})"),
         }
@@ -636,6 +637,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             return Ok(Driven::Poke(Poke::TouchpadPinch(permille)));
         }
         ProbeCommand::ContextPress => return Ok(Driven::Poke(Poke::ContextPress)),
+        ProbeCommand::CloseWindow => return Ok(Driven::Poke(Poke::CloseWindow)),
         ProbeCommand::CloseCallWindow => return Ok(Driven::Poke(Poke::CloseCallWindow)),
         ProbeCommand::ClickNotification {
             room_id,

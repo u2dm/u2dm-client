@@ -1,5 +1,5 @@
 import { Palette, ScrollView } from "std-widgets.slint";
-import { FocusKeeper, Overlays } from "../local.slint";
+import { FocusKeeper, Overlays, QuitKey } from "../local.slint";
 import { AppStyle, Fonts, Motion, Opacity, Radius, Size, Space, Weight } from "../theme.slint";
 
 export global Placement {
@@ -178,7 +178,7 @@ export component ModalHost inherits Rectangle {
                 root.dismissed();
                 return accept;
             }
-            return reject;
+            return QuitKey.takes(event) ? EventResult.accept : EventResult.reject;
         }
         key-pressed(event) => {
             if !root.keeps-tab || !self.has-focus

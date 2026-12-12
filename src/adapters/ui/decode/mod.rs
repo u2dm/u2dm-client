@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use animation::AnimationState;
 pub use animation::{
-    advance_animations, is_animatable, load_thumbnail, set_animation_tick, set_animations_paused,
+    advance_animations, hold_animations, is_animatable, load_thumbnail, set_animation_tick,
+    set_animations_paused,
 };
 use cache::ImageCache;
 pub use cache::{

@@ -142,6 +142,11 @@ export component NotificationsPage inherits VerticalLayout {
     property <bool> muted: SettingsView.account-rule == AccountRule.off;
     property <string> needs-shown: @tr("Turn on Show notifications to change this");
     property <string> needs-account: @tr("Notifications are off for this account");
+    property <bool> background-offered: SettingsView.background-offered;
+    property <string> not-offered: @tr("U2DM cannot run in the background on this system");
+    property <UserMessageKind> background-problem: SettingsView.background-denied
+        ? UserMessageKind.background-not-allowed
+        : SettingsView.start-problem;
 
     pure function default-index(mode: RoomDefault) -> int {
         return mode == RoomDefault.mentions-and-keywords ? 1 : 0;
@@ -189,6 +194,42 @@ export component NotificationsPage inherits VerticalLayout {
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.notification-sound, on: on });
             }
+        }
+    }
+
+    VerticalLayout {
+        spacing: Space.md;
+
+        SettingsGroup {
+            label: @tr("IN THE BACKGROUND");
+
+            SwitchRow {
+                key: SettingKey.keep-running;
+                text: SettingsWords.label(SettingKey.keep-running);
+                detail: root.background-offered ? SettingsWords.detail(SettingKey.keep-running) : root.not-offered;
+                enabled: root.background-offered;
+                on: root.background-offered && SettingsView.keep-running;
+                toggled(on) => {
+                    Actions.set-setting-flag({ setting: SettingFlag.keep-running, on: on });
+                }
+            }
+
+            SwitchRow {
+                key: SettingKey.start-at-login;
+                text: SettingsWords.label(SettingKey.start-at-login);
+                detail: root.background-offered
+                    ? SettingsWords.start-at-login-detail(SettingsView.keep-running)
+                    : root.not-offered;
+                enabled: root.background-offered;
+                on: root.background-offered && SettingsView.start-at-login;
+                toggled(on) => {
+                    Actions.set-setting-flag({ setting: SettingFlag.start-at-login, on: on });
+                }
+            }
+        }
+
+        if root.background-problem != UserMessageKind.none: ErrorBanner {
+            messages: [{ kind: root.background-problem, detail: "" }];
         }
     }
 

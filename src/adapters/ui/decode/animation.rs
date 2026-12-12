@@ -46,6 +46,7 @@ thread_local! {
     static ANIMATION_TIMER: Timer = Timer::default();
     static ANIMATION_TICK_FN: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static ANIMATIONS_PAUSED: Cell<bool> = const { Cell::new(false) };
+    static ANIMATIONS_HELD: Cell<bool> = const { Cell::new(false) };
 }
 
 #[derive(Default)]
@@ -392,6 +393,11 @@ pub fn set_animations_paused(paused: bool) {
     if paused && !was_paused && slint::invoke_from_event_loop(on_deadline).is_err() {
         on_deadline();
     }
+}
+
+pub fn hold_animations(held: bool) {
+    ANIMATIONS_HELD.set(held);
+    reschedule();
 }
 
 fn animation_limits() -> image::Limits {
@@ -762,6 +768,9 @@ pub fn advance_animations(place_frame: &mut dyn FnMut(&MediaSlot, usize, Image) 
 }
 
 fn next_deadline() -> Option<Instant> {
+    if ANIMATIONS_HELD.get() {
+        return None;
+    }
     with_animations(|state| state.playbacks.values().filter_map(Playback::due_at).min())
 }
 

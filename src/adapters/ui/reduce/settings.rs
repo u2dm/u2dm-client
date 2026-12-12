@@ -11,13 +11,14 @@ use crate::adapters::ui::present::{message_sent_at_label, message_timestamp_labe
 use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
 use crate::adapters::ui::reconcile::{RowTime, restamp_rows};
 use crate::adapters::ui::shortcuts::use_shortcuts;
+use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
     AppViewState, DownloadedMedia, IgnoredUsersView, NotificationRulesView, SettingsPage,
     SettingsView,
 };
 use crate::domain::settings::{
-    Alerts, Appearance, CallPreferences, MediaPreferences, Messaging, ReactionPreferences,
-    RowFilter, Settings,
+    Alerts, Appearance, BackgroundPreferences, CallPreferences, MediaPreferences, Messaging,
+    ReactionPreferences, RowFilter, Settings,
 };
 use crate::domain::shortcut::ShortcutTable;
 use crate::util::{format_bytes, saturating_i32};
@@ -57,6 +58,7 @@ pub(super) fn apply_settings<W: UiProps>(w: &W, last: Option<&SettingsView>, vie
         BoolProp::SettingsMediaClearFailed,
         dialog.is_some_and(|dialog| dialog.clear_failed),
     );
+    w.set_start_problem(dialog.map_or(UserMessageKind::None, |dialog| dialog.start_problem));
     apply_storage(
         w,
         dialog.map_or(DownloadedMedia::default(), |dialog| dialog.storage),
@@ -218,6 +220,11 @@ fn apply_values<W: UiProps>(w: &W, values: &Settings) {
                 play_animations,
                 voice_in_a_row,
             },
+        background:
+            BackgroundPreferences {
+                keep_running,
+                start_at_login,
+            },
         ref shortcuts,
     } = *values;
     w.set_appearance_theme(theme);
@@ -251,6 +258,8 @@ fn apply_values<W: UiProps>(w: &W, values: &Settings) {
     w.set_bool(BoolProp::SettingsAutoLoadMedia, auto_load);
     w.set_bool(BoolProp::SettingsPlayAnimations, play_animations);
     w.set_bool(BoolProp::SettingsVoiceInARow, voice_in_a_row);
+    w.set_bool(BoolProp::SettingsKeepRunning, keep_running);
+    w.set_bool(BoolProp::SettingsStartAtLogin, start_at_login);
     w.set_int(
         IntProp::ShortcutsCustom,
         saturating_i32(shortcuts.custom_count()),

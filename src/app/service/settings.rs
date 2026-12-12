@@ -6,6 +6,7 @@ use crate::domain::settings::{
     Appearance, MediaPreferences, Messaging, ReactionPreferences, Settings,
 };
 use crate::domain::user_info::IgnoreChange;
+use crate::ports::background::{BackgroundGrant, BackgroundRefusal};
 
 impl AppService {
     pub(super) fn spread_settings(&mut self) {
@@ -38,6 +39,7 @@ impl AppService {
                     play_animations: _,
                     voice_in_a_row,
                 },
+            background,
             shortcuts: _,
         } = *self.settings.values();
         self.active_timeline.set_receipts(receipts);
@@ -49,6 +51,7 @@ impl AppService {
         self.calls.set_preferences(calls);
         self.active_timeline.set_row_filter(timeline);
         self.audio.set_in_a_row(voice_in_a_row);
+        self.standby.set_preferences(background);
         self.tell_session_media_loading();
     }
 
@@ -112,6 +115,18 @@ impl AppService {
                     self.active_timeline.recheck_media();
                 }
             }
+        }
+    }
+
+    pub(super) fn settle_background(
+        &mut self,
+        asked: bool,
+        answer: Result<BackgroundGrant, BackgroundRefusal>,
+    ) {
+        if let Some(unchanged) = self.standby.answered(asked, answer) {
+            self.settings
+                .start_stays(unchanged.starts_at_login, unchanged.why);
+            self.spread_settings();
         }
     }
 

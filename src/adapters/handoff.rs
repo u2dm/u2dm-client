@@ -21,7 +21,7 @@ use tokio::time::timeout;
 
 #[cfg(unix)]
 use crate::adapters::private_fs;
-use crate::ports::handoff::{Handoff, HandoffPort, HandoffSink};
+use crate::ports::handoff::{Handoff, HandoffPort, HandoffReach, HandoffSink};
 
 const SOCKET_NAME: &str = "handoff.sock";
 #[cfg(unix)]
@@ -50,8 +50,9 @@ pub struct DesktopHandoff {
 pub struct SilentHandoff;
 
 impl HandoffPort for SilentHandoff {
-    fn on_handoff(&self, _sink: HandoffSink) {
+    fn on_handoff(&self, _sink: HandoffSink) -> HandoffReach {
         tracing::debug!("this process does not own the local data, so it takes no hand-offs");
+        HandoffReach::Unreachable
     }
 }
 
@@ -90,6 +91,16 @@ pub fn forward(_socket: &Path, _handoff: &Handoff) -> Forwarding {
 }
 
 #[cfg(unix)]
+pub fn is_listening(socket: &Path) -> bool {
+    BlockingStream::connect(socket).is_ok()
+}
+
+#[cfg(not(unix))]
+pub fn is_listening(_socket: &Path) -> bool {
+    false
+}
+
+#[cfg(unix)]
 fn exchange(stream: &mut BlockingStream, handoff: &Handoff) -> io::Result<bool> {
     stream.set_read_timeout(Some(HANDOFF_ACK_WAIT))?;
     stream.set_write_timeout(Some(HANDOFF_ACK_WAIT))?;
@@ -109,7 +120,7 @@ fn exchange(stream: &mut BlockingStream, handoff: &Handoff) -> io::Result<bool> 
 
 #[cfg(unix)]
 impl HandoffPort for DesktopHandoff {
-    fn on_handoff(&self, sink: HandoffSink) {
+    fn on_handoff(&self, sink: HandoffSink) -> HandoffReach {
         let listener = private_fs::bind_private_socket(&self.socket).and_then(|listener| {
             listener.set_nonblocking(true)?;
             UnixListener::from_std(listener)
@@ -121,19 +132,24 @@ impl HandoffPort for DesktopHandoff {
                     "listening for links another launch hands over"
                 );
                 tokio::spawn(serve(listener, sink));
+                HandoffReach::Reachable
             }
-            Err(e) => tracing::warn!(
-                path = %self.socket.display(),
-                "cannot listen for links another launch hands over: {e}"
-            ),
+            Err(e) => {
+                tracing::warn!(
+                    path = %self.socket.display(),
+                    "cannot listen for links another launch hands over: {e}"
+                );
+                HandoffReach::Unreachable
+            }
         }
     }
 }
 
 #[cfg(not(unix))]
 impl HandoffPort for DesktopHandoff {
-    fn on_handoff(&self, _sink: HandoffSink) {
+    fn on_handoff(&self, _sink: HandoffSink) -> HandoffReach {
         tracing::debug!(path = %self.socket.display(), "this platform takes no hand-offs");
+        HandoffReach::Unreachable
     }
 }
 
@@ -180,5 +196,8 @@ async fn read_envelope(stream: &mut UnixStream) -> Result<Envelope, String> {
     .await
     .map_err(|_| "it did not arrive in time".to_owned())?
     .map_err(|e| format!("it could not be read: {e}"))?;
+    if line.is_empty() {
+        return Err("the other launch only asked whether this one runs".to_owned());
+    }
     serde_json::from_str(line.trim()).map_err(|e| format!("it is malformed: {e}"))
 }

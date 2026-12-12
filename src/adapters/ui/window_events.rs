@@ -11,6 +11,7 @@ use super::call_window::take_token;
 use super::context_press::context_press;
 use super::focus::keeper::{FocusKeeper, step_focus};
 use super::focus::{call_input_modality, focus_mirror, input_modality};
+use super::standby::note_size_before_stretching;
 use super::swipe::reply_swipe;
 
 type Activity = Rc<RefCell<dyn FnMut(&WindowEvent)>>;
@@ -20,7 +21,7 @@ thread_local! {
 }
 
 pub fn install_window_events<B: UiBackend>(window: &B::Window) {
-    let mut mirror = focus_mirror::<B>(window);
+    let mirror = focus_mirror::<B>(window);
     let mut modality = input_modality::<B>(window);
     let activity: Activity = Rc::new(RefCell::new(activity_watch::<B>(window)));
     ACTIVITY.set(Some(Rc::clone(&activity)));
@@ -38,6 +39,7 @@ pub fn install_window_events<B: UiBackend>(window: &B::Window) {
         .window()
         .on_winit_window_event(move |slint_window, event| {
             mirror(slint_window);
+            note_size_before_stretching(slint_window, event);
             modality(event);
             (activity.borrow_mut())(event);
             take_token::<B>(event, &main);

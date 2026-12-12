@@ -216,6 +216,20 @@ export global SettingsIndex {
             terms: @tr("settings search" => "audio beep chime"),
         },
         {
+            key: SettingKey.keep-running,
+            page: SettingsPage.notifications,
+            label: SettingsWords.label(SettingKey.keep-running),
+            page-title: SettingsPages.title(SettingsPage.notifications),
+            terms: @tr("settings search" => "background tray quit close minimise exit"),
+        },
+        {
+            key: SettingKey.start-at-login,
+            page: SettingsPage.notifications,
+            label: SettingsWords.label(SettingKey.start-at-login),
+            page-title: SettingsPages.title(SettingsPage.notifications),
+            terms: @tr("settings search" => "autostart startup boot launch automatically background"),
+        },
+        {
             key: SettingKey.account-notifications,
             page: SettingsPage.notifications,
             label: SettingsWords.label(SettingKey.account-notifications),
@@ -375,6 +389,13 @@ export global SettingsIndex {
             label: SettingsWords.label(SettingKey.shortcut-previous-region),
             page-title: SettingsPages.title(SettingsPage.keyboard),
             terms: @tr("settings search" => "keyboard shortcut shift f6 pane focus landmark area hotkey"),
+        },
+        {
+            key: SettingKey.shortcut-quit,
+            page: SettingsPage.keyboard,
+            label: SettingsWords.label(SettingKey.shortcut-quit),
+            page-title: SettingsPages.title(SettingsPage.keyboard),
+            terms: @tr("settings search" => "keyboard shortcut ctrl q exit close stop hotkey"),
         },
         {
             key: SettingKey.shortcut-previous-room,

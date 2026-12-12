@@ -72,7 +72,7 @@ export component Drawer inherits Rectangle {
         max(Metrics.drawer-min-width, root.width - Metrics.overlay-peek),
     );
     property <bool> accounts-expanded: false;
-    property <int> action-rows: 7;
+    property <int> action-rows: 8;
     property <length> accounts-height: root.accounts-expanded ? Metrics.drawer-accounts-row : 0;
 
     function dismiss() {
@@ -302,7 +302,7 @@ export component Drawer inherits Rectangle {
 
                 DrawerRow {
                     x: 0;
-                    y: actions.content-height - 6 * self.height;
+                    y: actions.content-height - 7 * self.height;
                     width: 100%;
                     icon: IconSet.Grid2x2Plus;
                     label: @tr("New space");
@@ -314,7 +314,7 @@ export component Drawer inherits Rectangle {
 
                 DrawerRow {
                     x: 0;
-                    y: actions.content-height - 5 * self.height;
+                    y: actions.content-height - 6 * self.height;
                     width: 100%;
                     icon: IconSet.DoorOpen;
                     label: @tr("Join a room");
@@ -326,7 +326,7 @@ export component Drawer inherits Rectangle {
 
                 DrawerRow {
                     x: 0;
-                    y: actions.content-height - 4 * self.height;
+                    y: actions.content-height - 5 * self.height;
                     width: 100%;
                     icon: IconSet.Settings;
                     label: @tr("Settings");
@@ -339,7 +339,7 @@ export component Drawer inherits Rectangle {
 
                 DrawerRow {
                     x: 0;
-                    y: actions.content-height - 3 * self.height;
+                    y: actions.content-height - 4 * self.height;
                     width: 100%;
                     icon: IconSet.UserRoundCog;
                     label: @tr("Account and sessions");
@@ -351,7 +351,7 @@ export component Drawer inherits Rectangle {
 
                 DrawerRow {
                     x: 0;
-                    y: actions.content-height - 2 * self.height;
+                    y: actions.content-height - 3 * self.height;
                     width: 100%;
                     icon: root.encryption-icon(EncryptionView.attention);
                     icon-tint: EncryptionView.attention == EncryptionAttention.none ? Palette.foreground : AppStyle.warning;
@@ -365,7 +365,7 @@ export component Drawer inherits Rectangle {
 
                 DrawerRow {
                     x: 0;
-                    y: actions.content-height - self.height;
+                    y: actions.content-height - 2 * self.height;
                     width: 100%;
                     icon: IconSet.LogOut;
                     label: @tr("Log Out");
@@ -373,6 +373,19 @@ export component Drawer inherits Rectangle {
                     clicked => {
                         root.dismiss();
                         Actions.logout();
+                    }
+                }
+
+                DrawerRow {
+                    x: 0;
+                    y: actions.content-height - self.height;
+                    width: 100%;
+                    icon: IconSet.Power;
+                    label: @tr("Quit");
+                    keys: Shortcuts.label(Shortcuts.quit);
+                    clicked => {
+                        root.dismiss();
+                        Actions.quit();
                     }
                 }
             }

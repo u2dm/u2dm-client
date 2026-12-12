@@ -372,6 +372,18 @@ export global KeyRecording {
     }
 }
 
+export global QuitKey {
+    public function takes(event: KeyEvent) -> bool {
+        if KeyRecording.active || !Shortcuts.matches(event, Shortcuts.quit) {
+            return false;
+        }
+        if !event.repeat {
+            Actions.quit();
+        }
+        return true;
+    }
+}
+
 export global Shell {
     in-out property <bool> drawer-open: false;
     in-out property <bool> nav-open: false;

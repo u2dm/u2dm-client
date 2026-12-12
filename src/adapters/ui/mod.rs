@@ -48,6 +48,7 @@ mod shortcuts;
 mod sound_theme;
 mod splice_model;
 mod spoilers;
+mod standby;
 mod swipe;
 mod touchpad_pinch;
 mod typed_word;
@@ -65,6 +66,7 @@ pub(crate) use present::{IdentityAlertKind, identity_banner};
 pub(crate) use router::link_command;
 pub(crate) use router::open_external_link;
 use slint::PlatformError;
+pub use standby::Opening;
 
 use crate::error::AppError;
 
