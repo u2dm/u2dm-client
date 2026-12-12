@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{env, thread};
 
+use ashpd::desktop::screencast::{Screencast, SourceType};
+use ashpd::enumflags2::BitFlags;
 use glib::MainContext;
 use livekit::options::{TrackPublishOptions, VideoCodec, VideoEncoding};
 use livekit::prelude::{LocalTrack, LocalVideoTrack, Room, TrackSource};
@@ -18,7 +20,6 @@ use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::error::Elapsed;
 use tokio::time::timeout;
 use tracing::{Instrument, Span};
-use zbus::{Connection, Proxy};
 
 use super::feeds::{Feeds, signed};
 use crate::domain::call::media::MediaEvent;
@@ -33,10 +34,6 @@ const TICK: Duration = Duration::from_millis(33);
 const BGRA: u32 = 4;
 const STOP_WAIT: Duration = Duration::from_secs(2);
 const PORTAL_WAIT: Duration = Duration::from_secs(5);
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
-const SCREEN_CAST: &str = "org.freedesktop.portal.ScreenCast";
-const SOURCE_TYPES: &str = "AvailableSourceTypes";
 const SESSION_TYPE: &str = "XDG_SESSION_TYPE";
 const WAYLAND_SESSION: &str = "wayland";
 const WAYLAND_DISPLAY: &str = "WAYLAND_DISPLAY";
@@ -51,9 +48,9 @@ pub(super) async fn refusal() -> Option<ScreenRefusal> {
     Some(ScreenRefusal::NoPortal)
 }
 
-fn portal_refusal(answer: Result<zbus::Result<u32>, Elapsed>) -> Option<String> {
+fn portal_refusal(answer: Result<ashpd::Result<BitFlags<SourceType>>, Elapsed>) -> Option<String> {
     match answer {
-        Ok(Ok(types)) if types != 0 => None,
+        Ok(Ok(types)) if !types.is_empty() => None,
         Ok(Ok(_)) => Some("the desktop portal can share no screen and no window".to_owned()),
         Ok(Err(e)) => Some(format!("no desktop portal answers: {e}")),
         Err(_) => Some("the desktop portal did not answer in time".to_owned()),
@@ -65,10 +62,8 @@ fn wayland_session() -> bool {
         && env::var_os(WAYLAND_DISPLAY).is_some()
 }
 
-async fn source_types() -> zbus::Result<u32> {
-    let connection = Connection::session().await?;
-    let proxy = Proxy::new(&connection, PORTAL, PORTAL_PATH, SCREEN_CAST).await?;
-    proxy.get_property::<u32>(SOURCE_TYPES).await
+async fn source_types() -> ashpd::Result<BitFlags<SourceType>> {
+    Screencast::new().await?.available_source_types().await
 }
 
 pub(super) struct OwnScreen {

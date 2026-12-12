@@ -1,17 +1,8 @@
+use ashpd::desktop::settings::{APPEARANCE_NAMESPACE, REDUCED_MOTION_KEY, ReducedMotion, Settings};
 use futures_util::StreamExt;
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, Proxy};
 
 use crate::ports::appearance::{AppearancePort, MotionPreference, MotionSink};
 
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
-const SETTINGS: &str = "org.freedesktop.portal.Settings";
-const SETTING_CHANGED: &str = "SettingChanged";
-const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-const APPEARANCE: &str = "org.freedesktop.appearance";
-const REDUCED_MOTION: &str = "reduced-motion";
-const REDUCED_MOTION_ASKED: u32 = 1;
 const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
 const ENABLE_ANIMATIONS: &str = "enable-animations";
 
@@ -27,21 +18,16 @@ impl AppearancePort for PortalAppearance {
     }
 }
 
-async fn follow(sink: &MotionSink) -> zbus::Result<()> {
-    let connection = Connection::session().await?;
-    let settings = Proxy::new(&connection, PORTAL, PORTAL_PATH, SETTINGS).await?;
-    let mut changes = settings.receive_signal(SETTING_CHANGED).await?;
+async fn follow(sink: &MotionSink) -> ashpd::Result<()> {
+    let settings = Settings::new().await?;
+    let mut changes = settings.receive_setting_changed().await?;
     let mut reported = motion(&settings).await;
     if let Some(preference) = reported {
         tracing::debug!(?preference, "read the desktop's motion preference");
         sink(preference);
     }
     while let Some(change) = changes.next().await {
-        let Ok((namespace, key, _)) = change.body().deserialize::<(String, String, OwnedValue)>()
-        else {
-            continue;
-        };
-        if !names_motion(&namespace, &key) {
+        if !names_motion(change.namespace(), change.key()) {
             continue;
         }
         let now = motion(&settings).await;
@@ -57,35 +43,24 @@ async fn follow(sink: &MotionSink) -> zbus::Result<()> {
 }
 
 fn names_motion(namespace: &str, key: &str) -> bool {
-    (namespace, key) == (APPEARANCE, REDUCED_MOTION)
+    (namespace, key) == (APPEARANCE_NAMESPACE, REDUCED_MOTION_KEY)
         || (namespace, key) == (GNOME_INTERFACE, ENABLE_ANIMATIONS)
 }
 
-async fn motion(settings: &Proxy<'_>) -> Option<MotionPreference> {
-    if let Ok(value) = read(settings, APPEARANCE, REDUCED_MOTION).await {
-        let reduced = matches!(value.downcast_ref::<u32>(), Ok(REDUCED_MOTION_ASKED));
-        return Some(preference(reduced));
+async fn motion(settings: &Settings) -> Option<MotionPreference> {
+    if let Ok(motion) = settings.reduced_motion().await {
+        return Some(match motion {
+            ReducedMotion::ReducedMotion => MotionPreference::Reduced,
+            ReducedMotion::NoPreference => MotionPreference::Full,
+        });
     }
-    let value = read(settings, GNOME_INTERFACE, ENABLE_ANIMATIONS)
+    let animated = settings
+        .read::<bool>(GNOME_INTERFACE, ENABLE_ANIMATIONS)
         .await
         .ok()?;
-    let animated = value.downcast_ref::<bool>().ok()?;
-    Some(preference(!animated))
-}
-
-fn preference(reduced: bool) -> MotionPreference {
-    if reduced {
-        MotionPreference::Reduced
-    } else {
+    Some(if animated {
         MotionPreference::Full
-    }
-}
-
-async fn read(settings: &Proxy<'_>, namespace: &str, key: &str) -> zbus::Result<OwnedValue> {
-    match settings.call("ReadOne", &(namespace, key)).await {
-        Err(zbus::Error::MethodError(name, ..)) if name.as_str() == UNKNOWN_METHOD => {
-            settings.call("Read", &(namespace, key)).await
-        }
-        answer => answer,
-    }
+    } else {
+        MotionPreference::Reduced
+    })
 }
