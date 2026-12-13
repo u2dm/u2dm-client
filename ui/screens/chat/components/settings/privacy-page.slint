@@ -71,7 +71,6 @@ export component PrivacyPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("SHARED FROM THIS DEVICE");
-        note: @tr("These apply to this device only. Your other sessions have their own settings.");
 
         SegmentedRow {
             key: SettingKey.read-receipts;
@@ -81,7 +80,6 @@ export component PrivacyPage inherits VerticalLayout {
                 SettingsWords.receipts(ReceiptVisibility.private),
             ];
             selected: SettingsView.receipts == ReceiptVisibility.private ? 1 : 0;
-            detail: SettingsWords.receipts-detail(SettingsView.receipts);
             chose(index) => {
                 Actions.set-receipts({ choice: index == 1 ? ReceiptVisibility.private : ReceiptVisibility.public });
             }
@@ -90,7 +88,6 @@ export component PrivacyPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.typing-notices;
             text: SettingsWords.label(SettingKey.typing-notices);
-            detail: SettingsWords.detail(SettingKey.typing-notices);
             on: SettingsView.typing-notices;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.typing-notices, on: on });
@@ -100,7 +97,6 @@ export component PrivacyPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.share-presence;
             text: SettingsWords.label(SettingKey.share-presence);
-            detail: SettingsWords.detail(SettingKey.share-presence);
             on: SettingsView.share-presence;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.share-presence, on: on });
@@ -115,14 +111,13 @@ export component PrivacyPage inherits VerticalLayout {
     SettingsGroup {
         key: SettingKey.ignored-users;
         label: @tr("IGNORED USERS");
-        note: SettingsWords.detail(SettingKey.ignored-users);
 
         if !SettingsView.ignored-known: NoteRow {
             text: @tr("Loading ignored users...");
         }
 
         if SettingsView.ignored-known && SettingsView.ignored-people.length == 0: NoteRow {
-            text: @tr("No ignored users. To ignore someone, open their profile in a room.");
+            text: @tr("No ignored users");
         }
 
         for person in SettingsView.ignored-people: IgnoredLine {

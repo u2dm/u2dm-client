@@ -32,7 +32,6 @@ export component AppearancePage inherits VerticalLayout {
             selected: AppearanceView.theme == ThemeChoice.light ? 1
                 : AppearanceView.theme == ThemeChoice.dark ? 2
                 : 0;
-            detail: SettingsWords.theme-detail(AppearanceView.theme);
             chose(index) => {
                 Actions.set-theme({ choice: root.theme-at(index) });
             }
@@ -49,7 +48,6 @@ export component AppearancePage inherits VerticalLayout {
             selected: Motion.choice == MotionChoice.reduced ? 1
                 : Motion.choice == MotionChoice.full ? 2
                 : 0;
-            detail: SettingsWords.motion-detail(Motion.choice);
             chose(index) => {
                 Actions.set-motion({ choice: root.motion-at(index) });
             }
@@ -66,7 +64,6 @@ export component AppearancePage inherits VerticalLayout {
             selected: AppearanceView.clock == ClockChoice.twelve-hour ? 1
                 : AppearanceView.clock == ClockChoice.twenty-four-hour ? 2
                 : 0;
-            detail: SettingsWords.clock-detail(AppearanceView.clock);
             chose(index) => {
                 Actions.set-clock({ choice: root.clock-at(index) });
             }

@@ -10,7 +10,7 @@ import { AboutView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { SettingsWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Radius, Space, Stroke, Weight } from "../../../../theme.slint";
-import { GroupNote, SettingsGroup, ValueLine } from "./group.slint";
+import { SettingsGroup, ValueLine } from "./group.slint";
 
 component LinkLine inherits ShadedClickArea {
     in property <string> text;
@@ -101,7 +101,6 @@ export component AboutPage inherits Rectangle {
 
         SettingsGroup {
             label: @tr("THIS BUILD");
-            note: AboutView.video ? "" : @tr("Without the video player, videos and audio open in your system's player.");
 
             ValueLine {
                 text: @tr("Calls");
@@ -153,10 +152,6 @@ export component AboutPage inherits Rectangle {
                             copier.copy(AboutView.report);
                         }
                     }
-                }
-
-                GroupNote {
-                    text: @tr("One line for bug reports: {}", AboutView.report);
                 }
             }
 

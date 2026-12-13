@@ -363,19 +363,9 @@ export component KeyboardPage inherits VerticalLayout {
         height: intro.preferred-height;
 
         intro := HorizontalLayout {
-            padding-left: Space.lg;
-            spacing: Space.md;
-
-            Text {
-                horizontal-stretch: 1;
-                text: @tr("Shortcuts that work anywhere in the chat need Ctrl, Alt or Super, or a function key. Single-letter shortcuts act on the message focused with the arrow keys.");
-                font-size: Fonts.body-small;
-                color: AppStyle.foreground-muted;
-                wrap: word-wrap;
-            }
+            alignment: end;
 
             LinkButton {
-                horizontal-stretch: 0;
                 height: Size.sm;
                 pad: Space.md;
                 above-modal: true;
@@ -433,7 +423,6 @@ export component KeyboardPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("ROOMS AND SPACES");
-        note: @tr("Moving a space acts on the space focused with the arrow keys in the list of spaces.");
 
         ShortcutRow {
             key: SettingKey.shortcut-previous-room;
@@ -468,7 +457,6 @@ export component KeyboardPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("MESSAGES");
-        note: @tr("These act on the message focused with the arrow keys.");
 
         ShortcutRow {
             key: SettingKey.shortcut-reply;
@@ -488,7 +476,6 @@ export component KeyboardPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("CALLS");
-        note: @tr("Available during a call, in this window and in the call window.");
 
         ShortcutRow {
             key: SettingKey.shortcut-toggle-microphone;

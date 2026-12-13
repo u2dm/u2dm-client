@@ -7,14 +7,8 @@ import { ShadedClickArea } from "./state-layer.slint";
 import { SoughtTint } from "./sought-tint.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Radius, Space, Stroke, Weight } from "../theme.slint";
 
-export struct ChoiceOption {
-    text: string,
-    detail: string,
-}
-
 component ChoiceLine inherits ShadedClickArea {
     in property <string> text;
-    in property <string> detail;
     in property <bool> checked;
 
     height: max(Metrics.settings-row, content.preferred-height + Space.md);
@@ -23,7 +17,7 @@ component ChoiceLine inherits ShadedClickArea {
     ring-inset: Stroke.emphasis;
     above-modal: true;
     focusable: false;
-    label: root.detail == "" ? root.text : @tr("{}, {}", root.text, root.detail);
+    label: root.text;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.checked;
@@ -33,26 +27,14 @@ component ChoiceLine inherits ShadedClickArea {
         padding-right: Space.lg;
         spacing: Space.lg;
 
-        VerticalLayout {
+        Text {
             horizontal-stretch: 1;
-            alignment: center;
-            spacing: Space.xs;
-
-            Text {
-                text: root.text;
-                font-size: Fonts.label;
-                font-weight: Weight.semibold;
-                wrap: word-wrap;
-                accessible-role: none;
-            }
-
-            if root.detail != "": Text {
-                text: root.detail;
-                font-size: Fonts.body-small;
-                color: AppStyle.overlay-foreground-muted;
-                wrap: word-wrap;
-                accessible-role: none;
-            }
+            text: root.text;
+            font-size: Fonts.label;
+            font-weight: Weight.semibold;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            accessible-role: none;
         }
 
         IconDisplay {
@@ -66,7 +48,7 @@ component ChoiceLine inherits ShadedClickArea {
 }
 
 export component ChoiceGroup inherits Rectangle {
-    in property <[ChoiceOption]> options;
+    in property <[string]> options;
     in property <int> selected: 0;
     in property <string> label;
     in property <SettingKey> key;
@@ -105,8 +87,7 @@ export component ChoiceGroup inherits Rectangle {
         spacing: Stroke.hairline;
 
         for option[index] in root.options: ChoiceLine {
-            text: option.text;
-            detail: option.detail;
+            text: option;
             checked: index == root.selected;
             accessible-item-index: index;
             roving-focus: keys.has-focus && keys.cursor == index;

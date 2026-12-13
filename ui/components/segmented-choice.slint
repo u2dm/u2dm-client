@@ -37,7 +37,6 @@ export component SegmentedChoice inherits Rectangle {
     in property <[string]> options;
     in property <int> selected;
     in property <string> label;
-    in property <string> description;
     in property <string> reason;
     in property <bool> enabled: true;
     in property <bool> above-modal: false;
@@ -61,7 +60,7 @@ export component SegmentedChoice inherits Rectangle {
     opacity: root.enabled ? 1 : Opacity.disabled;
     accessible-role: radio-group;
     accessible-label: root.label;
-    accessible-description: root.enabled ? root.description : root.reason;
+    accessible-description: root.enabled ? "" : root.reason;
     accessible-item-count: root.options.length;
     accessible-delegate-focus: keys.cursor < 0 ? root.selected : keys.cursor;
 
@@ -90,7 +89,7 @@ export component SegmentedChoice inherits Rectangle {
             selected: index == root.selected;
             enabled: root.enabled;
             accessible-item-index: index;
-            accessible-description: index != root.selected ? "" : root.enabled ? root.description : root.reason;
+            accessible-description: index != root.selected || root.enabled ? "" : root.reason;
             above-modal: root.above-modal;
             roving-focus: keys.has-focus && keys.cursor == index;
             clicked => {

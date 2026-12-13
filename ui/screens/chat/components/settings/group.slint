@@ -134,7 +134,6 @@ export component ValueLine inherits Rectangle {
 
 export component SegmentedRow inherits Rectangle {
     in property <string> text;
-    in property <string> detail;
     in property <[string]> options;
     in property <int> selected;
     in property <bool> enabled: true;
@@ -175,22 +174,12 @@ export component SegmentedRow inherits Rectangle {
             options: root.options;
             selected: root.selected;
             label: root.text;
-            description: root.detail;
             reason: root.reason;
             enabled: root.enabled;
             above-modal: true;
             chose(index) => {
                 root.chose(index);
             }
-        }
-
-        Text {
-            text: root.detail;
-            font-size: Fonts.body-small;
-            color: AppStyle.overlay-foreground-muted;
-            wrap: word-wrap;
-            opacity: root.enabled ? 1 : Opacity.disabled;
-            accessible-role: none;
         }
     }
 }

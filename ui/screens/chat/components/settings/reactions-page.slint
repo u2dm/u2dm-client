@@ -244,7 +244,6 @@ component SkinToneRow inherits Rectangle {
     background: AppStyle.control;
     accessible-role: radio-group;
     accessible-label: root.label;
-    accessible-description: SettingsWords.detail(SettingKey.skin-tone);
     accessible-item-count: SkinTones.colors.length;
     accessible-delegate-focus: root.tone-cursor(tones.cursor);
 
@@ -297,7 +296,6 @@ component SkinToneRow inherits Rectangle {
                 selected: index == EmojiStore.tone;
                 label: SkinTones.label(index);
                 index: index;
-                description: index == EmojiStore.tone ? SettingsWords.detail(SettingKey.skin-tone) : "";
                 above-modal: true;
                 focusable: false;
                 roving-focus: tones.has-focus && tones.cursor == index;
@@ -305,14 +303,6 @@ component SkinToneRow inherits Rectangle {
                     Actions.set-skin-tone({ tone: index });
                 }
             }
-        }
-
-        Text {
-            text: SettingsWords.detail(SettingKey.skin-tone);
-            font-size: Fonts.body-small;
-            color: AppStyle.overlay-foreground-muted;
-            wrap: word-wrap;
-            accessible-role: none;
         }
     }
 }

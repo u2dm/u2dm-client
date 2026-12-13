@@ -24,7 +24,7 @@ export component SwitchRow inherits ShadedClickArea {
     accessible-role: switch;
     accessible-checkable: true;
     accessible-checked: root.on;
-    accessible-description: root.enabled || root.reason == "" ? root.detail : @tr("{}. {}", root.reason, root.detail);
+    accessible-description: root.enabled || root.reason == "" ? root.detail : root.reason;
     clicked => {
         root.toggled(!root.on);
     }

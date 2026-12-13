@@ -110,8 +110,6 @@ component KeywordsSection inherits Rectangle {
         }
 
         SettingsGroup {
-            note: SettingsWords.detail(SettingKey.keywords);
-
             if SettingsView.keywords.length == 0: NoteRow {
                 text: @tr("No keywords yet");
             }
@@ -160,12 +158,10 @@ export component NotificationsPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("ON THIS DEVICE");
-        note: root.shown ? "" : @tr("Hide message text and the notification sound apply once notifications are on.");
 
         SwitchRow {
             key: SettingKey.desktop-notifications;
             text: SettingsWords.label(SettingKey.desktop-notifications);
-            detail: SettingsWords.detail(SettingKey.desktop-notifications);
             on: root.shown;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.desktop-notifications, on: on });
@@ -175,7 +171,6 @@ export component NotificationsPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.hide-message-text;
             text: SettingsWords.label(SettingKey.hide-message-text);
-            detail: SettingsWords.detail(SettingKey.hide-message-text);
             enabled: root.shown;
             reason: root.needs-shown;
             on: SettingsView.hide-message-text;
@@ -187,7 +182,6 @@ export component NotificationsPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.notification-sound;
             text: SettingsWords.label(SettingKey.notification-sound);
-            detail: SettingsWords.detail(SettingKey.notification-sound);
             enabled: root.shown;
             reason: root.needs-shown;
             on: SettingsView.notification-sound;
@@ -206,7 +200,7 @@ export component NotificationsPage inherits VerticalLayout {
             SwitchRow {
                 key: SettingKey.keep-running;
                 text: SettingsWords.label(SettingKey.keep-running);
-                detail: root.background-offered ? SettingsWords.detail(SettingKey.keep-running) : root.not-offered;
+                detail: root.background-offered ? "" : root.not-offered;
                 enabled: root.background-offered;
                 on: root.background-offered && SettingsView.keep-running;
                 toggled(on) => {
@@ -217,9 +211,7 @@ export component NotificationsPage inherits VerticalLayout {
             SwitchRow {
                 key: SettingKey.start-at-login;
                 text: SettingsWords.label(SettingKey.start-at-login);
-                detail: root.background-offered
-                    ? SettingsWords.start-at-login-detail(SettingsView.keep-running)
-                    : root.not-offered;
+                detail: root.background-offered ? "" : root.not-offered;
                 enabled: root.background-offered;
                 on: root.background-offered && SettingsView.start-at-login;
                 toggled(on) => {
@@ -245,17 +237,12 @@ export component NotificationsPage inherits VerticalLayout {
         }
 
         SettingsGroup {
-            label: @tr("YOUR ACCOUNT · ALL SESSIONS");
-            note: root.muted
-                ? @tr("Notifications are off for this account. These defaults apply when they are turned back on.")
-                : @tr("Stored on your homeserver and used by all your sessions. Rooms with their own setting keep it.");
+            label: @tr("YOUR ACCOUNT");
 
             SwitchRow {
                 key: SettingKey.account-notifications;
                 text: SettingsWords.label(SettingKey.account-notifications);
-                detail: SettingsView.account-rule == AccountRule.missing
-                    ? @tr("Not supported by your homeserver")
-                    : SettingsWords.detail(SettingKey.account-notifications);
+                detail: SettingsView.account-rule == AccountRule.missing ? @tr("Not supported by your homeserver") : "";
                 enabled: SettingsView.account-rule != AccountRule.missing;
                 on: SettingsView.account-rule == AccountRule.on;
                 toggled(on) => {
@@ -271,7 +258,6 @@ export component NotificationsPage inherits VerticalLayout {
                     SettingsWords.room-default(RoomDefault.mentions-and-keywords),
                 ];
                 selected: root.default-index(SettingsView.direct-default);
-                detail: SettingsWords.room-default-detail(SettingsView.direct-default);
                 enabled: !root.muted;
                 reason: root.needs-account;
                 chose(index) => {
@@ -287,7 +273,6 @@ export component NotificationsPage inherits VerticalLayout {
                     SettingsWords.room-default(RoomDefault.mentions-and-keywords),
                 ];
                 selected: root.default-index(SettingsView.group-default);
-                detail: SettingsWords.room-default-detail(SettingsView.group-default);
                 enabled: !root.muted;
                 reason: root.needs-account;
                 chose(index) => {

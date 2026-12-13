@@ -23,7 +23,6 @@ export component CallsPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.remember-devices;
             text: SettingsWords.label(SettingKey.remember-devices);
-            detail: SettingsWords.detail(SettingKey.remember-devices);
             on: SettingsView.remember-devices;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.remember-devices, on: on });
@@ -33,7 +32,6 @@ export component CallsPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.camera-on-join;
             text: SettingsWords.label(SettingKey.camera-on-join);
-            detail: SettingsWords.detail(SettingKey.camera-on-join);
             on: SettingsView.camera-on-join;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.camera-on-join, on: on });
@@ -47,7 +45,6 @@ export component CallsPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.ringtone;
             text: SettingsWords.label(SettingKey.ringtone);
-            detail: SettingsWords.detail(SettingKey.ringtone);
             on: SettingsView.ringtone;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.ringtone, on: on });
@@ -57,7 +54,6 @@ export component CallsPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.join-leave-sounds;
             text: SettingsWords.label(SettingKey.join-leave-sounds);
-            detail: SettingsWords.detail(SettingKey.join-leave-sounds);
             on: SettingsView.join-leave-sounds;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.join-leave-sounds, on: on });
@@ -72,13 +68,10 @@ export component CallsPage inherits VerticalLayout {
             key: SettingKey.call-layout;
             label: SettingsWords.label(SettingKey.call-layout);
             options: [
-                {
-                    text: SettingsWords.call-layout(CallLayout.automatic),
-                    detail: @tr("Call and chat for video calls, Chat only for voice calls"),
-                },
-                { text: SettingsWords.call-layout(CallLayout.call-and-chat), detail: "" },
-                { text: SettingsWords.call-layout(CallLayout.call-only), detail: "" },
-                { text: SettingsWords.call-layout(CallLayout.chat-only), detail: "" },
+                SettingsWords.call-layout(CallLayout.automatic),
+                SettingsWords.call-layout(CallLayout.call-and-chat),
+                SettingsWords.call-layout(CallLayout.call-only),
+                SettingsWords.call-layout(CallLayout.chat-only),
             ];
             selected: SettingsView.call-layout == CallLayout.call-and-chat ? 1
                 : SettingsView.call-layout == CallLayout.call-only ? 2
@@ -94,7 +87,6 @@ export component CallsPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.follow-speaker;
             text: SettingsWords.label(SettingKey.follow-speaker);
-            detail: SettingsWords.detail(SettingKey.follow-speaker);
             on: SettingsView.follow-speaker;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.follow-speaker, on: on });

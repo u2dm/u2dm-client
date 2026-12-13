@@ -6,7 +6,7 @@ import { SettingsView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { SettingsWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, Space } from "../../../../theme.slint";
-import { GroupNote, SettingsGroup, ValueLine } from "./group.slint";
+import { SettingsGroup, ValueLine } from "./group.slint";
 
 component StorageSection inherits VerticalLayout {
     in-out property <bool> asking;
@@ -104,10 +104,6 @@ component StorageSection inherits VerticalLayout {
             }
         }
     }
-
-    GroupNote {
-        text: SettingsWords.detail(SettingKey.downloaded-media);
-    }
 }
 
 export component MediaPage inherits VerticalLayout {
@@ -121,7 +117,6 @@ export component MediaPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.auto-load-media;
             text: SettingsWords.label(SettingKey.auto-load-media);
-            detail: SettingsWords.detail(SettingKey.auto-load-media);
             on: SettingsView.auto-load-media;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.auto-load-media, on: on });
@@ -131,7 +126,6 @@ export component MediaPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.play-animations;
             text: SettingsWords.label(SettingKey.play-animations);
-            detail: SettingsWords.detail(SettingKey.play-animations);
             on: SettingsView.play-animations;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.play-animations, on: on });
@@ -141,7 +135,6 @@ export component MediaPage inherits VerticalLayout {
         SwitchRow {
             key: SettingKey.voice-in-a-row;
             text: SettingsWords.label(SettingKey.voice-in-a-row);
-            detail: SettingsWords.detail(SettingKey.voice-in-a-row);
             on: SettingsView.voice-in-a-row;
             toggled(on) => {
                 Actions.set-setting-flag({ setting: SettingFlag.voice-in-a-row, on: on });
