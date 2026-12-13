@@ -429,7 +429,7 @@ component Overview inherits VerticalLayout {
     if AccountView.sessions-known: ThisSessionCard { }
 
     if !AccountView.sessions-known: DialogNote {
-        text: @tr("Reading your sessions...");
+        text: @tr("Loading sessions...");
     }
 
     if AccountView.sessions-known: SectionLabel {
@@ -437,7 +437,7 @@ component Overview inherits VerticalLayout {
     }
 
     if AccountView.sessions-known && AccountView.sessions.length == 0: FactLine {
-        text: @tr("You aren't signed in anywhere else.");
+        text: @tr("No other sessions.");
     }
 
     for session in AccountView.sessions: OwnSessionRow {
@@ -451,7 +451,7 @@ component Overview inherits VerticalLayout {
 
     if AccountView.sessions-known && EncryptionView.standing == EncryptionStanding.verified
         && AccountView.unverified-sessions > 0: FactLine {
-        text: @tr("{n} of your other sessions isn't verified, so your contacts' apps won't trust it. Verify it, or sign it out if you don't recognize it." | "{n} of your other sessions aren't verified, so your contacts' apps won't trust them. Verify them, or sign out the ones you don't recognize." % AccountView.unverified-sessions);
+        text: @tr("{n} of your other sessions isn't verified, so other users won't trust it. Verify it, or sign it out if you don't recognize it." | "{n} of your other sessions aren't verified, so other users won't trust them. Verify them, or sign out the ones you don't recognize." % AccountView.unverified-sessions);
     }
 
     if AccountView.oauth && AccountView.has-pages: AppButton {
@@ -526,7 +526,7 @@ component Overview inherits VerticalLayout {
     }
 
     if AccountView.facts-known && AccountView.forgets-rooms: FactLine {
-        text: @tr("Leaving a room also forgets it, so its history goes from your account.");
+        text: @tr("Leaving a room also forgets it and removes its history from your account.");
     }
 
     if AccountView.facts-known: FactLine {
@@ -639,7 +639,7 @@ component DeactivationConfirm inherits VerticalLayout {
     }
 
     DialogNote {
-        text: @tr("You can't sign in to it again, and nobody can take your user ID. Your homeserver signs out all your sessions, and this device erases its copy of your messages and keys. This can't be undone.");
+        text: @tr("You can't sign in to it again, and your user ID can't be reused. Your homeserver signs out all your sessions, and this device erases its copy of your messages and keys. This can't be undone.");
     }
 
     CheckRow {
@@ -690,13 +690,13 @@ export component AccountDialog inherits ModalHost {
 
     pure function auth-purpose(guarding: AccountActivity, subject: string) -> string {
         if guarding == AccountActivity.signing-out {
-            return @tr("To sign out of {}, your homeserver wants to know it's you.", subject);
+            return @tr("Your homeserver requires authentication to sign out of {}.", subject);
         }
         if guarding == AccountActivity.changing-password {
-            return @tr("To change your password, your homeserver wants to know it's you. Use your current password.");
+            return @tr("Your homeserver requires authentication to change your password. Use your current password.");
         }
         if guarding == AccountActivity.deactivating {
-            return @tr("To deactivate your account, your homeserver wants to know it's you.");
+            return @tr("Your homeserver requires authentication to deactivate your account.");
         }
         return "";
     }

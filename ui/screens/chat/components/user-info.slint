@@ -373,7 +373,7 @@ export component UserInfoDialog inherits ModalHost {
 
     pure function direct-text(direct: DirectChat) -> string {
         if direct == DirectChat.starting {
-            return @tr("Starting…");
+            return @tr("Starting...");
         }
         return @tr("Message");
     }
@@ -497,7 +497,7 @@ export component UserInfoDialog inherits ModalHost {
                 enabled: UserInfoView.verify == VerifyOffer.offered;
                 busy: UserInfoView.verify == VerifyOffer.requesting;
                 icon: IconSet.ShieldCheck;
-                text: UserInfoView.verify == VerifyOffer.requesting ? @tr("Asking…") : @tr("Verify");
+                text: UserInfoView.verify == VerifyOffer.requesting ? @tr("Asking...") : @tr("Verify");
                 label: UserInfoView.verify == VerifyOffer.requesting
                     ? @tr("Asking {} to verify", UserInfoView.name)
                     : @tr("Verify {}", UserInfoView.name);

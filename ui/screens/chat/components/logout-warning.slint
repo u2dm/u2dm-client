@@ -44,7 +44,7 @@ export component LogoutWarningDialog inherits ModalHost {
             }
 
             if LogoutView.keys-at-risk: DialogNote {
-                text: @tr("None of your other sessions is verified, and your message keys aren't backed up. If you log out now, you lose access to your encrypted messages for good.");
+                text: @tr("None of your other sessions is verified, and your message keys aren't backed up. If you log out now, you will permanently lose access to your encrypted messages.");
             }
 
             if LogoutView.keys-at-risk: HorizontalLayout {

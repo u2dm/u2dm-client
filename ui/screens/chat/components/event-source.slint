@@ -70,10 +70,10 @@ export component EventSourceDialog inherits ModalHost {
 
     pure function encryption-note(encryption: SourceEncryption) -> string {
         if encryption == SourceEncryption.decrypted {
-            return @tr("Decrypted on this device. Only the decrypted event is kept, not the encrypted one.");
+            return @tr("Decrypted on this device. The encrypted event is not kept.");
         }
         if encryption == SourceEncryption.undecryptable {
-            return @tr("This device couldn't decrypt it, so this is the encrypted event.");
+            return @tr("Could not be decrypted on this device. This is the encrypted event.");
         }
         return @tr("Not encrypted.");
     }

@@ -121,7 +121,7 @@ export component Drawer inherits Rectangle {
             return @tr("Online");
         }
         if status == ConnectionState.connecting {
-            return @tr("Connecting…");
+            return @tr("Connecting...");
         }
         if status == ConnectionState.error {
             return @tr("Connection error");
@@ -272,7 +272,7 @@ export component Drawer inherits Rectangle {
                     y: Size.lg;
                     width: 100%;
                     icon: IconSet.UserRoundPlus;
-                    label: @tr("Add Account");
+                    label: @tr("Add account");
                     tint: Palette.accent-background;
                     clicked => {
                         root.add-account();
@@ -368,7 +368,7 @@ export component Drawer inherits Rectangle {
                     y: actions.content-height - 2 * self.height;
                     width: 100%;
                     icon: IconSet.LogOut;
-                    label: @tr("Log Out");
+                    label: @tr("Log out");
                     tint: AppStyle.danger-muted;
                     clicked => {
                         root.dismiss();

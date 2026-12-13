@@ -352,7 +352,7 @@ export component TimelineContent inherits Rectangle {
         icon: IconSet.AtSign;
         count: RoomView.unseen-mentions;
         label: @tr("Jump to next mention");
-        accessible-description: @tr("{n} mention you have not seen" | "{n} mentions you have not seen" % RoomView.unseen-mentions);
+        accessible-description: @tr("{n} unread mention" | "{n} unread mentions" % RoomView.unseen-mentions);
         clicked => {
             if self.has-focus && WindowView.keyboard-in-use {
                 FocusHome.entered(FocusRegion.timeline, "");

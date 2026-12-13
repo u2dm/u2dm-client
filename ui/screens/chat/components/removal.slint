@@ -33,9 +33,9 @@ global RemovalWords {
 
     public pure function forget-note(shape: InviteKind) -> string {
         if shape == InviteKind.space {
-            return @tr("Forgetting takes the space off your list, and its history from your account.");
+            return @tr("Forgetting removes the space from your list and its history from your account.");
         }
-        return @tr("Forgetting takes the room off your list, and its history from your account.");
+        return @tr("Forgetting removes the room from your list and its history from your account.");
     }
 }
 

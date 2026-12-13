@@ -400,9 +400,9 @@ export component VerificationDialog inherits ModalHost {
 
             DialogNote {
                 text: VerificationView.peer == VerificationPeer.own-session
-                    ? @tr("{} is verified now, so your contacts' apps trust it and its messages show.", VerificationView.session)
+                    ? @tr("{} is now verified. Other users will trust it, and its messages are shown.", VerificationView.session)
                     : VerificationView.is-self
-                        ? @tr("This session is trusted now, so encrypted messages can be read here.")
+                        ? @tr("This session is now verified and can read encrypted messages.")
                         : @tr("You verified {}. The sessions they verified themselves now show as verified, and you'll be warned if their identity changes.", VerificationView.sender);
             }
 

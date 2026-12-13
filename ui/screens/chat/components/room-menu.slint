@@ -21,8 +21,8 @@ enum RoomMenuAction {
     browse,
     invite,
     new-room,
-    topics-in-column,
-    topics-as-tabs,
+    subspaces-in-column,
+    subspaces-as-tabs,
     move-up,
     move-down,
     copy-link,
@@ -66,11 +66,11 @@ global RoomMenuActions {
         if action == RoomMenuAction.new-room {
             return @tr("New room");
         }
-        if action == RoomMenuAction.topics-in-column {
-            return @tr("Show topics in a column");
+        if action == RoomMenuAction.subspaces-in-column {
+            return @tr("Show subspaces as a list");
         }
-        if action == RoomMenuAction.topics-as-tabs {
-            return @tr("Show topics as tabs");
+        if action == RoomMenuAction.subspaces-as-tabs {
+            return @tr("Show subspaces as tabs");
         }
         if action == RoomMenuAction.move-up {
             return @tr("Move up");
@@ -112,10 +112,10 @@ global RoomMenuActions {
         if action == RoomMenuAction.new-room {
             return IconSet.MessageSquarePlus;
         }
-        if action == RoomMenuAction.topics-in-column {
+        if action == RoomMenuAction.subspaces-in-column {
             return IconSet.PanelLeftOpen;
         }
-        if action == RoomMenuAction.topics-as-tabs {
+        if action == RoomMenuAction.subspaces-as-tabs {
             return IconSet.PanelTopOpen;
         }
         if action == RoomMenuAction.move-up {
@@ -228,8 +228,8 @@ component RoomMenuCard inherits MenuCard {
         }
         if RoomMenu.origin == RoomMenuOrigin.space-header && DirectoryView.subspaces.length > 0 {
             root.offered.push(Subspaces.placement == SubspacePlacement.tabs
-                ? RoomMenuAction.topics-in-column
-                : RoomMenuAction.topics-as-tabs);
+                ? RoomMenuAction.subspaces-in-column
+                : RoomMenuAction.subspaces-as-tabs);
         }
         if RoomMenu.rail-slot > 0 {
             root.offered.push(RoomMenuAction.move-up);
@@ -461,7 +461,7 @@ component RoomMenuCard inherits MenuCard {
 
     if root.asking: MenuConfirmation {
         padding: root.pad;
-        prompt: @tr("Leave {}? Its history goes from your account.", RoomMenuView.name);
+        prompt: @tr("Leave {}? Its history will be removed from your account.", RoomMenuView.name);
         confirm-icon: IconSet.LogOut;
         confirm-label: @tr("Leave");
         row-height: root.row-height;
@@ -575,12 +575,12 @@ export component RoomMenuOverlay inherits Rectangle {
             Actions.open-create-room();
             return;
         }
-        if action == RoomMenuAction.topics-in-column {
+        if action == RoomMenuAction.subspaces-in-column {
             Subspaces.place(SubspacePlacement.column, false);
             RoomMenu.close();
             return;
         }
-        if action == RoomMenuAction.topics-as-tabs {
+        if action == RoomMenuAction.subspaces-as-tabs {
             Subspaces.place(SubspacePlacement.tabs, false);
             RoomMenu.close();
             return;

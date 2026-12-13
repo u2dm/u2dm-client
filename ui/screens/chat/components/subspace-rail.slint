@@ -132,7 +132,7 @@ export component SubspaceRail inherits Rectangle {
         x: (root.width - self.width) / 2;
         y: (root.switch-band - self.height) / 2;
         icon: IconSet.PanelTopOpen;
-        label: @tr("Show topics as tabs");
+        label: @tr("Show subspaces as tabs");
         above-modal: root.above-modal;
         init => {
             if Subspaces.take-refocus() {
@@ -158,7 +158,7 @@ export component SubspaceRail inherits Rectangle {
             VerticalLayout {
                 alignment: start;
                 accessible-role: list;
-                accessible-label: @tr("Topics");
+                accessible-label: @tr("Subspaces");
                 accessible-item-count: DirectoryView.subspaces.length + 1;
 
                 SubspaceTile {

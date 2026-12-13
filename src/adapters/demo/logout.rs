@@ -11,7 +11,7 @@ const SHAPING: &str = "demo mode: shaping how the homeserver answers a logout";
 
 pub const CATALOG: Scenarios = Scenarios {
     env: ENV_VAR,
-    summary: "shapes how the homeserver answers a logout: Log Out, an undone login and a diverged restore",
+    summary: "shapes how the homeserver answers a logout: Log out, an undone login and a diverged restore",
     combinable: true,
     flags: &[
         Flag {

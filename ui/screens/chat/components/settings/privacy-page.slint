@@ -71,7 +71,7 @@ export component PrivacyPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("SHARED FROM THIS DEVICE");
-        note: @tr("This device decides what it shares. Your other sessions choose for themselves.");
+        note: @tr("These apply to this device only. Your other sessions have their own settings.");
 
         SegmentedRow {
             key: SettingKey.read-receipts;
@@ -118,11 +118,11 @@ export component PrivacyPage inherits VerticalLayout {
         note: SettingsWords.detail(SettingKey.ignored-users);
 
         if !SettingsView.ignored-known: NoteRow {
-            text: @tr("Reading your ignore list…");
+            text: @tr("Loading ignored users...");
         }
 
         if SettingsView.ignored-known && SettingsView.ignored-people.length == 0: NoteRow {
-            text: @tr("You aren't ignoring anyone. To ignore someone, open their profile in a room.");
+            text: @tr("No ignored users. To ignore someone, open their profile in a room.");
         }
 
         for person in SettingsView.ignored-people: IgnoredLine {

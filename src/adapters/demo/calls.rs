@@ -288,7 +288,7 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "change-cancelled",
             effect: "every picker after the first one of a call is closed without a choice",
-            note: "Change shared screen… stops the share and then says that sharing stopped",
+            note: "Change shared screen... stops the share and then says that sharing stopped",
         },
         Flag {
             value: "share-ends",

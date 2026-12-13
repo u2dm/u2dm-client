@@ -88,8 +88,8 @@ component SetupProblem inherits VerticalLayout {
 
     DialogNote {
         text: EncryptionView.standing == EncryptionStanding.setup-refused
-            ? @tr("Your homeserver wants to know it's you before U2DM creates the keys that let your sessions trust each other.")
-            : @tr("U2DM couldn't create the keys that let your sessions trust each other.");
+            ? @tr("Your homeserver requires authentication before U2DM can set up cross-signing.")
+            : @tr("U2DM could not set up cross-signing.");
     }
 
     AppButton {
@@ -115,7 +115,7 @@ component RoomKeysSection inherits VerticalLayout {
     Hairline { }
 
     DialogNote {
-        text: @tr("A key file holds the keys to the encrypted messages this session can read, protected by a passphrase. Another Matrix app can import it.");
+        text: @tr("A key file holds the keys to the encrypted messages this session can read, protected by a passphrase. Other Matrix clients can import it.");
     }
 
     HorizontalLayout {
@@ -162,7 +162,7 @@ component Unverified inherits VerticalLayout {
     }
 
     DialogNote {
-        text: @tr("Until you verify it, U2DM won't send encrypted messages from this session, and your contacts' apps may not share their keys with it.");
+        text: @tr("Until it is verified, U2DM won't send encrypted messages from this session, and other users may not share their keys with it.");
     }
 
     if EncryptionView.verified-sessions: AppButton {
@@ -188,7 +188,7 @@ component Unverified inherits VerticalLayout {
     }
 
     if !EncryptionView.verified-sessions && !root.recovery-unlocks: NoticeBanner {
-        text: @tr("You have no other verified session and no recovery key, so nothing can vouch for this one. You can start again with a new identity; messages encrypted before then stay unreadable.");
+        text: @tr("You have no other verified session and no recovery key. You can reset your identity, but messages encrypted before the reset will stay unreadable.");
     }
 
     AppButton {
@@ -333,7 +333,7 @@ component ResetDone inherits VerticalLayout {
     }
 
     DialogNote {
-        text: @tr("This session is verified with your new identity. Set up recovery next, so a lost session doesn't cost you your messages again.");
+        text: @tr("This session is verified with your new identity. Set up recovery next to avoid losing your messages again.");
     }
 
     DialogNote {
@@ -484,11 +484,11 @@ component KeysDone inherits VerticalLayout {
     }
 
     if !root.exported && EncryptionView.keys-count == 0 && EncryptionView.keys-total > 0: DialogNote {
-        text: @tr("The room key in the file was here already." | "All {n} room keys in the file were here already." % EncryptionView.keys-total);
+        text: @tr("This session already has the room key in the file." | "This session already has all {n} room keys in the file." % EncryptionView.keys-total);
     }
 
     if !root.exported && EncryptionView.keys-count > 0 && EncryptionView.keys-count < EncryptionView.keys-total: DialogNote {
-        text: @tr("Imported {} of the {} room keys in the file. The others were here already.", EncryptionView.keys-count, EncryptionView.keys-total);
+        text: @tr("Imported {} of the {} room keys in the file. This session already had the others.", EncryptionView.keys-count, EncryptionView.keys-total);
     }
 
     AppButton {
@@ -616,7 +616,7 @@ component KeyReveal inherits VerticalLayout {
     }
 
     DialogNote {
-        text: @tr("Store it in a password manager or write it down. You need it to verify a new session when none of your other sessions is at hand. U2DM won't show it again.");
+        text: @tr("Store it in a password manager or write it down. You need it to verify a new session when no other session is available. U2DM won't show it again.");
     }
 
     Rectangle {
@@ -719,8 +719,8 @@ export component EncryptionDialog inherits ModalHost {
             || EncryptionView.step == EncryptionStep.authenticating-reset: AuthPrompt {
             stage: EncryptionView.auth-stage;
             purpose: EncryptionView.step == EncryptionStep.authenticating-reset
-                ? @tr("To publish your new identity, your homeserver wants to know it's you.")
-                : @tr("To create your encryption keys, your homeserver wants to know it's you.");
+                ? @tr("Your homeserver requires authentication to publish your new identity.")
+                : @tr("Your homeserver requires authentication to set up cross-signing.");
             busy: EncryptionView.busy;
             error: EncryptionView.auth-error;
             error-detail: EncryptionView.auth-error-detail;

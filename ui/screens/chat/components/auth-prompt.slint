@@ -38,15 +38,15 @@ export component AuthPrompt inherits VerticalLayout {
         if stage == AuthStage.browser {
             return @tr("Finish in your browser");
         }
-        return @tr("Confirm it's you");
+        return @tr("Confirm your identity");
     }
 
     pure function note-for(stage: AuthStage) -> string {
         if stage == AuthStage.approve {
-            return @tr("Your homeserver opened a page in your browser to approve this. Approve it there, then come back and continue.");
+            return @tr("Approve the request on the page that opened in your browser, then continue.");
         }
         if stage == AuthStage.browser {
-            return @tr("Your homeserver needs a step it handles on its own page, which opened in your browser. Finish it there, then come back and continue.");
+            return @tr("Complete the step on the page that opened in your browser, then continue.");
         }
         return @tr("Enter your account password.");
     }

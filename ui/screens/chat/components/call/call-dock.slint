@@ -196,9 +196,9 @@ component CallLine inherits Rectangle {
         height: root.height;
         visible: root.shows-sharing;
         above-modal: root.above-modal;
-        text: @tr("Change…");
+        text: @tr("Change...");
         tint: AppStyle.call-sharing;
-        label: @tr("Change shared screen…");
+        label: @tr("Change shared screen...");
         clicked => {
             root.change-share(self.has-focus);
         }
@@ -689,9 +689,9 @@ export component CallDock inherits Rectangle {
             place: "change";
             width: self.text-width;
             above-modal: root.above-modal;
-            text: @tr("Change…");
+            text: @tr("Change...");
             tint: AppStyle.call-sharing;
-            label: @tr("Change shared screen…");
+            label: @tr("Change shared screen...");
             clicked => {
                 root.change-share(self.has-focus);
             }

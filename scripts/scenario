@@ -1417,7 +1417,7 @@ scenario_note() {
     login-confirm-identity) echo 'a fresh OAuth login whose session is unverified stops on the third step, Confirm it'"'"'s you: Use another session, Use your recovery key, Reset your identity and Not now (step=confirm-identity; the shot)' ;;
     login-confirm-recovery-key) echo 'the third step'"'"'s recovery key verifies the session, so the step gives way to the chat under the encryption dialog (step=logged-in, encryption verified, dialog=unlocked)' ;;
     login-confirm-skip) echo 'Not now leaves the third step for the chat with the session still unverified: the banner asks for verification and sends stay held (step=logged-in, identity alert session-unverified)' ;;
-    logout-left-behind) echo 'Log Out shows signing-out for 3s, then the homeserver never confirms, so the login form names the device (device-left-behind)' ;;
+    logout-left-behind) echo 'Log out shows signing-out for 3s, then the homeserver never confirms, so the login form names the device (device-left-behind)' ;;
     identity-diverged) echo 'the restore finds another signing key published for the device and cannot sign it out: identity-diverged and device-left-behind on the login form' ;;
     login-no-sliding-sync) echo 'the homeserver offers no sliding sync, so the server check stays on the homeserver step with sliding-sync-unsupported' ;;
     sync-unsupported) echo 'a restored session whose homeserver refuses sliding sync every 4s: the drawer status stays sliding-sync-unsupported, and the toast, dismissed, does not come back' ;;
@@ -1466,7 +1466,7 @@ scenario_note() {
     announcement-room) echo 'in !rust, which lets you only react: the composer is its notice, a reaction on Sarah'"'"'s message lands, a text comes back as Not sent (message_permissions, rows[].reactions, unsent)' ;;
     powers-revoked)  echo 'in !rust, the room list bars sending 5 s after the room opens: the composer turns into its notice (message_permissions)' ;;
     readers)         echo 'in !rust, the 123 readers of an older message load slowly, then the 121 readers of your newest message page in fifty at a time' ;;
-    room-search)     echo 'in All Rooms, "design" lists the Design Team room, then the Design space' ;;
+    room-search)     echo 'in All rooms, "design" lists the Design Team room, then the Design space' ;;
     room-search-open) echo '"web" matches only the Web space under Rust (Web Accessibility is too deep to open); opening it selects Rust and its Web subspace' ;;
     settings-ignored) echo 'Marcus is ignored from his sheet, then the Privacy and safety page lists him under Ignored users beside Leo, Vera and @sprinkles:spam.example (settings.ignored.people), names arriving after the IDs; Stop ignoring keeps Leo busy until the homeserver echoes the list without him (the demo logs each change)' ;;
     settings-rules) echo 'the Notifications page'"'"'s account section shows each change at once (settings.rules: account, group, keywords) and holds it until the homeserver echoes it, a new keyword busy until then; a change that fails is taken back with a toast (the demo logs each write)' ;;
@@ -1499,14 +1499,14 @@ scenario_note() {
     identity-reset-oauth) echo 'the same reset on an OAuth homeserver: the approval page opens in the browser, Continue publishes the identity' ;;
     room-keys)       echo 'export 42 keys to a file, then import with a wrong and the right passphrase (encryption.step keys-imported, 12 of 15)' ;;
     account-verify-session) echo 'Verify on the old tablet: the request names it, the SAS ends Session verified, and account.sessions reads OLDTABLET verified' ;;
-    account-keyless-session) echo 'a bot session that never uploaded keys reads Doesn'"'"'t use encryption (account.sessions trust no-keys); it keeps no room keys, so Log Out still warns (logout.keys_at_risk)' ;;
+    account-keyless-session) echo 'a bot session that never uploaded keys reads Doesn'"'"'t use encryption (account.sessions trust no-keys); it keeps no room keys, so Log out still warns (logout.keys_at_risk)' ;;
     account-sessions) echo 'the account dialog: rename the old tablet, sign it out with a wrong then the right password (account.sessions loses OLDTABLET, notice session-signed-out)' ;;
     account-password) echo 'a weak new password is refused before any request, a complex one asks for the password, then a browser step (account.notice password-changed-others-signed-out, sessions empty)' ;;
     account-sso)     echo 'signing out asks for single sign-on on the fallback page: the first Continue is not finished yet, the second signs the session out' ;;
     account-oauth)   echo 'an OAuth homeserver: Sign out opens the device_delete page and the session leaves the list 2s later; the account page opens; the homeserver section says leaving forgets rooms' ;;
     account-limits)  echo 'm.change_password and m.profile_fields off: the dialog says so; signing out asks for a stage U2DM cannot complete (account.error auth-unsupported)' ;;
     account-deactivate) echo 'deactivation with an m.login.dummy confirmation answered silently: the session ends on the login screen with account-deactivated' ;;
-    logout-warning)  echo 'the last session without key backup and two unsent messages: Log Out shows the warning instead of logging out (logout.keys_at_risk, logout.unsent)' ;;
+    logout-warning)  echo 'the last session without key backup and two unsent messages: Log out shows the warning instead of logging out (logout.keys_at_risk, logout.unsent)' ;;
     invites-folded)  echo 'the Invites row starts folded with its count; unfolded, it stays so through DMs, lists matches under a plain heading during a search, and is still unfolded back in All (directory.invites_section)' ;;
     invites)         echo 'Leo'"'"'s chat invite arrives late and is accepted, opening the chat under DMs; Async Rust is declined; Hiking Club is accepted and opens in the rail (directory.invites, invite)' ;;
     invite-failures) echo 'an accept fails inline on its sheet, a decline with the sheet closed fails as a toast, then the open Climbing Crew sheet closes when its invite is withdrawn (invite.error, toast)' ;;

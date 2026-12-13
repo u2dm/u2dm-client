@@ -234,7 +234,7 @@ export component NotificationsPage inherits VerticalLayout {
     }
 
     if !SettingsView.rules-known: GroupNote {
-        text: @tr("Reading your rules…");
+        text: @tr("Loading notification rules...");
     }
 
     if SettingsView.rules-known: VerticalLayout {
@@ -247,14 +247,14 @@ export component NotificationsPage inherits VerticalLayout {
         SettingsGroup {
             label: @tr("YOUR ACCOUNT · ALL SESSIONS");
             note: root.muted
-                ? @tr("Notifications are off for this account, so these defaults wait until you turn them back on.")
-                : @tr("Kept on your homeserver and used by all your sessions. A room with its own setting keeps it.");
+                ? @tr("Notifications are off for this account. These defaults apply when they are turned back on.")
+                : @tr("Stored on your homeserver and used by all your sessions. Rooms with their own setting keep it.");
 
             SwitchRow {
                 key: SettingKey.account-notifications;
                 text: SettingsWords.label(SettingKey.account-notifications);
                 detail: SettingsView.account-rule == AccountRule.missing
-                    ? @tr("Your homeserver does not offer this switch")
+                    ? @tr("Not supported by your homeserver")
                     : SettingsWords.detail(SettingKey.account-notifications);
                 enabled: SettingsView.account-rule != AccountRule.missing;
                 on: SettingsView.account-rule == AccountRule.on;

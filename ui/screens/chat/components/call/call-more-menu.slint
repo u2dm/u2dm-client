@@ -90,16 +90,16 @@ export component CallMoreMenu inherits PickerCard {
 
     pure function label(choice: CallMoreChoice) -> string {
         if choice == CallMoreChoice.devices {
-            return @tr("Devices…");
+            return @tr("Devices...");
         }
         if choice == CallMoreChoice.react {
-            return @tr("Send a reaction…");
+            return @tr("Send a reaction...");
         }
         if choice == CallMoreChoice.hand {
             return CallWords.raise-your-hand();
         }
         if choice == CallMoreChoice.change-share {
-            return @tr("Change shared screen…");
+            return @tr("Change shared screen...");
         }
         if choice == CallMoreChoice.call-and-chat {
             return CallViewWords.mode(CallMode.call-and-chat);
@@ -116,7 +116,7 @@ export component CallMoreMenu inherits PickerCard {
         if choice == CallMoreChoice.back {
             return CallViewWords.back();
         }
-        return @tr("Connection details…");
+        return @tr("Connection details...");
     }
 
     pure function offered(choice: CallMoreChoice) -> bool {

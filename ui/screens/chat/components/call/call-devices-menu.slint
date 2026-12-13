@@ -96,7 +96,7 @@ export component CallDevicesMenu inherits PickerCard {
     property <int> devices: root.microphones + root.speakers + CallView.cameras.length;
     property <int> count: root.devices + (root.in-call ? 1 : 0);
     property <bool> keys-focused: keys.has-focus;
-    property <string> details-label: @tr("Connection details…");
+    property <string> details-label: @tr("Connection details...");
     out property <int> spoken-index: root.cursor < 0 ? -1
         : root.cursor + 1 + (root.cursor >= root.microphones ? 1 : 0)
             + (root.cursor >= root.microphones + root.speakers ? 1 : 0)

@@ -308,7 +308,7 @@ component RoomActionTiles inherits TileRow {
         if root.asking-leave: TilePrompt {
             width: 100%;
             height: 100%;
-            text: @tr("Leave this room and its history?");
+            text: @tr("Leave and forget this room?");
             horizontal-alignment: center;
         }
     }
@@ -355,7 +355,7 @@ component RoomActionTiles inherits TileRow {
             busy: RoomInfoView.leaving;
             icon: IconSet.LogOut;
             text: @tr("Leave");
-            label: @tr("Confirm leaving the room and its history");
+            label: @tr("Leave and forget the room");
             clicked => {
                 root.leave-confirmed();
             }

@@ -148,7 +148,7 @@ component QuickReactionsRow inherits Rectangle {
                 above-modal: true;
                 text: @tr("Reset to defaults");
                 label: self.text;
-                accessible-description: @tr("Puts back the quick reactions you started with, the last one starred");
+                accessible-description: @tr("Restores the default quick reactions, with the last one starred");
                 enabled: SettingsView.quick-reactions-custom;
                 clicked => {
                     if self.has-focus {
@@ -391,7 +391,7 @@ export component ReactionsPage inherits VerticalLayout {
                 above-modal: true;
                 text: @tr("Cancel");
                 label: self.text;
-                accessible-description: @tr("Keeps quick reaction {} as it is", root.picking + 1);
+                accessible-description: @tr("Leaves quick reaction {} unchanged", root.picking + 1);
                 clicked => {
                     root.return-focus();
                     root.picking = -1;

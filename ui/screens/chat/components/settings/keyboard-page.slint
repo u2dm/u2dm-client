@@ -235,7 +235,7 @@ component ShortcutRow inherits Rectangle {
                     label: root.binding.on ? @tr("Turn off {}", root.name) : @tr("Turn on {}", root.name);
                     accessible-description: root.binding.on
                         ? ""
-                        : @tr("Brings back {}", Shortcuts.keys-label(root.binding.keys));
+                        : @tr("Restores {}", Shortcuts.keys-label(root.binding.keys));
                     clicked => {
                         root.toggle();
                     }
@@ -249,7 +249,7 @@ component ShortcutRow inherits Rectangle {
                     enabled: root.binding.custom;
                     text: @tr("Reset");
                     label: @tr("Reset {}", root.name);
-                    accessible-description: @tr("Back to {}", Shortcuts.keys-label(root.binding.standard));
+                    accessible-description: @tr("Resets to {}", Shortcuts.keys-label(root.binding.standard));
                     clicked => {
                         root.reset();
                     }
@@ -368,7 +368,7 @@ export component KeyboardPage inherits VerticalLayout {
 
             Text {
                 horizontal-stretch: 1;
-                text: @tr("Shortcuts that work anywhere in the chat need Ctrl, Alt or Super, or a function key. Single letters work on a message you moved to with the arrow keys.");
+                text: @tr("Shortcuts that work anywhere in the chat need Ctrl, Alt or Super, or a function key. Single-letter shortcuts act on the message focused with the arrow keys.");
                 font-size: Fonts.body-small;
                 color: AppStyle.foreground-muted;
                 wrap: word-wrap;
@@ -381,7 +381,7 @@ export component KeyboardPage inherits VerticalLayout {
                 above-modal: true;
                 text: @tr("Reset all");
                 label: @tr("Reset all shortcuts");
-                accessible-description: @tr("Puts back the keys every shortcut came with and turns them all on");
+                accessible-description: @tr("Restores the default keys of all shortcuts and turns them all on");
                 enabled: SettingsView.shortcuts-custom > 0;
                 clicked => {
                     if self.has-focus {
@@ -433,7 +433,7 @@ export component KeyboardPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("ROOMS AND SPACES");
-        note: @tr("Moving a space works on a space you reached with the arrow keys in the list of spaces.");
+        note: @tr("Moving a space acts on the space focused with the arrow keys in the list of spaces.");
 
         ShortcutRow {
             key: SettingKey.shortcut-previous-room;
@@ -468,7 +468,7 @@ export component KeyboardPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("MESSAGES");
-        note: @tr("These work on a message you moved to with the arrow keys.");
+        note: @tr("These act on the message focused with the arrow keys.");
 
         ShortcutRow {
             key: SettingKey.shortcut-reply;
@@ -488,7 +488,7 @@ export component KeyboardPage inherits VerticalLayout {
 
     SettingsGroup {
         label: @tr("CALLS");
-        note: @tr("These work while you are in a call, here and in the call's own window.");
+        note: @tr("Available during a call, in this window and in the call window.");
 
         ShortcutRow {
             key: SettingKey.shortcut-toggle-microphone;
@@ -503,7 +503,7 @@ export component KeyboardPage inherits VerticalLayout {
 
     SettingsGroup {
         key: SettingKey.fixed-keys;
-        label: @tr("KEYS THAT DON'T CHANGE");
+        label: @tr("FIXED KEYS");
 
         FixedKeysRow {
             text: @tr("Next or previous control");
@@ -526,7 +526,7 @@ export component KeyboardPage inherits VerticalLayout {
         }
 
         FixedKeysRow {
-            text: @tr("A page at a time");
+            text: @tr("Previous or next page");
             first: { key: Key.PageUp };
             second: { key: Key.PageDown };
         }
@@ -543,14 +543,14 @@ export component KeyboardPage inherits VerticalLayout {
         }
 
         FixedKeysRow {
-            text: @tr("Open the menu of what has focus");
+            text: @tr("Open the context menu");
             first: { key: Key.Menu };
             second: { key: Key.F10, shift: true };
         }
 
         FixedKeysRow {
             text: SettingsWords.label(SettingKey.send-key);
-            detail: @tr("Choose it on the Messages page");
+            detail: @tr("Set on the Messages page");
             first: { key: Key.Return, control: SettingsView.send-key == SendKey.ctrl-enter };
         }
 

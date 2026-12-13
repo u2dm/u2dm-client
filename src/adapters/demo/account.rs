@@ -83,16 +83,16 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "last-session",
             effect: "this is the account's only session",
-            note: "with U2DM_DEMO_ENCRYPTION=no-recovery, Log Out warns that the room keys are lost",
+            note: "with U2DM_DEMO_ENCRYPTION=no-recovery, Log out warns that the room keys are lost",
         },
         Flag {
             value: "keyless-session",
             effect: "adds a bot session that never uploaded encryption keys, which reads Doesn't use encryption",
-            note: "with last-session, Log Out still warns: a session without keys cannot keep the room keys",
+            note: "with last-session, Log out still warns: a session without keys cannot keep the room keys",
         },
         Flag {
             value: "unsent",
-            effect: "Log Out finds two messages still waiting in the send queue and warns",
+            effect: "Log out finds two messages still waiting in the send queue and warns",
             note: "",
         },
         Flag {

@@ -38,7 +38,7 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "save-to=<dir>",
             effect: "skips the native save dialog and saves into that existing directory, under the name the dialog would suggest",
-            note: "REQUIRED for any scripted save (Save as…, a file's save button, the probe's `save_file`): the native dialog cannot be driven by the MCP inspector",
+            note: "REQUIRED for any scripted save (Save as..., a file's save button, the probe's `save_file`): the native dialog cannot be driven by the MCP inspector",
         },
         Flag {
             value: "all",

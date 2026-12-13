@@ -33,7 +33,7 @@ export component ReauthenticateScreen inherits LoginPage {
 
     BrandHeader {
         mark-size: root.dense ? Metrics.login-mark-compact-dense : Metrics.login-mark-compact;
-        subtitle: @tr("Sign in again to carry on with this device");
+        subtitle: @tr("Sign in again to keep using this device");
     }
 
     ServerChip {
@@ -72,8 +72,8 @@ export component ReauthenticateScreen inherits LoginPage {
 
     NoticeBanner {
         text: LoginView.session-refused
-            ? @tr("Your homeserver refused this session. This device and the messages it has already decrypted stay on it.")
-            : @tr("Your homeserver asked you to sign in again. This device and the messages it has already decrypted stay on it.");
+            ? @tr("Your homeserver refused this session. This device and its decrypted messages are kept.")
+            : @tr("Your homeserver asked you to sign in again. This device and its decrypted messages are kept.");
     }
 
     if root.wants-password: VerticalLayout {

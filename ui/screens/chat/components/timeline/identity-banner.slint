@@ -39,7 +39,7 @@ export component IdentityBanner inherits MarkedBanner {
         if kind == IdentityAlertKind.encryption-not-set-up {
             return {
                 title: @tr("Encryption isn't set up"),
-                body: @tr("U2DM couldn't create the keys that let your sessions trust each other, so it won't send encrypted messages."),
+                body: @tr("U2DM could not set up cross-signing, so it won't send encrypted messages."),
                 action: @tr("Details"),
                 action-label: @tr("Show why encryption isn't set up"),
                 grave: false,

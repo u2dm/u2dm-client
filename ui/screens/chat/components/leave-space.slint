@@ -74,7 +74,7 @@ export component LeaveSpaceDialog inherits ModalHost {
             }
 
             if root.has-children: DialogNote {
-                text: @tr("You're in {} in it.", LeaveSpaceWords.children(LeaveSpaceView.rooms, LeaveSpaceView.spaces));
+                text: @tr("You have joined {} in this space.", LeaveSpaceWords.children(LeaveSpaceView.rooms, LeaveSpaceView.spaces));
             }
 
             if root.has-children: VerticalLayout {
@@ -97,7 +97,7 @@ export component LeaveSpaceDialog inherits ModalHost {
                     enabled: !LeaveSpaceView.leaving;
                     icon: IconSet.LayoutList;
                     text: @tr("Also leave its {}", LeaveSpaceWords.children(LeaveSpaceView.rooms, LeaveSpaceView.spaces));
-                    detail: @tr("Rooms you're in through another space stay");
+                    detail: @tr("Except rooms that are also in another of your spaces");
                     checked: root.with-rooms;
                     clicked => {
                         root.with-rooms = true;
@@ -106,7 +106,7 @@ export component LeaveSpaceDialog inherits ModalHost {
             }
 
             DialogNote {
-                text: @tr("Leaving takes its history from your account.");
+                text: @tr("Leaving removes its history from your account.");
             }
 
             if LeaveSpaceView.only-admin: Text {
