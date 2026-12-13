@@ -287,7 +287,7 @@ export component PollMessage inherits Rectangle {
 
     pure function summary() -> string {
         if root.barred {
-            return @tr("You can't vote in this room");
+            return @tr("You cannot vote in this room");
         }
         if root.msg.poll-phase == PollPhase.sealed {
             return @tr("Results will be visible when the poll ends");

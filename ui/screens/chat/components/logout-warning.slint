@@ -44,7 +44,7 @@ export component LogoutWarningDialog inherits ModalHost {
             }
 
             if LogoutView.keys-at-risk: DialogNote {
-                text: @tr("None of your other sessions is verified, and your message keys aren't backed up. If you log out now, you will permanently lose access to your encrypted messages.");
+                text: @tr("None of your other sessions is verified, and your message keys are not backed up. If you log out now, you will permanently lose access to your encrypted messages.");
             }
 
             if LogoutView.keys-at-risk: HorizontalLayout {
@@ -77,7 +77,7 @@ export component LogoutWarningDialog inherits ModalHost {
             }
 
             if LogoutView.unsent > 0: DialogNote {
-                text: @tr("{n} message hasn't been sent yet. Logging out discards it." | "{n} messages haven't been sent yet. Logging out discards them." % LogoutView.unsent);
+                text: @tr("{n} message has not been sent yet. Logging out discards it." | "{n} messages have not been sent yet. Logging out discards them." % LogoutView.unsent);
             }
 
             HorizontalLayout {

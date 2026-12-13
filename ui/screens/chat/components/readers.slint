@@ -236,7 +236,7 @@ export component ReadersDialog inherits ModalHost {
             }
 
             if ReadersView.status == ReadersStatus.unavailable: RetryNotice {
-                text: @tr("This message is no longer loaded, so its readers can't be listed.");
+                text: @tr("This message is no longer loaded, so its readers cannot be listed.");
             }
 
             if root.ready && ReadersView.rows.length == 0: RetryNotice {

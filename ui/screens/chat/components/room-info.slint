@@ -514,7 +514,7 @@ component MemberSection inherits VerticalLayout {
     }
 
     if RoomInfoView.roster == RosterStatus.failed: RetryNotice {
-        text: @tr("Couldn't load the members of this room.");
+        text: @tr("Could not load the members of this room.");
         failed: true;
         above-modal: root.above-modal;
         retry => {

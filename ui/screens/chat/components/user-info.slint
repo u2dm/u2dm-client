@@ -189,7 +189,7 @@ component SessionRow inherits Rectangle {
             return @tr("Not verified");
         }
         if trust == DeviceTrust.no-keys {
-            return @tr("Doesn't use encryption");
+            return @tr("Does not use encryption");
         }
         return @tr("Not verified by its owner");
     }
@@ -268,7 +268,7 @@ component SessionsSection inherits VerticalLayout {
     }
 
     if UserInfoView.identity == IdentityTrust.no-identity: Text {
-        text: @tr("{} hasn't set up cross-signing, so these sessions can't be verified.", UserInfoView.name);
+        text: @tr("{} has not set up cross-signing, so these sessions cannot be verified.", UserInfoView.name);
         font-size: Fonts.body-small;
         color: AppStyle.foreground-muted;
         wrap: word-wrap;

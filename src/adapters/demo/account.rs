@@ -87,7 +87,7 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "keyless-session",
-            effect: "adds a bot session that never uploaded encryption keys, which reads Doesn't use encryption",
+            effect: "adds a bot session that never uploaded encryption keys, which reads Does not use encryption",
             note: "with last-session, Log out still warns: a session without keys cannot keep the room keys",
         },
         Flag {

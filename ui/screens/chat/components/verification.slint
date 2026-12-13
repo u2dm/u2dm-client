@@ -357,7 +357,7 @@ export component VerificationDialog inherits ModalHost {
 
             AnswerPair {
                 reclaims: root.reclaimed-steps;
-                refuse-text: @tr("They don't match");
+                refuse-text: @tr("They do not match");
                 refuse-tint: AppStyle.danger;
                 refusing: VerificationView.activity == VerificationActivity.declining;
                 agree-text: @tr("They match");
@@ -403,7 +403,7 @@ export component VerificationDialog inherits ModalHost {
                     ? @tr("{} is now verified. Other users will trust it, and its messages are shown.", VerificationView.session)
                     : VerificationView.is-self
                         ? @tr("This session is now verified and can read encrypted messages.")
-                        : @tr("You verified {}. The sessions they verified themselves now show as verified, and you'll be warned if their identity changes.", VerificationView.sender);
+                        : @tr("You verified {}. The sessions they verified themselves now show as verified, and you will be warned if their identity changes.", VerificationView.sender);
             }
 
             AppButton {
@@ -432,7 +432,7 @@ export component VerificationDialog inherits ModalHost {
             }
 
             DialogNote {
-                text: @tr("{} answered from a session that doesn't trust their own identity, so their identity isn't verified. Ask them to verify that session first, then verify them again.", VerificationView.sender);
+                text: @tr("{} answered from a session that does not trust their own identity, so their identity is not verified. Ask them to verify that session first, then verify them again.", VerificationView.sender);
             }
 
             AppButton {

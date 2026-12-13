@@ -235,7 +235,7 @@ component OwnSessionRow inherits Rectangle {
             return @tr("Verified");
         }
         if trust == DeviceTrust.no-keys {
-            return @tr("Doesn't use encryption");
+            return @tr("Does not use encryption");
         }
         return @tr("Not verified");
     }
@@ -265,7 +265,7 @@ component OwnSessionRow inherits Rectangle {
             return root.seen-line(session);
         }
         if session.trust == DeviceTrust.no-keys {
-            return @tr("Doesn't use encryption · {}", root.seen-line(session));
+            return @tr("Does not use encryption · {}", root.seen-line(session));
         }
         return @tr("Not verified · {}", root.seen-line(session));
     }
@@ -451,7 +451,7 @@ component Overview inherits VerticalLayout {
 
     if AccountView.sessions-known && EncryptionView.standing == EncryptionStanding.verified
         && AccountView.unverified-sessions > 0: FactLine {
-        text: @tr("{n} of your other sessions isn't verified, so other users won't trust it. Verify it, or sign it out if you don't recognize it." | "{n} of your other sessions aren't verified, so other users won't trust them. Verify them, or sign out the ones you don't recognize." % AccountView.unverified-sessions);
+        text: @tr("{n} of your other sessions is not verified, so other users will not trust it. Verify it, or sign it out if you do not recognize it." | "{n} of your other sessions are not verified, so other users will not trust them. Verify them, or sign out the ones you do not recognize." % AccountView.unverified-sessions);
     }
 
     if AccountView.oauth && AccountView.has-pages: AppButton {
@@ -480,7 +480,7 @@ component Overview inherits VerticalLayout {
     }
 
     if AccountView.facts-known && !AccountView.oauth && !AccountView.may-change-password: FactLine {
-        text: @tr("Your homeserver doesn't let you change your password here.");
+        text: @tr("Your homeserver does not let you change your password here.");
     }
 
     if AccountView.facts-known && AccountView.oauth && AccountView.has-pages: AppButton {
@@ -589,7 +589,7 @@ component PasswordForm inherits VerticalLayout {
     }
 
     if root.differs: Text {
-        text: @tr("The passwords don't match.");
+        text: @tr("The passwords do not match.");
         font-size: Fonts.body-small;
         color: AppStyle.danger;
         wrap: word-wrap;
@@ -639,7 +639,7 @@ component DeactivationConfirm inherits VerticalLayout {
     }
 
     DialogNote {
-        text: @tr("You can't sign in to it again, and your user ID can't be reused. Your homeserver signs out all your sessions, and this device erases its copy of your messages and keys. This can't be undone.");
+        text: @tr("You cannot sign in to it again, and your user ID cannot be reused. Your homeserver signs out all your sessions, and this device erases its copy of your messages and keys. This cannot be undone.");
     }
 
     CheckRow {

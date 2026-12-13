@@ -83,7 +83,7 @@ component SetupProblem inherits VerticalLayout {
         icon: IconSet.ShieldAlert;
         tint: AppStyle.danger-muted;
         surface: AppStyle.danger-background;
-        title: @tr("Encryption isn't set up");
+        title: @tr("Encryption is not set up");
     }
 
     DialogNote {
@@ -158,11 +158,11 @@ component Unverified inherits VerticalLayout {
         icon: IconSet.ShieldAlert;
         tint: AppStyle.warning;
         surface: AppStyle.overlay-subtle;
-        title: @tr("This session isn't verified");
+        title: @tr("This session is not verified");
     }
 
     DialogNote {
-        text: @tr("Until it is verified, U2DM won't send encrypted messages from this session, and other users may not share their keys with it.");
+        text: @tr("Until it is verified, U2DM will not send encrypted messages from this session, and other users may not share their keys with it.");
     }
 
     if EncryptionView.verified-sessions: AppButton {
@@ -295,7 +295,7 @@ component ResetConfirm inherits VerticalLayout {
     }
 
     DialogNote {
-        text: @tr("Only do this if you have no other session and no recovery key left. Your key backup and recovery are deleted, the messages you couldn't read stay unreadable, and the people you verified are told your identity changed.");
+        text: @tr("Only do this if you have no other session and no recovery key left. Your key backup and recovery are deleted, the messages you could not read stay unreadable, and the people you verified are told your identity changed.");
     }
 
     HorizontalLayout {
@@ -337,7 +337,7 @@ component ResetDone inherits VerticalLayout {
     }
 
     DialogNote {
-        text: @tr("Your other sessions aren't verified with your new identity yet. Verify the ones you still use from Account and sessions.");
+        text: @tr("Your other sessions are not verified with your new identity yet. Verify the ones you still use from Account and sessions.");
     }
 
     AppButton {
@@ -423,7 +423,7 @@ component KeyFileStep inherits VerticalLayout {
     }
 
     if root.exporting && root.typed != "" && root.repeated != "" && root.typed != root.repeated: Text {
-        text: @tr("The passphrases don't match.");
+        text: @tr("The passphrases do not match.");
         font-size: Fonts.body-small;
         color: AppStyle.danger;
         wrap: word-wrap;
@@ -586,7 +586,7 @@ component Unlocked inherits VerticalLayout {
 
     DialogNote {
         text: EncryptionView.step == EncryptionStep.unlocked-without-backup
-            ? @tr("Your recovery key verified this session, but your key backup couldn't be restored, so older messages may stay unreadable here.")
+            ? @tr("Your recovery key verified this session, but your key backup could not be restored, so older messages may stay unreadable here.")
             : @tr("Your recovery key verified this session and unlocked your encrypted history.");
     }
 
@@ -616,7 +616,7 @@ component KeyReveal inherits VerticalLayout {
     }
 
     DialogNote {
-        text: @tr("Store it in a password manager or write it down. You need it to verify a new session when no other session is available. U2DM won't show it again.");
+        text: @tr("Store it in a password manager or write it down. You need it to verify a new session when no other session is available. U2DM will not show it again.");
     }
 
     Rectangle {

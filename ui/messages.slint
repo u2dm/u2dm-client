@@ -84,7 +84,7 @@ export global UserMessages {
             return @tr("Failed to send message");
         }
         if kind == UserMessageKind.send-not-allowed {
-            return @tr("The room's permissions don't let you send that");
+            return @tr("The room's permissions do not let you send that");
         }
         if kind == UserMessageKind.send-held {
             return @tr("Not sent. Resolve the alert above the message box first.");
@@ -96,25 +96,25 @@ export global UserMessages {
             return @tr("That message could not be found");
         }
         if kind == UserMessageKind.message-not-showable {
-            return @tr("That message can't be shown");
+            return @tr("That message cannot be shown");
         }
         if kind == UserMessageKind.message-link-failed {
-            return @tr("Couldn't copy the link to that message");
+            return @tr("Could not copy the link to that message");
         }
         if kind == UserMessageKind.message-pin-failed {
-            return @tr("Couldn't pin that message");
+            return @tr("Could not pin that message");
         }
         if kind == UserMessageKind.message-unpin-failed {
-            return @tr("Couldn't unpin that message");
+            return @tr("Could not unpin that message");
         }
         if kind == UserMessageKind.message-delete-failed {
-            return @tr("Couldn't delete that message");
+            return @tr("Could not delete that message");
         }
         if kind == UserMessageKind.space-order-save-failed {
             return @tr("Failed to save space order");
         }
         if kind == UserMessageKind.pack-setting-failed {
-            return @tr("Couldn't change where that pack is used");
+            return @tr("Could not change where that pack is used");
         }
         if kind == UserMessageKind.join-room-failed {
             return @tr("Could not join {}", detail);
@@ -138,7 +138,7 @@ export global UserMessages {
             return @tr("Could not reach the call server for {}", detail);
         }
         if kind == UserMessageKind.call-server-refused {
-            return @tr("Your homeserver doesn't let you use its call server for {}", detail);
+            return @tr("Your homeserver does not let you use its call server for {}", detail);
         }
         if kind == UserMessageKind.call-media-failed {
             return @tr("Could not start the call's audio in {}", detail);
@@ -267,7 +267,7 @@ export global UserMessages {
             return @tr("Failed to open media");
         }
         if kind == UserMessageKind.media-not-viewable {
-            return @tr("That attachment isn't a viewable image");
+            return @tr("That attachment is not a viewable image");
         }
         if kind == UserMessageKind.attachment-unreadable {
             return @tr("That file could not be read");
@@ -282,13 +282,13 @@ export global UserMessages {
             return @tr("Failed to send attachment");
         }
         if kind == UserMessageKind.poll-vote-failed {
-            return @tr("Your vote couldn't be sent");
+            return @tr("Your vote could not be sent");
         }
         if kind == UserMessageKind.poll-end-failed {
-            return @tr("The poll couldn't be ended");
+            return @tr("The poll could not be ended");
         }
         if kind == UserMessageKind.poll-edit-failed {
-            return @tr("Your changes to the poll couldn't be saved");
+            return @tr("Your changes to the poll could not be saved");
         }
         if kind == UserMessageKind.poll-too-long {
             return @tr("The poll is too long. Shorten it by about {}%.", detail);
@@ -342,13 +342,13 @@ export global UserMessages {
             return @tr("Could not ask your other sessions to verify this one. Try again.");
         }
         if kind == UserMessageKind.verification-refused-cannot-sign {
-            return @tr("Declined a verification request from {}: this session can't verify people until it's verified itself.", detail);
+            return @tr("Declined a verification request from {}: this session cannot verify people until it is verified itself.", detail);
         }
         if kind == UserMessageKind.verification-refused-no-identity {
-            return @tr("Declined a verification request from {}: they haven't set up cross-signing, so only one of their sessions could be checked.", detail);
+            return @tr("Declined a verification request from {}: they have not set up cross-signing, so only one of their sessions could be checked.", detail);
         }
         if kind == UserMessageKind.verification-refused-identity-unknown {
-            return @tr("Declined a verification request from {}: U2DM couldn't look up their identity. Ask them to try again.", detail);
+            return @tr("Declined a verification request from {}: U2DM could not look up their identity. Ask them to try again.", detail);
         }
         if kind == UserMessageKind.session-verification-failed {
             return @tr("Could not ask {} to be verified. Try again.", detail);
@@ -517,7 +517,7 @@ export global ShieldReasons {
             return @tr("Not encrypted");
         }
         if reason == ShieldReason.mismatched-sender {
-            return @tr("Encrypted by a device that doesn't belong to the sender");
+            return @tr("Encrypted by a device that does not belong to the sender");
         }
         if reason == ShieldReason.unknown-device {
             return @tr("Encrypted by an unknown or deleted device");
@@ -532,7 +532,7 @@ export global ShieldReasons {
             return @tr("Encrypted by an unverified user");
         }
         if reason == ShieldReason.authenticity-not-guaranteed {
-            return @tr("Authenticity can't be guaranteed on this device");
+            return @tr("Authenticity cannot be guaranteed on this device");
         }
         return "";
     }
@@ -915,7 +915,7 @@ export global CallWords {
 
     public pure function in-call-here(first: string, second: string, more: int) -> string {
         if first == "" {
-            return @tr("You're in this call from another session");
+            return @tr("You are in this call from another session");
         }
         return root.in-call-named(first, second, more, 0);
     }
@@ -1086,13 +1086,13 @@ export global CallWords {
             return @tr("Some of {}'s media could not be received", name);
         }
         if others > 0 && (notice == CallNotice.cant-decrypt || notice == CallNotice.unverified-device) {
-            return @tr("Can't decrypt {} and {n} other person" | "Can't decrypt {} and {n} other people" % others, name);
+            return @tr("Cannot decrypt {} and {n} other person" | "Cannot decrypt {} and {n} other people" % others, name);
         }
         if notice == CallNotice.cant-decrypt {
-            return @tr("Can't decrypt {}", name);
+            return @tr("Cannot decrypt {}", name);
         }
         if notice == CallNotice.unverified-device {
-            return @tr("Can't decrypt {}: their device isn't verified by its owner", name);
+            return @tr("Cannot decrypt {}: their device is not verified by its owner", name);
         }
         return "";
     }
@@ -1208,20 +1208,20 @@ export global CallWords {
             return @tr("Connection lost");
         }
         if state == CallTileState.cant-decrypt {
-            return @tr("Can't decrypt");
+            return @tr("Cannot decrypt");
         }
         if state == CallTileState.unverified-device {
-            return @tr("Can't decrypt: this device isn't verified by its owner");
+            return @tr("Cannot decrypt: this device is not verified by its owner");
         }
         if state == CallTileState.unreachable {
-            return @tr("Can't reach their call server");
+            return @tr("Cannot reach their call server");
         }
         return "";
     }
 
     public pure function refusal(refusal: CallRefusal) -> string {
         if refusal == CallRefusal.not-built {
-            return @tr("This build of U2DM can't join calls");
+            return @tr("This build of U2DM cannot join calls");
         }
         if refusal == CallRefusal.media-broken {
             return @tr("Your microphone and speaker could not start");
@@ -1230,7 +1230,7 @@ export global CallWords {
             return @tr("Your homeserver has no call server");
         }
         if refusal == CallRefusal.server-refused {
-            return @tr("Your homeserver doesn't let you use its call server");
+            return @tr("Your homeserver does not let you use its call server");
         }
         if refusal == CallRefusal.not-allowed {
             return @tr("You may not join calls in this room");
@@ -1385,7 +1385,7 @@ export global CallWords {
             : person.you ? @tr("Sharing your screen")
             : @tr("Sharing their screen");
         let spread = person.devices > 1 ? @tr("{n} device" | "{n} devices" % person.devices) : "";
-        let video = person.sees-no-video ? @tr("Can't see video") : "";
+        let video = person.sees-no-video ? @tr("Cannot see video") : "";
         let bridge = person.exposes-e2ee ? @tr("Bridges the call outside end-to-end encryption") : "";
         return root.listed(root.listed(root.listed(status, share), spread), root.listed(video, bridge));
     }
@@ -2472,7 +2472,7 @@ export global ShortcutWords {
             return @tr("{} is already used for {}.", Shortcuts.keys-label(verdict.keys), root.label(verdict.owner));
         }
         if verdict.refusal == ShortcutRefusal.not-a-key {
-            return @tr("That key can't be a shortcut.");
+            return @tr("That key cannot be a shortcut.");
         }
         return "";
     }
