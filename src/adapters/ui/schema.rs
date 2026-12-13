@@ -182,6 +182,8 @@ macro_rules! string_props {
         SpoilerReasonLabel SpoilerCover "SpoilerCover" "reason-label" set_reason_label get_reason_label;
         SpoilerReasonSlot SpoilerCover "SpoilerCover" "reason-slot" set_reason_slot get_reason_slot;
         NotificationOpenLabel NotificationText "NotificationText" "open-label" set_open_label get_open_label;
+        NotificationMarkReadLabel NotificationText "NotificationText" "mark-read-label" set_mark_read_label get_mark_read_label;
+        NotificationAcceptLabel NotificationText "NotificationText" "accept-label" set_accept_label get_accept_label;
         NotificationDeclineLabel NotificationText "NotificationText" "decline-label" set_decline_label get_decline_label;
         NotificationAnswerLabel NotificationText "NotificationText" "answer-label" set_answer_label get_answer_label;
         NotificationAnswerWithoutCameraLabel NotificationText "NotificationText" "answer-without-camera-label" set_answer_without_camera_label get_answer_without_camera_label;

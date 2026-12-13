@@ -10,7 +10,7 @@ use crate::domain::event_size::Oversize;
 use crate::domain::image_pack::{ImagePack, ImageUsage, PackOrigin, PackTitle};
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{EditKind, PinnedMessage};
-use crate::domain::push::NoticeContent;
+use crate::domain::push::{NoticeButton, NoticeContent};
 use crate::domain::timeline::{OlderHistory, SourceEncryption};
 
 #[derive(Serialize)]
@@ -22,6 +22,7 @@ pub(super) struct NotificationDto {
     sender: Option<String>,
     highlight: bool,
     sound: bool,
+    buttons: Vec<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -158,9 +159,23 @@ pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> 
                 sender: sender.map(NamedUser::shown),
                 highlight: notice.tweaks.highlight,
                 sound: notice.tweaks.sound,
+                buttons: shown
+                    .offer
+                    .buttons
+                    .iter()
+                    .map(|button| button_name(*button))
+                    .collect(),
             }
         })
         .collect()
+}
+
+const fn button_name(button: NoticeButton) -> &'static str {
+    match button {
+        NoticeButton::MarkRead => "mark_read",
+        NoticeButton::AcceptInvite => "accept_invite",
+        NoticeButton::DeclineInvite => "decline_invite",
+    }
 }
 
 pub(super) fn link(source: &CopiedLink) -> LinkDto {

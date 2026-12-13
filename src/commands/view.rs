@@ -43,7 +43,7 @@ use crate::domain::image_pack::ImagePacks;
 use crate::domain::media::AudioMeta;
 use crate::domain::message::{PinnedMessage, TimelineMessage};
 use crate::domain::presence::PresenceLine;
-use crate::domain::push::PushNotice;
+use crate::domain::push::{NoticeOffer, PushNotice};
 use crate::domain::room::RoomId;
 use crate::domain::room_info::{Reader, RosterMember};
 use crate::domain::room_log::RoomLog;
@@ -291,6 +291,7 @@ pub struct PresenceView {
 pub struct ShownNotice {
     pub serial: u64,
     pub notice: PushNotice,
+    pub offer: NoticeOffer,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use slint::winit_030::WinitWindowAccessor;
@@ -8,12 +9,20 @@ use super::backend::{UiBackend, in_event_loop};
 use super::dto::preview_line;
 use super::present::{ServiceKind, service_kind, service_target};
 use super::props::{IntProp, StringProp, UiProps};
+use super::router;
 use super::standby::bring_back;
+use crate::app::input::CommandSender;
 use crate::commands::view::{AppViewState, NotificationsView, ShownNotice};
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::MessagePreviewKind;
-use crate::domain::push::{NoticeContent, PushNotice};
-use crate::ports::notifier::{DesktopNotice, NoticeAction, NoticeActivation, NotifierPort};
+use crate::domain::push::{NoticeButton, NoticeContent};
+use crate::ports::notifier::{
+    DesktopNotice, LabelledButton, NoticeAction, NoticeActivation, NotifierPort,
+};
+
+thread_local! {
+    static COMMANDS: RefCell<Option<CommandSender>> = const { RefCell::new(None) };
+}
 
 pub enum NoticeWords<'a> {
     Message {
@@ -56,7 +65,7 @@ pub fn apply_notifications<B: UiBackend>(
         .filter(|shown| !before.iter().any(|old| old.serial == shown.serial))
         .collect();
     for shown in &fresh {
-        notifier.show(compose::<B>(w, &shown.notice));
+        notifier.show(compose::<B>(w, shown));
     }
     if !fresh.is_empty() {
         let highlight = fresh.iter().any(|shown| shown.notice.tweaks.highlight);
@@ -70,7 +79,8 @@ fn lists_room(shown: &[ShownNotice], notice: &ShownNotice) -> bool {
         .any(|other| other.notice.room_id == notice.notice.room_id)
 }
 
-fn compose<B: UiBackend>(w: &B::Window, notice: &PushNotice) -> DesktopNotice {
+fn compose<B: UiBackend>(w: &B::Window, shown: &ShownNotice) -> DesktopNotice {
+    let notice = &shown.notice;
     let body = match &notice.content {
         NoticeContent::Message { sender, kind, body } => {
             let preview = preview_line(body);
@@ -105,7 +115,24 @@ fn compose<B: UiBackend>(w: &B::Window, notice: &PushNotice) -> DesktopNotice {
         summary: notice.room_name.clone(),
         body: body.to_string(),
         open_label: w.get_string(StringProp::NotificationOpenLabel).to_string(),
+        buttons: shown
+            .offer
+            .buttons
+            .iter()
+            .map(|button| LabelledButton {
+                button: *button,
+                label: w.get_string(button_label(*button)).to_string(),
+            })
+            .collect(),
         sound: notice.tweaks.sound,
+    }
+}
+
+const fn button_label(button: NoticeButton) -> StringProp {
+    match button {
+        NoticeButton::MarkRead => StringProp::NotificationMarkReadLabel,
+        NoticeButton::AcceptInvite => StringProp::NotificationAcceptLabel,
+        NoticeButton::DeclineInvite => StringProp::NotificationDeclineLabel,
     }
 }
 
@@ -119,6 +146,10 @@ fn ask_for_attention(window: &Window, highlight: bool) {
         .with_winit_window(|winit| winit.request_user_attention(Some(attention)))
         .is_some();
     tracing::debug!(highlight, asked, "asked for the user's attention");
+}
+
+pub fn install_commands(commands: &CommandSender) {
+    COMMANDS.set(Some(commands.clone()));
 }
 
 pub fn follow_activations<B: UiBackend>(window: &B::Window, notifier: &dyn NotifierPort) {
@@ -137,7 +168,24 @@ pub fn act_on_notification<B: UiBackend>(window: &B::Window, activation: &Notice
             answer_from_notification(window, activation);
         }
         NoticeAction::Decline => decline_from_notification(window, activation),
+        NoticeAction::Pressed(button) => press_in_place(activation, button),
     }
+}
+
+fn press_in_place(activation: &NoticeActivation, button: NoticeButton) {
+    tracing::debug!(room_id = %activation.key, ?button, "a notification's button was pressed");
+    COMMANDS.with_borrow(|commands| {
+        let Some(commands) = commands else {
+            tracing::debug!("no command channel takes a notification's button yet");
+            return;
+        };
+        let room_id = activation.key.to_string();
+        match button {
+            NoticeButton::MarkRead => router::mark_room_read(commands, room_id),
+            NoticeButton::AcceptInvite => router::accept_invite(commands, room_id),
+            NoticeButton::DeclineInvite => router::decline_invite(commands, room_id),
+        }
+    });
 }
 
 fn answer_from_notification(window: &impl UiProps, activation: &NoticeActivation) {

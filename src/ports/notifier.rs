@@ -1,6 +1,13 @@
 use std::sync::Arc;
 
+use crate::domain::push::NoticeButton;
 use crate::domain::room::RoomId;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelledButton {
+    pub button: NoticeButton,
+    pub label: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopNotice {
@@ -8,6 +15,7 @@ pub struct DesktopNotice {
     pub summary: String,
     pub body: String,
     pub open_label: String,
+    pub buttons: Vec<LabelledButton>,
     pub sound: bool,
 }
 
@@ -27,6 +35,7 @@ pub enum NoticeAction {
     Open,
     Answer,
     Decline,
+    Pressed(NoticeButton),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

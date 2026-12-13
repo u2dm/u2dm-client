@@ -9,6 +9,7 @@ use zbus::zvariant::Value;
 use zbus::{Connection, Proxy};
 
 use crate::config::{APP_ID, APP_NAME};
+use crate::domain::push::NoticeButton;
 use crate::domain::room::RoomId;
 use crate::ports::notifier::{
     ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NotifierPort, RingNotice,
@@ -24,6 +25,9 @@ const RING_SOUND: &str = "phone-incoming-call";
 const DEFAULT_ACTION: &str = "default";
 const DECLINE_ACTION: &str = "decline";
 const ANSWER_ACTION: &str = "answer";
+const MARK_READ_ACTION: &str = "mark-read";
+const ACCEPT_INVITE_ACTION: &str = "accept-invite";
+const DECLINE_INVITE_ACTION: &str = "decline-invite";
 const BODY_MARKUP: &str = "body-markup";
 const NORMAL_URGENCY: u8 = 1;
 const CRITICAL_URGENCY: u8 = 2;
@@ -107,6 +111,7 @@ struct Shown {
     ids: HashMap<RoomId, u32>,
     rooms: HashMap<u32, RoomId>,
     tokens: HashMap<u32, String>,
+    buttons: HashMap<u32, Vec<NoticeButton>>,
 }
 
 impl Shown {
@@ -114,30 +119,46 @@ impl Shown {
         self.ids.get(key).copied().unwrap_or(NOTHING_REPLACED)
     }
 
-    fn record(&mut self, key: RoomId, id: u32) {
+    fn record(&mut self, key: RoomId, id: u32, buttons: Vec<NoticeButton>) {
         if let Some(previous) = self.ids.insert(key.clone(), id)
             && previous != id
         {
-            self.rooms.remove(&previous);
-            self.tokens.remove(&previous);
+            self.drop_id(previous);
         }
         self.rooms.insert(id, key);
+        self.buttons.insert(id, buttons);
     }
 
     fn take(&mut self, key: &RoomId) -> Option<u32> {
         let id = self.ids.remove(key)?;
-        self.rooms.remove(&id);
-        self.tokens.remove(&id);
+        self.drop_id(id);
         Some(id)
     }
 
     fn forget(&mut self, id: u32) {
-        self.tokens.remove(&id);
-        if let Some(key) = self.rooms.remove(&id)
-            && self.ids.get(&key) == Some(&id)
+        if let Some(key) = self.rooms.get(&id)
+            && self.ids.get(key) == Some(&id)
         {
-            self.ids.remove(&key);
+            self.ids.remove(key);
         }
+        self.drop_id(id);
+    }
+
+    fn drop_id(&mut self, id: u32) {
+        self.rooms.remove(&id);
+        self.tokens.remove(&id);
+        self.buttons.remove(&id);
+    }
+
+    fn pressed(&self, id: u32, action_key: &str) -> Option<NoticeAction> {
+        if action_key == DEFAULT_ACTION {
+            return Some(NoticeAction::Open);
+        }
+        self.buttons
+            .get(&id)?
+            .iter()
+            .find(|button| button_action(**button) == action_key)
+            .map(|button| NoticeAction::Pressed(*button))
     }
 }
 
@@ -233,8 +254,13 @@ impl Worker {
         let shown = notify(proxy, &notice, replaces, *markup).await;
         match shown {
             Ok(id) => {
-                tracing::debug!(room_id = %notice.key, id, replaces, sound = notice.sound, "showed a desktop notification");
-                self.shown.record(notice.key, id);
+                tracing::debug!(room_id = %notice.key, id, replaces, sound = notice.sound, buttons = notice.buttons.len(), "showed a desktop notification");
+                let buttons = notice
+                    .buttons
+                    .iter()
+                    .map(|offered| offered.button)
+                    .collect();
+                self.shown.record(notice.key, id, buttons);
                 self.follow_signals().await;
             }
             Err(e) => tracing::warn!("a desktop notification could not be shown: {e}"),
@@ -250,7 +276,7 @@ impl Worker {
         match notify_ring(proxy, &notice, replaces, *markup).await {
             Ok(id) => {
                 tracing::debug!(room_id = %notice.key, id, replaces, sound = notice.sound, "showed a ringing notification");
-                self.rings.record(notice.key, id);
+                self.rings.record(notice.key, id, Vec::new());
                 self.follow_signals().await;
             }
             Err(e) => tracing::warn!("a ringing notification could not be shown: {e}"),
@@ -302,16 +328,23 @@ impl Worker {
         }
     }
 
-    fn invoked(&mut self, id: u32, action: &str) {
-        let (shown, action) = if self.rings.rooms.contains_key(&id) {
-            (&mut self.rings, ring_action(action))
+    fn invoked(&mut self, id: u32, action_key: &str) {
+        let rings = self.rings.rooms.contains_key(&id);
+        let shown = if rings {
+            &mut self.rings
         } else {
-            (&mut self.shown, message_action(action))
-        };
-        let Some(action) = action else {
-            return;
+            &mut self.shown
         };
         let Some(key) = shown.rooms.get(&id).cloned() else {
+            return;
+        };
+        let action = if rings {
+            ring_action(action_key)
+        } else {
+            shown.pressed(id, action_key)
+        };
+        let Some(action) = action else {
+            tracing::debug!(room_id = %key, id, action_key, "ignoring an action the notification does not offer");
             return;
         };
         let token = shown.tokens.remove(&id);
@@ -339,11 +372,15 @@ async fn notify(
     replaces: u32,
     markup: bool,
 ) -> zbus::Result<u32> {
+    let mut actions = vec![DEFAULT_ACTION, notice.open_label.as_str()];
+    for offered in &notice.buttons {
+        actions.extend([button_action(offered.button), offered.label.as_str()]);
+    }
     let call = NotifyCall {
         replaces,
         summary: &notice.summary,
         body: &shown_body(&notice.body, markup),
-        actions: &[DEFAULT_ACTION, notice.open_label.as_str()],
+        actions: &actions,
         hints: hints(
             NORMAL_URGENCY,
             CATEGORY,
@@ -354,8 +391,12 @@ async fn notify(
     call.send(proxy).await
 }
 
-fn message_action(action: &str) -> Option<NoticeAction> {
-    (action == DEFAULT_ACTION).then_some(NoticeAction::Open)
+const fn button_action(button: NoticeButton) -> &'static str {
+    match button {
+        NoticeButton::MarkRead => MARK_READ_ACTION,
+        NoticeButton::AcceptInvite => ACCEPT_INVITE_ACTION,
+        NoticeButton::DeclineInvite => DECLINE_INVITE_ACTION,
+    }
 }
 
 fn ring_action(action: &str) -> Option<NoticeAction> {

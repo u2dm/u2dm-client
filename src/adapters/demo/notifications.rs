@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -6,7 +6,7 @@ use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::data;
 use crate::adapters::notifier;
 use crate::domain::message::{DecryptionFailure, MessageBody, MessagePreviewKind, RichText};
-use crate::domain::push::PushTweaks;
+use crate::domain::push::{NoticeButton, PushTweaks};
 use crate::domain::room::RoomId;
 use crate::ports::notifier::{
     ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NotifierPort, RingNotice,
@@ -78,8 +78,8 @@ pub const CATALOG: Scenarios = Scenarios {
     ],
     notes: &[
         "nothing pops up while the window has focus: send window_focus false first",
-        "each notification logs `demo: a desktop notification shows`, each withdrawal `demo: a desktop notification is withdrawn`",
-        "the click_notification probe op clicks a shown notification",
+        "each notification logs `demo: a desktop notification shows` with the buttons it offers, each withdrawal `demo: a desktop notification is withdrawn`",
+        "the click_notification probe op clicks a shown notification, or one of the buttons it offers",
     ],
 };
 
@@ -316,7 +316,7 @@ fn spoiler() -> Arrival {
 
 pub struct DemoNotifier {
     sink: Mutex<Option<ActivationSink>>,
-    shown: Mutex<HashSet<RoomId>>,
+    shown: Mutex<HashMap<RoomId, Vec<NoticeButton>>>,
     rings: Mutex<HashSet<RoomId>>,
     desktop: Option<Arc<dyn NotifierPort>>,
 }
@@ -327,7 +327,7 @@ pub fn notifier() -> Arc<dyn NotifierPort> {
     let notifier = NOTIFIER.get_or_init(|| {
         Arc::new(DemoNotifier {
             sink: Mutex::new(None),
-            shown: Mutex::new(HashSet::new()),
+            shown: Mutex::new(HashMap::new()),
             rings: Mutex::new(HashSet::new()),
             desktop: scenario().desktop.then(notifier::desktop),
         })
@@ -343,14 +343,12 @@ pub fn click(room_id: &RoomId, token: Option<String>, action: NoticeAction) -> b
         .rings
         .lock()
         .is_ok_and(|rings| rings.contains(room_id));
-    let shown = rings
-        || (action == NoticeAction::Open
-            && notifier
-                .shown
-                .lock()
-                .is_ok_and(|shown| shown.contains(room_id)));
+    let offered = notifier
+        .shown
+        .lock()
+        .is_ok_and(|shown| offers(rings, shown.get(room_id).map(Vec::as_slice), action));
     let sink = notifier.sink.lock().ok().and_then(|sink| sink.clone());
-    let Some(sink) = sink.filter(|_| shown) else {
+    let Some(sink) = sink.filter(|_| offered) else {
         return false;
     };
     tracing::debug!(%room_id, ?action, "demo: a desktop notification is clicked");
@@ -362,17 +360,32 @@ pub fn click(room_id: &RoomId, token: Option<String>, action: NoticeAction) -> b
     true
 }
 
+fn offers(rings: bool, shown: Option<&[NoticeButton]>, action: NoticeAction) -> bool {
+    match action {
+        NoticeAction::Answer | NoticeAction::Decline => rings,
+        NoticeAction::Open => rings || shown.is_some(),
+        NoticeAction::Pressed(button) => shown.is_some_and(|buttons| buttons.contains(&button)),
+    }
+}
+
 impl NotifierPort for DemoNotifier {
     fn show(&self, notice: DesktopNotice) {
+        let buttons: Vec<NoticeButton> = notice
+            .buttons
+            .iter()
+            .map(|offered| offered.button)
+            .collect();
+        let shown_buttons = format!("{buttons:?}");
         let replaces = self
             .shown
             .lock()
-            .is_ok_and(|mut shown| !shown.insert(notice.key.clone()));
+            .is_ok_and(|mut shown| shown.insert(notice.key.clone(), buttons).is_some());
         tracing::info!(
             room_id = %notice.key,
             summary = notice.summary,
             body = notice.body,
             sound = notice.sound,
+            buttons = shown_buttons,
             replaces,
             "demo: a desktop notification shows"
         );
@@ -382,7 +395,11 @@ impl NotifierPort for DemoNotifier {
     }
 
     fn withdraw(&self, key: &RoomId) {
-        if self.shown.lock().is_ok_and(|mut shown| shown.remove(key)) {
+        if self
+            .shown
+            .lock()
+            .is_ok_and(|mut shown| shown.remove(key).is_some())
+        {
             tracing::info!(room_id = %key, "demo: a desktop notification is withdrawn");
         }
         if let Some(desktop) = &self.desktop {

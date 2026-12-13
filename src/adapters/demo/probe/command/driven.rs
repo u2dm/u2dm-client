@@ -24,6 +24,7 @@ use crate::domain::image_pack::PackId;
 use crate::domain::matrix_link::{RoomAddress, RoomLink};
 use crate::domain::media::AttachmentPick;
 use crate::domain::message::EditTarget;
+use crate::domain::push::NoticeButton;
 use crate::domain::room::RoomId;
 use crate::domain::settings::quick_reactions::QuickReactionChange;
 use crate::domain::shortcut::{KeyChord, ShortcutChange};
@@ -654,6 +655,9 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                 None | Some("open") => NoticeAction::Open,
                 Some("decline") => NoticeAction::Decline,
                 Some("answer") => NoticeAction::Answer,
+                Some("mark_read") => NoticeAction::Pressed(NoticeButton::MarkRead),
+                Some("accept_invite") => NoticeAction::Pressed(NoticeButton::AcceptInvite),
+                Some("decline_invite") => NoticeAction::Pressed(NoticeButton::DeclineInvite),
                 Some(other) => {
                     return Err(Rejected(format!("{other} is not a notification action")));
                 }

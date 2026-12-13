@@ -55,7 +55,7 @@ use super::fields::{
     PackTabFields, PollAnswerFields, ReactionFields, ReactorFields, RoomFields, SpaceChildFields,
     SpaceFields, UserDeviceFields,
 };
-use super::notices::NoticeWords;
+use super::notices::{self, NoticeWords};
 use super::present::{
     Delivery, IdentityAlertKind, MessageKind, PeerKind, PollPhase, ServiceKind, ShieldReason,
     VerifyStep, date_label,
@@ -1008,6 +1008,7 @@ impl SlintUiAdapter {
         let win = &self.window;
         setup_emoji_store(win);
         call_window::install_commands(cmd_tx);
+        notices::install_commands(cmd_tx);
         bind_simple_callbacks(&actions(win), win, cmd_tx);
         Self::bind_room_callbacks(win, cmd_tx);
         Self::bind_reaction_callbacks(win, cmd_tx);

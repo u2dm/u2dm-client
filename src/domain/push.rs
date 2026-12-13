@@ -26,6 +26,18 @@ pub enum NoticeContent {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeButton {
+    MarkRead,
+    AcceptInvite,
+    DeclineInvite,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NoticeOffer {
+    pub buttons: Vec<NoticeButton>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushNotice {
     pub room_id: RoomId,

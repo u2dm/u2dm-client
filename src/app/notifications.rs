@@ -10,7 +10,7 @@ use super::room_directory::RoomDirectory;
 use super::task_group::TaskGroup;
 use crate::commands::ui::WindowFocus;
 use crate::commands::view::{NotificationsView, ShownNotice};
-use crate::domain::push::PushNotice;
+use crate::domain::push::{NoticeButton, NoticeContent, NoticeOffer, PushNotice};
 use crate::domain::room::{Room, RoomId};
 use crate::domain::settings::Alerts;
 use crate::ports::matrix::PushPort;
@@ -133,14 +133,21 @@ impl DesktopNotifications {
     }
 
     pub(super) fn on_screen(&mut self, room_id: Option<&RoomId>) {
-        let Some(room_id) = room_id else {
-            return;
-        };
+        if let Some(room_id) = room_id {
+            self.withdraw_room(room_id, "the room is on screen");
+        }
+    }
+
+    pub(super) fn dismiss(&mut self, room_id: &RoomId) {
+        self.withdraw_room(room_id, "the room was answered");
+    }
+
+    fn withdraw_room(&mut self, room_id: &RoomId, why: &'static str) {
         self.held.retain(|held| held.notice.room_id != *room_id);
         let before = self.shown.len();
         self.shown.retain(|shown| shown.notice.room_id != *room_id);
         if self.shown.len() != before {
-            tracing::debug!(%room_id, "the room is on screen; withdrawing its notification");
+            tracing::debug!(%room_id, why, "withdrawing the room's notification");
             self.publish();
         }
     }
@@ -189,10 +196,12 @@ impl DesktopNotifications {
         self.serial = self.serial.wrapping_add(1);
         self.shown
             .retain(|shown| shown.notice.room_id != notice.room_id);
-        tracing::debug!(room_id = %notice.room_id, serial = self.serial, "a notification shows");
+        let offer = offer_for(&notice);
+        tracing::debug!(room_id = %notice.room_id, serial = self.serial, buttons = ?offer.buttons, "a notification shows");
         self.shown.push(ShownNotice {
             serial: self.serial,
             notice: notice.shaped_by(self.alerts),
+            offer,
         });
     }
 
@@ -202,6 +211,18 @@ impl DesktopNotifications {
             view.notifications = NotificationsView { shown };
         }));
     }
+}
+
+fn offer_for(notice: &PushNotice) -> NoticeOffer {
+    let buttons = match &notice.content {
+        NoticeContent::Invite { .. } => {
+            vec![NoticeButton::AcceptInvite, NoticeButton::DeclineInvite]
+        }
+        NoticeContent::Message { .. }
+        | NoticeContent::HiddenMessage
+        | NoticeContent::Service { .. } => vec![NoticeButton::MarkRead],
+    };
+    NoticeOffer { buttons }
 }
 
 fn still_unread(notice: &PushNotice, directory: &RoomDirectory) -> bool {

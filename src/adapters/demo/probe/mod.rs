@@ -256,7 +256,7 @@ async fn run_command(
             if !notifications::click(&room_id, token, action) {
                 return failure(
                     StatusCode::CONFLICT,
-                    format!("no desktop notification of {room_id} is shown"),
+                    format!("no desktop notification of {room_id} offers {action:?}"),
                 );
             }
             Ok(())

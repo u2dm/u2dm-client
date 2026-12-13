@@ -28,7 +28,7 @@ use crate::adapters::ui::router::{DraftVerdict, EditedRow, EditedText};
 use crate::adapters::ui::schema::simple_callbacks;
 use crate::adapters::ui::video::{self, millis_to_duration};
 use crate::adapters::ui::{
-    audio, drafts, emote, list_keys, mention, router, settings_search, tray,
+    audio, drafts, emote, list_keys, mention, notices, router, settings_search, tray,
 };
 use crate::app::input::CommandSender;
 use crate::commands::ui::{ComposerActivity, TimelineVisibility, ViewportChanged, WindowAttention};
@@ -401,6 +401,7 @@ impl SlintUiAdapter {
     ) -> Result<()> {
         setup_emoji_store(&self.instance)?;
         call_window::install_commands(cmd_tx);
+        notices::install_commands(cmd_tx);
         bind_simple_callbacks(&self.instance, &self.instance, cmd_tx)?;
         self.bind_room_callbacks(cmd_tx)?;
         self.bind_reaction_callbacks(cmd_tx)?;
