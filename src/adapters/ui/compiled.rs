@@ -20,12 +20,12 @@ use u2dm_ui::{
     ReadersView, RemovalView, ReplySwipe, RoomEntry, RoomInfoView, RoomLogView, RoomMenuView,
     RoomPreviewView, RoomView, SessionView, SettingsView, ShortcutBinding,
     ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry, SpaceEntry,
-    SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TypingView, UnsentView, UpgradeView,
-    UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage, VerificationEmoji,
-    VerificationView, VideoView, WindowView,
+    SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView, UnsentView,
+    UpgradeView, UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage, VerificationEmoji,
+    VerificationView, VideoView, WindowTitle, WindowView,
 };
 #[cfg(feature = "demo")]
-use u2dm_ui::{Probe, RoomMenu, WindowTitle};
+use u2dm_ui::{Probe, RoomMenu};
 
 use super::backend::{
     self, Models, RECENT_SPEAKERS, UiBackend, adopted_room_key, current_edited_row,
@@ -81,7 +81,7 @@ use super::standby::{self, Opening};
 use super::video::{self, millis_to_duration};
 use super::{
     about, audio, drafts, emoji, emote, list_keys, mention, motion, reduce, router,
-    settings_search, shortcuts,
+    settings_search, shortcuts, tray,
 };
 use crate::app::input::CommandSender;
 use crate::commands::effects::{Effect, VerificationActivity};
@@ -129,6 +129,7 @@ use crate::ports::call::CallVideoPort;
 use crate::ports::handoff::HandoffPort;
 use crate::ports::media::MediaCache;
 use crate::ports::notifier::NotifierPort;
+use crate::ports::tray::TrayPort;
 
 fn draft_verdict(verdict: &DraftVerdict) -> UiDraftVerdict {
     UiDraftVerdict {
@@ -1051,8 +1052,12 @@ impl SlintUiAdapter {
         });
 
         let focus_tx = attention_tx.clone();
+        let attending = win.as_weak();
         actions(win).on_window_focus_changed(move |attended| {
             router::window_focus(&focus_tx, attended);
+            if let Some(window) = attending.upgrade() {
+                tray::window_attended(&window, attended);
+            }
         });
 
         let activity_tx = attention_tx.clone();
@@ -1083,6 +1088,10 @@ impl SlintUiAdapter {
 
     pub fn follow_motion(&self, appearance: &dyn AppearancePort) {
         motion::follow_motion::<CompiledBackend>(&self.window, appearance);
+    }
+
+    pub fn follow_tray(&self, tray: Arc<dyn TrayPort>) {
+        tray::follow_tray::<CompiledBackend>(&self.window, tray);
     }
 
     pub fn seed_settings(&self, settings: &Settings) {

@@ -650,6 +650,12 @@ pub enum ProbeCommand {
         #[serde(default)]
         action: Option<String>,
     },
+    ClickTray {
+        #[serde(default)]
+        action: Option<String>,
+        #[serde(default)]
+        token: Option<String>,
+    },
     OpenLink {
         url: String,
     },

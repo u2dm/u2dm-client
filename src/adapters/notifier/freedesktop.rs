@@ -8,7 +8,7 @@ use zbus::message::Message;
 use zbus::zvariant::Value;
 use zbus::{Connection, Proxy};
 
-use crate::config::APP_ID;
+use crate::config::{APP_ID, APP_NAME};
 use crate::domain::room::RoomId;
 use crate::ports::notifier::{
     ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NotifierPort, RingNotice,
@@ -17,7 +17,6 @@ use crate::ports::notifier::{
 const SERVICE: &str = "org.freedesktop.Notifications";
 const OBJECT_PATH: &str = "/org/freedesktop/Notifications";
 const INTERFACE: &str = "org.freedesktop.Notifications";
-const APP_NAME: &str = "U2DM";
 const CATEGORY: &str = "im.received";
 const RING_CATEGORY: &str = "call.incoming";
 const MESSAGE_SOUND: &str = "message-new-instant";

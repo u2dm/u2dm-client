@@ -38,7 +38,7 @@ use super::props::{BoolProp, UiProps};
 use super::schema::model_props;
 use super::session::active_models;
 use super::standby::{self, Opening};
-use super::{about, motion, reduce};
+use super::{about, motion, reduce, tray};
 use crate::commands::effects::Effect;
 use crate::commands::ui::WindowAttention;
 use crate::commands::view::AppViewState;
@@ -49,6 +49,7 @@ use crate::ports::call::CallVideoPort;
 use crate::ports::handoff::HandoffPort;
 use crate::ports::media::MediaCache;
 use crate::ports::notifier::NotifierPort;
+use crate::ports::tray::TrayPort;
 
 const UI_PROJECT: &str = "slint-project.json";
 
@@ -342,6 +343,10 @@ impl SlintUiAdapter {
 
     pub fn follow_motion(&self, appearance: &dyn AppearancePort) {
         motion::follow_motion::<InterpretedBackend>(&self.instance, appearance);
+    }
+
+    pub fn follow_tray(&self, tray: Arc<dyn TrayPort>) {
+        tray::follow_tray::<InterpretedBackend>(&self.instance, tray);
     }
 
     pub fn seed_settings(&self, settings: &Settings) {

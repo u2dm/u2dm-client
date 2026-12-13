@@ -5,6 +5,7 @@ use directories::ProjectDirs;
 use crate::error::{AppError, Result};
 
 pub const APP_ID: &str = "chat.u2dm.Client";
+pub const APP_NAME: &str = "U2DM";
 pub const START_IN_BACKGROUND: &str = "--background";
 
 const SETTINGS_FILE: &str = "settings.json";

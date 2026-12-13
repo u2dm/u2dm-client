@@ -1,8 +1,8 @@
 use std::env::consts::{ARCH, OS};
 
 use super::props::{BoolProp, StringProp, UiProps};
+use crate::config::APP_NAME;
 
-const APP_NAME: &str = "U2DM";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const LICENCE: &str = env!("CARGO_PKG_LICENSE");
 const SOURCE: &str = env!("CARGO_PKG_REPOSITORY");

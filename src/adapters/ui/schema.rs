@@ -188,7 +188,9 @@ macro_rules! string_props {
         CallRoom WindowView "WindowView" "call-room" set_call_room get_call_room;
         NotificationRoom WindowView "WindowView" "notification-room" set_notification_room get_notification_room;
         ExternalLink WindowView "WindowView" "external-link" set_external_link get_external_link;
-        #[cfg(feature = "demo")] WindowTitleText WindowTitle "WindowTitle" "text" set_text get_text;
+        WindowTitleText WindowTitle "WindowTitle" "text" set_text get_text;
+        TrayOpenLabel TrayText "TrayText" "open-label" set_open_label get_open_label;
+        TrayQuitLabel TrayText "TrayText" "quit-label" set_quit_label get_quit_label;
         #[cfg(feature = "demo")] RoomMenuKey RoomMenu "RoomMenu" "key" set_key get_key;
     } };
 }

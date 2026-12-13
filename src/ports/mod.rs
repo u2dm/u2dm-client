@@ -10,3 +10,4 @@ pub mod output;
 pub mod room_log;
 pub mod settings;
 pub mod storage;
+pub mod tray;

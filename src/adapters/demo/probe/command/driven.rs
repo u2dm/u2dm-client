@@ -32,6 +32,7 @@ use crate::domain::uia::AccountPassword;
 use crate::domain::user_info::UserId;
 use crate::ports::handoff::Handoff;
 use crate::ports::notifier::NoticeAction;
+use crate::ports::tray::TrayAction;
 
 pub enum Driven {
     Command(UiCommand),
@@ -41,6 +42,10 @@ pub enum Driven {
         room_id: RoomId,
         token: Option<String>,
         action: NoticeAction,
+    },
+    TrayClick {
+        action: TrayAction,
+        token: Option<String>,
     },
     HandOff(Handoff),
 }
@@ -72,6 +77,7 @@ impl fmt::Display for Driven {
             Self::Poke(Poke::CloseWindow) => f.write_str("CloseWindow"),
             Self::Poke(Poke::CloseCallWindow) => f.write_str("CloseCallWindow"),
             Self::NotificationClick { room_id, .. } => write!(f, "ClickNotification({room_id})"),
+            Self::TrayClick { action, .. } => write!(f, "ClickTray({action:?})"),
         }
     }
 }
@@ -658,6 +664,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                 action,
             });
         }
+        ProbeCommand::ClickTray { action, token } => return tray_click(action.as_deref(), token),
         ProbeCommand::OpenLink { url } => {
             link_command(&url).ok_or_else(|| Rejected(format!("{url} is not a link U2DM opens")))?
         }
@@ -686,6 +693,15 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::Logout => UiCommand::Logout,
         ProbeCommand::Quit => UiCommand::Quit,
     }))
+}
+
+fn tray_click(action: Option<&str>, token: Option<String>) -> Result<Driven, Rejected> {
+    let action = match action {
+        None | Some("open") => TrayAction::Open,
+        Some("quit") => TrayAction::Quit,
+        Some(other) => return Err(Rejected(format!("{other} is not a tray icon action"))),
+    };
+    Ok(Driven::TrayClick { action, token })
 }
 
 fn scripted_save(

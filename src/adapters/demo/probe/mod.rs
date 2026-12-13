@@ -24,7 +24,7 @@ use tokio::time::timeout;
 use self::command::{Driven, ProbeCommand};
 use self::journal::{Journal, Selected};
 use self::output::ProbeOutput;
-use super::{catalog, data, handoff, notifications};
+use super::{catalog, data, handoff, notifications, tray};
 use crate::adapters::ui::dump;
 use crate::app::input::CommandSender;
 use crate::commands::view::AppViewState;
@@ -257,6 +257,15 @@ async fn run_command(
                 return failure(
                     StatusCode::CONFLICT,
                     format!("no desktop notification of {room_id} is shown"),
+                );
+            }
+            Ok(())
+        }
+        Driven::TrayClick { action, token } => {
+            if !tray::click(action, token) {
+                return failure(
+                    StatusCode::CONFLICT,
+                    "the tray icon is not shown".to_owned(),
                 );
             }
             Ok(())

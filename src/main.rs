@@ -188,6 +188,7 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
         backend.call_video,
     );
     ui.follow_motion(backend.appearance.as_ref());
+    ui.follow_tray(backend.tray);
     drop(cmd_tx.send(UiCommand::RestoreSession));
     if let Some(link) = link {
         open_external_link(&cmd_tx, link);

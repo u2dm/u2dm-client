@@ -13,6 +13,7 @@ use super::backend::{UiBackend, in_event_loop};
 use super::decode::hold_animations;
 use super::focus::lose_focus;
 use super::props::{BoolProp, IntProp, UiProps};
+use super::tray::{hide_tray, show_tray, window_attended};
 use super::{audio, call_window, router, video};
 use crate::commands::ui::{UserActivity, WindowAttention, WindowFocus};
 use crate::commands::view::{StandbyView, WithoutWindow};
@@ -104,6 +105,7 @@ pub fn run<B: UiBackend>(
     } else {
         main.show()?;
     }
+    show_tray(main, main.window().is_visible());
     slint::run_event_loop_until_quit()?;
     call_window::dismiss::<B>();
     main.hide()
@@ -149,6 +151,7 @@ fn leave_the_desktop<B: UiBackend>(main: &B::Window) {
             router::silence_ring(&commands);
         }
     }
+    window_attended(main, false);
     run_change_handlers();
 }
 
@@ -208,6 +211,7 @@ pub fn bring_back<B: UiBackend>(main: &B::Window, token: Option<&str>) {
         tracing::error!("the window could not come back: {e}");
         return;
     }
+    window_attended(main, true);
     raise_once_it_exists::<B>(main, token);
 }
 
@@ -240,6 +244,7 @@ pub fn quit<B: UiBackend>(main: &B::Window) {
         return;
     }
     tracing::info!("quitting");
+    hide_tray();
     call_window::dismiss::<B>();
     if let Err(e) = main.hide() {
         tracing::warn!("the window could not be hidden: {e}");

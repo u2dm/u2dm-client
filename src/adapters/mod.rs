@@ -28,5 +28,6 @@ pub mod settings;
 #[cfg(feature = "matrix")]
 pub mod storage;
 pub mod termination;
+pub mod tray;
 pub mod ui;
 pub mod video;

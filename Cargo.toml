@@ -162,6 +162,7 @@ webrtc-sys = { version = "=0.3.53", optional = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 alsa = { version = "0.11.0", optional = true }
 ashpd = { version = "0.13.13", optional = true, default-features = false, features = ["async-io"] }
+ksni = { version = "0.3.9", default-features = false, features = ["async-io"] }
 wayland-client = "0.31.15"
 wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
 wl-clipboard-rs = "0.9.5"

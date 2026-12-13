@@ -25,6 +25,8 @@ use crate::adapters::notifier;
 use crate::adapters::settings::JsonSettings;
 #[cfg(feature = "matrix")]
 use crate::adapters::storage::SecureStorage;
+#[cfg(feature = "matrix")]
+use crate::adapters::tray;
 use crate::config::AppConfig;
 use crate::ports::appearance::AppearancePort;
 use crate::ports::background::BackgroundPort;
@@ -38,6 +40,7 @@ use crate::ports::media::{MediaCache, MediaFilePort};
 use crate::ports::notifier::NotifierPort;
 use crate::ports::settings::SettingsPort;
 use crate::ports::storage::StoragePort;
+use crate::ports::tray::TrayPort;
 
 #[cfg(not(any(feature = "matrix", feature = "demo")))]
 compile_error!("enable the `matrix` or `demo` feature");
@@ -53,6 +56,7 @@ pub struct Backend {
     pub appearance: Arc<dyn AppearancePort>,
     pub settings: Arc<dyn SettingsPort>,
     pub background: Arc<dyn BackgroundPort>,
+    pub tray: Arc<dyn TrayPort>,
     pub call_media: Option<Arc<dyn CallMediaPort>>,
     pub call_video: Option<Arc<dyn CallVideoPort>>,
 }
@@ -106,6 +110,7 @@ impl Backend {
             appearance: demo::appearance(),
             settings: demo::settings(),
             background: demo::background(),
+            tray: demo::tray(),
             call_media: Some(call_media),
             call_video: Some(call_video),
         }
@@ -134,6 +139,7 @@ impl Backend {
             appearance: appearance::desktop(),
             settings: Arc::new(JsonSettings::new(cfg.settings_file())),
             background: background::desktop(cfg.autostart_entry()),
+            tray: tray::desktop(),
             call_media: calls.media,
             call_video: calls.video,
         }

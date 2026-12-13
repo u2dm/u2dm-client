@@ -15,7 +15,9 @@ use self::timeline::{TimelineRowDump, timeline_row};
 use super::backend::{UiBackend, in_event_loop};
 use super::fields::LogLineFields;
 use super::props::{BoolProp, EnumProp, IntProp, StringProp, UiProps};
+use super::tray::shown_tray;
 use super::{activity, audio, call_window, context_press, touchpad_pinch};
+use crate::ports::tray::{TrayLook, TrayStatus};
 
 #[derive(Serialize)]
 pub struct AudioDump {
@@ -80,6 +82,26 @@ pub struct WindowDump {
     pub visible: bool,
     pub focused: bool,
     pub active: bool,
+    pub tray: TrayDump,
+}
+
+#[derive(Serialize)]
+pub struct TrayDump {
+    pub shown: bool,
+    pub needs_attention: bool,
+    pub tooltip: String,
+}
+
+impl TrayDump {
+    fn of(look: Option<TrayLook>) -> Self {
+        Self {
+            shown: look.is_some(),
+            needs_attention: look
+                .as_ref()
+                .is_some_and(|look| look.status == TrayStatus::NeedsAttention),
+            tooltip: look.map(|look| look.tooltip).unwrap_or_default(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -200,6 +222,7 @@ fn collect<B: UiBackend>(window: &B::Window) -> TimelineDump {
             visible: window.window().is_visible(),
             focused: window.get_bool(BoolProp::WindowFocused),
             active: window.get_bool(BoolProp::WindowActive),
+            tray: TrayDump::of(shown_tray()),
         },
         selected_room_id: window.get_string(StringProp::SelectedRoomId).to_string(),
         selected_room_name: window.get_string(StringProp::SelectedRoomName).to_string(),

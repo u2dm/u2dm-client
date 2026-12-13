@@ -6,7 +6,7 @@ use super::{
     account, attachments, audio, background, calls, create_room, departures, encryption, identity,
     invite_people, invites, links, login, logout, message_menu, motion, msgtypes, names,
     notifications, pinned, polls, powers, presence, reactions, receipts, richtext, room_info,
-    settings, shields, space_index, stickers, sync, timeline, typing, upgrades, user_info,
+    settings, shields, space_index, stickers, sync, timeline, tray, typing, upgrades, user_info,
     verification, videos,
 };
 
@@ -63,6 +63,7 @@ pub fn all() -> &'static [&'static Scenarios] {
         &motion::CATALOG,
         &settings::CATALOG,
         &background::CATALOG,
+        &tray::CATALOG,
         &verification::CATALOG,
         &WINDOW,
         &DATA,

@@ -9,6 +9,7 @@ use crate::adapters::ui::fields::{SpaceChildFields, SpaceFields};
 use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
 use crate::adapters::ui::reconcile::{RoomListing, apply_rooms, apply_rows, rows_to_redo};
 use crate::adapters::ui::rows::row_index;
+use crate::adapters::ui::tray::refresh_tray;
 use crate::commands::view::{DirectoryView, RoomMenuTarget, SpaceHeading, SpaceIndexView};
 use crate::util::saturating_i32;
 
@@ -116,6 +117,7 @@ pub(super) fn apply_directory<B: UiBackend>(
     }
     if last.is_none_or(|l| l.attention != *attention) {
         w.set_int(IntProp::Attention, saturating_i32(*attention));
+        refresh_tray(w);
     }
 }
 

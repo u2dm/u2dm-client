@@ -27,7 +27,9 @@ use crate::adapters::ui::present::date_label;
 use crate::adapters::ui::router::{DraftVerdict, EditedRow, EditedText};
 use crate::adapters::ui::schema::simple_callbacks;
 use crate::adapters::ui::video::{self, millis_to_duration};
-use crate::adapters::ui::{audio, drafts, emote, list_keys, mention, router, settings_search};
+use crate::adapters::ui::{
+    audio, drafts, emote, list_keys, mention, router, settings_search, tray,
+};
 use crate::app::input::CommandSender;
 use crate::commands::ui::{ComposerActivity, TimelineVisibility, ViewportChanged, WindowAttention};
 use crate::error::{AppError, Result};
@@ -547,10 +549,17 @@ impl SlintUiAdapter {
         })?;
 
         let focus_tx = attention_tx.clone();
+        let attending = self.instance.as_weak();
         bind_void(
             &self.instance,
             callback::WINDOW_FOCUS_CHANGED,
-            move |args| router::window_focus(&focus_tx, bool_arg(args, 0)),
+            move |args| {
+                let attended = bool_arg(args, 0);
+                router::window_focus(&focus_tx, attended);
+                if let Some(window) = attending.upgrade() {
+                    tray::window_attended(&window, attended);
+                }
+            },
         )?;
 
         let activity_tx = attention_tx.clone();

@@ -51,6 +51,7 @@ mod spoilers;
 mod standby;
 mod swipe;
 mod touchpad_pinch;
+mod tray;
 mod typed_word;
 mod video;
 #[cfg(target_os = "linux")]

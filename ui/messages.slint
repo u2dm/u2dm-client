@@ -835,6 +835,11 @@ export global ServiceLabel {
     }
 }
 
+export global TrayText {
+    in-out property <string> open-label: @tr("Open U2DM");
+    in-out property <string> quit-label: @tr("Quit U2DM");
+}
+
 export global NotificationText {
     in-out property <string> open-label: @tr("Open");
     in-out property <string> decline-label: @tr("Decline");
@@ -2110,7 +2115,7 @@ export global SettingsWords {
             return @tr("Desktop notifications play a sound when your notification rules ask for one");
         }
         if key == SettingKey.keep-running {
-            return @tr("Messages, notifications and calls still arrive. Open U2DM again to bring the window back, or choose Quit in its menu to stop it");
+            return @tr("Messages, notifications and calls still arrive. Its icon in the system tray or opening U2DM again brings the window back, and Quit in either menu stops it");
         }
         if key == SettingKey.account-notifications {
             return @tr("When off, none of your sessions notifies you, and rooms only show that there is something new");

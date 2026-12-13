@@ -45,6 +45,7 @@ mod stickers;
 mod storage;
 mod sync;
 mod timeline;
+mod tray;
 mod typing;
 mod upgrades;
 mod user_info;
@@ -66,6 +67,7 @@ use crate::ports::media::{MediaCache, MediaFilePort};
 use crate::ports::notifier::NotifierPort;
 use crate::ports::settings::SettingsPort;
 use crate::ports::storage::StoragePort;
+use crate::ports::tray::TrayPort;
 
 const WINDOW_SIZE: (f32, f32) = (860.0, 1000.0);
 const WINDOW_ENV: &str = "U2DM_DEMO_WINDOW";
@@ -127,6 +129,10 @@ pub fn settings() -> Arc<dyn SettingsPort> {
 
 pub fn background() -> Arc<dyn BackgroundPort> {
     background::port()
+}
+
+pub fn tray() -> Arc<dyn TrayPort> {
+    tray::port()
 }
 
 pub fn handoff_socket() -> Option<PathBuf> {

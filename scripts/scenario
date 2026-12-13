@@ -203,6 +203,7 @@ scenario_env() {
     background-call) echo 'U2DM_DEMO_CALLS=active,cameras U2DM_DEMO_WINDOW=900x760' ;;
     background-not-installed) echo 'U2DM_DEMO_BACKGROUND=not-installed,slow U2DM_DEMO_WINDOW=900x760' ;;
     background-not-allowed) echo 'U2DM_DEMO_BACKGROUND=sandboxed,denied U2DM_DEMO_WINDOW=900x760' ;;
+    background-tray) echo 'U2DM_DEMO_NOTIFY=group U2DM_DEMO_WINDOW=900x760' ;;
     *) return 1 ;;
   esac
 }
@@ -1259,6 +1260,13 @@ scenario_steps() {
     background-not-allowed)
       echo '{"op":"open_settings","page":"notifications"}'
       echo 'sleep 1' ;;
+    background-tray)
+      echo '{"op":"select_room","room_id":"!design:demo.local"}'
+      echo 'sleep 1'
+      echo '{"op":"close_window"}'
+      echo 'sleep 4'
+      echo '{"op":"click_tray","action":"open"}'
+      echo 'sleep 1' ;;
     settings-presence)
       echo '{"op":"select_room","room_id":"!rust:demo.local"}'
       echo 'sleep 2'
@@ -1588,6 +1596,7 @@ scenario_note() {
     background-call) echo 'closing the window during a call moves the call to a window of its own, the main window hidden (timeline.window.visible false, timeline.call.window true)' ;;
     background-not-installed) echo 'Start when you log in turns on, the portal answers 1.5s later that it knows no desktop entry, and the switch goes back with the reason under it (settings.values.start_at_login, settings.dialog.start_problem; the shot)' ;;
     background-not-allowed) echo 'a sandboxed run the desktop does not let run in the background: the Notifications page says so and closing the window would quit (standby.denied, without_window quits; the shot)' ;;
+    background-tray) echo 'the tray icon is up from the start; with the window closed a message in !rust makes it need attention, with the count in its tooltip, and its Open brings the window back and calms it, the icon still up (timeline.window.tray; the demo: the tray icon lines in app.log)' ;;
   esac
 }
 
@@ -1631,7 +1640,7 @@ names() {
     call-portrait call-camera-toggles call-devices call-headset-unplugs call-webcam-unplugs \
     call-unreceived call-unreceived-media call-poor-connection call-connection-lost call-reactions \
     notifications notifications-focused notifications-burst \
-    background-close background-call background-not-installed background-not-allowed \
+    background-close background-call background-not-installed background-not-allowed background-tray \
     encryption-unverified encryption-recovery-key encryption-new-account encryption-setup-refused \
     encryption-recovery-cue \
     identity-reset identity-reset-oauth room-keys \
