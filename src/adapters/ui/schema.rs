@@ -188,6 +188,7 @@ macro_rules! string_props {
         NotificationSendLabel NotificationText "NotificationText" "send-label" set_send_label get_send_label;
         NotificationReplyNotSent NotificationText "NotificationText" "reply-not-sent" set_reply_not_sent get_reply_not_sent;
         NotificationAcceptLabel NotificationText "NotificationText" "accept-label" set_accept_label get_accept_label;
+        NotificationJoinCallLabel NotificationText "NotificationText" "join-call-label" set_join_call_label get_join_call_label;
         NotificationDeclineLabel NotificationText "NotificationText" "decline-label" set_decline_label get_decline_label;
         NotificationAnswerLabel NotificationText "NotificationText" "answer-label" set_answer_label get_answer_label;
         NotificationAnswerWithoutCameraLabel NotificationText "NotificationText" "answer-without-camera-label" set_answer_without_camera_label get_answer_without_camera_label;
@@ -312,7 +313,8 @@ macro_rules! simple_callbacks {
         on_decline_call "decline-call" decline_call room CallCommand::DeclineCall;
         on_silence_ring "silence-ring" silence_ring plain CallCommand::SilenceRing;
         on_open_call_sheet "open-call-sheet" open_call_sheet
-            request(room_id "room-id" text, video "video" flag) CallCommand::OpenCallSheet;
+            request(room_id "room-id" text, video "video" flag, join "join" flag)
+            CallCommand::OpenCallSheet;
         on_close_call_sheet "close-call-sheet" close_call_sheet plain CallCommand::CloseCallSheet;
         on_sheet_camera "sheet-camera" sheet_camera flag(on "on") CallCommand::SheetCamera;
         on_test_call_device "test-call-device" test_call_device
@@ -629,6 +631,7 @@ macro_rules! bool_props {
         WindowActive WindowView "WindowView" "active" set_active get_active;
         KeyboardInUse WindowView "WindowView" "keyboard-in-use" set_keyboard_in_use get_keyboard_in_use;
         CallWindowed WindowView "WindowView" "call-windowed" set_call_windowed get_call_windowed;
+        NotificationVideo WindowView "WindowView" "notification-video" set_notification_video get_notification_video;
         ReplySwipeArmed ReplySwipe "ReplySwipe" "armed" set_armed get_armed;
         ReducedMotion Motion "Motion" "desktop-reduced" set_desktop_reduced get_desktop_reduced;
         RoomInfoIsDirect RoomInfoView "RoomInfoView" "is-direct" set_is_direct get_is_direct;
@@ -734,6 +737,7 @@ macro_rules! int_props {
         TouchpadPinch TouchpadView "TouchpadView" "pinch-permille" set_pinch_permille get_pinch_permille;
         ContextPresses WindowView "WindowView" "context-presses" set_context_presses get_context_presses;
         NotificationOpens WindowView "WindowView" "notification-opens" set_notification_opens get_notification_opens;
+        NotificationJoins WindowView "WindowView" "notification-joins" set_notification_joins get_notification_joins;
         ExternalLinkOpens WindowView "WindowView" "external-link-opens" set_external_link_opens get_external_link_opens;
         Attention DirectoryView "DirectoryView" "attention" set_attention get_attention;
         MessageLinkSerial RoomView "RoomView" "message-link-serial" set_message_link_serial get_message_link_serial;

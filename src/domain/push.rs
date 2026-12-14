@@ -32,6 +32,7 @@ pub enum NoticeButton {
     MarkRead,
     AcceptInvite,
     DeclineInvite,
+    JoinCall { video: bool },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

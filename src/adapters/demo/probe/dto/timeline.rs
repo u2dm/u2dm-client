@@ -178,6 +178,7 @@ const fn button_name(button: NoticeButton) -> &'static str {
         NoticeButton::MarkRead => "mark_read",
         NoticeButton::AcceptInvite => "accept_invite",
         NoticeButton::DeclineInvite => "decline_invite",
+        NoticeButton::JoinCall { .. } => "join_call",
     }
 }
 

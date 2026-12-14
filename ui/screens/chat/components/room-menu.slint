@@ -554,7 +554,7 @@ export component RoomMenuOverlay inherits Rectangle {
         }
         if action == RoomMenuAction.video-call {
             RoomMenu.close();
-            CallPanel.open-sheet(id, true);
+            CallPanel.open-sheet({ room-id: id, video: true, join: false });
             return;
         }
         if action == RoomMenuAction.invite {

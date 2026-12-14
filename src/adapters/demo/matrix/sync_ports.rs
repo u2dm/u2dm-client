@@ -196,7 +196,10 @@ impl DemoAuthed {
             tracing::debug!(room_id = %arrival.room_id, "demo: an arrival names no listed room");
             return true;
         };
-        let sender = data::newest_other_sender(&arrival.room_id)
+        let sender = arrival
+            .sender
+            .clone()
+            .or_else(|| data::newest_other_sender(&arrival.room_id))
             .unwrap_or_else(|| NamedUser::unnamed(room.id.to_string()));
         let message = data::arrived_message(
             self.sent.fetch_add(1, Ordering::Relaxed),
@@ -209,18 +212,14 @@ impl DemoAuthed {
                 .or_default()
                 .push(message);
         }
-        let shown_sender = (!room.is_direct).then_some(sender);
+        let shown_sender = (!room.is_direct).then(|| sender.clone());
         if arrival.notifies {
             tracing::debug!(room_id = %arrival.room_id, "demo: push rules notify an arrival");
             let notice = PushNotice {
                 room_id: arrival.room_id.clone(),
                 room_name: room.display_name.clone(),
                 sent_at: unix_now_ms(),
-                content: NoticeContent::Message {
-                    sender: shown_sender.clone(),
-                    kind: arrival.kind,
-                    body: arrival.preview(),
-                },
+                content: arrival.notice_content(sender, shown_sender.clone()),
                 tweaks: arrival.tweaks,
             };
             if notices_tx.send(notice).await.is_err() {
@@ -228,12 +227,15 @@ impl DemoAuthed {
             }
         }
         sleep(notifications::ROOM_ECHO_LAG).await;
-        let arrived = data::Arrived::now(
-            shown_sender,
-            arrival.kind,
-            arrival.preview(),
-            arrival.tweaks.highlight,
-        );
+        let arrived = data::Arrived {
+            service: arrival.service().cloned(),
+            ..data::Arrived::now(
+                shown_sender,
+                arrival.kind,
+                arrival.preview(),
+                arrival.tweaks.highlight,
+            )
+        };
         self.change_lists(|lists| {
             lists.overrides.read.remove(arrival.room_id.as_ref());
             lists

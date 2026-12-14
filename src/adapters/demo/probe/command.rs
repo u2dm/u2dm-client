@@ -99,6 +99,8 @@ pub enum ProbeCommand {
         room_id: Option<String>,
         #[serde(default)]
         video: bool,
+        #[serde(default)]
+        join: bool,
     },
     CloseCallSheet,
     StartCall {

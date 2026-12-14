@@ -1,12 +1,16 @@
 use std::collections::{HashMap, HashSet};
+use std::mem::discriminant;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::data;
 use crate::adapters::notifier;
-use crate::domain::message::{DecryptionFailure, MessageBody, MessagePreviewKind, RichText};
-use crate::domain::push::{NoticeButton, PushTweaks};
+use crate::domain::member_name::{MemberName, NamedUser};
+use crate::domain::message::{
+    DecryptionFailure, MessageBody, MessagePreviewKind, RichText, ServiceEvent,
+};
+use crate::domain::push::{NoticeButton, NoticeContent, PushTweaks};
 use crate::domain::room::RoomId;
 use crate::ports::notifier::{
     ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NotifierPort, RingNotice,
@@ -66,13 +70,18 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "call",
+            effect: "Kai's call in !matrixhq:demo.local notifies the room, five seconds after the session starts or after the arrivals before it",
+            note: "its notification offers Join call; add U2DM_DEMO_CALLS=group-call for the call itself, or the call sheet says the call ended",
+        },
+        Flag {
             value: "desktop",
             effect: "also shows the notifications on the real desktop over D-Bus",
             note: "for a person watching; scripted runs leave it off",
         },
         Flag {
             value: "all",
-            effect: "every arrival except burst, then read-elsewhere and invite",
+            effect: "every arrival except burst and call, then read-elsewhere and invite",
             note: "",
         },
     ],
@@ -85,6 +94,7 @@ pub const CATALOG: Scenarios = Scenarios {
 };
 
 const FIRST_ARRIVAL: Duration = Duration::from_secs(3);
+const CALL_NOTICE_AFTER: Duration = Duration::from_secs(5);
 const ARRIVAL_GAP: Duration = Duration::from_millis(1500);
 const BURST_GAP: Duration = Duration::from_secs(1);
 pub const ROOM_ECHO_LAG: Duration = Duration::from_millis(250);
@@ -104,6 +114,8 @@ const MENTION_ROOM: &str = "!matrixhq:demo.local";
 const SPOILER_ROOM: &str = "!design:demo.local";
 const UNDECRYPTABLE_ROOM: &str = "!nina:demo.local";
 const MUTED_ROOM: &str = "!linux:demo.local";
+const CALL_ROOM: &str = "!matrixhq:demo.local";
+const CALLER: &str = "@kai:matrix.org";
 const BURST: [&str; 3] = [
     "The build is green again",
     "Merging the parser fix now",
@@ -122,6 +134,7 @@ pub struct Scenario {
     pub burst: bool,
     pub read_elsewhere: bool,
     pub invite: bool,
+    pub call: bool,
     pub desktop: bool,
 }
 
@@ -141,6 +154,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "burst" => scenario.burst = true,
         "read-elsewhere" => scenario.read_elsewhere = true,
         "invite" => scenario.invite = true,
+        "call" => scenario.call = true,
         "desktop" => scenario.desktop = true,
         "all" => {
             scenario.group = true;
@@ -158,6 +172,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
 
 pub struct Arrival {
     pub room_id: RoomId,
+    pub sender: Option<NamedUser>,
     pub body: MessageBody,
     pub kind: MessagePreviewKind,
     pub tweaks: PushTweaks,
@@ -176,6 +191,7 @@ impl Arrival {
     fn of(room_id: &str, body: MessageBody, tweaks: PushTweaks) -> Self {
         Self {
             room_id: RoomId::new(room_id),
+            sender: None,
             kind: body.preview_kind(),
             body,
             tweaks,
@@ -183,8 +199,50 @@ impl Arrival {
         }
     }
 
+    fn call_notice() -> Self {
+        Self {
+            sender: Some(NamedUser::new(
+                CALLER,
+                MemberName::new(data::person_name(CALLER).as_deref(), false),
+            )),
+            ..Self::of(
+                CALL_ROOM,
+                MessageBody::Service(ServiceEvent::CallNotification {
+                    video: false,
+                    declined_by: None,
+                }),
+                PushTweaks::default(),
+            )
+        }
+    }
+
     pub fn preview(&self) -> RichText {
         data::body_preview(&self.body)
+    }
+
+    pub fn service(&self) -> Option<&ServiceEvent> {
+        match &self.body {
+            MessageBody::Service(event) => Some(event),
+            _ => None,
+        }
+    }
+
+    pub fn notice_content(
+        &self,
+        sender: NamedUser,
+        shown_sender: Option<NamedUser>,
+    ) -> NoticeContent {
+        match self.service() {
+            Some(event) => NoticeContent::Service {
+                actor: sender,
+                event: event.clone(),
+            },
+            None => NoticeContent::Message {
+                sender: shown_sender,
+                kind: self.kind,
+                body: self.preview(),
+            },
+        }
     }
 }
 
@@ -235,6 +293,16 @@ pub fn script() -> Vec<Timed> {
                 ARRIVAL_GAP
             },
             step: Step::Invite,
+        });
+    }
+    if demo.call {
+        steps.push(Timed {
+            after: if steps.is_empty() {
+                CALL_NOTICE_AFTER
+            } else {
+                ARRIVAL_GAP
+            },
+            step: Step::Arrive(Box::new(Arrival::call_notice())),
         });
     }
     steps
@@ -352,9 +420,10 @@ pub fn click(room_id: &RoomId, token: Option<String>, action: NoticeAction) -> b
     let offered = notifier
         .shown
         .lock()
-        .is_ok_and(|shown| offers(rings, shown.get(room_id), &action));
+        .ok()
+        .and_then(|shown| offered_action(rings, shown.get(room_id), action));
     let sink = notifier.sink.lock().ok().and_then(|sink| sink.clone());
-    let Some(sink) = sink.filter(|_| offered) else {
+    let (Some(sink), Some(action)) = (sink, offered) else {
         return false;
     };
     tracing::debug!(%room_id, ?action, "demo: a desktop notification is clicked");
@@ -366,15 +435,24 @@ pub fn click(room_id: &RoomId, token: Option<String>, action: NoticeAction) -> b
     true
 }
 
-fn offers(rings: bool, shown: Option<&Offered>, action: &NoticeAction) -> bool {
-    match action {
+fn offered_action(
+    rings: bool,
+    shown: Option<&Offered>,
+    action: NoticeAction,
+) -> Option<NoticeAction> {
+    let offered = match &action {
         NoticeAction::Answer | NoticeAction::Decline => rings,
         NoticeAction::Open => rings || shown.is_some(),
-        NoticeAction::Pressed(button) => {
-            shown.is_some_and(|offered| offered.buttons.contains(button))
+        NoticeAction::Pressed(asked) => {
+            return shown?
+                .buttons
+                .iter()
+                .find(|button| discriminant(*button) == discriminant(asked))
+                .map(|button| NoticeAction::Pressed(*button));
         }
         NoticeAction::Reply(_) => shown.is_some_and(|offered| offered.reply),
-    }
+    };
+    offered.then_some(action)
 }
 
 impl NotifierPort for DemoNotifier {

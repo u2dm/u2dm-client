@@ -31,6 +31,7 @@ impl Sheet {
     pub(super) fn open(
         room: &Room,
         video: bool,
+        join: bool,
         serial: i32,
         draft: Option<DeviceChoices>,
         camera_on_join: bool,
@@ -41,7 +42,7 @@ impl Sheet {
             serial,
             video,
             proposed,
-            ended: false,
+            ended: join && room.call.is_none(),
             camera: proposed.camera,
             draft,
         }

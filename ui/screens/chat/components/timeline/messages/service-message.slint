@@ -86,9 +86,11 @@ export component ServiceMessage inherits VerticalLayout {
             region-row: true;
             place: root.msg.unique-id;
             clicked => {
-                CallPanel.open-sheet(
-                    DirectoryView.selected-room-id,
-                    root.msg.service-kind == ServiceKind.call-video-notification);
+                CallPanel.open-sheet({
+                    room-id: DirectoryView.selected-room-id,
+                    video: root.msg.service-kind == ServiceKind.call-video-notification,
+                    join: root.joins,
+                });
             }
         }
     }

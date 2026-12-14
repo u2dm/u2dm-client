@@ -10,7 +10,7 @@ use crate::adapters::demo::{calls, invite_people};
 use crate::domain::departure::{Removal, RemovalKind};
 use crate::domain::invite::Invite;
 use crate::domain::member_name::{MemberName, NamedUser};
-use crate::domain::message::{MessagePreviewKind, RichText};
+use crate::domain::message::{MessagePreviewKind, RichText, ServiceEvent};
 use crate::domain::room::{NotifyMode, Room, RoomId, Space, SpacePowers, UnreadMentions};
 use crate::domain::room_info::RoomAbout;
 use crate::domain::user_info::{UserId, localpart};
@@ -77,6 +77,7 @@ pub struct Arrived {
     pub sender: Option<NamedUser>,
     pub kind: MessagePreviewKind,
     pub body: RichText,
+    pub service: Option<ServiceEvent>,
     pub from: ArrivedFrom,
     pub at_ms: u64,
 }
@@ -92,6 +93,7 @@ impl Arrived {
             sender,
             kind,
             body,
+            service: None,
             from: ArrivedFrom::Member { highlight },
             at_ms: unix_now_ms(),
         }
@@ -102,6 +104,7 @@ impl Arrived {
             sender: None,
             kind,
             body,
+            service: None,
             from: ArrivedFrom::You,
             at_ms: unix_now_ms(),
         }
@@ -295,7 +298,7 @@ fn arrived_when_marked(mut room: Room, arrivals: &HashMap<String, Arrived>) -> R
     room.last_message_sender.clone_from(&arrived.sender);
     room.last_message_kind = arrived.kind;
     room.last_message_body = arrived.body.clone();
-    room.last_message_service = None;
+    room.last_message_service.clone_from(&arrived.service);
     room.last_message_is_own = matches!(arrived.from, ArrivedFrom::You);
     room.last_message_edited = false;
     room.last_activity_ts = arrived.at_ms;

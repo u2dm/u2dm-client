@@ -6,7 +6,7 @@ use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
 use crate::domain::room::RoomId;
 
-pub fn open_call_sheet(tx: &Tx, room_id: String, video: bool) {
+pub fn open_call_sheet(tx: &Tx, room_id: String, video: bool, join: bool) {
     if room_id.is_empty() {
         return;
     }
@@ -15,6 +15,7 @@ pub fn open_call_sheet(tx: &Tx, room_id: String, video: bool) {
         CallCommand::OpenCallSheet {
             room_id: RoomId::new(room_id),
             video,
+            join,
         },
     );
 }

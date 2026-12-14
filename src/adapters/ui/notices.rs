@@ -8,7 +8,7 @@ use slint::{ComponentHandle, Window};
 use super::backend::{UiBackend, in_event_loop};
 use super::dto::preview_line;
 use super::present::{ServiceKind, service_kind, service_target};
-use super::props::{IntProp, StringProp, UiProps, send_command};
+use super::props::{BoolProp, IntProp, StringProp, UiProps, send_command};
 use super::router;
 use super::standby::bring_back;
 use crate::app::input::CommandSender;
@@ -148,6 +148,7 @@ const fn button_label(button: NoticeButton) -> StringProp {
         NoticeButton::MarkRead => StringProp::NotificationMarkReadLabel,
         NoticeButton::AcceptInvite => StringProp::NotificationAcceptLabel,
         NoticeButton::DeclineInvite => StringProp::NotificationDeclineLabel,
+        NoticeButton::JoinCall { .. } => StringProp::NotificationJoinCallLabel,
     }
 }
 
@@ -183,19 +184,30 @@ pub fn act_on_notification<B: UiBackend>(window: &B::Window, activation: &Notice
             answer_from_notification(window, activation);
         }
         NoticeAction::Decline => decline_from_notification(window, activation),
-        NoticeAction::Pressed(button) => press_in_place(activation, *button),
+        NoticeAction::Pressed(button) => press_button::<B>(window, activation, *button),
         NoticeAction::Reply(text) => reply_in_place(activation, text),
     }
 }
 
-fn press_in_place(activation: &NoticeActivation, button: NoticeButton) {
+fn press_button<B: UiBackend>(
+    window: &B::Window,
+    activation: &NoticeActivation,
+    button: NoticeButton,
+) {
     tracing::debug!(room_id = %activation.key, ?button, "a notification's button was pressed");
     let room_id = activation.key.to_string();
-    command_in_place(|commands| match button {
-        NoticeButton::MarkRead => router::mark_room_read(commands, room_id),
-        NoticeButton::AcceptInvite => router::accept_invite(commands, room_id),
-        NoticeButton::DeclineInvite => router::decline_invite(commands, room_id),
-    });
+    match button {
+        NoticeButton::MarkRead => {
+            command_in_place(|commands| router::mark_room_read(commands, room_id));
+        }
+        NoticeButton::AcceptInvite => {
+            command_in_place(|commands| router::accept_invite(commands, room_id));
+        }
+        NoticeButton::DeclineInvite => {
+            command_in_place(|commands| router::decline_invite(commands, room_id));
+        }
+        NoticeButton::JoinCall { video } => join_from_notification::<B>(window, activation, video),
+    }
 }
 
 fn reply_in_place(activation: &NoticeActivation, text: &str) {
@@ -243,5 +255,18 @@ fn open_from_notification<B: UiBackend>(window: &B::Window, activation: &NoticeA
     bring_back::<B>(window, activation.token.as_deref());
     window.set_text(StringProp::NotificationRoom, activation.key.as_ref());
     window.bump(IntProp::NotificationOpens);
+    window.window().request_redraw();
+}
+
+fn join_from_notification<B: UiBackend>(
+    window: &B::Window,
+    activation: &NoticeActivation,
+    video: bool,
+) {
+    tracing::debug!(room_id = %activation.key, video, token = activation.token.is_some(), "a notification's call is joined");
+    bring_back::<B>(window, activation.token.as_deref());
+    window.set_text(StringProp::NotificationRoom, activation.key.as_ref());
+    window.set_bool(BoolProp::NotificationVideo, video);
+    window.bump(IntProp::NotificationJoins);
     window.window().request_redraw();
 }

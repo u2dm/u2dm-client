@@ -8,9 +8,11 @@ impl Calls {
         match command {
             CallCommand::DeclineCall(room_id) => self.decline(&room_id, directory),
             CallCommand::SilenceRing => self.silence(directory),
-            CallCommand::OpenCallSheet { room_id, video } => {
-                self.open_sheet(&room_id, video, directory);
-            }
+            CallCommand::OpenCallSheet {
+                room_id,
+                video,
+                join,
+            } => self.open_sheet(&room_id, video, join, directory),
             CallCommand::CloseCallSheet => self.close_sheet(directory),
             CallCommand::SheetCamera(on) => self.sheet_camera(on, directory),
             CallCommand::TestCallDevice { kind, on } => self.test_device(kind, on, directory),

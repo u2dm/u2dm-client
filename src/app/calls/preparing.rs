@@ -27,7 +27,13 @@ impl Calls {
         }
     }
 
-    pub(super) fn open_sheet(&mut self, room_id: &RoomId, video: bool, directory: &RoomDirectory) {
+    pub(super) fn open_sheet(
+        &mut self,
+        room_id: &RoomId,
+        video: bool,
+        join: bool,
+        directory: &RoomDirectory,
+    ) {
         let Some(room) = directory.room(room_id) else {
             tracing::debug!(%room_id, "no listed room to offer a call in");
             return;
@@ -36,13 +42,20 @@ impl Calls {
             tracing::debug!(%room_id, "you are already in this call");
             return;
         }
-        tracing::debug!(%room_id, video, "asking how to join the call");
+        tracing::debug!(
+            %room_id,
+            video,
+            join,
+            running = room.call.is_some(),
+            "asking how to join the call"
+        );
         self.stop_previous_sheets_test();
         self.sheet_serial = self.sheet_serial.wrapping_add(1);
         let draft = self.joined.is_some().then(|| self.devices.clone());
         self.sheet = Some(Sheet::open(
             room,
             video,
+            join,
             self.sheet_serial,
             draft,
             self.preferences.camera_on_join,

@@ -1,7 +1,7 @@
 import { CallLayout, Delivery, LoginPhase, MessageKind, PollPhase, ReactionSend, RoomInfoPlacement, SettingKey, Shield, Shortcut } from "./enums.slint";
 import { AccountView, AttachmentView, CallView, CreateRoomView, DirectoryView, EncryptionView, InvitePeopleView, InviteView, LeaveSpaceView, LoginView, LogoutView, ReadersView, RemovalView, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SettingsView, SourceView, UserInfoView, VerificationView, VideoView, WindowView } from "./views.slint";
 import { Actions } from "./actions.slint";
-import { EditedMessage, MessageEntry, ReactionEntry, ReplyDraft } from "./types.slint";
+import { CallSheetRequest, EditedMessage, MessageEntry, ReactionEntry, ReplyDraft } from "./types.slint";
 import { MessagePreview } from "./messages.slint";
 import { Metrics } from "./theme.slint";
 import { Shortcuts } from "./shortcuts.slint";
@@ -179,8 +179,8 @@ export global CallPanel {
     in-out property <length> ring-devices-right;
     in-out property <length> ring-devices-bottom;
     in-out property <int> ring-devices-returns;
-    public function open-sheet(room-id: string, video: bool) {
-        Actions.open-call-sheet({ room-id: room-id, video: video });
+    public function open-sheet(request: CallSheetRequest) {
+        Actions.open-call-sheet(request);
     }
 
     public function open-devices(by-keys: bool, opener: CallMenuOpener) {

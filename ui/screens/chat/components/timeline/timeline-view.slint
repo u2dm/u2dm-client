@@ -304,7 +304,7 @@ export component TimelineView inherits Rectangle {
             tip: self.label;
             tip-below: true;
             clicked => {
-                CallPanel.open-sheet(root.room-id, false);
+                CallPanel.open-sheet({ room-id: root.room-id, video: false, join: false });
             }
         }
 
@@ -319,7 +319,7 @@ export component TimelineView inherits Rectangle {
             refused: CallView.offer == CallOffer.refused;
             refusal: CallWords.refusal(CallView.refusal);
             clicked => {
-                CallPanel.open-sheet(root.room-id, false);
+                CallPanel.open-sheet({ room-id: root.room-id, video: false, join: true });
             }
         }
 

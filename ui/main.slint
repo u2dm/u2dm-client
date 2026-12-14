@@ -125,6 +125,7 @@ export component AppWindow inherits Window {
     property <bool> attended: WindowView.focused && !root.minimized;
     property <bool> user-active: WindowView.active;
     property <int> notification-opens: WindowView.notification-opens;
+    property <int> notification-joins: WindowView.notification-joins;
     property <int> external-link-opens: WindowView.external-link-opens;
     property <int> call-declines: WindowView.call-declines;
     property <int> call-answers: WindowView.call-answers;
@@ -154,15 +155,33 @@ export component AppWindow inherits Window {
         Actions.answer-call({ room-id: WindowView.call-room, camera: false, leaving: "" });
     }
 
-    changed notification-opens => {
+    function open-notified-room() -> bool {
         if LoginView.step == LoginPhase.logged-in {
             FocusHome.entered(FocusRegion.composer, "");
             Shell.close-overlays();
             RoomSearch.clear();
             RoomSearch.opened-room = WindowView.notification-room;
             Actions.open-notification(WindowView.notification-room);
-        } else if LoginView.step == LoginPhase.confirm-identity {
+            return true;
+        }
+        if LoginView.step == LoginPhase.confirm-identity {
             Actions.open-notification(WindowView.notification-room);
+            return true;
+        }
+        return false;
+    }
+
+    changed notification-opens => {
+        root.open-notified-room();
+    }
+
+    changed notification-joins => {
+        if root.open-notified-room() {
+            CallPanel.open-sheet({
+                room-id: WindowView.notification-room,
+                video: WindowView.notification-video,
+                join: true,
+            });
         }
     }
 

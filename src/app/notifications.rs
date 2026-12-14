@@ -10,6 +10,7 @@ use super::room_directory::RoomDirectory;
 use super::task_group::TaskGroup;
 use crate::commands::ui::WindowFocus;
 use crate::commands::view::{NotificationsView, ShownNotice};
+use crate::domain::message::ServiceEvent;
 use crate::domain::push::{NoticeButton, NoticeContent, NoticeOffer, PushNotice, PushTweaks};
 use crate::domain::room::{Room, RoomId};
 use crate::domain::settings::Alerts;
@@ -260,6 +261,25 @@ fn offer_for(notice: &PushNotice, directory: &RoomDirectory) -> NoticeOffer {
                 .room(&notice.room_id)
                 .is_some_and(|room| room.message_permissions.send_messages),
         },
+        NoticeContent::Service {
+            event:
+                ServiceEvent::CallNotification {
+                    video,
+                    declined_by: None,
+                },
+            ..
+        } if directory
+            .room(&notice.room_id)
+            .is_some_and(|room| room.may_join_calls) =>
+        {
+            NoticeOffer {
+                buttons: vec![
+                    NoticeButton::JoinCall { video: *video },
+                    NoticeButton::MarkRead,
+                ],
+                reply: false,
+            }
+        }
         NoticeContent::Service { .. } => NoticeOffer {
             buttons: vec![NoticeButton::MarkRead],
             reply: false,

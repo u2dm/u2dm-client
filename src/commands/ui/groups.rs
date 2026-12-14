@@ -141,6 +141,7 @@ pub enum CallCommand {
     OpenCallSheet {
         room_id: RoomId,
         video: bool,
+        join: bool,
     },
     CloseCallSheet,
     #[strum(to_string = "SheetCamera({0})")]

@@ -132,10 +132,15 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             CallCommand::DeclineCall(RoomId::new(room_id)).into()
         }
         ProbeCommand::SilenceRing => CallCommand::SilenceRing.into(),
-        ProbeCommand::OpenCallSheet { room_id, video } => {
+        ProbeCommand::OpenCallSheet {
+            room_id,
+            video,
+            join,
+        } => {
             return in_room(room_id, selected, |room_id| CallCommand::OpenCallSheet {
                 room_id,
                 video,
+                join,
             });
         }
         ProbeCommand::CloseCallSheet => CallCommand::CloseCallSheet.into(),
@@ -697,6 +702,7 @@ fn notice_action(action: Option<&str>, text: Option<String>) -> Result<NoticeAct
         Some("mark_read") => NoticeAction::Pressed(NoticeButton::MarkRead),
         Some("accept_invite") => NoticeAction::Pressed(NoticeButton::AcceptInvite),
         Some("decline_invite") => NoticeAction::Pressed(NoticeButton::DeclineInvite),
+        Some("join_call") => NoticeAction::Pressed(NoticeButton::JoinCall { video: false }),
         Some("reply") => NoticeAction::Reply(
             text.filter(|text| !text.is_empty())
                 .ok_or_else(|| Rejected("a reply needs a text".to_owned()))?,

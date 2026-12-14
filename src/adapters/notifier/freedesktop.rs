@@ -30,6 +30,7 @@ const ANSWER_ACTION: &str = "answer";
 const MARK_READ_ACTION: &str = "mark-read";
 const ACCEPT_INVITE_ACTION: &str = "accept-invite";
 const DECLINE_INVITE_ACTION: &str = "decline-invite";
+const JOIN_CALL_ACTION: &str = "join-call";
 const INLINE_REPLY: &str = "inline-reply";
 const REPLY_PLACEHOLDER_HINT: &str = "x-kde-reply-placeholder-text";
 const REPLY_SUBMIT_HINT: &str = "x-kde-reply-submit-button-text";
@@ -482,6 +483,7 @@ const fn button_action(button: NoticeButton) -> &'static str {
         NoticeButton::MarkRead => MARK_READ_ACTION,
         NoticeButton::AcceptInvite => ACCEPT_INVITE_ACTION,
         NoticeButton::DeclineInvite => DECLINE_INVITE_ACTION,
+        NoticeButton::JoinCall { .. } => JOIN_CALL_ACTION,
     }
 }
 
