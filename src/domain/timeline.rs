@@ -1,4 +1,5 @@
 use crate::domain::media::{AudioKind, AudioMeta, ContentKey, ThumbnailOutcome};
+use crate::domain::member_name::isolated;
 use crate::domain::message::{Highlight, MessageEdit, TimelineMessage};
 use crate::domain::poll::{PollAction, PollDraft};
 use crate::domain::settings::{ReceiptVisibility, RowFilter};
@@ -292,6 +293,7 @@ impl AudioLookup {
 pub struct AudioTrack {
     pub event_id: String,
     pub sender: String,
+    pub profile: String,
     pub meta: AudioMeta,
 }
 
@@ -299,9 +301,11 @@ impl AudioTrack {
     fn of(message: TimelineMessage) -> Option<Self> {
         let meta = message.body.audio()?.clone();
         let sender = message.sender_name.shown(&message.sender);
+        let profile = message.profile_name().map(isolated).unwrap_or_default();
         Some(Self {
             event_id: message.event_id?,
             sender,
+            profile,
             meta,
         })
     }

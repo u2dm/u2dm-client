@@ -30,7 +30,8 @@ export global MessageShape {
             && later.message-type != MessageKind.service
             && !later.first-unread
             && earlier.sender-id != ""
-            && earlier.sender-id == later.sender-id;
+            && earlier.sender-id == later.sender-id
+            && earlier.profile-id == later.profile-id;
     }
 
     public pure function is-photo-only(msg: MessageEntry) -> bool {

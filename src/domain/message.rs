@@ -17,6 +17,7 @@ use crate::domain::media::{
     AudioKind, AudioMeta, ContentKey, FileMeta, ImageMeta, MediaKind, VideoMeta,
 };
 use crate::domain::member_name::{MemberName, NamedUser};
+use crate::domain::message_profile::{MessageProfile, ProfileAvatar};
 use crate::domain::poll::Poll;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -353,6 +354,7 @@ pub struct TimelineMessage {
     pub sender_name: MemberName,
     pub sender_avatar_url: Option<String>,
     pub sender_pronouns: Vec<String>,
+    pub profile: Option<MessageProfile>,
     pub body: MessageBody,
     pub body_emoji: BTreeMap<String, CustomEmoji>,
     pub mentions_room: bool,
@@ -408,6 +410,22 @@ impl TimelineMessage {
         self.event_id.is_some()
     }
 
+    pub fn profile_id(&self) -> Option<&str> {
+        self.profile.as_ref().map(|profile| profile.id.as_str())
+    }
+
+    pub fn profile_name(&self) -> Option<&str> {
+        self.profile.as_ref()?.name.as_deref()
+    }
+
+    pub fn shown_avatar(&self) -> Option<&str> {
+        match self.profile.as_ref().map(|profile| &profile.avatar) {
+            None | Some(ProfileAvatar::Member) => self.sender_avatar_url.as_deref(),
+            Some(ProfileAvatar::Cleared) => None,
+            Some(ProfileAvatar::Plain(mxc)) => Some(mxc),
+        }
+    }
+
     pub fn thumbnail_content(&self) -> Option<&ContentKey> {
         self.body.media()?.1.thumbnail.as_ref()
     }
@@ -417,7 +435,7 @@ impl TimelineMessage {
         self.event_id.hash(&mut hasher);
         self.local_id.hash(&mut hasher);
         self.sender.hash(&mut hasher);
-        self.sender_avatar_url.hash(&mut hasher);
+        self.shown_avatar().hash(&mut hasher);
         match self.body.media() {
             Some((kind, meta)) => {
                 kind.hash(&mut hasher);

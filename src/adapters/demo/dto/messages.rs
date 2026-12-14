@@ -468,6 +468,7 @@ impl MessageDto {
             sender: self.sender.clone(),
             sender_name: MemberName::new(Some(&self.name), false),
             sender_avatar_url: Some(self.sender.clone()),
+            profile: None,
             body_emoji: media::emoji_states(&body),
             body,
             mentions_room: self.mentions_room,

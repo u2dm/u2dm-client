@@ -77,6 +77,7 @@ pub mod media;
 pub mod member_name;
 pub mod mention;
 pub mod message;
+pub mod message_profile;
 pub mod poll;
 pub mod presence;
 pub mod push;

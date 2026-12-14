@@ -15,6 +15,7 @@ import {
     TextSelection,
 } from "../../../../local.slint";
 import { Actions } from "../../../../actions.slint";
+import { AuthorWords } from "../../../../messages.slint";
 import { RoomView } from "../../../../views.slint";
 import { AppStyle, Fonts, Glyph, IconSize, Metrics, Motion, Space, Weight } from "../../../../theme.slint";
 
@@ -66,7 +67,7 @@ export component RowActions inherits Rectangle {
             return @tr("Select the text of this message");
         }
         if action == RowAction.reply {
-            return @tr("Reply to {}", root.msg.sender);
+            return @tr("Reply to {}", AuthorWords.named(root.msg.sender, root.msg.profile-name));
         }
         return @tr("React to {}'s message with {}", root.msg.sender, QuickReactions.default-key);
     }

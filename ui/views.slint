@@ -109,6 +109,7 @@ export global ReadersView {
     in property <ReadersStatus> status: ReadersStatus.closed;
     out property <bool> visible: root.status != ReadersStatus.closed;
     in property <string> sender;
+    in property <string> profile;
     in property <string> sent-at;
     in property <PreviewKind> kind: PreviewKind.none;
     in property <string> body;
@@ -387,6 +388,7 @@ export global AudioView {
     in property <string> event-id;
     in property <string> room-id;
     in property <string> sender;
+    in property <string> profile;
     in property <string> title;
     in property <AudioKind> kind: AudioKind.voice;
     in property <int> position-ms;

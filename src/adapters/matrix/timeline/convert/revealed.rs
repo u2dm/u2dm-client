@@ -11,12 +11,17 @@ use matrix_sdk::serde_helpers::extract_relation;
 use matrix_sdk_ui::timeline::{EmbeddedEvent, PollState, TimelineItemContent};
 use serde_json::Value;
 
-use super::bodies::{SentVersions, emoji_states, extract_sticker_body, message_body, names_room};
+use super::bodies::{
+    SentVersions, emoji_states, extract_sticker_body, message_body, names_room,
+    without_profile_fallback,
+};
 use super::{content_media, reply_info, shield_of};
 use crate::adapters::matrix::media::EventMedia;
+use crate::adapters::matrix::message_profile::profile_of_event;
 use crate::adapters::matrix::timeline::TimelineContext;
 use crate::adapters::poll_content;
 use crate::domain::message::{MessageBody, RichText, Shield, TimelineMessage};
+use crate::domain::message_profile::MessageProfile;
 
 const REPLIED_TO: &str = "/m.relates_to/m.in_reply_to/event_id";
 
@@ -26,6 +31,7 @@ pub(in crate::adapters::matrix::timeline) struct RevealedMessage {
     pub(in crate::adapters::matrix::timeline) replied_to: Option<OwnedEventId>,
     pub(in crate::adapters::matrix::timeline) quote: OnceLock<EmbeddedEvent>,
     body: MessageBody,
+    profile: Option<MessageProfile>,
     mentions_room: bool,
     edited: bool,
     shield: Shield,
@@ -38,15 +44,19 @@ impl RevealedMessage {
         own: bool,
     ) -> Self {
         let replied_to = replied_to(event.raw());
+        let profile = content
+            .filter(|content| content.as_message().is_some() || content.as_sticker().is_some())
+            .and_then(|_| profile_of_event(event.raw()));
         Self {
             media: content.and_then(content_media),
             quote: OnceLock::new(),
             body: content
                 .and_then(|content| {
                     let sent = SentVersions::of_one(event.raw(), own);
-                    body(content, &sent, replied_to.is_some())
+                    body(content, &sent, replied_to.is_some(), profile.as_ref())
                 })
                 .unwrap_or_else(|| not_a_message(event.raw())),
+            profile,
             mentions_room: content
                 .and_then(TimelineItemContent::as_message)
                 .is_some_and(|message| names_room(message.mentions())),
@@ -69,6 +79,7 @@ impl RevealedMessage {
     ) -> TimelineMessage {
         TimelineMessage {
             body: self.body.clone(),
+            profile: self.profile.clone(),
             body_emoji: emoji_states(&self.body, ctx),
             mentions_room: self.mentions_room,
             reply: self
@@ -92,16 +103,20 @@ fn body(
     content: &TimelineItemContent,
     sent: &SentVersions<'_>,
     is_reply: bool,
+    profile: Option<&MessageProfile>,
 ) -> Option<MessageBody> {
     if let Some(message) = content.as_message() {
         return Some(if is_reply {
-            message_body(&without_reply_fallback(message.msgtype()), sent)
+            message_body(&without_reply_fallback(message.msgtype()), sent, profile)
         } else {
-            message_body(message.msgtype(), sent)
+            message_body(message.msgtype(), sent, profile)
         });
     }
     if let Some(sticker) = content.as_sticker() {
-        return Some(extract_sticker_body(sticker.content()));
+        return Some(without_profile_fallback(
+            extract_sticker_body(sticker.content()),
+            profile,
+        ));
     }
     content.as_poll().map(poll_without_votes)
 }

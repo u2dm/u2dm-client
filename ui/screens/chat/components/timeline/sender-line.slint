@@ -1,6 +1,7 @@
 import { Palette } from "std-widgets.slint";
 
 import { ClickArea } from "../../../../components/a11y.slint";
+import { AuthorWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, Space, Stroke, Weight } from "../../../../theme.slint";
 
 component PronounBadge inherits Rectangle {
@@ -23,20 +24,34 @@ component PronounBadge inherits Rectangle {
 
 export component SenderLine inherits HorizontalLayout {
     in property <string> sender;
+    in property <string> profile;
+    in property <bool> own;
     in property <[string]> pronouns;
     in property <bool> clickable;
 
     callback name-clicked();
 
-    alignment: start;
+    property <bool> marked: root.profile != "" && !root.own;
+
+    alignment: root.own ? end : start;
     spacing: Space.sm;
 
-    name-target := ClickArea {
+    if root.own: Text {
+        text: root.profile;
+        font-size: Fonts.body-small;
+        font-weight: Weight.bold;
+        color: Palette.accent-background;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+
+    if !root.own: name-target := ClickArea {
         horizontal-stretch: 0;
-        preferred-width: name.preferred-width;
-        max-width: name.preferred-width;
-        min-height: name.preferred-height;
-        preferred-height: name.preferred-height;
+        preferred-width: words.preferred-width;
+        max-width: words.preferred-width;
+        min-height: words.preferred-height;
+        preferred-height: words.preferred-height;
         enabled: root.clickable;
         focusable: false;
         label: @tr("View profile of {}", root.sender);
@@ -44,22 +59,37 @@ export component SenderLine inherits HorizontalLayout {
             root.name-clicked();
         }
 
-        name := Text {
+        words := HorizontalLayout {
             width: parent.width;
             height: parent.height;
-            text: root.sender;
-            font-size: Fonts.body-small;
-            font-weight: Weight.bold;
-            color: Palette.accent-background;
-            vertical-alignment: center;
-            overflow: elide;
-            accessible-role: none;
+            spacing: Space.xs;
+
+            name := Text {
+                horizontal-stretch: 1;
+                text: root.profile != "" ? root.profile : root.sender;
+                font-size: Fonts.body-small;
+                font-weight: Weight.bold;
+                color: Palette.accent-background;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.marked: Text {
+                horizontal-stretch: 0;
+                text: AuthorWords.via(root.sender);
+                font-size: Fonts.caption;
+                color: AppStyle.overlay-foreground-muted;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
         }
 
         if name-target.has-hover && root.clickable: Rectangle {
-            x: 0;
+            x: name.x;
             y: (parent.height + name.preferred-height) / 2 - Stroke.hairline;
-            width: parent.width;
+            width: name.width;
             height: Stroke.hairline;
             background: Palette.accent-background;
         }

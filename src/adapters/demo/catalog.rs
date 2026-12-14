@@ -5,9 +5,9 @@ use std::process::ExitCode;
 use super::{
     account, attachments, audio, background, calls, create_room, departures, encryption, identity,
     invite_people, invites, links, login, logout, message_menu, motion, msgtypes, names,
-    notifications, pinned, polls, powers, presence, reactions, receipts, richtext, room_info,
-    settings, shields, space_index, stickers, sync, timeline, tray, typing, upgrades, user_info,
-    verification, videos,
+    notifications, pinned, polls, powers, presence, profiles, reactions, receipts, richtext,
+    room_info, settings, shields, space_index, stickers, sync, timeline, tray, typing, upgrades,
+    user_info, verification, videos,
 };
 
 pub struct Flag {
@@ -35,6 +35,7 @@ pub fn all() -> &'static [&'static Scenarios] {
         &shields::CATALOG,
         &richtext::CATALOG,
         &msgtypes::CATALOG,
+        &profiles::CATALOG,
         &stickers::CATALOG,
         &attachments::CATALOG,
         &audio::CATALOG,

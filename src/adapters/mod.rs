@@ -23,6 +23,7 @@ pub mod media;
 pub mod notifier;
 pub mod poll_content;
 pub mod private_fs;
+pub mod profile_fallback;
 pub mod room_log;
 pub mod settings;
 #[cfg(feature = "matrix")]

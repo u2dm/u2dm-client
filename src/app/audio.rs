@@ -108,6 +108,7 @@ impl AudioController {
         let AudioTrack {
             event_id,
             sender,
+            profile,
             meta,
         } = track;
         self.now_playing = Some(NowPlaying {
@@ -115,6 +116,7 @@ impl AudioController {
             room_id: locating.room_id.clone(),
             event_id: event_id.clone(),
             sender,
+            profile,
             meta,
             file: TrackFile::Downloading,
         });

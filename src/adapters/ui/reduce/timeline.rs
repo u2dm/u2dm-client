@@ -244,6 +244,7 @@ pub(super) fn apply_readers<B: UiBackend>(
 fn apply_quoted_message(w: &impl UiProps, quoted: QuotedMessage) {
     let QuotedMessage {
         sender,
+        profile,
         sent_at,
         kind,
         body,
@@ -251,6 +252,7 @@ fn apply_quoted_message(w: &impl UiProps, quoted: QuotedMessage) {
         service_target,
     } = quoted;
     w.set_string(StringProp::ReadersSender, sender);
+    w.set_string(StringProp::ReadersProfile, profile);
     w.set_string(StringProp::ReadersSentAt, sent_at);
     w.set_readers_kind(kind);
     w.set_string(StringProp::ReadersBody, body);

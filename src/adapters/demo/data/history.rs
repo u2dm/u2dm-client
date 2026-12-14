@@ -6,7 +6,7 @@ use super::spaces::COPY_SUFFIX;
 use super::{OWN_NAME_IN_TIMELINES, data, own_user};
 use crate::adapters::demo::timeline::{self, scenario};
 use crate::adapters::demo::{
-    departures, msgtypes, names, polls, reactions, receipts, richtext, shields,
+    departures, msgtypes, names, polls, profiles, reactions, receipts, richtext, shields,
 };
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessageBody, PinnedMessage, Reaction, TimelineMessage};
@@ -27,6 +27,7 @@ pub fn messages(room_id: &RoomId) -> Vec<TimelineMessage> {
     }
     richtext::apply_scenario(&mut messages);
     msgtypes::apply_scenario(&mut messages);
+    profiles::apply_scenario(&mut messages);
     reactions::apply_scenario(&mut messages);
     polls::apply_scenario(&mut messages);
     departures::apply_scenario(room_id, &mut messages);

@@ -11,11 +11,11 @@ use crate::adapters::ui::decode::{
     load_avatar_async, load_thumbnail, peek_avatar, peek_thumbnail, record_media_need,
 };
 use crate::adapters::ui::present::{
-    Delivery, MessageKind, PollPhase, ServiceKind, ShieldReason, avatar_color_index,
-    decryption_failure, delivery, duration_label, message_day, message_kind, message_sender_label,
-    message_sent_at_label, message_timestamp_label, name_initials, poll_phase, preview_subject,
-    pronoun_labels, reader_labels, service_kind, service_target, shield_reason, unsupported_kind,
-    voice_bars, voter_labels,
+    Delivery, MessageKind, PollPhase, ServiceKind, ShieldReason, decryption_failure, delivery,
+    duration_label, message_color_index, message_day, message_initials, message_kind,
+    message_profile_name, message_pronouns, message_sender_label, message_sent_at_label,
+    message_timestamp_label, poll_phase, preview_subject, pronoun_labels, reader_labels,
+    service_kind, service_target, shield_reason, unsupported_kind, voice_bars, voter_labels,
 };
 use crate::adapters::ui::richtext::{Cover, Spoilers};
 use crate::adapters::ui::schema::{
@@ -87,6 +87,8 @@ pub struct MessageDto {
     pub local_id: SharedString,
     pub sender: SharedString,
     pub sender_id: SharedString,
+    pub profile_name: SharedString,
+    pub profile_id: SharedString,
     pub pronouns: Vec<SharedString>,
     pub body: SharedString,
     pub styled: StyledText,
@@ -353,6 +355,7 @@ fn apply_thumbnail(
 
 pub struct QuotedMessage {
     pub sender: SharedString,
+    pub profile: SharedString,
     pub sent_at: SharedString,
     pub kind: MessagePreviewKind,
     pub body: SharedString,
@@ -364,6 +367,7 @@ pub fn quoted_message(message: Option<&TimelineMessage>) -> QuotedMessage {
     let Some(m) = message else {
         return QuotedMessage {
             sender: SharedString::new(),
+            profile: SharedString::new(),
             sent_at: SharedString::new(),
             kind: MessagePreviewKind::None,
             body: SharedString::new(),
@@ -374,12 +378,17 @@ pub fn quoted_message(message: Option<&TimelineMessage>) -> QuotedMessage {
     let service = m.body.service();
     QuotedMessage {
         sender: SharedString::from(message_sender_label(m)),
+        profile: SharedString::from(message_profile_name(m)),
         sent_at: SharedString::from(message_sent_at_label(m.timestamp)),
         kind: m.body.preview_kind(),
         body: preview_subject(&m.body).map_or_else(|| message_body(m).plain, SharedString::from),
         service_kind: service.map_or(ServiceKind::None, service_kind),
         service_target: SharedString::from(service.map(service_target).unwrap_or_default()),
     }
+}
+
+fn shared(strings: Vec<String>) -> Vec<SharedString> {
+    strings.into_iter().map(SharedString::from).collect()
 }
 
 #[derive(Clone, Copy)]
@@ -399,10 +408,9 @@ pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCac
         local_id: SharedString::from(m.local_id.as_deref().unwrap_or_default()),
         sender: SharedString::from(message_sender_label(m)),
         sender_id: SharedString::from(&m.sender),
-        pronouns: pronoun_labels(&m.sender_pronouns)
-            .into_iter()
-            .map(SharedString::from)
-            .collect(),
+        profile_name: SharedString::from(message_profile_name(m)),
+        profile_id: SharedString::from(m.profile_id().unwrap_or_default()),
+        pronouns: shared(message_pronouns(m)),
         body: body.rich.plain,
         styled: body.rich.styled,
         has_links: body.rich.has_links,
@@ -423,8 +431,8 @@ pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCac
         preview_body,
         unsupported_kind: SharedString::from(unsupported_kind(&m.body)),
         event_id: SharedString::from(m.event_id.as_deref().unwrap_or_default()),
-        sender_initial: SharedString::from(name_initials(&m.sender_name, &m.sender)),
-        color_index: avatar_color_index(&m.sender),
+        sender_initial: SharedString::from(message_initials(m)),
+        color_index: message_color_index(m),
         is_own: m.is_own,
         edited: m.edited,
         text_editable: m.editable_text().is_some(),
@@ -506,10 +514,7 @@ fn apply_sender_avatar(
     m: &TimelineMessage,
     media: &dyn MediaCache,
 ) -> Option<PathBuf> {
-    let avatar_path = m
-        .sender_avatar_url
-        .as_deref()
-        .and_then(|mxc| media.user_avatar_path(mxc));
+    let avatar_path = m.shown_avatar().and_then(|mxc| media.user_avatar_path(mxc));
     if let Some(path) = &avatar_path
         && let Some(img) = peek_avatar(path)
     {
@@ -543,12 +548,10 @@ pub fn enrich_to_update(delta: &EnrichmentDelta, media: &dyn MediaCache) -> Enri
         .and_then(|mxc| media.user_avatar_path(mxc))
         .and_then(|avatar_path| load_avatar_async(Some(&avatar_path), AvatarSlot::Message(item)));
 
-    let pronouns = delta.pronouns.as_ref().map(|pronouns| {
-        pronoun_labels(pronouns)
-            .into_iter()
-            .map(SharedString::from)
-            .collect()
-    });
+    let pronouns = delta
+        .pronouns
+        .as_ref()
+        .map(|pronouns| shared(pronoun_labels(pronouns)));
 
     EnrichUpdate {
         thumbnail,

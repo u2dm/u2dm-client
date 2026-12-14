@@ -247,22 +247,22 @@ fn image_tag(emote: &Emote) -> String {
     let alt = emote
         .alt
         .as_deref()
-        .map(|alt| format!(" alt=\"{}\"", attribute(alt)))
+        .map(|alt| format!(" alt=\"{}\"", escaped(alt)))
         .unwrap_or_default();
     let width = emote
         .width
         .as_deref()
-        .map(|width| format!(" width=\"{}\"", attribute(width)))
+        .map(|width| format!(" width=\"{}\"", escaped(width)))
         .unwrap_or_default();
     format!(
         "<img {EMOTICON_ATTRIBUTE} src=\"{}\"{alt} title=\"{}\" height=\"{}\"{width} />",
-        attribute(&emote.mxc),
-        attribute(&emote.title),
-        attribute(height),
+        escaped(&emote.mxc),
+        escaped(&emote.title),
+        escaped(height),
     )
 }
 
-fn attribute(value: &str) -> String {
+pub(super) fn escaped(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for ch in value.chars() {
         match ch {

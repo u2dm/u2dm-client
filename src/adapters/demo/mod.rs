@@ -32,6 +32,7 @@ mod polls;
 mod powers;
 mod presence;
 pub mod probe;
+mod profiles;
 mod reactions;
 mod receipts;
 mod revisions;

@@ -13,6 +13,7 @@ use crate::adapters::ui::richtext::{
 use crate::adapters::ui::spoilers::{keep_covered_body, spoilers_on};
 use crate::domain::link::LauncherSafeUrl;
 use crate::domain::matrix_link::MatrixLink;
+use crate::domain::member_name::isolated;
 use crate::domain::message::{CustomEmoji, MessageBody, RichText, TimelineMessage};
 use crate::ports::media::MediaCache;
 use crate::util::saturating_i32;
@@ -124,7 +125,11 @@ fn cite_refusal_proposal(body: &mut richtext::StyledBody) {
 }
 
 fn emote_actor(message: &TimelineMessage) -> Option<String> {
-    matches!(message.body, MessageBody::Emote(_)).then(|| message_sender_label(message))
+    matches!(message.body, MessageBody::Emote(_)).then(|| {
+        message
+            .profile_name()
+            .map_or_else(|| message_sender_label(message), isolated)
+    })
 }
 
 impl<'a> BodyText<'a> {

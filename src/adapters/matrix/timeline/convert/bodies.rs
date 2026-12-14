@@ -15,13 +15,15 @@ use matrix_sdk_ui::timeline::{EventTimelineItem, PollState};
 use serde::Deserialize;
 
 use crate::adapters::matrix::media::{EventMedia, file_content, thumbnail_content};
+use crate::adapters::matrix::message_profile::profile_of_event;
 use crate::adapters::matrix::timeline::TimelineContext;
-use crate::adapters::{body_emoji, markdown};
+use crate::adapters::{body_emoji, markdown, profile_fallback};
 use crate::domain::location::Location;
 use crate::domain::media::{
     AudioKind, AudioMeta, FileMeta, ImageMeta, MediaKind, VideoMeta, Waveform,
 };
 use crate::domain::message::{CustomEmoji, MessageBody, RichText, ServiceEvent};
+use crate::domain::message_profile::MessageProfile;
 use crate::domain::poll::{Poll, PollAnswer, PollChoice, PollDisclosure, PollStatus, Voter};
 
 #[allow(clippy::cast_possible_truncation)]
@@ -273,6 +275,17 @@ impl<'a> SentVersions<'a> {
         }
     }
 
+    pub(super) fn profile(&self) -> Option<MessageProfile> {
+        match self.edit {
+            Some(edit) => profile_of_event(edit),
+            None => self.original_profile(),
+        }
+    }
+
+    pub(super) fn original_profile(&self) -> Option<MessageProfile> {
+        self.original.and_then(profile_of_event)
+    }
+
     fn formatted_bodies(&self) -> impl Iterator<Item = String> {
         let edit = self
             .edit
@@ -290,9 +303,26 @@ impl<'a> SentVersions<'a> {
     }
 }
 
-pub(super) fn message_body(msgtype: &MessageType, sent: &SentVersions<'_>) -> MessageBody {
-    let body = with_emoticons_marked(message_type_to_body(msgtype), sent);
+pub(super) fn message_body(
+    msgtype: &MessageType,
+    sent: &SentVersions<'_>,
+    profile: Option<&MessageProfile>,
+) -> MessageBody {
+    let body = without_profile_fallback(
+        with_emoticons_marked(message_type_to_body(msgtype), sent),
+        profile,
+    );
     if sent.own { authored(body) } else { body }
+}
+
+pub(super) fn without_profile_fallback(
+    body: MessageBody,
+    profile: Option<&MessageProfile>,
+) -> MessageBody {
+    match profile.and_then(MessageProfile::fallback_name) {
+        Some(name) => profile_fallback::without_fallback(body, name),
+        None => body,
+    }
 }
 
 fn with_emoticons_marked(body: MessageBody, sent: &SentVersions<'_>) -> MessageBody {

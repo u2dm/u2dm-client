@@ -4,7 +4,7 @@ import { ClickArea } from "../../../../components/a11y.slint";
 import { IconButton } from "../../../../components/button.slint";
 import { ScrubBar, ScrubCommit } from "../../../../components/scrub-bar.slint";
 import { AudioKind } from "../../../../enums.slint";
-import { Clocks } from "../../../../messages.slint";
+import { AuthorWords, Clocks } from "../../../../messages.slint";
 import { Actions } from "../../../../actions.slint";
 import { AudioView, DirectoryView } from "../../../../views.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Radius, Size, Space, Stroke, Weight } from "../../../../theme.slint";
@@ -60,7 +60,7 @@ export component NowPlayingBar inherits Rectangle {
                 alignment: center;
 
                 Text {
-                    text: AudioView.sender;
+                    text: AuthorWords.named(AudioView.sender, AudioView.profile);
                     font-size: Fonts.body-small;
                     font-weight: Weight.semibold;
                     color: Palette.accent-background;

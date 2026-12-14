@@ -77,6 +77,34 @@ pub fn message_sender_label(m: &TimelineMessage) -> String {
     m.sender_name.shown(&m.sender)
 }
 
+pub fn message_profile_name(m: &TimelineMessage) -> String {
+    m.profile_name().map(isolated).unwrap_or_default()
+}
+
+pub fn message_initials(m: &TimelineMessage) -> String {
+    m.profile_name()
+        .map_or_else(|| name_initials(&m.sender_name, &m.sender), avatar_initials)
+}
+
+const PROFILE_KEY_SEPARATOR: char = '\0';
+
+pub fn message_color_index(m: &TimelineMessage) -> i32 {
+    match &m.profile {
+        Some(profile) => avatar_color_index(&format!(
+            "{}{PROFILE_KEY_SEPARATOR}{}",
+            m.sender, profile.id
+        )),
+        None => avatar_color_index(&m.sender),
+    }
+}
+
+pub fn message_pronouns(m: &TimelineMessage) -> Vec<String> {
+    if m.profile_name().is_some() {
+        return Vec::new();
+    }
+    pronoun_labels(&m.sender_pronouns)
+}
+
 const PRONOUNS_SHOWN: usize = 3;
 const PRONOUNS_MAX_LEN: usize = 16;
 

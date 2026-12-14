@@ -17,13 +17,14 @@ use matrix_sdk_ui::timeline::{
 
 use self::bodies::{
     SentVersions, emoji_states, extract_poll_body, extract_sticker_body, message_body, name_target,
-    names_room,
+    names_room, without_profile_fallback,
 };
 pub(super) use self::revealed::RevealedMessage;
 use super::TimelineContext;
 use super::members::{Arrived, MemberCache, Need};
 use super::state_rows::{other_state_to_service, unparsed_state};
 use crate::adapters::matrix::media::EventMedia;
+use crate::adapters::matrix::message_profile::profile_of_event;
 use crate::adapters::matrix::preview;
 use crate::domain::departure::membership_reason;
 use crate::domain::member_name::{MemberName, NamedUser};
@@ -32,6 +33,7 @@ use crate::domain::message::{
     ReactionSend, Reactor, ReadBy, ReplyInfo, RichText, SendState, ServiceEvent, Shield,
     ShieldCode, TimelineMessage,
 };
+use crate::domain::message_profile::MessageProfile;
 use crate::domain::settings::RowFilter;
 
 fn reported_name(profile: &TimelineDetails<Profile>) -> MemberName {
@@ -264,6 +266,7 @@ fn base_message(
         sender: sender_str,
         sender_name,
         sender_avatar_url: sender_avatar_url(event),
+        profile: None,
         body: MessageBody::UnableToDecrypt(DecryptionFailure::Unexplained),
         body_emoji: BTreeMap::new(),
         mentions_room: false,
@@ -524,10 +527,12 @@ fn convert_event_item_with_uid(
                 body,
                 mentions_room,
                 edited,
+                profile,
             } = shown_message(event, message, ctx);
             TimelineMessage {
                 body_emoji: emoji_states(&body, ctx),
                 body,
+                profile,
                 mentions_room,
                 reply,
                 edited,
@@ -535,12 +540,19 @@ fn convert_event_item_with_uid(
                 ..base_message(unique_id, event, event_id_str, ctx)
             }
         }
-        Renderable::Sticker(sticker) => TimelineMessage {
-            body: extract_sticker_body(sticker.content()),
-            reply,
-            shield: shield(event),
-            ..base_message(unique_id, event, event_id_str, ctx)
-        },
+        Renderable::Sticker(sticker) => {
+            let profile = event.latest_json().and_then(profile_of_event);
+            TimelineMessage {
+                body: without_profile_fallback(
+                    extract_sticker_body(sticker.content()),
+                    profile.as_ref(),
+                ),
+                profile,
+                reply,
+                shield: shield(event),
+                ..base_message(unique_id, event, event_id_str, ctx)
+            }
+        }
         Renderable::Poll(poll) => TimelineMessage {
             body: extract_poll_body(event, poll, ctx),
             reply,
@@ -571,6 +583,7 @@ struct ShownMessage {
     body: MessageBody,
     mentions_room: bool,
     edited: bool,
+    profile: Option<MessageProfile>,
 }
 
 fn shown_message(
@@ -579,16 +592,20 @@ fn shown_message(
     ctx: &TimelineContext<'_>,
 ) -> ShownMessage {
     let sent = SentVersions::of(event, ctx);
-    match ctx.discarded.original_content(event) {
-        Some(original) => ShownMessage {
-            body: message_body(&original.msgtype, &sent),
+    if let Some(original) = ctx.discarded.original_content(event) {
+        let profile = sent.original_profile();
+        return ShownMessage {
+            body: message_body(&original.msgtype, &sent, profile.as_ref()),
             mentions_room: names_room(original.mentions.as_ref()),
             edited: false,
-        },
-        None => ShownMessage {
-            body: message_body(message.msgtype(), &sent),
-            mentions_room: names_room(message.mentions()),
-            edited: message.is_edited(),
-        },
+            profile,
+        };
+    }
+    let profile = sent.profile();
+    ShownMessage {
+        body: message_body(message.msgtype(), &sent, profile.as_ref()),
+        mentions_room: names_room(message.mentions()),
+        edited: message.is_edited(),
+        profile,
     }
 }

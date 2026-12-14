@@ -91,6 +91,7 @@ pub fn posted(id: &str, sender: &str, at: u64, body: MessageBody) -> TimelineMes
         sender_name: MemberName::Unset,
         sender_avatar_url: Some(sender.to_owned()),
         sender_pronouns: Vec::new(),
+        profile: None,
         body_emoji: BTreeMap::new(),
         body,
         mentions_room: false,

@@ -310,6 +310,7 @@ pub struct NowPlaying {
     pub room_id: RoomId,
     pub event_id: String,
     pub sender: String,
+    pub profile: String,
     pub meta: AudioMeta,
     pub file: TrackFile,
 }

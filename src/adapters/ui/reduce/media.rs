@@ -193,6 +193,7 @@ where
     w.set_text(StringProp::AudioEventId, &now.event_id);
     w.set_text(StringProp::AudioRoomId, now.room_id.as_ref());
     w.set_text(StringProp::AudioSender, &now.sender);
+    w.set_text(StringProp::AudioProfile, &now.profile);
     w.set_text(StringProp::AudioTitle, &now.meta.filename);
     w.set_audio_kind(now.meta.kind);
     w.set_bool(BoolProp::AudioLoading, now.file == TrackFile::Downloading);

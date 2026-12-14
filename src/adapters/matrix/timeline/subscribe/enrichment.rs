@@ -25,7 +25,7 @@ pub(super) const REPLY_FETCH_INFLIGHT: usize = 4;
 pub(super) const MEMBER_BATCHES: usize = 4;
 
 fn needs_pronouns(msg: &TimelineMessage, pronouns: &PronounCache) -> bool {
-    !msg.is_own && pronouns.needs_fetch(&msg.sender)
+    !msg.is_own && msg.profile_name().is_none() && pronouns.needs_fetch(&msg.sender)
 }
 
 pub(super) fn fetches_unasked(
@@ -52,9 +52,9 @@ impl EnrichmentJob {
             thumbnail: ThumbnailRequest::of(msg, event_media(item, ctx))
                 .filter(|request| fetches_unasked(msg, request, media)),
             sender_avatar: msg
-                .sender_avatar_url
-                .clone()
-                .filter(|mxc| media.needs_avatar_download(mxc)),
+                .shown_avatar()
+                .filter(|mxc| media.needs_avatar_download(mxc))
+                .map(str::to_owned),
             pronouns_of: needs_pronouns(msg, ctx.pronouns).then(|| msg.sender.clone()),
         }
     }

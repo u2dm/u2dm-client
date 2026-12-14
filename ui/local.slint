@@ -2,7 +2,7 @@ import { CallLayout, Delivery, LoginPhase, MessageKind, PollPhase, ReactionSend,
 import { AccountView, AttachmentView, CallView, CreateRoomView, DirectoryView, EncryptionView, InvitePeopleView, InviteView, LeaveSpaceView, LoginView, LogoutView, ReadersView, RemovalView, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SettingsView, SourceView, UserInfoView, VerificationView, VideoView, WindowView } from "./views.slint";
 import { Actions } from "./actions.slint";
 import { CallSheetRequest, EditedMessage, MessageEntry, ReactionEntry, ReplyDraft } from "./types.slint";
-import { MessagePreview } from "./messages.slint";
+import { AuthorWords, MessagePreview } from "./messages.slint";
 import { Metrics } from "./theme.slint";
 import { Shortcuts } from "./shortcuts.slint";
 
@@ -67,7 +67,7 @@ export global Composer {
 
     public function reply-to(msg: MessageEntry) {
         root.reply-event-id = msg.event-id;
-        root.reply-sender = msg.sender;
+        root.reply-sender = AuthorWords.named(msg.sender, msg.profile-name);
         root.reply-preview = MessagePreview.label(msg.preview-kind, msg.preview-body);
     }
 

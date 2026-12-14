@@ -9,6 +9,7 @@ mod image_packs;
 mod journal;
 mod media;
 mod member_name;
+mod message_profile;
 mod opened_client;
 mod permissions;
 mod preview;

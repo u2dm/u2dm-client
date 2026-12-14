@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::{env, fs};
 
-use super::{attachments, data, room_info, space_index, stickers};
+use super::{attachments, data, profiles, room_info, space_index, stickers};
 use crate::adapters::body_emoji;
 use crate::domain::media::{ContentKey, MediaFailure, MediaUsage, Waveform};
 use crate::domain::message::{CustomEmoji, MessageBody};
@@ -75,6 +75,9 @@ impl MediaCache for DemoMediaCache {
     }
 
     fn user_avatar_path(&self, mxc: &str) -> Option<PathBuf> {
+        if let Some(name) = profiles::avatar_asset(mxc) {
+            return asset(name);
+        }
         let user_id = room_info::avatar_owner(mxc)?;
         asset(&format!("avatar-{}.png", localpart(user_id)))
     }

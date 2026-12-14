@@ -6,7 +6,7 @@ import { DialogCard, ModalHost } from "../../../components/overlay.slint";
 import { RetryNotice } from "../../../components/retry-notice.slint";
 import { SecondaryText } from "../../../components/text-roles.slint";
 import { MemberRow } from "./member-row.slint";
-import { MessagePreview, ServiceLabel } from "../../../messages.slint";
+import { AuthorWords, MessagePreview, ServiceLabel } from "../../../messages.slint";
 import { PreviewKind, ReadersStatus, ServiceKind } from "../../../enums.slint";
 import { ReadersView } from "../../../views.slint";
 import { MetaTip, Reactions, SheetReturn, Shell } from "../../../local.slint";
@@ -52,7 +52,7 @@ component QuotedMessage inherits Rectangle {
 
                 if !root.is-service: Text {
                     horizontal-stretch: 1;
-                    text: ReadersView.sender;
+                    text: AuthorWords.named(ReadersView.sender, ReadersView.profile);
                     font-family: Fonts.emoji;
                     font-size: Fonts.body-small;
                     font-weight: Weight.bold;

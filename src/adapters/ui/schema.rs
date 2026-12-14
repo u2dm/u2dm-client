@@ -62,6 +62,7 @@ macro_rules! string_props {
         AudioEventId AudioView "AudioView" "event-id" set_event_id get_event_id;
         AudioRoomId AudioView "AudioView" "room-id" set_room_id get_room_id;
         AudioSender AudioView "AudioView" "sender" set_sender get_sender;
+        AudioProfile AudioView "AudioView" "profile" set_profile get_profile;
         AudioTitle AudioView "AudioView" "title" set_title get_title;
         AttachmentDuration AttachmentView "AttachmentView" "duration" set_duration get_duration;
         UnsentRoomId UnsentView "UnsentView" "room-id" set_room_id get_room_id;
@@ -134,6 +135,7 @@ macro_rules! string_props {
         SourceEditJson SourceView "SourceView" "edit-json" set_edit_json get_edit_json;
         SourceEncryptionJson SourceView "SourceView" "encryption-json" set_encryption_json get_encryption_json;
         ReadersSender ReadersView "ReadersView" "sender" set_sender get_sender;
+        ReadersProfile ReadersView "ReadersView" "profile" set_profile get_profile;
         ReadersSentAt ReadersView "ReadersView" "sent-at" set_sent_at get_sent_at;
         ReadersBody ReadersView "ReadersView" "body" set_body get_body;
         ReadersServiceTarget ReadersView "ReadersView" "service-target" set_service_target get_service_target;
@@ -2564,6 +2566,8 @@ macro_rules! message_fields {
         local_id set_local_id "local-id" text;
         sender set_sender "sender" text;
         sender_id set_sender_id "sender-id" text;
+        profile_name set_profile_name "profile-name" text;
+        profile_id set_profile_id "profile-id" text;
         pronouns set_pronouns "pronouns" list;
         body set_body "body" text;
         styled set_styled "styled" styled;
