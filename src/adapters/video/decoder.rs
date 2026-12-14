@@ -71,11 +71,11 @@ impl AudioDecoder {
         let stream = input.streams().best(media::Type::Audio)?;
         let stream_index = stream.index();
         let time_base = stream.time_base();
-        let decoder = codec::context::Context::from_parameters(stream.parameters())
+        let mut decoder = codec::context::Context::from_parameters(stream.parameters())
             .ok()?
-            .decoder()
-            .audio()
-            .ok()?;
+            .decoder();
+        decoder.set_packet_time_base(time_base);
+        let decoder = decoder.audio().ok()?;
         let resampler = resampler_for(&decoder, target)?;
         Some(Self {
             decoder,
