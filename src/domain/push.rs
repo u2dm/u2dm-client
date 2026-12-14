@@ -24,6 +24,7 @@ pub enum NoticeContent {
     Invite {
         inviter: Option<NamedUser>,
     },
+    ReplyNotSent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,7 @@ pub enum NoticeButton {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NoticeOffer {
     pub buttons: Vec<NoticeButton>,
+    pub reply: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,10 +50,6 @@ pub struct PushNotice {
 }
 
 impl PushNotice {
-    pub fn is_invite(&self) -> bool {
-        matches!(self.content, NoticeContent::Invite { .. })
-    }
-
     pub fn is_call(&self) -> bool {
         matches!(
             self.content,
@@ -64,6 +62,10 @@ impl PushNotice {
 
     pub fn is_older_than(&self, other: &Self) -> bool {
         self.sent_at < other.sent_at
+    }
+
+    pub fn is_refused_reply(&self) -> bool {
+        matches!(self.content, NoticeContent::ReplyNotSent)
     }
 
     pub fn shaped_by(mut self, alerts: Alerts) -> Self {

@@ -630,6 +630,9 @@ impl AppService {
             UiCommand::SendMessage { room_id, draft } => {
                 self.send_message(room_id, draft).await;
             }
+            UiCommand::ReplyFromNotification { room_id, body } => {
+                self.reply_from_notification(room_id, body);
+            }
             UiCommand::EditMessage { room_id, edit } => {
                 self.edit_message(room_id, edit);
             }
@@ -857,10 +860,7 @@ impl AppService {
             AppEvent::SubmissionSettled {
                 submission,
                 enqueue,
-            } => {
-                self.submissions
-                    .settled(submission, enqueue, self.selection.room.as_ref());
-            }
+            } => self.settle_submission(submission, enqueue),
             AppEvent::EditUnsaved { room_id, edit } => {
                 self.hold_unsaved_edit(&room_id, edit);
             }

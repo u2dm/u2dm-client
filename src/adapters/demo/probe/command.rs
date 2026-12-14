@@ -649,6 +649,8 @@ pub enum ProbeCommand {
         token: Option<String>,
         #[serde(default)]
         action: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
     },
     ClickTray {
         #[serde(default)]

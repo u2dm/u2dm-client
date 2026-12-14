@@ -200,6 +200,8 @@ scenario_env() {
     notifications-focused) echo 'U2DM_DEMO_NOTIFY=group,dm,mention U2DM_DEMO_WINDOW=900x760' ;;
     notifications-burst) echo 'U2DM_DEMO_NOTIFY=burst U2DM_DEMO_WINDOW=900x760' ;;
     notification-actions) echo 'U2DM_DEMO_NOTIFY=group,dm,invite U2DM_DEMO_WINDOW=900x760' ;;
+    notification-reply) echo 'U2DM_DEMO_NOTIFY=dm U2DM_DEMO_WINDOW=900x760' ;;
+    notification-reply-refused) echo 'U2DM_DEMO_NOTIFY=dm U2DM_DEMO_TIMELINE=send-refused U2DM_DEMO_WINDOW=900x760' ;;
     background-close) echo 'U2DM_DEMO_NOTIFY=dm,mention U2DM_DEMO_WINDOW=900x760' ;;
     background-call) echo 'U2DM_DEMO_CALLS=active,cameras U2DM_DEMO_WINDOW=900x760' ;;
     background-not-installed) echo 'U2DM_DEMO_BACKGROUND=not-installed,slow U2DM_DEMO_WINDOW=900x760' ;;
@@ -1015,6 +1017,21 @@ scenario_steps() {
       echo 'sleep 2'
       echo '{"op":"click_notification","room_id":"!invite-leo:demo.local","action":"accept_invite"}'
       echo 'sleep 2' ;;
+    notification-reply)
+      echo '{"op":"window_focus","focused":false}'
+      echo 'sleep 6'
+      echo '{"op":"click_notification","room_id":"!priya:demo.local","action":"reply","text":"Yes, see you at noon"}'
+      echo 'sleep 2'
+      echo '{"op":"select_room","room_id":"!priya:demo.local"}'
+      echo 'sleep 2' ;;
+    notification-reply-refused)
+      echo '{"op":"window_focus","focused":false}'
+      echo 'sleep 6'
+      echo '{"op":"click_notification","room_id":"!priya:demo.local","action":"reply","text":"Yes, see you at noon"}'
+      echo 'sleep 2'
+      echo '{"op":"window_focus","focused":true}'
+      echo '{"op":"select_room","room_id":"!priya:demo.local"}'
+      echo 'sleep 2' ;;
     identity-held-sends)
       echo '{"op":"select_room","room_id":"!sarah:demo.local"}'
       echo 'sleep 2'
@@ -1601,6 +1618,8 @@ scenario_note() {
     notifications-focused) echo 'the window keeps focus: arrivals light their rooms and the title count, but nothing notifies (notifications, directory.attention)' ;;
     notifications-burst) echo 'three messages in !rust a second apart: one notification, replaced twice (notifications)' ;;
     notification-actions) echo 'with the window unfocused, the !rust and Priya notices offer Mark as read and Leo'"'"'s invite Accept and Decline; Mark as read on !rust reads the room and withdraws its notice, Accept joins Leo'"'"'s chat, and the window stays unfocused (notifications[].buttons, directory.attention; the demo: marking a room as read line)' ;;
+    notification-reply) echo 'with the window unfocused, a reply typed into Priya'"'"'s notice goes out as a plain message, withdraws the notice and marks the chat read once queued; opening the chat shows it last (notifications[].reply, directory.attention, timeline rows; the demo: marking a room as read line)' ;;
+    notification-reply-refused) echo 'every send is refused: a reply typed into Priya'"'"'s notice leaves the chat unread and notifies Could not send your reply instead; back in the window, opening the chat withdraws that notice and offers the reply in the unsent bar (unsent, notifications; the demo: a desktop notification shows lines in app.log)' ;;
     background-close) echo 'the window is closed on !rust and U2DM keeps running: two messages notify meanwhile, and clicking Priya'"'"'s notice brings the window back on their room (timeline.window, state.standby.without_window runs, notifications)' ;;
     background-call) echo 'closing the window during a call moves the call to a window of its own, the main window hidden (timeline.window.visible false, timeline.call.window true)' ;;
     background-not-installed) echo 'Start when you log in turns on, the portal answers 1.5s later that it knows no desktop entry, and the switch goes back with the reason under it (settings.values.start_at_login, settings.dialog.start_problem; the shot)' ;;
@@ -1649,6 +1668,7 @@ names() {
     call-portrait call-camera-toggles call-devices call-headset-unplugs call-webcam-unplugs \
     call-unreceived call-unreceived-media call-poor-connection call-connection-lost call-reactions \
     notifications notifications-focused notifications-burst notification-actions \
+    notification-reply notification-reply-refused \
     background-close background-call background-not-installed background-not-allowed background-tray \
     encryption-unverified encryption-recovery-key encryption-new-account encryption-setup-refused \
     encryption-recovery-cue \

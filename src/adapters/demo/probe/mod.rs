@@ -253,10 +253,11 @@ async fn run_command(
             token,
             action,
         } => {
+            let asked = format!("{action:?}");
             if !notifications::click(&room_id, token, action) {
                 return failure(
                     StatusCode::CONFLICT,
-                    format!("no desktop notification of {room_id} offers {action:?}"),
+                    format!("no desktop notification of {room_id} offers {asked}"),
                 );
             }
             Ok(())

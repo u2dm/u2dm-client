@@ -650,22 +650,12 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             room_id,
             token,
             action,
+            text,
         } => {
-            let action = match action.as_deref() {
-                None | Some("open") => NoticeAction::Open,
-                Some("decline") => NoticeAction::Decline,
-                Some("answer") => NoticeAction::Answer,
-                Some("mark_read") => NoticeAction::Pressed(NoticeButton::MarkRead),
-                Some("accept_invite") => NoticeAction::Pressed(NoticeButton::AcceptInvite),
-                Some("decline_invite") => NoticeAction::Pressed(NoticeButton::DeclineInvite),
-                Some(other) => {
-                    return Err(Rejected(format!("{other} is not a notification action")));
-                }
-            };
             return Ok(Driven::NotificationClick {
                 room_id: RoomId::new(room_id),
                 token,
-                action,
+                action: notice_action(action.as_deref(), text)?,
             });
         }
         ProbeCommand::ClickTray { action, token } => return tray_click(action.as_deref(), token),
@@ -697,6 +687,22 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::Logout => UiCommand::Logout,
         ProbeCommand::Quit => UiCommand::Quit,
     }))
+}
+
+fn notice_action(action: Option<&str>, text: Option<String>) -> Result<NoticeAction, Rejected> {
+    Ok(match action {
+        None | Some("open") => NoticeAction::Open,
+        Some("decline") => NoticeAction::Decline,
+        Some("answer") => NoticeAction::Answer,
+        Some("mark_read") => NoticeAction::Pressed(NoticeButton::MarkRead),
+        Some("accept_invite") => NoticeAction::Pressed(NoticeButton::AcceptInvite),
+        Some("decline_invite") => NoticeAction::Pressed(NoticeButton::DeclineInvite),
+        Some("reply") => NoticeAction::Reply(
+            text.filter(|text| !text.is_empty())
+                .ok_or_else(|| Rejected("a reply needs a text".to_owned()))?,
+        ),
+        Some(other) => return Err(Rejected(format!("{other} is not a notification action"))),
+    })
 }
 
 fn tray_click(action: Option<&str>, token: Option<String>) -> Result<Driven, Rejected> {

@@ -132,6 +132,10 @@ impl DemoAuthed {
         emotes: &[Emote],
         in_reply_to: Option<&str>,
     ) {
+        if self.timeline_sender(room_id).is_none() {
+            self.send_to_closed_room(room_id, body, emotes);
+            return;
+        }
         let Some((timeline_tx, _, message)) = self.append_own(room_id, |active| {
             let reply = in_reply_to.and_then(|event_id| self.reply_in_room(active, event_id));
             data::own_message(
@@ -151,6 +155,30 @@ impl DemoAuthed {
         if seen {
             spawn_seen(Arc::clone(&self.active), unique_id);
         }
+    }
+
+    fn send_to_closed_room(&self, room_id: &RoomId, body: &str, emotes: &[Emote]) {
+        let message = data::own_message(
+            self.sent.fetch_add(1, Ordering::Relaxed),
+            body,
+            emotes,
+            None,
+            SendState::Sent,
+        );
+        self.keep_own_send(room_id, &message);
+        let arrived = data::Arrived::yours_now(
+            message.body.preview_kind(),
+            data::body_preview(&message.body),
+        );
+        self.change_lists(|lists| {
+            lists.overrides.read.insert(room_id.to_string());
+            lists
+                .overrides
+                .arrivals
+                .insert(room_id.to_string(), arrived);
+        });
+        self.echo_rooms();
+        tracing::debug!(%room_id, "demo: a message went to a room that is not open");
     }
 
     pub(in crate::adapters::demo::matrix) async fn append_own_sticker(

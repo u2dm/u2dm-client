@@ -18,9 +18,21 @@ enum Stage {
     Refused,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Origin {
+    Composer,
+    Notification,
+}
+
+pub(super) enum NotifiedReply {
+    Queued(RoomId),
+    Refused(RoomId),
+}
+
 struct Submission {
     message: UnsentMessage,
     stage: Stage,
+    origin: Origin,
 }
 
 impl Submission {
@@ -52,11 +64,12 @@ impl Submissions {
         timeline: Arc<dyn TimelinePort>,
         room_id: RoomId,
         draft: MessageDraft,
+        origin: Origin,
     ) {
         let body = draft.body.clone();
         let emotes = draft.emotes.clone();
         let reply_to = draft.reply.as_ref().map(|reply| reply.event_id.clone());
-        let submission = self.hold(&room_id, Draft::Message(draft), Stage::Enqueueing);
+        let submission = self.hold(&room_id, Draft::Message(draft), Stage::Enqueueing, origin);
         let lane_room = room_id.clone();
         self.settle_on_lane(lanes, room_id, submission, async move {
             match reply_to {
@@ -78,7 +91,12 @@ impl Submissions {
         edit: MessageEdit,
     ) {
         let queued = edit.clone();
-        let submission = self.hold(&room_id, Draft::Edit(edit), Stage::Enqueueing);
+        let submission = self.hold(
+            &room_id,
+            Draft::Edit(edit),
+            Stage::Enqueueing,
+            Origin::Composer,
+        );
         let lane_room = room_id.clone();
         self.settle_on_lane(lanes, room_id, submission, async move {
             timeline.edit_message(&lane_room, &queued).await
@@ -91,11 +109,11 @@ impl Submissions {
         edit: MessageEdit,
         selected: Option<&RoomId>,
     ) {
-        self.hold(room_id, Draft::Edit(edit), Stage::Refused);
+        self.hold(room_id, Draft::Edit(edit), Stage::Refused, Origin::Composer);
         self.offer(selected);
     }
 
-    fn hold(&mut self, room_id: &RoomId, draft: Draft, stage: Stage) -> i32 {
+    fn hold(&mut self, room_id: &RoomId, draft: Draft, stage: Stage, origin: Origin) -> i32 {
         self.issued = self.issued.wrapping_add(1);
         self.held.push(Submission {
             message: UnsentMessage {
@@ -105,6 +123,7 @@ impl Submissions {
                 oversize: None,
             },
             stage,
+            origin,
         });
         self.issued
     }
@@ -144,29 +163,41 @@ impl Submissions {
         });
     }
 
-    pub(super) fn settled(&mut self, submission: i32, enqueue: Enqueue, selected: Option<&RoomId>) {
+    pub(super) fn settled(
+        &mut self,
+        submission: i32,
+        enqueue: Enqueue,
+        selected: Option<&RoomId>,
+    ) -> Option<NotifiedReply> {
         let Some(held) = self
             .held
             .iter_mut()
             .find(|held| held.is(submission, Stage::Enqueueing))
         else {
             tracing::debug!(submission, "dropping the outcome of a forgotten submission");
-            return;
+            return None;
         };
-        match enqueue {
-            Enqueue::Accepted => self
-                .held
-                .retain(|held| held.message.submission != submission),
+        let origin = held.origin;
+        let room_id = held.message.room_id.clone();
+        let outcome = match enqueue {
+            Enqueue::Accepted => {
+                self.held
+                    .retain(|held| held.message.submission != submission);
+                NotifiedReply::Queued(room_id)
+            }
             Enqueue::Refused => {
                 held.stage = Stage::Refused;
                 self.offer(selected);
+                NotifiedReply::Refused(room_id)
             }
             Enqueue::Oversized(oversize) => {
                 held.stage = Stage::Refused;
                 held.message.oversize = Some(oversize);
                 self.offer(selected);
+                NotifiedReply::Refused(room_id)
             }
-        }
+        };
+        (origin == Origin::Notification).then_some(outcome)
     }
 
     pub(super) fn dismiss(&mut self, submission: i32, selected: Option<&RoomId>) {

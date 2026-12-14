@@ -183,6 +183,10 @@ macro_rules! string_props {
         SpoilerReasonSlot SpoilerCover "SpoilerCover" "reason-slot" set_reason_slot get_reason_slot;
         NotificationOpenLabel NotificationText "NotificationText" "open-label" set_open_label get_open_label;
         NotificationMarkReadLabel NotificationText "NotificationText" "mark-read-label" set_mark_read_label get_mark_read_label;
+        NotificationReplyLabel NotificationText "NotificationText" "reply-label" set_reply_label get_reply_label;
+        NotificationReplyPlaceholder NotificationText "NotificationText" "reply-placeholder" set_reply_placeholder get_reply_placeholder;
+        NotificationSendLabel NotificationText "NotificationText" "send-label" set_send_label get_send_label;
+        NotificationReplyNotSent NotificationText "NotificationText" "reply-not-sent" set_reply_not_sent get_reply_not_sent;
         NotificationAcceptLabel NotificationText "NotificationText" "accept-label" set_accept_label get_accept_label;
         NotificationDeclineLabel NotificationText "NotificationText" "decline-label" set_decline_label get_decline_label;
         NotificationAnswerLabel NotificationText "NotificationText" "answer-label" set_answer_label get_answer_label;

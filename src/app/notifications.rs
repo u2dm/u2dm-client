@@ -10,11 +10,12 @@ use super::room_directory::RoomDirectory;
 use super::task_group::TaskGroup;
 use crate::commands::ui::WindowFocus;
 use crate::commands::view::{NotificationsView, ShownNotice};
-use crate::domain::push::{NoticeButton, NoticeContent, NoticeOffer, PushNotice};
+use crate::domain::push::{NoticeButton, NoticeContent, NoticeOffer, PushNotice, PushTweaks};
 use crate::domain::room::{Room, RoomId};
 use crate::domain::settings::Alerts;
 use crate::ports::matrix::PushPort;
 use crate::ports::output::AppOutputPort;
+use crate::util::unix_now_ms;
 
 const NOTICE_CHANNEL_CAP: usize = 16;
 const HOLD_LIMIT: Duration = Duration::from_secs(10);
@@ -142,6 +143,39 @@ impl DesktopNotifications {
         self.withdraw_room(room_id, "the room was answered");
     }
 
+    pub(super) fn reply_refused(
+        &mut self,
+        room_id: &RoomId,
+        directory: &RoomDirectory,
+        on_screen: Option<&RoomId>,
+    ) {
+        let silence = if !self.alerts.desktop_notifications {
+            Some("desktop notifications are off")
+        } else if on_screen == Some(room_id) {
+            Some("the room is on screen, with its unsent bar")
+        } else {
+            None
+        };
+        let Some(room) = directory.room(room_id) else {
+            tracing::debug!(%room_id, "a refused reply's room is not listed; no notification");
+            return;
+        };
+        if let Some(reason) = silence {
+            tracing::debug!(%room_id, reason, "no notification for a refused reply");
+            return;
+        }
+        tracing::debug!(%room_id, "a reply from a notification was refused; telling so");
+        let notice = PushNotice {
+            room_id: room.id.clone(),
+            room_name: room.display_name.clone(),
+            sent_at: unix_now_ms(),
+            content: NoticeContent::ReplyNotSent,
+            tweaks: PushTweaks::default(),
+        };
+        self.show(notice, directory);
+        self.publish();
+    }
+
     fn withdraw_room(&mut self, room_id: &RoomId, why: &'static str) {
         self.held.retain(|held| held.notice.room_id != *room_id);
         let before = self.shown.len();
@@ -173,6 +207,7 @@ impl DesktopNotifications {
             .iter()
             .map(|shown| &shown.notice)
             .chain(self.held.iter().map(|held| &held.notice))
+            .filter(|other| !other.is_refused_reply())
             .any(|other| other.room_id == notice.room_id && notice.is_older_than(other))
     }
 
@@ -183,7 +218,7 @@ impl DesktopNotifications {
             if now.duration_since(held.since) > HOLD_LIMIT {
                 tracing::debug!(room_id = %held.notice.room_id, "the room never counted as unread; dropping its notification");
             } else if still_unread(&held.notice, directory) {
-                self.show(held.notice);
+                self.show(held.notice, directory);
                 released = true;
             } else {
                 self.held.push(held);
@@ -192,12 +227,12 @@ impl DesktopNotifications {
         released
     }
 
-    fn show(&mut self, notice: PushNotice) {
+    fn show(&mut self, notice: PushNotice, directory: &RoomDirectory) {
         self.serial = self.serial.wrapping_add(1);
         self.shown
             .retain(|shown| shown.notice.room_id != notice.room_id);
-        let offer = offer_for(&notice);
-        tracing::debug!(room_id = %notice.room_id, serial = self.serial, buttons = ?offer.buttons, "a notification shows");
+        let offer = offer_for(&notice, directory);
+        tracing::debug!(room_id = %notice.room_id, serial = self.serial, buttons = ?offer.buttons, reply = offer.reply, "a notification shows");
         self.shown.push(ShownNotice {
             serial: self.serial,
             notice: notice.shaped_by(self.alerts),
@@ -213,23 +248,34 @@ impl DesktopNotifications {
     }
 }
 
-fn offer_for(notice: &PushNotice) -> NoticeOffer {
-    let buttons = match &notice.content {
-        NoticeContent::Invite { .. } => {
-            vec![NoticeButton::AcceptInvite, NoticeButton::DeclineInvite]
-        }
-        NoticeContent::Message { .. }
-        | NoticeContent::HiddenMessage
-        | NoticeContent::Service { .. } => vec![NoticeButton::MarkRead],
-    };
-    NoticeOffer { buttons }
+fn offer_for(notice: &PushNotice, directory: &RoomDirectory) -> NoticeOffer {
+    match &notice.content {
+        NoticeContent::Invite { .. } => NoticeOffer {
+            buttons: vec![NoticeButton::AcceptInvite, NoticeButton::DeclineInvite],
+            reply: false,
+        },
+        NoticeContent::Message { .. } | NoticeContent::HiddenMessage => NoticeOffer {
+            buttons: vec![NoticeButton::MarkRead],
+            reply: directory
+                .room(&notice.room_id)
+                .is_some_and(|room| room.message_permissions.send_messages),
+        },
+        NoticeContent::Service { .. } => NoticeOffer {
+            buttons: vec![NoticeButton::MarkRead],
+            reply: false,
+        },
+        NoticeContent::ReplyNotSent => NoticeOffer::default(),
+    }
 }
 
 fn still_unread(notice: &PushNotice, directory: &RoomDirectory) -> bool {
-    if notice.is_invite() {
-        return directory.invite(&notice.room_id).is_some();
+    match &notice.content {
+        NoticeContent::Invite { .. } => directory.invite(&notice.room_id).is_some(),
+        NoticeContent::ReplyNotSent => directory.room(&notice.room_id).is_some(),
+        NoticeContent::Message { .. }
+        | NoticeContent::HiddenMessage
+        | NoticeContent::Service { .. } => directory.room(&notice.room_id).is_some_and(Room::alert),
     }
-    directory.room(&notice.room_id).is_some_and(Room::alert)
 }
 
 async fn follow_notices(port: &dyn PushPort, notices_tx: mpsc::Sender<PushNotice>) {

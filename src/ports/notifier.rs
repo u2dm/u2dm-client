@@ -10,12 +10,27 @@ pub struct LabelledButton {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplyField {
+    pub label: String,
+    pub placeholder: String,
+    pub send_label: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeCategory {
+    Received,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopNotice {
     pub key: RoomId,
     pub summary: String,
     pub body: String,
     pub open_label: String,
     pub buttons: Vec<LabelledButton>,
+    pub reply: Option<ReplyField>,
+    pub category: NoticeCategory,
     pub sound: bool,
 }
 
@@ -30,12 +45,13 @@ pub struct RingNotice {
     pub sound: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoticeAction {
     Open,
     Answer,
     Decline,
     Pressed(NoticeButton),
+    Reply(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use super::AppService;
 use crate::app::event::{
-    MentionsEvent, MessageActionEvent, PacksEvent, ReadersEvent, TimelineEvent,
+    Enqueue, MentionsEvent, MessageActionEvent, PacksEvent, ReadersEvent, TimelineEvent,
 };
 use crate::app::mentions::Suggestion;
 use crate::app::polls;
+use crate::app::submissions::{NotifiedReply, Origin};
 use crate::commands::ui::MessageDraft;
 use crate::domain::emote::ComposerText;
 use crate::domain::image_pack::PackId;
@@ -187,9 +188,52 @@ impl AppService {
         let Some(timeline) = self.port(|a| &a.timeline) else {
             return;
         };
-        self.submissions
-            .send(&mut self.send_lanes, timeline, room_id.clone(), draft);
+        self.submissions.send(
+            &mut self.send_lanes,
+            timeline,
+            room_id.clone(),
+            draft,
+            Origin::Composer,
+        );
         self.return_to_live_for_send(room_id).await;
+    }
+
+    pub(super) fn reply_from_notification(&mut self, room_id: RoomId, body: String) {
+        self.notifications.dismiss(&room_id);
+        let Some(timeline) = self.port(|a| &a.timeline) else {
+            return;
+        };
+        tracing::debug!(%room_id, "sending a reply typed in a notification");
+        let draft = MessageDraft {
+            body,
+            reply: None,
+            emotes: Vec::new(),
+        };
+        self.submissions.send(
+            &mut self.send_lanes,
+            timeline,
+            room_id,
+            draft,
+            Origin::Notification,
+        );
+    }
+
+    pub(super) fn settle_submission(&mut self, submission: i32, enqueue: Enqueue) {
+        let settled = self
+            .submissions
+            .settled(submission, enqueue, self.selection.room.as_ref());
+        match settled {
+            Some(NotifiedReply::Queued(room_id)) => {
+                tracing::debug!(%room_id, "a reply from a notification is queued; marking the room as read");
+                self.mark_room_read(&room_id);
+            }
+            Some(NotifiedReply::Refused(room_id)) => self.notifications.reply_refused(
+                &room_id,
+                &self.room_directory,
+                self.active_timeline.on_screen(),
+            ),
+            None => {}
+        }
     }
 
     pub(super) fn edit_message(&mut self, room_id: RoomId, edit: MessageEdit) {

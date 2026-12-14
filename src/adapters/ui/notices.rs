@@ -8,16 +8,18 @@ use slint::{ComponentHandle, Window};
 use super::backend::{UiBackend, in_event_loop};
 use super::dto::preview_line;
 use super::present::{ServiceKind, service_kind, service_target};
-use super::props::{IntProp, StringProp, UiProps};
+use super::props::{IntProp, StringProp, UiProps, send_command};
 use super::router;
 use super::standby::bring_back;
 use crate::app::input::CommandSender;
+use crate::commands::ui::UiCommand;
 use crate::commands::view::{AppViewState, NotificationsView, ShownNotice};
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::MessagePreviewKind;
 use crate::domain::push::{NoticeButton, NoticeContent};
 use crate::ports::notifier::{
-    DesktopNotice, LabelledButton, NoticeAction, NoticeActivation, NotifierPort,
+    DesktopNotice, LabelledButton, NoticeAction, NoticeActivation, NoticeCategory, NotifierPort,
+    ReplyField,
 };
 
 thread_local! {
@@ -109,6 +111,7 @@ fn compose<B: UiBackend>(w: &B::Window, shown: &ShownNotice) -> DesktopNotice {
                 inviter: &inviter.as_ref().map(NamedUser::shown).unwrap_or_default(),
             },
         ),
+        NoticeContent::ReplyNotSent => w.get_string(StringProp::NotificationReplyNotSent),
     };
     DesktopNotice {
         key: notice.room_id.clone(),
@@ -124,6 +127,18 @@ fn compose<B: UiBackend>(w: &B::Window, shown: &ShownNotice) -> DesktopNotice {
                 label: w.get_string(button_label(*button)).to_string(),
             })
             .collect(),
+        reply: shown.offer.reply.then(|| ReplyField {
+            label: w.get_string(StringProp::NotificationReplyLabel).to_string(),
+            placeholder: w
+                .get_string(StringProp::NotificationReplyPlaceholder)
+                .to_string(),
+            send_label: w.get_string(StringProp::NotificationSendLabel).to_string(),
+        }),
+        category: if notice.is_refused_reply() {
+            NoticeCategory::Failed
+        } else {
+            NoticeCategory::Received
+        },
         sound: notice.tweaks.sound,
     }
 }
@@ -161,30 +176,53 @@ pub fn follow_activations<B: UiBackend>(window: &B::Window, notifier: &dyn Notif
 }
 
 pub fn act_on_notification<B: UiBackend>(window: &B::Window, activation: &NoticeActivation) {
-    match activation.action {
+    match &activation.action {
         NoticeAction::Open => open_from_notification::<B>(window, activation),
         NoticeAction::Answer => {
             open_from_notification::<B>(window, activation);
             answer_from_notification(window, activation);
         }
         NoticeAction::Decline => decline_from_notification(window, activation),
-        NoticeAction::Pressed(button) => press_in_place(activation, button),
+        NoticeAction::Pressed(button) => press_in_place(activation, *button),
+        NoticeAction::Reply(text) => reply_in_place(activation, text),
     }
 }
 
 fn press_in_place(activation: &NoticeActivation, button: NoticeButton) {
     tracing::debug!(room_id = %activation.key, ?button, "a notification's button was pressed");
+    let room_id = activation.key.to_string();
+    command_in_place(|commands| match button {
+        NoticeButton::MarkRead => router::mark_room_read(commands, room_id),
+        NoticeButton::AcceptInvite => router::accept_invite(commands, room_id),
+        NoticeButton::DeclineInvite => router::decline_invite(commands, room_id),
+    });
+}
+
+fn reply_in_place(activation: &NoticeActivation, text: &str) {
+    let body = text.trim();
+    if body.is_empty() {
+        tracing::debug!(room_id = %activation.key, "ignoring an empty reply from a notification");
+        return;
+    }
+    tracing::debug!(room_id = %activation.key, "a notification was replied to");
+    command_in_place(|commands| {
+        send_command(
+            commands,
+            UiCommand::ReplyFromNotification {
+                room_id: activation.key.clone(),
+                body: body.to_owned(),
+            },
+        );
+    });
+}
+
+fn command_in_place(send: impl FnOnce(&CommandSender)) {
     COMMANDS.with_borrow(|commands| {
         let Some(commands) = commands else {
-            tracing::debug!("no command channel takes a notification's button yet");
+            tracing::debug!("no command channel takes a notification's answer yet");
             return;
         };
-        let room_id = activation.key.to_string();
-        match button {
-            NoticeButton::MarkRead => router::mark_room_read(commands, room_id),
-            NoticeButton::AcceptInvite => router::accept_invite(commands, room_id),
-            NoticeButton::DeclineInvite => router::decline_invite(commands, room_id),
-        }
+        send(commands);
     });
 }
 

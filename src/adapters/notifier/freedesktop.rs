@@ -12,13 +12,15 @@ use crate::config::{APP_ID, APP_NAME};
 use crate::domain::push::NoticeButton;
 use crate::domain::room::RoomId;
 use crate::ports::notifier::{
-    ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NotifierPort, RingNotice,
+    ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NoticeCategory, NotifierPort,
+    RingNotice,
 };
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const OBJECT_PATH: &str = "/org/freedesktop/Notifications";
 const INTERFACE: &str = "org.freedesktop.Notifications";
 const CATEGORY: &str = "im.received";
+const FAILURE_CATEGORY: &str = "im.error";
 const RING_CATEGORY: &str = "call.incoming";
 const MESSAGE_SOUND: &str = "message-new-instant";
 const RING_SOUND: &str = "phone-incoming-call";
@@ -28,6 +30,9 @@ const ANSWER_ACTION: &str = "answer";
 const MARK_READ_ACTION: &str = "mark-read";
 const ACCEPT_INVITE_ACTION: &str = "accept-invite";
 const DECLINE_INVITE_ACTION: &str = "decline-invite";
+const INLINE_REPLY: &str = "inline-reply";
+const REPLY_PLACEHOLDER_HINT: &str = "x-kde-reply-placeholder-text";
+const REPLY_SUBMIT_HINT: &str = "x-kde-reply-submit-button-text";
 const BODY_MARKUP: &str = "body-markup";
 const NORMAL_URGENCY: u8 = 1;
 const CRITICAL_URGENCY: u8 = 2;
@@ -38,6 +43,7 @@ const NOTHING_REPLACED: u32 = 0;
 const ACTIVATION_TOKEN: &str = "ActivationToken";
 const ACTION_INVOKED: &str = "ActionInvoked";
 const NOTIFICATION_CLOSED: &str = "NotificationClosed";
+const NOTIFICATION_REPLIED: &str = "NotificationReplied";
 
 enum Request {
     Show(DesktopNotice),
@@ -95,15 +101,31 @@ impl NotifierPort for FreedesktopNotifier {
 enum Signal {
     Token { id: u32, token: String },
     Invoked { id: u32, action: String },
+    Replied { id: u32, text: String },
     Closed { id: u32 },
 }
 
 type Signals = Pin<Box<dyn Stream<Item = Signal> + Send>>;
 
+#[derive(Clone, Copy)]
+struct Capabilities {
+    markup: bool,
+    inline_reply: bool,
+}
+
 enum Bus {
     Unopened,
-    Open { proxy: Proxy<'static>, markup: bool },
+    Open {
+        proxy: Proxy<'static>,
+        capabilities: Capabilities,
+    },
     Unavailable,
+}
+
+#[derive(Default)]
+struct Offered {
+    buttons: Vec<NoticeButton>,
+    reply: bool,
 }
 
 #[derive(Default)]
@@ -111,7 +133,7 @@ struct Shown {
     ids: HashMap<RoomId, u32>,
     rooms: HashMap<u32, RoomId>,
     tokens: HashMap<u32, String>,
-    buttons: HashMap<u32, Vec<NoticeButton>>,
+    offers: HashMap<u32, Offered>,
 }
 
 impl Shown {
@@ -119,14 +141,14 @@ impl Shown {
         self.ids.get(key).copied().unwrap_or(NOTHING_REPLACED)
     }
 
-    fn record(&mut self, key: RoomId, id: u32, buttons: Vec<NoticeButton>) {
+    fn record(&mut self, key: RoomId, id: u32, offered: Offered) {
         if let Some(previous) = self.ids.insert(key.clone(), id)
             && previous != id
         {
             self.drop_id(previous);
         }
         self.rooms.insert(id, key);
-        self.buttons.insert(id, buttons);
+        self.offers.insert(id, offered);
     }
 
     fn take(&mut self, key: &RoomId) -> Option<u32> {
@@ -147,18 +169,23 @@ impl Shown {
     fn drop_id(&mut self, id: u32) {
         self.rooms.remove(&id);
         self.tokens.remove(&id);
-        self.buttons.remove(&id);
+        self.offers.remove(&id);
     }
 
     fn pressed(&self, id: u32, action_key: &str) -> Option<NoticeAction> {
         if action_key == DEFAULT_ACTION {
             return Some(NoticeAction::Open);
         }
-        self.buttons
+        self.offers
             .get(&id)?
+            .buttons
             .iter()
             .find(|button| button_action(**button) == action_key)
             .map(|button| NoticeAction::Pressed(*button))
+    }
+
+    fn takes_reply(&self, id: u32) -> bool {
+        self.offers.get(&id).is_some_and(|offered| offered.reply)
     }
 }
 
@@ -247,20 +274,27 @@ impl Worker {
 
     async fn show(&mut self, notice: DesktopNotice) {
         self.open().await;
-        let Bus::Open { proxy, markup } = &self.bus else {
+        let Bus::Open {
+            proxy,
+            capabilities,
+        } = &self.bus
+        else {
             return;
         };
         let replaces = self.shown.replaced_by(&notice.key);
-        let shown = notify(proxy, &notice, replaces, *markup).await;
+        let shown = notify(proxy, &notice, replaces, *capabilities).await;
         match shown {
             Ok(id) => {
-                tracing::debug!(room_id = %notice.key, id, replaces, sound = notice.sound, buttons = notice.buttons.len(), "showed a desktop notification");
-                let buttons = notice
-                    .buttons
-                    .iter()
-                    .map(|offered| offered.button)
-                    .collect();
-                self.shown.record(notice.key, id, buttons);
+                let offered = Offered {
+                    buttons: notice
+                        .buttons
+                        .iter()
+                        .map(|offered| offered.button)
+                        .collect(),
+                    reply: notice.reply.is_some() && capabilities.inline_reply,
+                };
+                tracing::debug!(room_id = %notice.key, id, replaces, sound = notice.sound, buttons = offered.buttons.len(), reply = offered.reply, "showed a desktop notification");
+                self.shown.record(notice.key, id, offered);
                 self.follow_signals().await;
             }
             Err(e) => tracing::warn!("a desktop notification could not be shown: {e}"),
@@ -269,14 +303,18 @@ impl Worker {
 
     async fn ring(&mut self, notice: RingNotice) {
         self.open().await;
-        let Bus::Open { proxy, markup } = &self.bus else {
+        let Bus::Open {
+            proxy,
+            capabilities,
+        } = &self.bus
+        else {
             return;
         };
         let replaces = self.rings.replaced_by(&notice.key);
-        match notify_ring(proxy, &notice, replaces, *markup).await {
+        match notify_ring(proxy, &notice, replaces, capabilities.markup).await {
             Ok(id) => {
                 tracing::debug!(room_id = %notice.key, id, replaces, sound = notice.sound, "showed a ringing notification");
-                self.rings.record(notice.key, id, Vec::new());
+                self.rings.record(notice.key, id, Offered::default());
                 self.follow_signals().await;
             }
             Err(e) => tracing::warn!("a ringing notification could not be shown: {e}"),
@@ -321,10 +359,29 @@ impl Worker {
                 }
             }
             Signal::Invoked { id, action } => self.invoked(id, &action),
+            Signal::Replied { id, text } => self.replied(id, text),
             Signal::Closed { id } => {
                 self.shown.forget(id);
                 self.rings.forget(id);
             }
+        }
+    }
+
+    fn replied(&self, id: u32, text: String) {
+        let Some(key) = self.shown.rooms.get(&id).cloned() else {
+            return;
+        };
+        if !self.shown.takes_reply(id) {
+            tracing::debug!(room_id = %key, id, "ignoring a reply to a notification that asked for none");
+            return;
+        }
+        tracing::debug!(room_id = %key, id, "a desktop notification was replied to");
+        if let Some(sink) = &self.sink {
+            sink(NoticeActivation {
+                key,
+                token: None,
+                action: NoticeAction::Reply(text),
+            });
         }
     }
 
@@ -358,37 +415,66 @@ impl Worker {
 async fn connect() -> zbus::Result<Bus> {
     let connection = Connection::session().await?;
     let proxy = Proxy::new_owned(connection, SERVICE, OBJECT_PATH, INTERFACE).await?;
-    let capabilities: Vec<String> = proxy.call("GetCapabilities", &()).await?;
-    let markup = capabilities
-        .iter()
-        .any(|capability| capability == BODY_MARKUP);
-    tracing::debug!(markup, "connected to the desktop notification server");
-    Ok(Bus::Open { proxy, markup })
+    let advertised: Vec<String> = proxy.call("GetCapabilities", &()).await?;
+    let capabilities = Capabilities {
+        markup: advertised
+            .iter()
+            .any(|capability| capability == BODY_MARKUP),
+        inline_reply: advertised
+            .iter()
+            .any(|capability| capability == INLINE_REPLY),
+    };
+    tracing::debug!(
+        markup = capabilities.markup,
+        inline_reply = capabilities.inline_reply,
+        "connected to the desktop notification server"
+    );
+    Ok(Bus::Open {
+        proxy,
+        capabilities,
+    })
 }
 
 async fn notify(
     proxy: &Proxy<'static>,
     notice: &DesktopNotice,
     replaces: u32,
-    markup: bool,
+    capabilities: Capabilities,
 ) -> zbus::Result<u32> {
+    let reply = notice.reply.as_ref().filter(|_| capabilities.inline_reply);
     let mut actions = vec![DEFAULT_ACTION, notice.open_label.as_str()];
     for offered in &notice.buttons {
         actions.extend([button_action(offered.button), offered.label.as_str()]);
     }
+    let mut hints = hints(
+        NORMAL_URGENCY,
+        category_of(notice.category),
+        notice.sound.then_some(MESSAGE_SOUND),
+    );
+    if let Some(reply) = reply {
+        actions.extend([INLINE_REPLY, reply.label.as_str()]);
+        hints.insert(
+            REPLY_PLACEHOLDER_HINT,
+            Value::from(reply.placeholder.clone()),
+        );
+        hints.insert(REPLY_SUBMIT_HINT, Value::from(reply.send_label.clone()));
+    }
     let call = NotifyCall {
         replaces,
         summary: &notice.summary,
-        body: &shown_body(&notice.body, markup),
+        body: &shown_body(&notice.body, capabilities.markup),
         actions: &actions,
-        hints: hints(
-            NORMAL_URGENCY,
-            CATEGORY,
-            notice.sound.then_some(MESSAGE_SOUND),
-        ),
+        hints,
         timeout: SERVER_DEFAULT_TIMEOUT,
     };
     call.send(proxy).await
+}
+
+const fn category_of(category: NoticeCategory) -> &'static str {
+    match category {
+        NoticeCategory::Received => CATEGORY,
+        NoticeCategory::Failed => FAILURE_CATEGORY,
+    }
 }
 
 const fn button_action(button: NoticeButton) -> &'static str {
@@ -504,6 +590,10 @@ fn signal_of(message: &Message) -> Option<Signal> {
             .deserialize::<(u32, String)>()
             .ok()
             .map(|(id, action)| Signal::Invoked { id, action }),
+        NOTIFICATION_REPLIED => body
+            .deserialize::<(u32, String)>()
+            .ok()
+            .map(|(id, text)| Signal::Replied { id, text }),
         NOTIFICATION_CLOSED => body
             .deserialize::<(u32, u32)>()
             .ok()

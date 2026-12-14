@@ -78,8 +78,9 @@ pub const CATALOG: Scenarios = Scenarios {
     ],
     notes: &[
         "nothing pops up while the window has focus: send window_focus false first",
-        "each notification logs `demo: a desktop notification shows` with the buttons it offers, each withdrawal `demo: a desktop notification is withdrawn`",
-        "the click_notification probe op clicks a shown notification, or one of the buttons it offers",
+        "each notification logs `demo: a desktop notification shows` with the buttons it offers and whether it asks for a reply, each withdrawal `demo: a desktop notification is withdrawn`",
+        "the click_notification probe op clicks a shown notification, presses one of the buttons it offers, or types a reply into it",
+        "DemoNotifier stands for a server with inline replies, so every notice that may take a reply offers its field",
     ],
 };
 
@@ -314,9 +315,14 @@ fn spoiler() -> Arrival {
     )
 }
 
+struct Offered {
+    buttons: Vec<NoticeButton>,
+    reply: bool,
+}
+
 pub struct DemoNotifier {
     sink: Mutex<Option<ActivationSink>>,
-    shown: Mutex<HashMap<RoomId, Vec<NoticeButton>>>,
+    shown: Mutex<HashMap<RoomId, Offered>>,
     rings: Mutex<HashSet<RoomId>>,
     desktop: Option<Arc<dyn NotifierPort>>,
 }
@@ -346,7 +352,7 @@ pub fn click(room_id: &RoomId, token: Option<String>, action: NoticeAction) -> b
     let offered = notifier
         .shown
         .lock()
-        .is_ok_and(|shown| offers(rings, shown.get(room_id).map(Vec::as_slice), action));
+        .is_ok_and(|shown| offers(rings, shown.get(room_id), &action));
     let sink = notifier.sink.lock().ok().and_then(|sink| sink.clone());
     let Some(sink) = sink.filter(|_| offered) else {
         return false;
@@ -360,32 +366,41 @@ pub fn click(room_id: &RoomId, token: Option<String>, action: NoticeAction) -> b
     true
 }
 
-fn offers(rings: bool, shown: Option<&[NoticeButton]>, action: NoticeAction) -> bool {
+fn offers(rings: bool, shown: Option<&Offered>, action: &NoticeAction) -> bool {
     match action {
         NoticeAction::Answer | NoticeAction::Decline => rings,
         NoticeAction::Open => rings || shown.is_some(),
-        NoticeAction::Pressed(button) => shown.is_some_and(|buttons| buttons.contains(&button)),
+        NoticeAction::Pressed(button) => {
+            shown.is_some_and(|offered| offered.buttons.contains(button))
+        }
+        NoticeAction::Reply(_) => shown.is_some_and(|offered| offered.reply),
     }
 }
 
 impl NotifierPort for DemoNotifier {
     fn show(&self, notice: DesktopNotice) {
-        let buttons: Vec<NoticeButton> = notice
-            .buttons
-            .iter()
-            .map(|offered| offered.button)
-            .collect();
-        let shown_buttons = format!("{buttons:?}");
+        let offered = Offered {
+            buttons: notice
+                .buttons
+                .iter()
+                .map(|offered| offered.button)
+                .collect(),
+            reply: notice.reply.is_some(),
+        };
+        let shown_buttons = format!("{:?}", offered.buttons);
+        let reply = offered.reply;
         let replaces = self
             .shown
             .lock()
-            .is_ok_and(|mut shown| shown.insert(notice.key.clone(), buttons).is_some());
+            .is_ok_and(|mut shown| shown.insert(notice.key.clone(), offered).is_some());
         tracing::info!(
             room_id = %notice.key,
             summary = notice.summary,
             body = notice.body,
             sound = notice.sound,
             buttons = shown_buttons,
+            reply,
+            category = ?notice.category,
             replaces,
             "demo: a desktop notification shows"
         );

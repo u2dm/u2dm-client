@@ -66,12 +66,18 @@ pub struct Created {
     pub at_ms: u64,
 }
 
+#[derive(Clone, Copy)]
+pub enum ArrivedFrom {
+    Member { highlight: bool },
+    You,
+}
+
 #[derive(Clone)]
 pub struct Arrived {
     pub sender: Option<NamedUser>,
     pub kind: MessagePreviewKind,
     pub body: RichText,
-    pub highlight: bool,
+    pub from: ArrivedFrom,
     pub at_ms: u64,
 }
 
@@ -86,7 +92,17 @@ impl Arrived {
             sender,
             kind,
             body,
-            highlight,
+            from: ArrivedFrom::Member { highlight },
+            at_ms: unix_now_ms(),
+        }
+    }
+
+    pub fn yours_now(kind: MessagePreviewKind, body: RichText) -> Self {
+        Self {
+            sender: None,
+            kind,
+            body,
+            from: ArrivedFrom::You,
             at_ms: unix_now_ms(),
         }
     }
@@ -271,14 +287,16 @@ fn arrived_when_marked(mut room: Room, arrivals: &HashMap<String, Arrived>) -> R
     let Some(arrived) = arrivals.get(room.id.as_ref()) else {
         return room;
     };
-    room.has_activity = true;
-    room.notifies_besides_mentions |= room.notify == NotifyMode::AllMessages && !arrived.highlight;
-    room.mentions.counted += u64::from(arrived.highlight);
+    if let ArrivedFrom::Member { highlight } = arrived.from {
+        room.has_activity = true;
+        room.notifies_besides_mentions |= room.notify == NotifyMode::AllMessages && !highlight;
+        room.mentions.counted += u64::from(highlight);
+    }
     room.last_message_sender.clone_from(&arrived.sender);
     room.last_message_kind = arrived.kind;
     room.last_message_body = arrived.body.clone();
     room.last_message_service = None;
-    room.last_message_is_own = false;
+    room.last_message_is_own = matches!(arrived.from, ArrivedFrom::You);
     room.last_message_edited = false;
     room.last_activity_ts = arrived.at_ms;
     room

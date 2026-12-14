@@ -23,6 +23,7 @@ pub(super) struct NotificationDto {
     highlight: bool,
     sound: bool,
     buttons: Vec<&'static str>,
+    reply: bool,
 }
 
 #[derive(Serialize)]
@@ -150,6 +151,7 @@ pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> 
                 NoticeContent::HiddenMessage => ("hidden-message", None),
                 NoticeContent::Service { actor, .. } => ("service", Some(actor)),
                 NoticeContent::Invite { inviter } => ("invite", inviter.as_ref()),
+                NoticeContent::ReplyNotSent => ("reply-not-sent", None),
             };
             NotificationDto {
                 serial: shown.serial,
@@ -165,6 +167,7 @@ pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> 
                     .iter()
                     .map(|button| button_name(*button))
                     .collect(),
+                reply: shown.offer.reply,
             }
         })
         .collect()

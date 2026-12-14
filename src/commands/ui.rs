@@ -186,6 +186,11 @@ pub enum UiCommand {
         room_id: RoomId,
         draft: MessageDraft,
     },
+    #[strum(to_string = "ReplyFromNotification({room_id})")]
+    ReplyFromNotification {
+        room_id: RoomId,
+        body: String,
+    },
     #[strum(to_string = "EditMessage({room_id})")]
     EditMessage {
         room_id: RoomId,
@@ -408,6 +413,7 @@ impl UiCommand {
             | Self::OpenRoomLog(room_id)
             | Self::SetRoomNotify { room_id, .. }
             | Self::SendMessage { room_id, .. }
+            | Self::ReplyFromNotification { room_id, .. }
             | Self::EditMessage { room_id, .. }
             | Self::PickAttachment { room_id, .. }
             | Self::SendAttachment { room_id, .. }
