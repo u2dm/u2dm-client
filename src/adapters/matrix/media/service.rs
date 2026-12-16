@@ -22,14 +22,15 @@ use self::downloads::{
 use super::cache::{CacheHandle, Cleared, FailureTracker};
 use super::flight::SingleFlight;
 use super::{
-    AUDIO_DIR, AVATARS_DIR, EventMedia, STICKERS_DIR, ThumbnailRequest, VIDEOS_DIR, audio_key,
-    mxc_avatar_key, sticker_key, thumb_key, thumbnail_format, video_key,
+    AUDIO_DIR, AVATARS_DIR, AvatarRequest, EventMedia, STICKERS_DIR, ThumbnailRequest, VIDEOS_DIR,
+    audio_key, avatar_key, encrypted_avatar_key, mxc_avatar_key, sticker_key, thumb_key,
+    thumbnail_format, video_key,
 };
 use crate::adapters::matrix::store::purge_dir;
 use crate::adapters::{container, private_fs, video};
 use crate::domain::account::AccountScope;
 use crate::domain::media::{
-    ContentKey, MediaFailure, MediaResult, MediaUsage, ThumbnailOutcome, Waveform,
+    AvatarImage, ContentKey, MediaFailure, MediaResult, MediaUsage, ThumbnailOutcome, Waveform,
 };
 use crate::ports::matrix::CleanupReport;
 use crate::util::hex_encode_id;
@@ -88,7 +89,7 @@ impl DownloadLimits {
     }
 }
 
-struct MxcTarget<'a> {
+struct CacheTarget<'a> {
     dir: &'static str,
     noun: &'static str,
     cache_key: &'a str,
@@ -372,10 +373,29 @@ impl MediaService {
         }
     }
 
-    pub(crate) async fn enrich_avatar(&self, client: &Client, mxc: &str) -> Option<String> {
-        self.fetch_avatar_by_mxc(client, &mxc_avatar_key(mxc), mxc.into())
-            .await
-            .map(|_| mxc.to_owned())
+    pub(crate) async fn enrich_avatar(
+        &self,
+        client: &Client,
+        request: &AvatarRequest,
+    ) -> Option<AvatarImage> {
+        let fetched = match request {
+            AvatarRequest::Mxc(mxc) => {
+                self.fetch_avatar_by_mxc(client, &mxc_avatar_key(mxc), mxc.as_str().into())
+                    .await
+            }
+            AvatarRequest::Encrypted { content, source } => {
+                let cache_key = encrypted_avatar_key(content);
+                let into = CacheTarget {
+                    dir: AVATARS_DIR,
+                    noun: "avatar",
+                    cache_key: &cache_key,
+                    fetch: Fetch::rendered(MediaFormat::File),
+                };
+                self.fetch_into(client, source.clone(), content.as_str(), into)
+                    .await
+            }
+        };
+        fetched.map(|_| request.image())
     }
 
     pub(crate) async fn fetch_avatar_by_mxc(
@@ -384,7 +404,7 @@ impl MediaService {
         cache_key: &str,
         mxc: OwnedMxcUri,
     ) -> Option<PathBuf> {
-        let into = MxcTarget {
+        let into = CacheTarget {
             dir: AVATARS_DIR,
             noun: "avatar",
             cache_key,
@@ -399,7 +419,7 @@ impl MediaService {
         mxc: OwnedMxcUri,
     ) -> Option<PathBuf> {
         let cache_key = sticker_key(mxc.as_str());
-        let into = MxcTarget {
+        let into = CacheTarget {
             dir: STICKERS_DIR,
             noun: "sticker",
             cache_key: &cache_key,
@@ -412,7 +432,19 @@ impl MediaService {
         &self,
         client: &Client,
         mxc: OwnedMxcUri,
-        into: MxcTarget<'_>,
+        into: CacheTarget<'_>,
+    ) -> Option<PathBuf> {
+        let file_stem = hex_encode_id(mxc.as_str());
+        self.fetch_into(client, MediaSource::Plain(mxc), &file_stem, into)
+            .await
+    }
+
+    async fn fetch_into(
+        &self,
+        client: &Client,
+        source: MediaSource,
+        file_stem: &str,
+        into: CacheTarget<'_>,
     ) -> Option<PathBuf> {
         if let Some(cached) = self.cache_get(into.cache_key) {
             return Some(cached);
@@ -422,8 +454,7 @@ impl MediaService {
             tracing::warn!("failed to create {} dir: {e}", into.noun);
             return None;
         }
-        let cache_stem = dir.join(hex_encode_id(mxc.as_str()));
-        let source = MediaSource::Plain(mxc);
+        let cache_stem = dir.join(file_stem);
         self.fetch_and_materialize(client, source, into.cache_key, &cache_stem, into.fetch)
             .await
             .ok()
@@ -481,8 +512,8 @@ impl MediaService {
                 .is_ok_and(|admitted| admitted.contains(content))
     }
 
-    pub(crate) fn needs_avatar_download(&self, mxc: &str) -> bool {
-        self.needs_download(&mxc_avatar_key(mxc))
+    pub(crate) fn needs_avatar_download(&self, avatar: &AvatarImage) -> bool {
+        self.needs_download(&avatar_key(avatar))
     }
 
     pub(crate) fn has_sticker(&self, mxc: &str) -> bool {

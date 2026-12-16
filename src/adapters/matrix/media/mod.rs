@@ -20,8 +20,8 @@ use tokio::task::JoinSet;
 
 use super::session::ClientHandle;
 use crate::domain::media::{
-    ContentKey, ImageMeta, MediaFailure, MediaKind, MediaRendition, MediaUsage, Waveform,
-    WaveformNeed,
+    AvatarImage, ContentKey, ImageMeta, MediaFailure, MediaKind, MediaRendition, MediaUsage,
+    Waveform, WaveformNeed,
 };
 use crate::domain::message::TimelineMessage;
 use crate::domain::room::RoomId;
@@ -37,6 +37,7 @@ pub(super) const VIDEO_KEY_PREFIX: &str = "video:";
 pub(super) const AUDIO_DIR: &str = "audio";
 pub(super) const AUDIO_KEY_PREFIX: &str = "audio:";
 pub(super) const AVATAR_KEY_PREFIX: &str = "mxc-avatar:";
+pub(super) const ENCRYPTED_AVATAR_KEY_PREFIX: &str = "encrypted-avatar:";
 pub(super) const STICKER_KEY_PREFIX: &str = "sticker:";
 const MAX_INFLIGHT_AVATARS: usize = 8;
 const THUMBNAIL_EXTENT: u32 = 400;
@@ -49,6 +50,34 @@ pub(super) fn thumb_key(content: &ContentKey) -> String {
 
 pub(super) fn mxc_avatar_key(mxc: &str) -> String {
     format!("{AVATAR_KEY_PREFIX}{mxc}")
+}
+
+fn encrypted_avatar_key(content: &ContentKey) -> String {
+    format!("{ENCRYPTED_AVATAR_KEY_PREFIX}{}", content.as_str())
+}
+
+fn avatar_key(avatar: &AvatarImage) -> String {
+    match avatar {
+        AvatarImage::Mxc(mxc) => mxc_avatar_key(mxc),
+        AvatarImage::Encrypted(content) => encrypted_avatar_key(content),
+    }
+}
+
+pub(crate) enum AvatarRequest {
+    Mxc(String),
+    Encrypted {
+        content: ContentKey,
+        source: MediaSource,
+    },
+}
+
+impl AvatarRequest {
+    fn image(&self) -> AvatarImage {
+        match self {
+            Self::Mxc(mxc) => AvatarImage::Mxc(mxc.clone()),
+            Self::Encrypted { content, .. } => AvatarImage::Encrypted(content.clone()),
+        }
+    }
 }
 
 pub(super) async fn fetch_avatar_thumbnails(
@@ -155,6 +184,10 @@ impl MediaCache for MaterializedMedia {
 
     fn user_avatar_path(&self, mxc: &str) -> Option<PathBuf> {
         self.service.cache_get(&mxc_avatar_key(mxc))
+    }
+
+    fn encrypted_avatar_path(&self, content: &ContentKey) -> Option<PathBuf> {
+        self.service.cache_get(&encrypted_avatar_key(content))
     }
 
     fn room_avatar_path(&self, mxc: &str) -> Option<PathBuf> {

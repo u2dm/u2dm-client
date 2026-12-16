@@ -1,3 +1,5 @@
+use crate::domain::media::AvatarImage;
+
 pub const PROFILE_FIELD_MAX_BYTES: usize = 255;
 
 const NUL: char = '\0';
@@ -6,7 +8,7 @@ const NUL: char = '\0';
 pub enum ProfileAvatar {
     Member,
     Cleared,
-    Plain(String),
+    Image(AvatarImage),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

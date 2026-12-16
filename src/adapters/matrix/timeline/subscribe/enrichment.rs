@@ -8,15 +8,15 @@ use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tracing::Instrument;
 
-use crate::adapters::matrix::media::{MediaService, ThumbnailRequest};
+use crate::adapters::matrix::media::{AvatarRequest, MediaService, ThumbnailRequest};
 use crate::adapters::matrix::profile::PronounCache;
-use crate::adapters::matrix::timeline::convert::event_media;
+use crate::adapters::matrix::timeline::convert::{encrypted_avatar_source, event_media};
 use crate::adapters::matrix::timeline::emoji_files::{Settled, download_emoji_files};
 use crate::adapters::matrix::timeline::members::{Batch, resolve_members};
 use crate::adapters::matrix::timeline::quotes::Quotes;
 use crate::adapters::matrix::timeline::refused::reveal;
 use crate::adapters::matrix::timeline::{EnrichmentClaim, EnrichmentPool, TimelineContext};
-use crate::domain::media::{ContentKey, ThumbnailOutcome};
+use crate::domain::media::{AvatarImage, ContentKey, ThumbnailOutcome};
 use crate::domain::message::TimelineMessage;
 use crate::domain::timeline::{EnrichmentDelta, TimelinePatch, TimelineUpdate};
 
@@ -37,10 +37,27 @@ pub(super) fn fetches_unasked(
         && (msg.is_own || !media.withholds(&request.content))
 }
 
+fn avatar_request(
+    item: &TimelineItem,
+    msg: &TimelineMessage,
+    ctx: &TimelineContext<'_>,
+) -> Option<AvatarRequest> {
+    let avatar = msg
+        .shown_avatar()
+        .filter(|avatar| ctx.media.needs_avatar_download(avatar))?;
+    Some(match avatar {
+        AvatarImage::Mxc(mxc) => AvatarRequest::Mxc(mxc),
+        AvatarImage::Encrypted(content) => {
+            let source = encrypted_avatar_source(item, &content, ctx)?;
+            AvatarRequest::Encrypted { content, source }
+        }
+    })
+}
+
 struct EnrichmentJob {
     unique_id: String,
     thumbnail: Option<ThumbnailRequest>,
-    sender_avatar: Option<String>,
+    sender_avatar: Option<AvatarRequest>,
     pronouns_of: Option<String>,
 }
 
@@ -51,10 +68,7 @@ impl EnrichmentJob {
             unique_id: msg.unique_id.clone(),
             thumbnail: ThumbnailRequest::of(msg, event_media(item, ctx))
                 .filter(|request| fetches_unasked(msg, request, media)),
-            sender_avatar: msg
-                .shown_avatar()
-                .filter(|mxc| media.needs_avatar_download(mxc))
-                .map(str::to_owned),
+            sender_avatar: avatar_request(item, msg, ctx),
             pronouns_of: needs_pronouns(msg, ctx.pronouns).then(|| msg.sender.clone()),
         }
     }
@@ -70,9 +84,9 @@ impl EnrichmentJob {
         }
     }
 
-    async fn fetch_avatar(&self, client: &Client, media: &MediaService) -> Option<String> {
-        let mxc = self.sender_avatar.as_deref()?;
-        media.enrich_avatar(client, mxc).await
+    async fn fetch_avatar(&self, client: &Client, media: &MediaService) -> Option<AvatarImage> {
+        let request = self.sender_avatar.as_ref()?;
+        media.enrich_avatar(client, request).await
     }
 
     async fn resolve_pronouns(
@@ -108,7 +122,7 @@ fn spawn_enrichment(ctx: &TimelineContext<'_>, job: EnrichmentJob, claim: Enrich
     let enrichment = async move {
         let work = async {
             let _permit = semaphore.acquire().await.ok()?;
-            let (thumbnail, avatar_mxc, pronouns) = tokio::join!(
+            let (thumbnail, avatar, pronouns) = tokio::join!(
                 job.fetch_thumbnail(&client, &media),
                 job.fetch_avatar(&client, &media),
                 job.resolve_pronouns(&client, &pronouns),
@@ -118,7 +132,7 @@ fn spawn_enrichment(ctx: &TimelineContext<'_>, job: EnrichmentJob, claim: Enrich
                 thumbnail_content: job.thumbnail_content(),
                 fingerprint,
                 thumbnail,
-                avatar_mxc,
+                avatar,
                 pronouns,
             })
         };
@@ -187,7 +201,7 @@ pub(super) fn spawn_thumbnail_fetch(
             thumbnail_content: Some(request.content),
             fingerprint,
             thumbnail,
-            avatar_mxc: None,
+            avatar: None,
             pronouns: None,
         };
         drop(

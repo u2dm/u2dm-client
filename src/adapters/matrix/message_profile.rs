@@ -1,8 +1,12 @@
 use matrix_sdk::ruma::MxcUri;
 use matrix_sdk::ruma::events::AnySyncTimelineEvent;
+use matrix_sdk::ruma::events::room::{EncryptedFile, MediaSource};
 use matrix_sdk::ruma::serde::Raw;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use super::media::file_content;
+use crate::domain::media::{AvatarImage, ContentKey};
 use crate::domain::message_profile::{MessageProfile, ProfileAvatar};
 
 const PROFILE_FIELDS: [&str; 2] = ["m.per_message_profile", "com.beeper.per_message_profile"];
@@ -14,13 +18,11 @@ const NEW_CONTENT_FIELD: &str = "m.new_content";
 const ID_FIELD: &str = "id";
 const NAME_FIELD: &str = "displayname";
 const AVATAR_URL_FIELD: &str = "avatar_url";
+const AVATAR_FILE_FIELD: &str = "avatar_file";
 const HAS_FALLBACK_FIELD: &str = "has_fallback";
 
 pub(super) fn profile_in(content: &Value) -> Option<MessageProfile> {
-    let profile = PROFILE_FIELDS
-        .iter()
-        .find_map(|field| content.get(field).filter(|value| !value.is_null()))?
-        .as_object()?;
+    let profile = profile_object(content)?;
     let id = profile.get(ID_FIELD)?.as_str()?;
     let name = match profile.get(NAME_FIELD) {
         None | Some(Value::Null) => None,
@@ -36,6 +38,22 @@ pub(super) fn profile_of_event(event: &Raw<AnySyncTimelineEvent>) -> Option<Mess
     profile_in(shown_content(&content))
 }
 
+pub(super) fn encrypted_avatar_of_event(
+    event: &Raw<AnySyncTimelineEvent>,
+    wanted: &ContentKey,
+) -> Option<MediaSource> {
+    let content = event.get_field::<Value>(CONTENT_FIELD).ok()??;
+    let source = encrypted_avatar(profile_object(shown_content(&content))?)?;
+    (file_content(&source) == *wanted).then_some(source)
+}
+
+fn profile_object(content: &Value) -> Option<&Map<String, Value>> {
+    PROFILE_FIELDS
+        .iter()
+        .find_map(|field| content.get(field).filter(|value| !value.is_null()))?
+        .as_object()
+}
+
 fn shown_content(content: &Value) -> &Value {
     let replaces = content
         .get(RELATION_FIELD)
@@ -49,9 +67,21 @@ fn shown_content(content: &Value) -> &Value {
 }
 
 fn avatar_of(profile: &Map<String, Value>) -> ProfileAvatar {
+    if let Some(source) = encrypted_avatar(profile) {
+        return ProfileAvatar::Image(AvatarImage::Encrypted(file_content(&source)));
+    }
     match profile.get(AVATAR_URL_FIELD).and_then(Value::as_str) {
         Some("") => ProfileAvatar::Cleared,
-        Some(url) if <&MxcUri>::from(url).is_valid() => ProfileAvatar::Plain(url.to_owned()),
+        Some(url) if <&MxcUri>::from(url).is_valid() => {
+            ProfileAvatar::Image(AvatarImage::Mxc(url.to_owned()))
+        }
         _ => ProfileAvatar::Member,
     }
+}
+
+fn encrypted_avatar(profile: &Map<String, Value>) -> Option<MediaSource> {
+    let file = EncryptedFile::deserialize(profile.get(AVATAR_FILE_FIELD)?).ok()?;
+    file.url
+        .is_valid()
+        .then(|| MediaSource::Encrypted(Box::new(file)))
 }

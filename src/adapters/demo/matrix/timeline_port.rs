@@ -369,7 +369,7 @@ fn thumbnail_ready(message: &TimelineMessage) -> EnrichmentDelta {
         thumbnail_content: thumbnail_content(message),
         fingerprint: message.enrichment_fingerprint(),
         thumbnail: ThumbnailOutcome::Ready,
-        avatar_mxc: None,
+        avatar: None,
         pronouns: None,
     }
 }

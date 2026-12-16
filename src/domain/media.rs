@@ -131,6 +131,12 @@ impl ContentKey {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AvatarImage {
+    Mxc(String),
+    Encrypted(ContentKey),
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ImageMeta {
     pub width: Option<u32>,

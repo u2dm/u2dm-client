@@ -4,6 +4,7 @@ use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::dto::rich_text;
 use super::{data, media};
 use crate::adapters::profile_fallback;
+use crate::domain::media::{AvatarImage, ContentKey};
 use crate::domain::member_name::MemberName;
 use crate::domain::message::{MessageBody, SendState, TimelineMessage};
 use crate::domain::message_profile::{MessageProfile, ProfileAvatar};
@@ -26,6 +27,13 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "encrypted",
+            effect: "the bridge bot speaking as Noor, whose encrypted avatar (avatar_file) shows, \
+                     and as Pavel, whose encrypted avatar cannot be downloaded and shows \
+                     initials",
+            note: "",
+        },
+        Flag {
             value: "own",
             effect: "two of your messages sent as Night shift from another client, then one as \
                      yourself",
@@ -33,7 +41,7 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "all",
-            effect: "bridge and own",
+            effect: "bridge, encrypted and own",
             note: "",
         },
     ],
@@ -48,6 +56,8 @@ const AVATAR_ASSETS: &[(&str, &str)] = &[
     ("mxc://demo.local/profile-mira", "room-cat-tax.png"),
     ("mxc://demo.local/profile-bridge", "space-hiking-club.png"),
 ];
+const ENCRYPTED_AVATAR_ASSETS: &[(&str, &str)] =
+    &[("demo-encrypted-avatar-noor", "room-book-club.png")];
 
 struct Said {
     profile: Persona,
@@ -58,8 +68,16 @@ struct Said {
 struct Persona {
     id: &'static str,
     name: Option<&'static str>,
-    avatar: Option<&'static str>,
+    avatar: Face,
     fallback: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Face {
+    Member,
+    Cleared,
+    Mxc(&'static str),
+    Encrypted(&'static str),
 }
 
 #[derive(Clone, Copy)]
@@ -71,31 +89,43 @@ enum Spoken {
 const MIRA: Persona = Persona {
     id: "260917004821",
     name: Some("Mira"),
-    avatar: Some("mxc://demo.local/profile-mira"),
+    avatar: Face::Mxc("mxc://demo.local/profile-mira"),
     fallback: true,
 };
 const SARAH: Persona = Persona {
     id: "260917004822",
     name: Some("Sarah Chen"),
-    avatar: Some(""),
+    avatar: Face::Cleared,
     fallback: true,
 };
 const TOMAS: Persona = Persona {
     id: "260917004823",
     name: Some("Tomás"),
-    avatar: None,
+    avatar: Face::Member,
     fallback: true,
 };
 const BOT_AVATAR: Persona = Persona {
     id: "relay",
     name: None,
-    avatar: Some("mxc://demo.local/profile-bridge"),
+    avatar: Face::Mxc("mxc://demo.local/profile-bridge"),
     fallback: false,
+};
+const NOOR: Persona = Persona {
+    id: "260917004824",
+    name: Some("Noor"),
+    avatar: Face::Encrypted("demo-encrypted-avatar-noor"),
+    fallback: true,
+};
+const PAVEL: Persona = Persona {
+    id: "260917004825",
+    name: Some("Pavel"),
+    avatar: Face::Encrypted("demo-encrypted-avatar-pavel-missing"),
+    fallback: true,
 };
 const NIGHT_SHIFT: Persona = Persona {
     id: "night-shift",
     name: Some("Night shift"),
-    avatar: Some(""),
+    avatar: Face::Cleared,
     fallback: true,
 };
 
@@ -135,6 +165,17 @@ const BRIDGED: &[Said] = &[
     },
 ];
 
+const ENCRYPTED: &[Said] = &[
+    Said {
+        profile: NOOR,
+        body: Spoken::Text("Noor: Pushed the fix for the login loop", None),
+    },
+    Said {
+        profile: PAVEL,
+        body: Spoken::Text("Pavel: Reviewing it now", None),
+    },
+];
+
 const OWN: &[&str] = &[
     "Night shift: Back online, picking up the queue",
     "Night shift: Two tickets left from yesterday",
@@ -144,12 +185,13 @@ const OWN_PLAIN: &str = "Handing over to the day team";
 #[derive(Default, Clone, Copy)]
 pub struct Scenario {
     pub bridge: bool,
+    pub encrypted: bool,
     pub own: bool,
 }
 
 impl Scenario {
     fn any(self) -> bool {
-        self.bridge || self.own
+        self.bridge || self.encrypted || self.own
     }
 }
 
@@ -161,9 +203,11 @@ pub fn scenario() -> Scenario {
 fn apply(scenario: &mut Scenario, flag: &str) {
     match flag {
         "bridge" => scenario.bridge = true,
+        "encrypted" => scenario.encrypted = true,
         "own" => scenario.own = true,
         "all" => {
             scenario.bridge = true;
+            scenario.encrypted = true;
             scenario.own = true;
         }
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
@@ -171,9 +215,17 @@ fn apply(scenario: &mut Scenario, flag: &str) {
 }
 
 pub fn avatar_asset(mxc: &str) -> Option<&'static str> {
-    AVATAR_ASSETS
+    asset_of(AVATAR_ASSETS, mxc)
+}
+
+pub fn encrypted_avatar_asset(content: &str) -> Option<&'static str> {
+    asset_of(ENCRYPTED_AVATAR_ASSETS, content)
+}
+
+fn asset_of(assets: &[(&str, &'static str)], key: &str) -> Option<&'static str> {
+    assets
         .iter()
-        .find(|(known, _)| *known == mxc)
+        .find(|(known, _)| *known == key)
         .map(|(_, asset)| *asset)
 }
 
@@ -186,16 +238,10 @@ pub fn apply_scenario(messages: &mut Vec<TimelineMessage>) {
         return;
     };
     if scenario.bridge {
-        for (index, said) in BRIDGED.iter().enumerate() {
-            let message = appended(&template, &format!("bridge-{index}"), Some(said));
-            messages.push(TimelineMessage {
-                sender: BRIDGE_USER.to_owned(),
-                sender_name: MemberName::Unique(BRIDGE_NAME.to_owned()),
-                sender_avatar_url: Some(BRIDGE_AVATAR.to_owned()),
-                sender_pronouns: Vec::new(),
-                ..message
-            });
-        }
+        append_bridged(messages, &template, "bridge", BRIDGED);
+    }
+    if scenario.encrypted {
+        append_bridged(messages, &template, "encrypted", ENCRYPTED);
     }
     if scenario.own {
         for (index, body) in OWN.iter().enumerate() {
@@ -217,6 +263,24 @@ pub fn apply_scenario(messages: &mut Vec<TimelineMessage>) {
     }
 }
 
+fn append_bridged(
+    messages: &mut Vec<TimelineMessage>,
+    template: &TimelineMessage,
+    set: &str,
+    bridged: &[Said],
+) {
+    for (index, said) in bridged.iter().enumerate() {
+        let message = appended(template, &format!("{set}-{index}"), Some(said));
+        messages.push(TimelineMessage {
+            sender: BRIDGE_USER.to_owned(),
+            sender_name: MemberName::Unique(BRIDGE_NAME.to_owned()),
+            sender_avatar_url: Some(BRIDGE_AVATAR.to_owned()),
+            sender_pronouns: Vec::new(),
+            ..message
+        });
+    }
+}
+
 fn yours(message: TimelineMessage) -> TimelineMessage {
     TimelineMessage {
         sender: data::own_user().to_owned(),
@@ -235,9 +299,12 @@ impl Persona {
             id: self.id.to_owned(),
             name: self.name.map(str::to_owned),
             avatar: match self.avatar {
-                None => ProfileAvatar::Member,
-                Some("") => ProfileAvatar::Cleared,
-                Some(mxc) => ProfileAvatar::Plain(mxc.to_owned()),
+                Face::Member => ProfileAvatar::Member,
+                Face::Cleared => ProfileAvatar::Cleared,
+                Face::Mxc(mxc) => ProfileAvatar::Image(AvatarImage::Mxc(mxc.to_owned())),
+                Face::Encrypted(content) => ProfileAvatar::Image(AvatarImage::Encrypted(
+                    ContentKey::new(content.to_owned()),
+                )),
             },
             fallback: self.fallback,
         }

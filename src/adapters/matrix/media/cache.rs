@@ -98,7 +98,13 @@ struct Mutation {
 type Index = HashMap<String, PathBuf>;
 
 fn survives_clear(key: &str) -> bool {
-    key.starts_with(super::AVATAR_KEY_PREFIX) || key.starts_with(super::STICKER_KEY_PREFIX)
+    [
+        super::AVATAR_KEY_PREFIX,
+        super::ENCRYPTED_AVATAR_KEY_PREFIX,
+        super::STICKER_KEY_PREFIX,
+    ]
+    .iter()
+    .any(|prefix| key.starts_with(prefix))
 }
 
 fn reply<T>(ack: oneshot::Sender<T>, answer: T) {

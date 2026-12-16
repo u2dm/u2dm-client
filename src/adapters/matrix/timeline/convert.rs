@@ -4,6 +4,7 @@ mod revealed;
 use std::collections::{BTreeMap, HashSet};
 
 use matrix_sdk::ruma::events::StateEventContentChange;
+use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk::ruma::events::room::message::MessageType;
 use matrix_sdk::ruma::events::rtc::notification::CallIntent;
 use matrix_sdk::ruma::{EventId, OwnedEventId};
@@ -24,9 +25,10 @@ use super::TimelineContext;
 use super::members::{Arrived, MemberCache, Need};
 use super::state_rows::{other_state_to_service, unparsed_state};
 use crate::adapters::matrix::media::EventMedia;
-use crate::adapters::matrix::message_profile::profile_of_event;
+use crate::adapters::matrix::message_profile::{encrypted_avatar_of_event, profile_of_event};
 use crate::adapters::matrix::preview;
 use crate::domain::departure::membership_reason;
+use crate::domain::media::ContentKey;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{
     DecryptionFailure, MessageBody, MessagePreviewKind, REACTOR_AVATAR_LIMIT, Reaction,
@@ -411,6 +413,22 @@ pub(super) fn event_media(item: &TimelineItem, ctx: &TimelineContext<'_>) -> Opt
         Some(revealed) => revealed.media.clone(),
         None => content_media(event.content()),
     }
+}
+
+pub(super) fn encrypted_avatar_source(
+    item: &TimelineItem,
+    content: &ContentKey,
+    ctx: &TimelineContext<'_>,
+) -> Option<MediaSource> {
+    let event = item.as_event()?;
+    let revealed = ctx.refused.revealed(event);
+    revealed
+        .as_ref()
+        .map(|revealed| revealed.event.raw())
+        .into_iter()
+        .chain(event.latest_edit_json())
+        .chain(event.original_json())
+        .find_map(|sent| encrypted_avatar_of_event(sent, content))
 }
 
 fn content_media(content: &TimelineItemContent) -> Option<EventMedia> {

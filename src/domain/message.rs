@@ -14,7 +14,7 @@ pub(crate) use self::receipts::{ReadBy, ReadScan};
 pub(crate) use self::service::ServiceEvent;
 use crate::domain::location::Location;
 use crate::domain::media::{
-    AudioKind, AudioMeta, ContentKey, FileMeta, ImageMeta, MediaKind, VideoMeta,
+    AudioKind, AudioMeta, AvatarImage, ContentKey, FileMeta, ImageMeta, MediaKind, VideoMeta,
 };
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message_profile::{MessageProfile, ProfileAvatar};
@@ -418,11 +418,13 @@ impl TimelineMessage {
         self.profile.as_ref()?.name.as_deref()
     }
 
-    pub fn shown_avatar(&self) -> Option<&str> {
+    pub fn shown_avatar(&self) -> Option<AvatarImage> {
         match self.profile.as_ref().map(|profile| &profile.avatar) {
-            None | Some(ProfileAvatar::Member) => self.sender_avatar_url.as_deref(),
+            None | Some(ProfileAvatar::Member) => {
+                self.sender_avatar_url.clone().map(AvatarImage::Mxc)
+            }
             Some(ProfileAvatar::Cleared) => None,
-            Some(ProfileAvatar::Plain(mxc)) => Some(mxc),
+            Some(ProfileAvatar::Image(image)) => Some(image.clone()),
         }
     }
 

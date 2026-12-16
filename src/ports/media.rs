@@ -27,6 +27,7 @@ pub trait MediaCache: Send + Sync {
     fn thumbnail_failure(&self, content: &ContentKey) -> Option<MediaFailure>;
     fn withholds(&self, content: &ContentKey) -> bool;
     fn user_avatar_path(&self, mxc: &str) -> Option<PathBuf>;
+    fn encrypted_avatar_path(&self, content: &ContentKey) -> Option<PathBuf>;
     fn room_avatar_path(&self, mxc: &str) -> Option<PathBuf>;
     fn space_avatar_path(&self, mxc: &str) -> Option<PathBuf>;
     fn sticker_path(&self, mxc: &str) -> Option<PathBuf>;

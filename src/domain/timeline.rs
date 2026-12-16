@@ -1,4 +1,4 @@
-use crate::domain::media::{AudioKind, AudioMeta, ContentKey, ThumbnailOutcome};
+use crate::domain::media::{AudioKind, AudioMeta, AvatarImage, ContentKey, ThumbnailOutcome};
 use crate::domain::member_name::isolated;
 use crate::domain::message::{Highlight, MessageEdit, TimelineMessage};
 use crate::domain::poll::{PollAction, PollDraft};
@@ -74,14 +74,14 @@ pub struct EnrichmentDelta {
     pub thumbnail_content: Option<ContentKey>,
     pub fingerprint: u64,
     pub thumbnail: ThumbnailOutcome,
-    pub avatar_mxc: Option<String>,
+    pub avatar: Option<AvatarImage>,
     pub pronouns: Option<Vec<String>>,
 }
 
 impl EnrichmentDelta {
     pub fn is_noop(&self) -> bool {
         matches!(self.thumbnail, ThumbnailOutcome::Unchanged)
-            && self.avatar_mxc.is_none()
+            && self.avatar.is_none()
             && self.pronouns.is_none()
     }
 }

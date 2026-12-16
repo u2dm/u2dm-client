@@ -23,7 +23,8 @@ use crate::adapters::ui::schema::{
     spoiler_states,
 };
 use crate::domain::media::{
-    AudioKind, AudioMeta, ContentKey, FileMeta, MediaFailure, ThumbnailOutcome, file_extension,
+    AudioKind, AudioMeta, AvatarImage, ContentKey, FileMeta, MediaFailure, ThumbnailOutcome,
+    file_extension,
 };
 use crate::domain::member_name::isolated;
 use crate::domain::message::{
@@ -514,7 +515,9 @@ fn apply_sender_avatar(
     m: &TimelineMessage,
     media: &dyn MediaCache,
 ) -> Option<PathBuf> {
-    let avatar_path = m.shown_avatar().and_then(|mxc| media.user_avatar_path(mxc));
+    let avatar_path = m
+        .shown_avatar()
+        .and_then(|avatar| avatar_path(&avatar, media));
     if let Some(path) = &avatar_path
         && let Some(img) = peek_avatar(path)
     {
@@ -522,6 +525,13 @@ fn apply_sender_avatar(
         dto.has_avatar = true;
     }
     avatar_path
+}
+
+fn avatar_path(avatar: &AvatarImage, media: &dyn MediaCache) -> Option<PathBuf> {
+    match avatar {
+        AvatarImage::Mxc(mxc) => media.user_avatar_path(mxc),
+        AvatarImage::Encrypted(content) => media.encrypted_avatar_path(content),
+    }
 }
 
 pub fn enrich_to_update(delta: &EnrichmentDelta, media: &dyn MediaCache) -> EnrichUpdate {
@@ -543,9 +553,9 @@ pub fn enrich_to_update(delta: &EnrichmentDelta, media: &dyn MediaCache) -> Enri
     };
 
     let avatar = delta
-        .avatar_mxc
-        .as_deref()
-        .and_then(|mxc| media.user_avatar_path(mxc))
+        .avatar
+        .as_ref()
+        .and_then(|avatar| avatar_path(avatar, media))
         .and_then(|avatar_path| load_avatar_async(Some(&avatar_path), AvatarSlot::Message(item)));
 
     let pronouns = delta

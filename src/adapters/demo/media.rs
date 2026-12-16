@@ -82,6 +82,10 @@ impl MediaCache for DemoMediaCache {
         asset(&format!("avatar-{}.png", localpart(user_id)))
     }
 
+    fn encrypted_avatar_path(&self, content: &ContentKey) -> Option<PathBuf> {
+        asset(profiles::encrypted_avatar_asset(content.as_str())?)
+    }
+
     fn room_avatar_path(&self, mxc: &str) -> Option<PathBuf> {
         if mxc.starts_with('@') {
             return self.user_avatar_path(mxc);
