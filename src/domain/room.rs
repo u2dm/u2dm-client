@@ -49,6 +49,7 @@ pub struct Room {
     pub notify: NotifyMode,
     pub last_activity_ts: u64,
     pub last_message_sender: Option<NamedUser>,
+    pub last_message_profile: Option<String>,
     pub last_message_kind: MessagePreviewKind,
     pub last_message_body: RichText,
     pub last_message_service: Option<ServiceEvent>,

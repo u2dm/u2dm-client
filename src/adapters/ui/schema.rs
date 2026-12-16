@@ -2607,6 +2607,7 @@ macro_rules! message_fields {
         has_reply set_has_reply "has-reply" flag;
         reply_event_id set_reply_event_id "reply-event-id" text;
         reply_sender set_reply_sender "reply-sender" text;
+        reply_profile set_reply_profile "reply-profile" text;
         reply_kind set_reply_kind "reply-kind" enumk(MessagePreviewKind);
         reply_body set_reply_body "reply-body" text;
         service_kind set_service_kind "service-kind" enumk(ServiceKind);
@@ -2725,6 +2726,7 @@ macro_rules! room_fields {
         hint set_hint "hint" flag;
         muted set_muted "muted" flag;
         last_message_sender set_last_message_sender "last-message-sender" text;
+        last_message_profile set_last_message_profile "last-message-profile" text;
         last_message_kind set_last_message_kind "last-message-kind" enumk(MessagePreviewKind);
         last_message_body set_last_message_body "last-message-body" text;
         last_message_service_kind set_last_message_service_kind "last-message-service-kind" enumk(ServiceKind);

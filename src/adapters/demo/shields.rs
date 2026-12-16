@@ -328,12 +328,7 @@ fn quote(loaded: &[TimelineMessage]) -> Option<ReplyInfo> {
     let quoted = loaded
         .iter()
         .find(|message| message.event_id.as_deref() == Some(QUOTED))?;
-    Some(ReplyInfo {
-        event_id: QUOTED.to_owned(),
-        sender: data::sender_of(quoted),
-        kind: quoted.body.preview_kind(),
-        body: data::body_preview(&quoted.body),
-    })
+    Some(data::quote_of(QUOTED.to_owned(), quoted))
 }
 
 fn message(post: Post<'_>, own_user: &str, now_ms: u64) -> TimelineMessage {

@@ -86,6 +86,7 @@ pub(super) fn changed_facets(before: &DomainRoom, after: &DomainRoom) -> Vec<&'s
         notify,
         last_activity_ts,
         last_message_sender,
+        last_message_profile,
         last_message_kind,
         last_message_body,
         last_message_service,
@@ -95,6 +96,7 @@ pub(super) fn changed_facets(before: &DomainRoom, after: &DomainRoom) -> Vec<&'s
         predecessor,
     } = after;
     let preview_changed = before.last_message_sender != *last_message_sender
+        || before.last_message_profile != *last_message_profile
         || before.last_message_kind != *last_message_kind
         || before.last_message_body != *last_message_body
         || before.last_message_service != *last_message_service

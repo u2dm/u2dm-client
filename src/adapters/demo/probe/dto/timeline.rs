@@ -20,6 +20,7 @@ pub(super) struct NotificationDto {
     room_name: String,
     kind: &'static str,
     sender: Option<String>,
+    profile: Option<String>,
     highlight: bool,
     sound: bool,
     buttons: Vec<&'static str>,
@@ -147,12 +148,14 @@ pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> 
         .iter()
         .map(|shown| {
             let notice = &shown.notice;
-            let (kind, sender) = match &notice.content {
-                NoticeContent::Message { sender, .. } => ("message", sender.as_ref()),
-                NoticeContent::HiddenMessage => ("hidden-message", None),
-                NoticeContent::Service { actor, .. } => ("service", Some(actor)),
-                NoticeContent::Invite { inviter } => ("invite", inviter.as_ref()),
-                NoticeContent::ReplyNotSent => ("reply-not-sent", None),
+            let (kind, sender, profile) = match &notice.content {
+                NoticeContent::Message {
+                    sender, profile, ..
+                } => ("message", sender.as_ref(), profile.clone()),
+                NoticeContent::HiddenMessage => ("hidden-message", None, None),
+                NoticeContent::Service { actor, .. } => ("service", Some(actor), None),
+                NoticeContent::Invite { inviter } => ("invite", inviter.as_ref(), None),
+                NoticeContent::ReplyNotSent => ("reply-not-sent", None, None),
             };
             NotificationDto {
                 serial: shown.serial,
@@ -160,6 +163,7 @@ pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> 
                 room_name: notice.room_name.clone(),
                 kind,
                 sender: sender.map(NamedUser::shown),
+                profile,
                 highlight: notice.tweaks.highlight,
                 sound: notice.tweaks.sound,
                 buttons: shown

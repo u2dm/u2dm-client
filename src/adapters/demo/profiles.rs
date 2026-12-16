@@ -5,7 +5,7 @@ use super::dto::rich_text;
 use super::{data, media};
 use crate::adapters::profile_fallback;
 use crate::domain::media::{AvatarImage, ContentKey};
-use crate::domain::member_name::MemberName;
+use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessageBody, SendState, TimelineMessage};
 use crate::domain::message_profile::{MessageProfile, ProfileAvatar};
 
@@ -34,6 +34,12 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "quotes",
+            effect: "bridge, then a member's reply quoting Mira and your reply quoting the bridge's \
+                     Sarah Chen, each quote named \"via Discord Bridge\"",
+            note: "",
+        },
+        Flag {
             value: "own",
             effect: "two of your messages sent as Night shift from another client, then one as \
                      yourself",
@@ -41,7 +47,7 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "all",
-            effect: "bridge, encrypted and own",
+            effect: "bridge, encrypted, quotes and own",
             note: "",
         },
     ],
@@ -176,6 +182,30 @@ const ENCRYPTED: &[Said] = &[
     },
 ];
 
+struct Quoting {
+    quoted: &'static str,
+    reply: &'static str,
+    yours: bool,
+}
+
+const QUOTING: &[Quoting] = &[
+    Quoting {
+        quoted: "bridge-0",
+        reply: "Yes, it fixed the crash for me too",
+        yours: false,
+    },
+    Quoting {
+        quoted: "bridge-2",
+        reply: "Glad it works for you",
+        yours: true,
+    },
+];
+
+const NOTIFIED: Spoken = Spoken::Text(
+    "Mira: The release notes are up",
+    Some("<strong data-mx-profile-fallback>Mira: </strong>The release notes are <em>up</em>"),
+);
+
 const OWN: &[&str] = &[
     "Night shift: Back online, picking up the queue",
     "Night shift: Two tickets left from yesterday",
@@ -183,15 +213,17 @@ const OWN: &[&str] = &[
 const OWN_PLAIN: &str = "Handing over to the day team";
 
 #[derive(Default, Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Scenario {
     pub bridge: bool,
     pub encrypted: bool,
+    pub quotes: bool,
     pub own: bool,
 }
 
 impl Scenario {
     fn any(self) -> bool {
-        self.bridge || self.encrypted || self.own
+        self.bridge || self.encrypted || self.quotes || self.own
     }
 }
 
@@ -204,14 +236,33 @@ fn apply(scenario: &mut Scenario, flag: &str) {
     match flag {
         "bridge" => scenario.bridge = true,
         "encrypted" => scenario.encrypted = true,
+        "quotes" => {
+            scenario.bridge = true;
+            scenario.quotes = true;
+        }
         "own" => scenario.own = true,
         "all" => {
             scenario.bridge = true;
             scenario.encrypted = true;
+            scenario.quotes = true;
             scenario.own = true;
         }
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
     }
+}
+
+pub fn bridge() -> NamedUser {
+    NamedUser::new(BRIDGE_USER, MemberName::Unique(BRIDGE_NAME.to_owned()))
+}
+
+pub fn notified() -> (MessageProfile, MessageBody) {
+    let profile = MIRA.profile();
+    let body = NOTIFIED.body();
+    let body = match profile.fallback_name() {
+        Some(name) => profile_fallback::without_fallback(body, name),
+        None => body,
+    };
+    (profile, body)
 }
 
 pub fn avatar_asset(mxc: &str) -> Option<&'static str> {
@@ -242,6 +293,9 @@ pub fn apply_scenario(messages: &mut Vec<TimelineMessage>) {
     }
     if scenario.encrypted {
         append_bridged(messages, &template, "encrypted", ENCRYPTED);
+    }
+    if scenario.quotes {
+        append_quotes(messages, &template);
     }
     if scenario.own {
         for (index, body) in OWN.iter().enumerate() {
@@ -279,6 +333,31 @@ fn append_bridged(
             ..message
         });
     }
+}
+
+fn append_quotes(messages: &mut Vec<TimelineMessage>, template: &TimelineMessage) {
+    for (index, quoting) in QUOTING.iter().enumerate() {
+        let quoted_id = row_id(quoting.quoted);
+        let Some(quote) = messages
+            .iter()
+            .find(|message| message.unique_id == quoted_id)
+            .map(|quoted| data::quote_of(quoted_id.clone(), quoted))
+        else {
+            continue;
+        };
+        let body = Spoken::Text(quoting.reply, None).body();
+        let reply = TimelineMessage {
+            body_emoji: media::emoji_states(&body),
+            body,
+            reply: Some(quote),
+            ..appended(template, &format!("quotes-{index}"), None)
+        };
+        messages.push(if quoting.yours { yours(reply) } else { reply });
+    }
+}
+
+fn row_id(suffix: &str) -> String {
+    format!("demo-profiles-{suffix}")
 }
 
 fn yours(message: TimelineMessage) -> TimelineMessage {
@@ -321,7 +400,7 @@ impl Spoken {
 }
 
 fn appended(template: &TimelineMessage, suffix: &str, said: Option<&Said>) -> TimelineMessage {
-    let id = format!("demo-profiles-{suffix}");
+    let id = row_id(suffix);
     let profile = said.map(|said| said.profile.profile());
     let body = match (
         said,

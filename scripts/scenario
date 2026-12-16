@@ -63,7 +63,7 @@ scenario_env() {
     custom-emoji)    echo 'U2DM_DEMO_RICHTEXT=emoji U2DM_DEMO_WINDOW=900x1400' ;;
     spoilers)        echo 'U2DM_DEMO_RICHTEXT=spoilers U2DM_DEMO_WINDOW=900x1400' ;;
     message-types)   echo 'U2DM_DEMO_MSGTYPES=all U2DM_DEMO_WINDOW=900x1400' ;;
-    message-profiles) echo 'U2DM_DEMO_PROFILES=all U2DM_DEMO_WINDOW=900x1400' ;;
+    message-profiles) echo 'U2DM_DEMO_PROFILES=all U2DM_DEMO_NOTIFY=profile U2DM_DEMO_WINDOW=900x1400' ;;
     message-link)    echo 'U2DM_DEMO_MESSAGE_MENU=slow' ;;
     message-source)  echo 'U2DM_DEMO_MESSAGE_MENU=slow' ;;
     message-pins)    echo 'U2DM_DEMO_MESSAGE_MENU=slow U2DM_DEMO_PINNED=slow' ;;
@@ -1495,7 +1495,7 @@ scenario_note() {
     spoilers)        echo 'in !design, every spoiler is a Spoiler chip carrying its reason, and the reply band, the copied text and the composer'"'"'s reply preview read the chips (spoilers, body, preview_body, reply_body); clicking a chip, or activating the row, reveals every spoiler of that message' ;;
     message-types)   echo 'in !rust, notices in a muted ink, emotes led by "* Sarah Chen", files with their captions under the card, locations with an Open in OpenStreetMap link (none for the Mars crater), and unknown msgtypes as cards with their fallback body (message_type, body, filename, map_link, unsupported_kind)' ;;
     message-delete-failures) echo 'an own deletion comes back with the toast; a member may not delete someone else'"'"'s message' ;;
-    message-profiles) echo 'in !rust, a bridge bot speaks as Mira (a separate avatar, two bubbles in one run), Sarah Chen (initials), Tomás (an emote led by that name, the bot'"'"'s avatar) and itself with an avatar of its own, then as Noor (an encrypted avatar) and Pavel (an encrypted avatar that never arrives: initials): each name reads "via Discord Bridge" but the avatar-only one, no body keeps its "Name: " fallback; your two Night shift messages carry the name over your bubble, the third does not (profile_name, profile_id, sender_initial, has_avatar, pronouns, body)' ;;
+    message-profiles) echo 'in !rust, a bridge bot speaks as Mira (a separate avatar, two bubbles in one run), Sarah Chen (initials), Tomás (an emote led by that name, the bot'"'"'s avatar) and itself with an avatar of its own, then as Noor (an encrypted avatar) and Pavel (an encrypted avatar that never arrives: initials): each name reads "via Discord Bridge" but the avatar-only one, no body keeps its "Name: " fallback; a reply quotes "Mira via Discord Bridge" and yours "Sarah Chen via Discord Bridge" (reply_profile); your two Night shift messages carry the name over your bubble, the third does not; 3 s in, Mira posts again and the sidebar previews "Mira via Discord Bridge: The release notes are up" (profile_name, profile_id, sender_initial, has_avatar, pronouns, body)' ;;
     read-only-room)  echo 'in !rust, read-only as every room: the composer is its notice, a reaction on Sarah'"'"'s message is refused, a text comes back as Not sent with Discard only, a sticker toasts send-not-allowed (message_permissions, rows[].reactions, unsent, toast)' ;;
     announcement-room) echo 'in !rust, which lets you only react: the composer is its notice, a reaction on Sarah'"'"'s message lands, a text comes back as Not sent (message_permissions, rows[].reactions, unsent)' ;;
     powers-revoked)  echo 'in !rust, the room list bars sending 5 s after the room opens: the composer turns into its notice (message_permissions)' ;;

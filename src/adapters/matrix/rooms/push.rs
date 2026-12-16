@@ -24,10 +24,12 @@ use super::build::preview_from_event;
 use super::invites::build_invite;
 use crate::adapters::matrix::decrypt_wait::{self, Attempt};
 use crate::adapters::matrix::member_name::named_member;
+use crate::adapters::matrix::message_profile::profile_of_event;
 use crate::adapters::matrix::preview::MessagePreview;
 use crate::adapters::matrix::server_notices::previews_ignored_notice;
 use crate::adapters::matrix::session::{ClientHandle, SessionResource};
 use crate::domain::message::{MessagePreviewKind, ServiceEvent};
+use crate::domain::message_profile::MessageProfile;
 use crate::domain::push::{NoticeContent, PushNotice, PushTweaks};
 use crate::domain::room::RoomId;
 use crate::error::Result;
@@ -306,7 +308,8 @@ async fn notice_for_event(
             return None;
         }
     };
-    let Some(preview) = notice_preview(&event) else {
+    let profile = profile_of_event(raw);
+    let Some(preview) = notice_preview(&event, profile.as_ref()) else {
         tracing::debug!(room_id = %room.room_id(), event_id = %facts.event_id, "a notified event has no preview");
         return None;
     };
@@ -322,11 +325,14 @@ async fn notice_for_event(
     ))
 }
 
-fn notice_preview(event: &AnySyncTimelineEvent) -> Option<MessagePreview> {
+fn notice_preview(
+    event: &AnySyncTimelineEvent,
+    profile: Option<&MessageProfile>,
+) -> Option<MessagePreview> {
     if let AnySyncTimelineEvent::State(AnySyncStateEvent::RoomTombstone(_)) = event {
         return Some(MessagePreview::service(ServiceEvent::RoomUpgraded));
     }
-    preview_from_event(event)
+    preview_from_event(event, profile)
 }
 
 async fn content_of(room: &Room, preview: MessagePreview, facts: &Facts) -> NoticeContent {
@@ -336,13 +342,14 @@ async fn content_of(room: &Room, preview: MessagePreview, facts: &Facts) -> Noti
             event,
         };
     }
-    let sender = if room.is_direct().await.unwrap_or_default() {
+    let sender = if preview.profile.is_none() && room.is_direct().await.unwrap_or_default() {
         None
     } else {
         Some(named_member(room, &facts.sender).await)
     };
     NoticeContent::Message {
         sender,
+        profile: preview.profile,
         kind: preview.kind,
         body: preview.body,
     }

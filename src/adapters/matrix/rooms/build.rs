@@ -22,6 +22,7 @@ use matrix_sdk::{Client, Room};
 use tracing::Instrument;
 
 use crate::adapters::matrix::member_name::named_member;
+use crate::adapters::matrix::message_profile::{profile_of_content, profile_of_event};
 use crate::adapters::matrix::permissions::{room_permissions, space_powers};
 use crate::adapters::matrix::preview::{self, MessagePreview};
 use crate::adapters::matrix::room_state::{event_ids, history_visibility};
@@ -29,6 +30,7 @@ use crate::adapters::matrix::rtc::room_call;
 use crate::adapters::matrix::server_notices::previews_ignored_notice;
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessagePreviewKind, RichText, ServiceEvent};
+use crate::domain::message_profile::MessageProfile;
 use crate::domain::room::{
     NotifyMode, Room as DomainRoom, RoomId, Space as DomainSpace, UnreadMentions,
 };
@@ -155,6 +157,7 @@ async fn build_room(room: &Room, settings: &NotificationSettings) -> DomainRoom 
         notify: flags.notify,
         last_activity_ts,
         last_message_sender: last_message.sender,
+        last_message_profile: last_message.profile,
         last_message_kind: last_message.kind,
         last_message_body: last_message.body,
         last_message_service: last_message.service,
@@ -186,6 +189,7 @@ fn direct_partner(room: &Room) -> Option<UserId> {
 #[derive(Default)]
 struct LastMessage {
     sender: Option<NamedUser>,
+    profile: Option<String>,
     kind: MessagePreviewKind,
     body: RichText,
     service: Option<ServiceEvent>,
@@ -205,8 +209,8 @@ async fn build_last_message(room: &Room, is_direct: bool) -> LastMessage {
         .as_ref()
         .is_none_or(|sender| sender == room.own_user_id());
 
-    let is_service = preview.service.is_some();
-    let sender = if is_own || (is_direct && !is_service) {
+    let names_the_sender = preview.service.is_some() || preview.profile.is_some();
+    let sender = if is_own || (is_direct && !names_the_sender) {
         None
     } else {
         match &sender_id {
@@ -217,6 +221,7 @@ async fn build_last_message(room: &Room, is_direct: bool) -> LastMessage {
 
     LastMessage {
         sender,
+        profile: preview.profile,
         kind: preview.kind,
         body: preview.body,
         service: preview.service,
@@ -230,14 +235,20 @@ fn latest_message_preview(
 ) -> Option<(MessagePreview, Option<OwnedUserId>)> {
     match value {
         LatestEventValue::Remote(event) => {
-            let preview = preview_from_event(&event.raw().deserialize().ok()?)?;
+            let profile = profile_of_event(event.raw());
+            let preview = preview_from_event(&event.raw().deserialize().ok()?, profile.as_ref())?;
             Some((preview, event.sender()))
         }
         LatestEventValue::LocalIsSending(local)
         | LatestEventValue::LocalHasBeenSent { value: local, .. }
         | LatestEventValue::LocalCannotBeSent(local) => match local.content.deserialize().ok()? {
             AnyMessageLikeEventContent::RoomMessage(message) => {
-                Some((preview_from_message_content(&message), None))
+                let (content, _) = local.content.raw();
+                let profile = profile_of_content(content);
+                Some((
+                    preview_from_message_content(&message, profile.as_ref()),
+                    None,
+                ))
             }
             AnyMessageLikeEventContent::UnstablePollStart(poll) => {
                 Some((preview::poll_start(&poll), None))
@@ -248,16 +259,19 @@ fn latest_message_preview(
     }
 }
 
-pub(super) fn preview_from_event(event: &AnySyncTimelineEvent) -> Option<MessagePreview> {
+pub(super) fn preview_from_event(
+    event: &AnySyncTimelineEvent,
+    profile: Option<&MessageProfile>,
+) -> Option<MessagePreview> {
     match event {
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(
             SyncMessageLikeEvent::Original(message),
-        )) => Some(preview_from_message_content(&message.content)),
+        )) => Some(preview_from_message_content(&message.content, profile)),
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomEncrypted(_)) => {
             Some(MessagePreview::labelled(MessagePreviewKind::Encrypted))
         }
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::Sticker(_)) => {
-            Some(MessagePreview::labelled(MessagePreviewKind::Sticker))
+            Some(MessagePreview::labelled(MessagePreviewKind::Sticker).named_by(profile))
         }
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::UnstablePollStart(
             SyncUnstablePollStartEvent::Original(poll),
@@ -282,13 +296,16 @@ pub(super) fn preview_from_event(event: &AnySyncTimelineEvent) -> Option<Message
     }
 }
 
-fn preview_from_message_content(content: &RoomMessageEventContent) -> MessagePreview {
+fn preview_from_message_content(
+    content: &RoomMessageEventContent,
+    profile: Option<&MessageProfile>,
+) -> MessagePreview {
     if let Some(Relation::Replacement(replacement)) = &content.relates_to {
-        let mut preview = preview::from_msgtype(&replacement.new_content.msgtype);
+        let mut preview = preview::from_msgtype(&replacement.new_content.msgtype, profile);
         preview.edited = true;
         preview
     } else {
-        preview::from_msgtype(&content.msgtype)
+        preview::from_msgtype(&content.msgtype, profile)
     }
 }
 

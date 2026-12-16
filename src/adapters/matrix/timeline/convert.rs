@@ -439,13 +439,16 @@ fn content_media(content: &TimelineItemContent) -> Option<EventMedia> {
     }
 }
 
-pub(super) fn content_preview(content: &TimelineItemContent) -> (MessagePreviewKind, RichText) {
+pub(super) fn content_preview(
+    content: &TimelineItemContent,
+    profile: Option<&MessageProfile>,
+) -> (MessagePreviewKind, RichText) {
     if content.is_redacted() {
         return (MessagePreviewKind::Deleted, RichText::default());
     }
     match classify(content) {
         Some(Renderable::Message(message)) => {
-            let preview = preview::from_msgtype(message.msgtype());
+            let preview = preview::from_msgtype(message.msgtype(), profile);
             (preview.kind, preview.body)
         }
         Some(Renderable::Sticker(_)) => (MessagePreviewKind::Sticker, RichText::default()),
@@ -464,18 +467,20 @@ fn extract_reply(content: &TimelineItemContent, ctx: &TimelineContext<'_>) -> Op
         return kept_quote(&details.event_id, ctx);
     };
     let quote = reply_info(&details.event_id, embedded, ctx);
-    ctx.quotes.keep(&details.event_id, &quote);
+    ctx.quotes
+        .keep(&details.event_id, &quote, &embedded.content);
     Some(quote)
 }
 
 fn kept_quote(event_id: &EventId, ctx: &TimelineContext<'_>) -> Option<ReplyInfo> {
-    let quote = ctx.quotes.kept(event_id)?;
-    let NamedUser { user_id, name } = quote.sender;
+    let (NamedUser { user_id, name }, content) = ctx.quotes.kept(event_id)?;
     let name = ctx.members.names.confirm(&user_id, name);
-    Some(ReplyInfo {
-        sender: NamedUser { user_id, name },
-        ..quote
-    })
+    Some(quote_of(
+        event_id,
+        NamedUser { user_id, name },
+        &content,
+        ctx,
+    ))
 }
 
 pub(super) fn quotes_one_of(item: &TimelineItem, learnt: &HashSet<OwnedEventId>) -> bool {
@@ -485,6 +490,24 @@ pub(super) fn quotes_one_of(item: &TimelineItem, learnt: &HashSet<OwnedEventId>)
             !matches!(details.event, TimelineDetails::Ready(_))
                 && learnt.contains(&details.event_id)
         })
+}
+
+pub(super) fn quotes_any_of(
+    item: &TimelineItem,
+    quoted: &HashSet<OwnedEventId>,
+    ctx: &TimelineContext<'_>,
+) -> bool {
+    let Some(event) = item.as_event() else {
+        return false;
+    };
+    let replied_to = match event.content().in_reply_to() {
+        Some(details) => Some(details.event_id),
+        None => ctx
+            .refused
+            .revealed(event)
+            .and_then(|revealed| revealed.replied_to.clone()),
+    };
+    replied_to.is_some_and(|event_id| quoted.contains(&event_id))
 }
 
 fn reply_info(
@@ -499,10 +522,21 @@ fn reply_info(
             .names
             .confirm(sender_id, reported_name(&embedded.sender_profile)),
     );
-    let (kind, body) = content_preview(&embedded.content);
+    quote_of(event_id, sender, &embedded.content, ctx)
+}
+
+fn quote_of(
+    event_id: &EventId,
+    sender: NamedUser,
+    content: &TimelineItemContent,
+    ctx: &TimelineContext<'_>,
+) -> ReplyInfo {
+    let profile = ctx.quotes.profile_of_quoted(event_id);
+    let (kind, body) = content_preview(content, profile.as_ref());
     ReplyInfo {
         event_id: event_id.to_string(),
         sender,
+        profile: profile.and_then(|profile| profile.name),
         kind,
         body,
     }
@@ -539,7 +573,7 @@ fn convert_event_item_with_uid(
         return None;
     };
 
-    Some(match renderable {
+    let row = match renderable {
         Renderable::Message(message) => {
             let ShownMessage {
                 body,
@@ -594,7 +628,20 @@ fn convert_event_item_with_uid(
             body: MessageBody::Service(name_target(service, ctx)),
             ..base_message(unique_id, event, event_id_str, ctx)
         },
-    })
+    };
+    note_quotable_profile(event, &row, ctx);
+    Some(row)
+}
+
+fn note_quotable_profile(
+    event: &EventTimelineItem,
+    row: &TimelineMessage,
+    ctx: &TimelineContext<'_>,
+) {
+    let shows_its_content = !matches!(row.body, MessageBody::UnableToDecrypt(_));
+    if let Some(event_id) = event.event_id().filter(|_| shows_its_content) {
+        ctx.quotes.note_profile(event_id, row.profile.as_ref());
+    }
 }
 
 struct ShownMessage {

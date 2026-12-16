@@ -259,8 +259,18 @@ pub fn body_preview(body: &MessageBody) -> RichText {
     }
 }
 
-pub fn sender_of(message: &TimelineMessage) -> NamedUser {
+fn sender_of(message: &TimelineMessage) -> NamedUser {
     NamedUser::new(message.sender.clone(), message.sender_name.clone())
+}
+
+pub fn quote_of(event_id: String, quoted: &TimelineMessage) -> ReplyInfo {
+    ReplyInfo {
+        event_id,
+        sender: sender_of(quoted),
+        profile: quoted.profile_name().map(str::to_owned),
+        kind: quoted.body.preview_kind(),
+        body: body_preview(&quoted.body),
+    }
 }
 
 pub fn newest_other_sender(room_id: &RoomId) -> Option<NamedUser> {

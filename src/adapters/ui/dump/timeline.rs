@@ -112,6 +112,7 @@ pub struct TimelineRowDump {
     pub has_reply: bool,
     pub reply_event_id: String,
     pub reply_sender: String,
+    pub reply_profile: String,
     pub reply_body: String,
     pub reactions: Vec<ReactionRowDump>,
     pub poll_phase: String,
@@ -192,6 +193,7 @@ pub(super) fn timeline_row<B: UiBackend>(row: usize, entry: &B::Message) -> Time
         has_reply: entry.has_reply(),
         reply_event_id: entry.reply_event_id().to_owned(),
         reply_sender: entry.reply_sender().to_owned(),
+        reply_profile: entry.reply_profile().to_owned(),
         reply_body: entry.reply_body().to_owned(),
         reactions: entry
             .reactions()

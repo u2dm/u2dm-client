@@ -22,7 +22,7 @@ pub(super) use self::people::{
 pub(super) use self::sent::{
     arrived_message, body_preview, minutes_before, newest_other_sender, own_attachment,
     own_composition, own_message, own_poll, own_sticker, own_verification_request, posted,
-    sender_of, sent_text, sticker_asset_in,
+    quote_of, sent_text, sticker_asset_in,
 };
 pub(super) use self::spaces::{
     alias_target, event_link, is_member, is_unjoined_avatar, predecessor_of, room_about, room_card,

@@ -114,6 +114,7 @@ fn impostor_posts(at: impl Fn(u64) -> u64) -> Vec<TimelineMessage> {
     question.reply = Some(ReplyInfo {
         event_id: IMPOSTOR_CLAIM.to_owned(),
         sender: NamedUser::unnamed(IMPOSTOR),
+        profile: None,
         kind: MessagePreviewKind::Text,
         body: RichText::plain(claim.to_owned()),
     });

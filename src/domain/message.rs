@@ -262,6 +262,7 @@ impl MessageBody {
 pub struct ReplyInfo {
     pub event_id: String,
     pub sender: NamedUser,
+    pub profile: Option<String>,
     pub kind: MessagePreviewKind,
     pub body: RichText,
 }

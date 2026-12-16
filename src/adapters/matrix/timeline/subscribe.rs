@@ -30,7 +30,7 @@ use self::row_fetches::{
     Fetched, RowFetches, fetched_patch, load_row_media, recheck_media, reconvert_rows, send_patch,
 };
 use super::commands::Commands;
-use super::convert::quotes_one_of;
+use super::convert::{quotes_any_of, quotes_one_of};
 use super::diff::{apply_diff, stamp_editable_polls, stamp_read_marks};
 use super::edits::DiscardedEdits;
 use super::emoji_files::EmojiFiles;
@@ -109,9 +109,10 @@ fn rows_changed(
 ) -> Option<TimelineUpdate> {
     let arrivals = items.arrivals_since(earlier);
     let learnt = ctx.quotes.take_learnt();
-    if !learnt.is_empty() {
+    let learnt_profiles = ctx.quotes.take_learnt_profiles();
+    if !learnt.is_empty() || !learnt_profiles.is_empty() {
         batch.extend(reconvert_rows(items, ctx, |item, _| {
-            quotes_one_of(item, &learnt)
+            quotes_one_of(item, &learnt) || quotes_any_of(item, &learnt_profiles, ctx)
         }));
     }
     stamp_editable_polls(items, &mut batch, ctx);

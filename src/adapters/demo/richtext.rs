@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::{data, media};
-use crate::domain::message::{MessageBody, ReplyInfo, RichText, SendState, TimelineMessage};
+use crate::domain::message::{MessageBody, RichText, SendState, TimelineMessage};
 
 const ENV_VAR: &str = "U2DM_DEMO_RICHTEXT";
 const SHAPING: &str = "demo mode: injecting formatted messages";
@@ -363,12 +363,7 @@ fn reply_to_first(
         0,
         RichText::plain(SPOILER_REPLY.to_owned()),
     );
-    reply.reply = Some(ReplyInfo {
-        event_id: quoted.unique_id.clone(),
-        sender: data::sender_of(quoted),
-        kind: quoted.body.preview_kind(),
-        body: data::body_preview(&quoted.body),
-    });
+    reply.reply = Some(data::quote_of(quoted.unique_id.clone(), quoted));
     Some(reply)
 }
 

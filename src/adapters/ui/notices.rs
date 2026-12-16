@@ -14,7 +14,7 @@ use super::standby::bring_back;
 use crate::app::input::CommandSender;
 use crate::commands::ui::UiCommand;
 use crate::commands::view::{AppViewState, NotificationsView, ShownNotice};
-use crate::domain::member_name::NamedUser;
+use crate::domain::member_name::{NamedUser, isolated};
 use crate::domain::message::MessagePreviewKind;
 use crate::domain::push::{NoticeButton, NoticeContent};
 use crate::ports::notifier::{
@@ -31,6 +31,7 @@ pub enum NoticeWords<'a> {
         kind: MessagePreviewKind,
         body: &'a str,
         sender: &'a str,
+        profile: &'a str,
     },
     HiddenMessage,
     Service {
@@ -84,15 +85,22 @@ fn lists_room(shown: &[ShownNotice], notice: &ShownNotice) -> bool {
 fn compose<B: UiBackend>(w: &B::Window, shown: &ShownNotice) -> DesktopNotice {
     let notice = &shown.notice;
     let body = match &notice.content {
-        NoticeContent::Message { sender, kind, body } => {
+        NoticeContent::Message {
+            sender,
+            profile,
+            kind,
+            body,
+        } => {
             let preview = preview_line(body);
             let sender = sender.as_ref().map(NamedUser::shown).unwrap_or_default();
+            let profile = profile.as_deref().map(isolated).unwrap_or_default();
             B::notification_text(
                 w,
                 &NoticeWords::Message {
                     kind: *kind,
                     body: &preview,
                     sender: &sender,
+                    profile: &profile,
                 },
             )
         }

@@ -191,7 +191,7 @@ component BubbleReply inherits ClickArea {
         padding-right: Space.lg;
         padding-top: Space.md;
         padding-bottom: Space.md;
-        sender: root.msg.reply-sender;
+        sender: AuthorWords.named(root.msg.reply-sender, root.msg.reply-profile);
         preview: MessagePreview.label(root.msg.reply-kind, root.msg.reply-body);
         accent: root.msg.is-own ? AppStyle.link-own : Palette.accent-background;
         muted: root.msg.is-own ? AppStyle.overlay-foreground-muted-own : AppStyle.overlay-foreground-muted;

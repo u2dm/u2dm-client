@@ -281,12 +281,7 @@ fn reply_info(messages: &[TimelineMessage], event_id: &str) -> Option<ReplyInfo>
     messages
         .iter()
         .find(|message| message.event_id.as_deref() == Some(event_id))
-        .map(|message| ReplyInfo {
-            event_id: event_id.to_owned(),
-            sender: data::sender_of(message),
-            kind: message.body.preview_kind(),
-            body: data::body_preview(&message.body),
-        })
+        .map(|message| data::quote_of(event_id.to_owned(), message))
 }
 
 pub(in crate::adapters::demo::matrix) async fn send_patch(

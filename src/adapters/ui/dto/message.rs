@@ -15,7 +15,8 @@ use crate::adapters::ui::present::{
     duration_label, message_color_index, message_day, message_initials, message_kind,
     message_profile_name, message_pronouns, message_sender_label, message_sent_at_label,
     message_timestamp_label, poll_phase, preview_subject, pronoun_labels, reader_labels,
-    service_kind, service_target, shield_reason, unsupported_kind, voice_bars, voter_labels,
+    reply_profile_name, service_kind, service_target, shield_reason, unsupported_kind, voice_bars,
+    voter_labels,
 };
 use crate::adapters::ui::richtext::{Cover, Spoilers};
 use crate::adapters::ui::schema::{
@@ -129,6 +130,7 @@ pub struct MessageDto {
     pub has_reply: bool,
     pub reply_event_id: SharedString,
     pub reply_sender: SharedString,
+    pub reply_profile: SharedString,
     pub reply_kind: MessagePreviewKind,
     pub reply_body: SharedString,
     pub service_kind: ServiceKind,
@@ -456,6 +458,7 @@ pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCac
         reply_sender: reply
             .map(|r| SharedString::from(r.sender.shown()))
             .unwrap_or_default(),
+        reply_profile: SharedString::from(reply.map(reply_profile_name).unwrap_or_default()),
         reply_kind: reply.map_or(MessagePreviewKind::None, |r| r.kind),
         reply_body: reply.map(|r| preview_line(&r.body)).unwrap_or_default(),
         service_kind: m.body.service().map_or(ServiceKind::None, service_kind),

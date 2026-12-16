@@ -13,6 +13,7 @@ pub struct PushTweaks {
 pub enum NoticeContent {
     Message {
         sender: Option<NamedUser>,
+        profile: Option<String>,
         kind: MessagePreviewKind,
         body: RichText,
     },

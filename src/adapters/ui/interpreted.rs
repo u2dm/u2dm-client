@@ -228,9 +228,19 @@ impl UiBackend for InterpretedBackend {
 
     fn notification_text(window: &ComponentInstance, words: &NoticeWords<'_>) -> SharedString {
         let (function, args) = match *words {
-            NoticeWords::Message { kind, body, sender } => (
+            NoticeWords::Message {
+                kind,
+                body,
+                sender,
+                profile,
+            } => (
                 notification_text::MESSAGE,
-                vec![enum_value(&kind), text_value(body), text_value(sender)],
+                vec![
+                    enum_value(&kind),
+                    text_value(body),
+                    text_value(sender),
+                    text_value(profile),
+                ],
             ),
             NoticeWords::HiddenMessage => (notification_text::HIDDEN_MESSAGE, Vec::new()),
             NoticeWords::Service {

@@ -18,8 +18,8 @@ use crate::domain::identity::{IdentityAlert, RoomAlert, SessionAlert};
 use crate::domain::media::{AudioKind, AudioMeta, Waveform};
 use crate::domain::member_name::{MemberName, NamedUser, isolated};
 use crate::domain::message::{
-    DecryptionFailure, MessageBody, Reaction, ReadBy, SendState, ServiceEvent, Shield, ShieldCode,
-    TimelineMessage,
+    DecryptionFailure, MessageBody, Reaction, ReadBy, ReplyInfo, SendState, ServiceEvent, Shield,
+    ShieldCode, TimelineMessage,
 };
 use crate::domain::poll::{Poll, PollAnswer, PollDisclosure, PollStatus};
 use crate::domain::room_log::{LogLevel, LogLine};
@@ -79,6 +79,10 @@ pub fn message_sender_label(m: &TimelineMessage) -> String {
 
 pub fn message_profile_name(m: &TimelineMessage) -> String {
     m.profile_name().map(isolated).unwrap_or_default()
+}
+
+pub fn reply_profile_name(reply: &ReplyInfo) -> String {
+    reply.profile.as_deref().map(isolated).unwrap_or_default()
 }
 
 pub fn message_initials(m: &TimelineMessage) -> String {

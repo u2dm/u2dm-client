@@ -75,6 +75,7 @@ pub enum ArrivedFrom {
 #[derive(Clone)]
 pub struct Arrived {
     pub sender: Option<NamedUser>,
+    pub profile: Option<String>,
     pub kind: MessagePreviewKind,
     pub body: RichText,
     pub service: Option<ServiceEvent>,
@@ -91,6 +92,7 @@ impl Arrived {
     ) -> Self {
         Self {
             sender,
+            profile: None,
             kind,
             body,
             service: None,
@@ -102,6 +104,7 @@ impl Arrived {
     pub fn yours_now(kind: MessagePreviewKind, body: RichText) -> Self {
         Self {
             sender: None,
+            profile: None,
             kind,
             body,
             service: None,
@@ -296,6 +299,7 @@ fn arrived_when_marked(mut room: Room, arrivals: &HashMap<String, Arrived>) -> R
         room.mentions.counted += u64::from(highlight);
     }
     room.last_message_sender.clone_from(&arrived.sender);
+    room.last_message_profile.clone_from(&arrived.profile);
     room.last_message_kind = arrived.kind;
     room.last_message_body = arrived.body.clone();
     room.last_message_service.clone_from(&arrived.service);

@@ -8,12 +8,15 @@ use tokio::task::JoinSet;
 
 use super::enrichment::{
     MEMBER_BATCHES, enrich_message, fetches_unasked, spawn_emoji_downloads, spawn_member_fetch,
-    spawn_reveals, spawn_thumbnail_fetch,
+    spawn_quoted_profile_lookups, spawn_reveals, spawn_thumbnail_fetch,
 };
 use super::{bundled, reconverted_row, refresh_row};
 use crate::adapters::matrix::media::ThumbnailRequest;
+use crate::adapters::matrix::message_profile::StoredProfile;
 use crate::adapters::matrix::timeline::TimelineContext;
-use crate::adapters::matrix::timeline::convert::{event_media, involves, reacted_with};
+use crate::adapters::matrix::timeline::convert::{
+    event_media, involves, quotes_any_of, reacted_with,
+};
 use crate::adapters::matrix::timeline::diff::stamp_read_marks;
 use crate::adapters::matrix::timeline::emoji_files::Settled;
 use crate::adapters::matrix::timeline::filter::TimelineItems;
@@ -25,10 +28,13 @@ const SETTLED_IMAGES: usize = 8;
 
 const REVEALED_ROWS: usize = 4;
 
+const QUOTED_PROFILES: usize = 8;
+
 pub(super) enum Fetched {
     Members(Batch),
     Image(Settled),
     Revealed(OwnedEventId),
+    QuotedProfile(OwnedEventId, StoredProfile),
 }
 
 pub(super) struct RowFetches {
@@ -38,6 +44,8 @@ pub(super) struct RowFetches {
     images_rx: mpsc::Receiver<Settled>,
     revealed_tx: mpsc::Sender<OwnedEventId>,
     revealed_rx: mpsc::Receiver<OwnedEventId>,
+    quoted_tx: mpsc::Sender<(OwnedEventId, StoredProfile)>,
+    quoted_rx: mpsc::Receiver<(OwnedEventId, StoredProfile)>,
 }
 
 impl RowFetches {
@@ -45,6 +53,7 @@ impl RowFetches {
         let (members_tx, members_rx) = mpsc::channel(MEMBER_BATCHES);
         let (images_tx, images_rx) = mpsc::channel(SETTLED_IMAGES);
         let (revealed_tx, revealed_rx) = mpsc::channel(REVEALED_ROWS);
+        let (quoted_tx, quoted_rx) = mpsc::channel(QUOTED_PROFILES);
         Self {
             members_tx,
             members_rx,
@@ -52,6 +61,8 @@ impl RowFetches {
             images_rx,
             revealed_tx,
             revealed_rx,
+            quoted_tx,
+            quoted_rx,
         }
     }
 
@@ -64,6 +75,7 @@ impl RowFetches {
         spawn_member_fetch(ctx, timeline.room(), side_tasks, &self.members_tx);
         spawn_emoji_downloads(ctx, side_tasks, &self.images_tx);
         spawn_reveals(ctx, timeline, side_tasks, &self.revealed_tx);
+        spawn_quoted_profile_lookups(ctx, timeline.room(), side_tasks, &self.quoted_tx);
     }
 
     pub(super) async fn next(&mut self) -> Option<Fetched> {
@@ -71,6 +83,9 @@ impl RowFetches {
             Some(batch) = self.members_rx.recv() => Some(Fetched::Members(batch)),
             Some(settled) = self.images_rx.recv() => Some(Fetched::Image(settled)),
             Some(event_id) = self.revealed_rx.recv() => Some(Fetched::Revealed(event_id)),
+            Some((event_id, stored)) = self.quoted_rx.recv() => {
+                Some(Fetched::QuotedProfile(event_id, stored))
+            }
             else => None,
         }
     }
@@ -85,7 +100,26 @@ pub(super) fn fetched_patch(
         Fetched::Members(batch) => member_patch(items, &ctx.members.record(batch), ctx),
         Fetched::Image(settled) => image_patch(items, settled, ctx),
         Fetched::Revealed(event_id) => revealed_patch(items, &event_id, ctx),
+        Fetched::QuotedProfile(event_id, stored) => {
+            quoted_profile_patch(items, &event_id, stored, ctx)
+        }
     }
+}
+
+fn quoted_profile_patch(
+    items: &mut TimelineItems,
+    event_id: &EventId,
+    stored: StoredProfile,
+    ctx: &TimelineContext<'_>,
+) -> Option<TimelinePatch> {
+    ctx.quotes.learn_stored(event_id, stored);
+    let learnt = ctx.quotes.take_learnt_profiles();
+    if learnt.is_empty() {
+        return None;
+    }
+    bundled(reconvert_rows(items, ctx, |item, _| {
+        quotes_any_of(item, &learnt, ctx)
+    }))
 }
 
 fn member_patch(

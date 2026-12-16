@@ -46,6 +46,7 @@ pub struct RoomDto {
     pub hint: bool,
     pub muted: bool,
     pub last_message_sender: SharedString,
+    pub last_message_profile: SharedString,
     pub last_message_kind: MessagePreviewKind,
     pub last_message_body: SharedString,
     pub last_message_service_kind: ServiceKind,
@@ -123,6 +124,12 @@ pub fn room_to_dto(r: &Room, media: &dyn MediaCache) -> RoomDto {
             .last_message_sender
             .as_ref()
             .map(|sender| SharedString::from(sender.shown()))
+            .unwrap_or_default(),
+        last_message_profile: r
+            .last_message_profile
+            .as_deref()
+            .map(isolated)
+            .map(SharedString::from)
             .unwrap_or_default(),
         last_message_kind: r.last_message_kind,
         last_message_body: preview_line(&r.last_message_body),
@@ -285,6 +292,7 @@ fn bare_row_dto(id: &str, kind: RoomRowKind) -> RoomDto {
         hint: false,
         muted: false,
         last_message_sender: SharedString::new(),
+        last_message_profile: SharedString::new(),
         last_message_kind: MessagePreviewKind::None,
         last_message_body: SharedString::new(),
         last_message_service_kind: ServiceKind::None,

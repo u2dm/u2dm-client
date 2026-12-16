@@ -738,9 +738,12 @@ impl UiBackend for CompiledBackend {
     fn notification_text(window: &AppWindow, words: &NoticeWords<'_>) -> SharedString {
         let text = window.global::<NotificationText>();
         match *words {
-            NoticeWords::Message { kind, body, sender } => {
-                text.invoke_message(kind.slint(), body.into(), sender.into())
-            }
+            NoticeWords::Message {
+                kind,
+                body,
+                sender,
+                profile,
+            } => text.invoke_message(kind.slint(), body.into(), sender.into(), profile.into()),
             NoticeWords::HiddenMessage => text.invoke_hidden_message(),
             NoticeWords::Service {
                 kind,

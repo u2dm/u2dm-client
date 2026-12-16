@@ -22,6 +22,7 @@ use tokio::sync::mpsc;
 use super::PRE_QUEUE_LOOKUP_WAIT;
 use super::convert::content_preview;
 use super::event_filter::timeline_builder;
+use crate::adapters::matrix::message_profile::profile_of_event;
 use crate::adapters::matrix::permissions::message_permissions;
 use crate::adapters::matrix::requests::{absent_as_none, in_time};
 use crate::adapters::matrix::session::ClientHandle;
@@ -276,7 +277,8 @@ fn pinned_messages(items: &Vector<Arc<TimelineItem>>) -> Vec<PinnedMessage> {
 
 fn pinned_message(item: &TimelineItem) -> Option<PinnedMessage> {
     let event = item.as_event()?;
-    let (kind, body) = content_preview(event.content());
+    let profile = event.latest_json().and_then(profile_of_event);
+    let (kind, body) = content_preview(event.content(), profile.as_ref());
     if matches!(kind, MessagePreviewKind::None | MessagePreviewKind::Deleted) {
         return None;
     }

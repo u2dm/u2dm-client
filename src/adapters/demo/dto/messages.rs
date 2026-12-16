@@ -478,6 +478,7 @@ impl MessageDto {
             reply: self.reply.as_ref().map(|reply| ReplyInfo {
                 event_id: reply.event_id.clone(),
                 sender: named_only(&reply.sender),
+                profile: None,
                 kind: reply.kind.to_kind(),
                 body: RichText::plain(reply.body.clone()),
             }),

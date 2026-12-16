@@ -4,12 +4,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
-use super::data;
+use super::{data, profiles};
 use crate::adapters::notifier;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{
     DecryptionFailure, MessageBody, MessagePreviewKind, RichText, ServiceEvent,
 };
+use crate::domain::message_profile::MessageProfile;
 use crate::domain::push::{NoticeButton, NoticeContent, PushTweaks};
 use crate::domain::room::RoomId;
 use crate::ports::notifier::{
@@ -43,6 +44,11 @@ pub const CATALOG: Scenarios = Scenarios {
             value: "spoiler",
             effect: "a message in !design:demo.local hides its ending under a spoiler",
             note: "the notification shows the cover label, never the hidden words",
+        },
+        Flag {
+            value: "profile",
+            effect: "the Discord bridge speaks in !rust:demo.local as Mira, a per-message profile (MSC4144) whose fallback the notification and the room's preview leave out",
+            note: "the notification reads \"Mira via Discord Bridge: ...\"",
         },
         Flag {
             value: "undecryptable",
@@ -81,7 +87,7 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "all",
-            effect: "every arrival except burst and call, then read-elsewhere and invite",
+            effect: "every arrival except burst, call and profile, then read-elsewhere and invite",
             note: "",
         },
     ],
@@ -129,6 +135,7 @@ pub struct Scenario {
     pub dm: bool,
     pub mention: bool,
     pub spoiler: bool,
+    pub profile: bool,
     pub undecryptable: bool,
     pub muted: bool,
     pub burst: bool,
@@ -149,6 +156,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "dm" => scenario.dm = true,
         "mention" => scenario.mention = true,
         "spoiler" => scenario.spoiler = true,
+        "profile" => scenario.profile = true,
         "undecryptable" => scenario.undecryptable = true,
         "muted" => scenario.muted = true,
         "burst" => scenario.burst = true,
@@ -173,6 +181,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
 pub struct Arrival {
     pub room_id: RoomId,
     pub sender: Option<NamedUser>,
+    pub profile: Option<MessageProfile>,
     pub body: MessageBody,
     pub kind: MessagePreviewKind,
     pub tweaks: PushTweaks,
@@ -192,6 +201,7 @@ impl Arrival {
         Self {
             room_id: RoomId::new(room_id),
             sender: None,
+            profile: None,
             kind: body.preview_kind(),
             body,
             tweaks,
@@ -216,8 +226,21 @@ impl Arrival {
         }
     }
 
+    fn bridged() -> Self {
+        let (profile, body) = profiles::notified();
+        Self {
+            sender: Some(profiles::bridge()),
+            profile: Some(profile),
+            ..Self::of(GROUP_ROOM, body, PushTweaks::default())
+        }
+    }
+
     pub fn preview(&self) -> RichText {
         data::body_preview(&self.body)
+    }
+
+    pub fn profile_name(&self) -> Option<String> {
+        self.profile.as_ref()?.name.clone()
     }
 
     pub fn service(&self) -> Option<&ServiceEvent> {
@@ -239,6 +262,7 @@ impl Arrival {
             },
             None => NoticeContent::Message {
                 sender: shown_sender,
+                profile: self.profile_name(),
                 kind: self.kind,
                 body: self.preview(),
             },
@@ -329,6 +353,9 @@ fn arrivals(demo: Scenario) -> Vec<Arrival> {
     }
     if demo.spoiler {
         arrivals.push(spoiler());
+    }
+    if demo.profile {
+        arrivals.push(Arrival::bridged());
     }
     if demo.undecryptable {
         arrivals.push(Arrival::of(

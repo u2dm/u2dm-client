@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use matrix_sdk::ruma::OwnedEventId;
+use matrix_sdk::ruma::events::relation::RelationType;
 use matrix_sdk::{Client, Room};
 use matrix_sdk_ui::timeline::{EventTimelineItem, Timeline, TimelineItem};
 use tokio::sync::{Semaphore, mpsc};
@@ -9,6 +10,7 @@ use tokio::task::JoinSet;
 use tracing::Instrument;
 
 use crate::adapters::matrix::media::{AvatarRequest, MediaService, ThumbnailRequest};
+use crate::adapters::matrix::message_profile::{StoredProfile, profile_of_versions};
 use crate::adapters::matrix::profile::PronounCache;
 use crate::adapters::matrix::timeline::convert::{encrypted_avatar_source, event_media};
 use crate::adapters::matrix::timeline::emoji_files::{Settled, download_emoji_files};
@@ -290,6 +292,38 @@ pub(super) fn spawn_emoji_downloads(
         download_emoji_files(&client, &media, wanted, &settled).await;
     };
     side_tasks.spawn(download.in_current_span());
+}
+
+pub(super) fn spawn_quoted_profile_lookups(
+    ctx: &TimelineContext<'_>,
+    room: &Room,
+    side_tasks: &mut JoinSet<()>,
+    stored: &mpsc::Sender<(OwnedEventId, StoredProfile)>,
+) {
+    let wanted = ctx.quotes.take_wanted_profiles();
+    if wanted.is_empty() {
+        return;
+    }
+    let room = room.clone();
+    let stored = stored.clone();
+    let look_up = async move {
+        let Ok((cache, _drop_handles)) = room.event_cache().await else {
+            return;
+        };
+        for event_id in wanted {
+            let found = cache
+                .find_event_with_relations(&event_id, Some(vec![RelationType::Replacement]))
+                .await;
+            let Ok(Some((original, edits))) = found else {
+                continue;
+            };
+            let profile = profile_of_versions(&original, &edits);
+            if stored.send((event_id, profile)).await.is_err() {
+                return;
+            }
+        }
+    };
+    side_tasks.spawn(look_up.in_current_span());
 }
 
 pub(super) fn spawn_reveals(

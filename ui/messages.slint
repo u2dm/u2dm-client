@@ -880,11 +880,12 @@ export global NotificationText {
         return @tr("Incoming call from {}", caller);
     }
 
-    public pure function message(kind: PreviewKind, body: string, sender: string) -> string {
-        if sender == "" {
+    public pure function message(kind: PreviewKind, body: string, sender: string, profile: string) -> string {
+        let who = AuthorWords.named(sender, profile);
+        if who == "" {
             return MessagePreview.label(kind, body);
         }
-        return @tr("{}: {}", sender, MessagePreview.label(kind, body));
+        return @tr("{}: {}", who, MessagePreview.label(kind, body));
     }
 
     public pure function hidden-message() -> string {

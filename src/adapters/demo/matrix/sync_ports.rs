@@ -15,6 +15,7 @@ use crate::adapters::demo::{
     timeline,
 };
 use crate::domain::member_name::NamedUser;
+use crate::domain::message::TimelineMessage;
 use crate::domain::push::{NoticeContent, PushNotice};
 use crate::domain::room::RoomId;
 use crate::domain::sync::{SyncEvent, SyncOutcome, SyncSupport};
@@ -201,18 +202,21 @@ impl DemoAuthed {
             .clone()
             .or_else(|| data::newest_other_sender(&arrival.room_id))
             .unwrap_or_else(|| NamedUser::unnamed(room.id.to_string()));
-        let message = data::arrived_message(
-            self.sent.fetch_add(1, Ordering::Relaxed),
-            &sender,
-            arrival.body.clone(),
-        );
+        let message = TimelineMessage {
+            profile: arrival.profile.clone(),
+            ..data::arrived_message(
+                self.sent.fetch_add(1, Ordering::Relaxed),
+                &sender,
+                arrival.body.clone(),
+            )
+        };
         if let Ok(mut arrived) = self.arrived.lock() {
             arrived
                 .entry(arrival.room_id.clone())
                 .or_default()
                 .push(message);
         }
-        let shown_sender = (!room.is_direct).then(|| sender.clone());
+        let shown_sender = (!room.is_direct || arrival.profile.is_some()).then(|| sender.clone());
         if arrival.notifies {
             tracing::debug!(room_id = %arrival.room_id, "demo: push rules notify an arrival");
             let notice = PushNotice {
@@ -229,6 +233,7 @@ impl DemoAuthed {
         sleep(notifications::ROOM_ECHO_LAG).await;
         let arrived = data::Arrived {
             service: arrival.service().cloned(),
+            profile: arrival.profile_name(),
             ..data::Arrived::now(
                 shown_sender,
                 arrival.kind,
