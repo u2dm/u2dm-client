@@ -45,6 +45,14 @@ pub fn recorded(records: &[Record], kind: &str, detail: &str) -> bool {
         .any(|record| record.kind == kind && record.detail.as_deref() == Some(detail))
 }
 
+pub fn since<'a>(records: &'a [Record], kind: &str, detail: &str) -> &'a [Record] {
+    records
+        .iter()
+        .rposition(|record| record.kind == kind && record.detail.as_deref() == Some(detail))
+        .and_then(|found| records.get(found..))
+        .unwrap_or_default()
+}
+
 pub fn plain(name: &str) -> String {
     name.chars().filter(|c| !ISOLATES.contains(c)).collect()
 }

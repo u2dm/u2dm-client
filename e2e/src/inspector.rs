@@ -11,6 +11,7 @@ use crate::element::{Element, Handle, WireElement};
 use crate::probe;
 
 const BODY_LIMIT: u64 = 256 * 1024 * 1024;
+const DEFAULT_ACTION: &str = "Default_";
 
 pub(crate) struct Inspector {
     http: Agent,
@@ -167,6 +168,14 @@ impl Inspector {
     pub(crate) fn click(&self, element: &Handle) -> Result<(), String> {
         self.call("click_element", &json!({ "elementHandle": element }))
             .map(drop)
+    }
+
+    pub(crate) fn activate(&self, element: &Handle) -> Result<(), String> {
+        self.call(
+            "invoke_accessibility_action",
+            &json!({ "elementHandle": element, "action": DEFAULT_ACTION }),
+        )
+        .map(drop)
     }
 
     pub(crate) fn set_value(&self, element: &Handle, value: &str) -> Result<(), String> {

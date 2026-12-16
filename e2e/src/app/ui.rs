@@ -12,6 +12,8 @@ use crate::volatile::TEXT;
 
 const WINDOW_WAIT: Duration = Duration::from_secs(10);
 const SCROLL_PROBE: &str = "TimelineContent::probe-scroll";
+const COMPOSER: &str = "ComposerField";
+const FOCUS_RING: &str = "FocusRing";
 const WINDOW_POLL: Duration = Duration::from_millis(100);
 
 impl App {
@@ -48,6 +50,18 @@ impl App {
         self.inspector
             .click(&element.handle)
             .map_err(|e| self.failure(e))
+    }
+
+    pub fn activate(&self, element: &Element) -> Outcome {
+        self.inspector
+            .activate(&element.handle)
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn focus_composer(&self) -> Outcome {
+        let field = self.element(COMPOSER)?;
+        self.click_element(&field)?;
+        self.until_shown(FOCUS_RING).map(drop)
     }
 
     pub fn set_text(&self, label: &str, text: &str) -> Outcome {

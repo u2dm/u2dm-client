@@ -19,9 +19,7 @@ fn below_the_compact_breakpoint_a_room_fills_the_window_and_back_shows_the_list(
         .then_some(())
     })?;
     assert!(!app.elements("Sidebar")?.iter().any(Element::shown));
-    let composer = app.element("ComposerField")?;
-    app.click_element(&composer)?;
-    app.until_shown("FocusRing")?;
+    app.focus_composer()?;
     app.golden("room")?;
 
     app.click(BACK_TO_THE_ROOM_LIST)?;

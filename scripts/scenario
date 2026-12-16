@@ -37,20 +37,6 @@ scenario_env() {
     user-ignore)     echo 'U2DM_DEMO_USER_INFO=slow' ;;
     user-moderation) echo 'U2DM_DEMO_USER_INFO=admin,slow' ;;
     user-moderation-failures) echo 'U2DM_DEMO_USER_INFO=admin,kick-fails' ;;
-    user-tags)       echo 'U2DM_DEMO_RICHTEXT=links,bare' ;;
-    custom-emoji)    echo 'U2DM_DEMO_RICHTEXT=emoji U2DM_DEMO_WINDOW=900x1400' ;;
-    spoilers)        echo 'U2DM_DEMO_RICHTEXT=spoilers U2DM_DEMO_WINDOW=900x1400' ;;
-    message-types)   echo 'U2DM_DEMO_MSGTYPES=all U2DM_DEMO_WINDOW=900x1400' ;;
-    message-profiles) echo 'U2DM_DEMO_PROFILES=all U2DM_DEMO_NOTIFY=profile U2DM_DEMO_WINDOW=900x1400' ;;
-    message-link)    echo 'U2DM_DEMO_MESSAGE_MENU=slow' ;;
-    message-source)  echo 'U2DM_DEMO_MESSAGE_MENU=slow' ;;
-    message-pins)    echo 'U2DM_DEMO_MESSAGE_MENU=slow U2DM_DEMO_PINNED=slow' ;;
-    message-pin-failures) echo 'U2DM_DEMO_MESSAGE_MENU=pin-fails' ;;
-    message-delete)  echo 'U2DM_DEMO_MESSAGE_MENU=slow U2DM_DEMO_PINNED=slow' ;;
-    message-delete-failures) echo 'U2DM_DEMO_MESSAGE_MENU=delete-fails,member' ;;
-    read-only-room)  echo 'U2DM_DEMO_POWERS=read-only U2DM_DEMO_WINDOW=900x760' ;;
-    announcement-room) echo 'U2DM_DEMO_POWERS=reactions-only U2DM_DEMO_WINDOW=900x760' ;;
-    powers-revoked)  echo 'U2DM_DEMO_POWERS=revoked U2DM_DEMO_WINDOW=900x760' ;;
     room-search)     echo 'U2DM_DEMO_WINDOW=900x760' ;;
     room-search-open) echo 'U2DM_DEMO_WINDOW=900x760' ;;
     subspace-tabs)   echo 'U2DM_DEMO_WINDOW=900x760' ;;
@@ -63,7 +49,6 @@ scenario_env() {
     settings-search) echo 'U2DM_DEMO_WINDOW=900x760' ;;
     settings-messages) echo 'U2DM_DEMO_WINDOW=900x760' ;;
     settings-profiles) echo 'U2DM_DEMO_PROFILES=saved U2DM_DEMO_WINDOW=900x760' ;;
-    send-as)         echo 'U2DM_DEMO_PROFILES=saved U2DM_DEMO_WINDOW=900x760' ;;
     settings-presence) echo 'U2DM_DEMO_PRESENCE=partners,status U2DM_DEMO_WINDOW=900x760' ;;
     settings-notifications) echo 'U2DM_DEMO_NOTIFY=group,dm,mention U2DM_DEMO_WINDOW=900x760' ;;
     settings-calls) echo 'U2DM_DEMO_CALLS=active,speeches U2DM_DEMO_WINDOW=900x760' ;;
@@ -71,9 +56,6 @@ scenario_env() {
     settings-cache) echo 'U2DM_DEMO_SETTINGS=cache-slow,media-slow U2DM_DEMO_WINDOW=900x760' ;;
     settings-rules) echo 'U2DM_DEMO_SETTINGS=rules-slow,keywords U2DM_DEMO_WINDOW=900x760' ;;
     settings-ignored) echo 'U2DM_DEMO_USER_INFO=ignored,slow U2DM_DEMO_WINDOW=900x760' ;;
-    mentions)        echo 'U2DM_DEMO_ROOM_INFO=slow' ;;
-    room-mention)    echo 'U2DM_DEMO_WINDOW=900x760' ;;
-    display-names)   echo 'U2DM_DEMO_NAMES=all' ;;
     message-shields) echo 'U2DM_DEMO_SHIELDS=all U2DM_DEMO_WINDOW=900x1400' ;;
     identity-alerts) echo 'U2DM_DEMO_IDENTITY=reset,own-reset U2DM_DEMO_WINDOW=900x760' ;;
     identity-held-sends) echo 'U2DM_DEMO_IDENTITY=verified-reset U2DM_DEMO_WINDOW=900x760' ;;
@@ -219,20 +201,6 @@ scenario_steps() {
       echo 'sleep 3'
       echo '{"op":"open_user_info","user_id":"@sarah:matrix.org"}'
       echo 'sleep 3' ;;
-    custom-emoji|spoilers)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2' ;;
-    message-types|message-profiles)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2' ;;
-    user-tags)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"open_link","url":"https://matrix.to/#/@alex:matrix.org"}'
-      echo 'sleep 1'
-      echo '{"op":"close_user_info"}'
-      echo '{"op":"open_link","url":"https://matrix.to/#/%40sarah%3Amatrix.org?via=matrix.org"}'
-      echo 'sleep 2' ;;
     user-info-failures)
       echo '{"op":"select_room","room_id":"!rust:demo.local"}'
       echo 'sleep 1'
@@ -329,62 +297,6 @@ scenario_steps() {
       echo 'sleep 1'
       echo '{"op":"kick_user","user_id":"@kai:matrix.org"}'
       echo 'sleep 1' ;;
-    message-link)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"copy_message_link","event_id":"demo-rust-3"}'
-      echo '{"op":"copy_message_link","event_id":"demo-rust-13"}'
-      echo 'sleep 3' ;;
-    message-source)
-      echo '{"op":"select_room","room_id":"!sarah:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"open_event_source","event_id":"demo-sarah-1"}'
-      echo 'sleep 1' ;;
-    message-pins)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"pin_message","event_id":"demo-rust-24"}'
-      echo 'sleep 3'
-      echo '{"op":"unpin_message","event_id":"demo-rust-3"}'
-      echo 'sleep 3' ;;
-    message-pin-failures)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"pin_message","event_id":"demo-rust-24"}'
-      echo 'sleep 2' ;;
-    message-delete)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"delete_message","event_id":"demo-rust-5"}'
-      echo '{"op":"delete_message","event_id":"demo-rust-5"}'
-      echo 'sleep 3'
-      echo '{"op":"delete_message","event_id":"demo-rust-3"}'
-      echo 'sleep 3' ;;
-    message-delete-failures)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"delete_message","event_id":"demo-rust-5"}'
-      echo 'sleep 3'
-      echo '{"op":"dismiss_toast"}'
-      echo '{"op":"delete_message","event_id":"demo-rust-3"}'
-      echo 'sleep 2' ;;
-    read-only-room)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"toggle_reaction","event_id":"demo-rust-25","key":"🎉"}'
-      echo '{"op":"send_message","body":"sent anyway"}'
-      echo 'sleep 1'
-      echo '{"op":"send_sticker","pack":"cats","shortcode":"ship"}'
-      echo 'sleep 1' ;;
-    announcement-room)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"toggle_reaction","event_id":"demo-rust-25","key":"🎉"}'
-      echo '{"op":"send_message","body":"sent anyway"}'
-      echo 'sleep 1' ;;
-    powers-revoked)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 6' ;;
     room-search)
       echo '{"op":"filter_rooms","query":"design"}'
       echo 'sleep 1' ;;
@@ -1053,11 +965,6 @@ scenario_steps() {
       echo 'sleep 2'
       echo '{"op":"logout"}'
       echo 'sleep 1' ;;
-    display-names)
-      echo '{"op":"select_room","room_id":"!linux:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"suggest_mentions","room_id":"!linux:demo.local","query":"ka","recent":[]}'
-      echo 'sleep 2' ;;
     room-search-open)
       echo '{"op":"filter_rooms","query":"web"}'
       echo 'sleep 1'
@@ -1178,15 +1085,6 @@ scenario_steps() {
       echo 'sleep 1'
       echo '{"op":"set_setting","name":"typing-notices","value":"false"}'
       echo 'sleep 1' ;;
-    send-as)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"send_message","body":"Back on the night desk"}'
-      echo 'sleep 1'
-      echo '{"op":"send_message","body":"ds: Handing over to the day team"}'
-      echo 'sleep 1'
-      echo '{"op":"send_as","profile":"day-shift"}'
-      echo 'sleep 2' ;;
     settings-profiles)
       echo '{"op":"open_settings","page":"profiles"}'
       echo 'sleep 2'
@@ -1249,18 +1147,6 @@ scenario_steps() {
       echo 'sleep 1'
       echo '{"op":"select_space","space_id":"!space-rust:demo.local"}'
       echo 'sleep 1' ;;
-    mentions)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"suggest_mentions","query":"pr"}'
-      echo 'sleep 3'
-      echo '{"op":"suggest_mentions","query":"","recent":["@nadia:matrix.org","@priya:matrix.org"]}'
-      echo 'sleep 1'
-      echo '{"op":"suggest_mentions","query":"ro"}'
-      echo 'sleep 1' ;;
-    room-mention)
-      echo '{"op":"select_room","room_id":"!matrixhq:demo.local"}'
-      echo 'sleep 2' ;;
     logout-left-behind)
       echo 'sleep 2'
       echo '{"op":"logout"}'
@@ -1335,20 +1221,6 @@ scenario_note() {
     user-ignore)     echo 'an admin of !rust is ignored slowly from the sheet; the row turns to Stop ignoring and the timeline replays without their messages' ;;
     user-moderation) echo 'as an admin, a member of !rust is removed, then banned, slowly; the sheet follows to Banned and offers Unban' ;;
     user-moderation-failures) echo 'removing a member fails, so the sheet shows the error inline and keeps offering Remove' ;;
-    message-link)    echo 'two quick message links, slowly: only the second reaches the copy serial' ;;
-    message-source)  echo 'the source of a message in an encrypted DM, decrypted, with its decryption details' ;;
-    message-pins)    echo 'an unpinned message is pinned and a pinned one unpinned, slowly; rows and the bar follow' ;;
-    message-pin-failures) echo 'a pin is refused, so the row stays unpinned and the toast shows' ;;
-    message-delete)  echo 'an own quoted message is deleted twice (one deletion), then a pinned message of someone else' ;;
-    user-tags)       echo 'in !design, tags naming you are bold and tint their bubble (mentions_you), and a matrix.to user link opens the user sheet, yours and then Sarah'"'"'s, instead of the browser' ;;
-    custom-emoji)    echo 'in !design, custom emoji flow among the words at text height, a wide one as wide as its image, and an emote-only body is large (emote_only, body_emoji); a missing one, and an image without data-mx-emoticon, read as their shortcodes' ;;
-    spoilers)        echo 'in !design, every spoiler is a Spoiler chip carrying its reason, and the reply band, the copied text and the composer'"'"'s reply preview read the chips (spoilers, body, preview_body, reply_body); clicking a chip, or activating the row, reveals every spoiler of that message' ;;
-    message-types)   echo 'in !rust, notices in a muted ink, emotes led by "* Sarah Chen", files with their captions under the card, locations with an Open in OpenStreetMap link (none for the Mars crater), and unknown msgtypes as cards with their fallback body (message_type, body, filename, map_link, unsupported_kind)' ;;
-    message-delete-failures) echo 'an own deletion comes back with the toast; a member may not delete someone else'"'"'s message' ;;
-    message-profiles) echo 'in !rust, a bridge bot speaks as Mira (a separate avatar, two bubbles in one run), Sarah Chen (initials), Tomás (an emote led by that name, the bot'"'"'s avatar) and itself with an avatar of its own, then as Noor (an encrypted avatar) and Pavel (an encrypted avatar that never arrives: initials): each name reads "via Discord Bridge" but the avatar-only one, no body keeps its "Name: " fallback; a reply quotes "Mira via Discord Bridge" and yours "Sarah Chen via Discord Bridge" (reply_profile); your two Night shift messages carry the name over your bubble, the third does not; 3 s in, Mira posts again and the sidebar previews "Mira via Discord Bridge: The release notes are up" (profile_name, profile_id, sender_initial, has_avatar, pronouns, body)' ;;
-    read-only-room)  echo 'in !rust, read-only as every room: the composer is its notice, a reaction on Sarah'"'"'s message is refused, a text comes back as Not sent with Discard only, a sticker toasts send-not-allowed (message_permissions, rows[].reactions, unsent, toast)' ;;
-    announcement-room) echo 'in !rust, which lets you only react: the composer is its notice, a reaction on Sarah'"'"'s message lands, a text comes back as Not sent (message_permissions, rows[].reactions, unsent)' ;;
-    powers-revoked)  echo 'in !rust, the room list bars sending 5 s after the room opens: the composer turns into its notice (message_permissions)' ;;
     room-search)     echo 'in All rooms, "design" lists the Design Team room, then the Design space' ;;
     room-search-open) echo '"web" matches only the Web space under Rust (Web Accessibility is too deep to open); opening it selects Rust and its Web subspace' ;;
     settings-ignored) echo 'Marcus is ignored from his sheet, then the Privacy and safety page lists him under Ignored users beside Leo, Vera and @sprinkles:spam.example (settings.ignored.people), names arriving after the IDs; Stop ignoring keeps Leo busy until the homeserver echoes the list without him (the demo logs each change)' ;;
@@ -1359,7 +1231,6 @@ scenario_note() {
     settings-notifications) echo 'with the window unfocused and Hide message text on, each arrival notifies as "New message" (the log: demo: a desktop notification shows); Show notifications off withdraws them all while the rooms stay unread (notifications, directory.attention)' ;;
     settings-presence) echo 'Share your presence off says offline once with your status kept, and on again says online at once (the log: demo: presence reaches the homeserver)' ;;
     settings-messages) echo 'Messages: Ctrl+Enter sends; Privacy and safety: read receipts go private and typing notices stop (settings.values; the demo logs each receipt with its visibility)' ;;
-    send-as)         echo 'in Design Team, which sends as Night shift by default (its "NS" face before the paperclip, the tip "Sending as Night shift"): a message goes out as Night shift, one typed "ds: ..." as Day shift without the trigger, then the room'"'"'s default becomes Day shift and the face follows after its echo (sending_profiles, profile_name)' ;;
     settings-profiles) echo 'Message profiles: Night shift (initials, "ns: ") and Day shift (an avatar, "ds: " and " -day"); Fox is added as the default with two triggers, then Night shift becomes Night owl; each row is busy until its echo 400 ms later (settings.profiles)' ;;
     settings-appearance) echo 'Settings opens on Appearance beside its categories, and Appearance turns the theme dark at once and reduces motion (settings.values, settings.dialog.page and layout; the shot is dark)' ;;
     settings-search) echo 'Settings opens with Search settings atop the sidebar; type into it (MCP or by hand): "dark" lists Theme on Appearance, "keyword" the Keywords section; Down enters the results, Enter opens one with its row tinted, scrolled into view and focused; Escape clears the search, then closes (target/settings-redesign/checks.py search)' ;;
@@ -1369,9 +1240,6 @@ scenario_note() {
     settings-narrow) echo 'At 600 px Settings opens on its list of pages; Notifications shows with a back arrow and follows the homeserver'"'"'s rules while it shows, and back on the list the follow stops (settings.dialog.listing and layout, settings.rules.known)' ;;
     reduced-motion)  echo 'the desktop asks for reduced motion: the log says the UI follows it with reduced=true, and the rail marker, the drawer and every other movement jump while fades run (target/visual-system/motion.sh measures the marker)' ;;
     subspace-tabs)   echo 'Rust lists its sub-spaces as tabs above its rooms (All in Rust, Web, Infra) instead of a second rail; picking Web lists its rooms and names it in the header (directory.space_name, subspace_id, listed_space)' ;;
-    mentions)        echo 'in !design the roster loads slowly, then "pr" suggests Priya, "" puts the recent speakers first, and "ro" offers @room' ;;
-    room-mention)    echo 'in !matrixhq, Vera'"'"'s announcement mentions the room: its @room is bold and its bubble tinted (mentions_you)' ;;
-    display-names)   echo 'in !linux, a second Kai, a right-to-left name, a Kai whose name ends in bidi controls and a nameless member post: every Kai, the sidebar preview and the "ka" suggestions carry user IDs' ;;
     message-shields) echo 'in !design, every shield a decrypted row can carry (photo chip and sticker included), refused messages beside an unexplained one, one undecryptable message per key-missing cause, and your own warned and refused sends; Show message reveals Priya'"'"'s reply and your refused send, each with its warning (shield, shield_reason, decryption_failure)' ;;
     identity-alerts) echo 'your own identity reset shows first; acknowledged, !design shows Jordan'"'"'s reset, and accepting it brings up Nadia'"'"'s (identity_alert)' ;;
     identity-held-sends) echo 'in !sarah a send is refused before the queue while Sarah'"'"'s lost verification stands (unsent holds the body) and her sheet reads no longer verified (identity_alert, unsent)' ;;
@@ -1510,9 +1378,8 @@ names() {
     room-log user-info user-info-failures user-dm user-dm-start user-dm-failures user-sessions \
     user-verify user-verify-new-chat user-verify-failures user-verify-declined user-verify-unverified-session \
     user-ignore user-moderation \
-    user-moderation-failures user-tags custom-emoji spoilers message-types message-profiles message-link message-source message-pins message-pin-failures message-delete \
-    message-delete-failures read-only-room announcement-room powers-revoked \
-    room-search room-search-open subspace-tabs reduced-motion mentions room-mention display-names \
+    user-moderation-failures \
+    room-search room-search-open subspace-tabs reduced-motion \
     message-shields identity-alerts identity-held-sends invites-folded invites invite-failures room-upgrades room-upgrade-failures room-state \
     removals removal-failures leave-space leave-space-failures moderation-reasons \
     room-links room-finder room-link-failures \
@@ -1537,7 +1404,7 @@ names() {
     account-sessions account-keyless-session account-verify-session account-password account-sso \
     account-oauth account-limits \
     account-deactivate \
-    logout-warning send-as settings-appearance settings-messages settings-profiles settings-presence settings-notifications \
+    logout-warning settings-appearance settings-messages settings-profiles settings-presence settings-notifications \
     settings-calls settings-media settings-cache settings-rules settings-ignored settings-narrow \
     settings-reactions settings-timeline settings-about settings-search
 }

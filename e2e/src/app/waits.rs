@@ -95,18 +95,29 @@ impl App {
     }
 
     pub fn until_shown(&self, type_name: &str) -> Result<Vec<Element>, Failure> {
+        self.until_inspected(&format!("a shown {type_name}"), |app| {
+            Ok(shown(app.elements(type_name)?))
+        })
+    }
+
+    pub fn until_labelled(&self, label: &str) -> Result<Vec<Element>, Failure> {
+        self.until_inspected(&format!("something labelled {label:?} shown"), |app| {
+            Ok(shown(app.labelled(label)?))
+        })
+    }
+
+    pub fn until_inspected<T>(
+        &self,
+        what: &str,
+        mut found: impl FnMut(&Self) -> Result<Option<T>, Failure>,
+    ) -> Result<T, Failure> {
         let deadline = Instant::now() + WAIT;
         loop {
-            let shown: Vec<Element> = self
-                .elements(type_name)?
-                .into_iter()
-                .filter(Element::shown)
-                .collect();
-            if !shown.is_empty() {
-                return Ok(shown);
+            if let Some(value) = found(self)? {
+                return Ok(value);
             }
             if Instant::now() > deadline {
-                return Err(self.timed_out(&format!("a shown {type_name}"), WAIT));
+                return Err(self.timed_out(what, WAIT));
             }
             thread::sleep(POLL);
         }
@@ -165,4 +176,9 @@ impl App {
             budget.as_secs()
         ))
     }
+}
+
+fn shown(elements: Vec<Element>) -> Option<Vec<Element>> {
+    let shown: Vec<Element> = elements.into_iter().filter(Element::shown).collect();
+    (!shown.is_empty()).then_some(shown)
 }
