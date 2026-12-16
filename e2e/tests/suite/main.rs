@@ -1,2 +1,13 @@
+mod audio;
+mod images;
+mod pinned;
+mod polls;
+mod reactions;
+mod read_receipts;
+mod readers;
 mod room_info;
 mod room_menu;
+mod room_opening;
+mod stickers;
+mod timeline_focus;
+mod ui_shell;

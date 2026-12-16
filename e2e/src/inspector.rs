@@ -138,6 +138,14 @@ impl Inspector {
         Ok(unique)
     }
 
+    pub(crate) fn by_id(&self, window: &Handle, id: &str) -> Result<Vec<Handle>, String> {
+        let found: Found = self.payload(
+            "find_elements_by_id",
+            &json!({ "windowHandle": window, "elementsId": id }),
+        )?;
+        Ok(found.element_handles)
+    }
+
     pub(crate) fn element(&self, handle: &Handle) -> Result<Option<Element>, String> {
         let wire: WireElement = self.payload(
             "get_element_properties",

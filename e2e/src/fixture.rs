@@ -1,5 +1,5 @@
 pub const RUST: &str = "!rust:demo.local";
-pub const STICKERS: &str = "!stickers:demo.local";
+pub const STICKER_SPAM: &str = "!stickers:demo.local";
 pub const MATRIX_HQ: &str = "!matrixhq:demo.local";
 pub const SARAH_DM: &str = "!sarah:demo.local";
 pub const LINUX: &str = "!linux:demo.local";

@@ -129,10 +129,12 @@ fn without_a_sheet_each_failed_menu_action_says_so_in_a_toast() -> Outcome {
     })?;
     let loud = toast("notify-change-failed")?;
     assert_eq!(loud.toast.detail.as_deref(), Some(TRIP_NAME));
-    assert!(
-        loud.room_menu
-            .is_some_and(|menu| menu.notify == "all-messages" && !menu.notify_busy)
-    );
+    app.until("the menu back on all messages", |view| {
+        view.room_menu
+            .as_ref()
+            .filter(|menu| menu.notify == "all-messages" && !menu.notify_busy)
+            .map(drop)
+    })?;
 
     app.op(Op::LeaveRoom {
         room_id: Some(TRIP.into()),

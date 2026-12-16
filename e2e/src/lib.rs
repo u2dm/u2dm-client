@@ -5,6 +5,7 @@ pub mod failure;
 pub mod fixture;
 pub mod key;
 pub mod lookup;
+pub mod scroll;
 
 mod image;
 mod inspector;

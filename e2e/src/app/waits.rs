@@ -6,8 +6,10 @@ use u2dm_probe::timeline::TimelineDump;
 use u2dm_probe::view::ViewDto;
 
 use crate::app::App;
+use crate::element::Element;
 use crate::failure::Failure;
 use crate::launch;
+use crate::scroll::Scroll;
 
 const WAIT: Duration = Duration::from_secs(20);
 const LONGEST_POLL: Duration = Duration::from_secs(5);
@@ -67,6 +69,44 @@ impl App {
             }
             if Instant::now() > deadline {
                 return Err(self.timed_out(what, WAIT).with(last_error));
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    pub fn until_scroll<T>(
+        &self,
+        what: &str,
+        mut found: impl FnMut(&Scroll) -> Option<T>,
+    ) -> Result<T, Failure> {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let scroll = self.scroll()?;
+            if let Some(value) = found(&scroll) {
+                return Ok(value);
+            }
+            if Instant::now() > deadline {
+                return Err(self
+                    .timed_out(what, WAIT)
+                    .with(format!("the scroller ends at {scroll:?}")));
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    pub fn until_shown(&self, type_name: &str) -> Result<Vec<Element>, Failure> {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let shown: Vec<Element> = self
+                .elements(type_name)?
+                .into_iter()
+                .filter(Element::shown)
+                .collect();
+            if !shown.is_empty() {
+                return Ok(shown);
+            }
+            if Instant::now() > deadline {
+                return Err(self.timed_out(&format!("a shown {type_name}"), WAIT));
             }
             thread::sleep(POLL);
         }

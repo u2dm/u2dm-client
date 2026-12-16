@@ -7,9 +7,11 @@ use crate::app::App;
 use crate::element::{Element, Handle};
 use crate::failure::{Failure, Outcome};
 use crate::inspector::{KeyEvent, WindowProperties};
+use crate::scroll::Scroll;
 use crate::volatile::TEXT;
 
 const WINDOW_WAIT: Duration = Duration::from_secs(10);
+const SCROLL_PROBE: &str = "TimelineContent::probe-scroll";
 const WINDOW_POLL: Duration = Duration::from_millis(100);
 
 impl App {
@@ -85,6 +87,24 @@ impl App {
             self.key(c.encode_utf8(&mut buffer))?;
         }
         Ok(())
+    }
+
+    pub fn scroll(&self) -> Result<Scroll, Failure> {
+        let window = self.main_window()?;
+        let probes = self
+            .inspector
+            .by_id(&window, SCROLL_PROBE)
+            .map_err(|e| self.failure(e))?;
+        let Some(probe) = probes.first() else {
+            return Err(self.failure("the timeline's scroll probe is not shown: is a room open?"));
+        };
+        let description = self
+            .inspector
+            .element(probe)
+            .map_err(|e| self.failure(e))?
+            .and_then(|element| element.description)
+            .ok_or_else(|| self.failure("the scroll probe has no description"))?;
+        Ok(Scroll::parse(&description))
     }
 
     pub fn screenshot(&self) -> Result<Vec<u8>, Failure> {

@@ -10,16 +10,6 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 
 scenario_env() {
   case $1 in
-    unread-anchor)   echo 'U2DM_DEMO_TIMELINE=deep,late-reset' ;;
-    all-unread)      echo 'U2DM_DEMO_TIMELINE=deep,all-unread' ;;
-    unread-unresolved) echo 'U2DM_DEMO_TIMELINE=deep,unread-unresolved' ;;
-    unread-far)      echo 'U2DM_DEMO_TIMELINE=deep,unread-far' ;;
-    reactions-late)  echo 'U2DM_DEMO_TIMELINE=deep U2DM_DEMO_REACTIONS=late,overflow,crowd' ;;
-    sticker-trickle) echo 'U2DM_DEMO_STICKERS=trickle,slow,encrypted' ;;
-    jump-to-reply)   echo 'U2DM_DEMO_TIMELINE=deep,jump-far' ;;
-    pinned-bar)      echo 'U2DM_DEMO_TIMELINE=deep,jump-far U2DM_DEMO_PINNED=slow' ;;
-    media-failures)  echo 'U2DM_DEMO_TIMELINE=deep' ;;
-    compact-layout)  echo 'U2DM_DEMO_WINDOW=700x900 U2DM_DEMO_TIMELINE=deep' ;;
     login-oauth)     echo 'U2DM_DEMO_LOGIN=oauth-ok' ;;
     login-confirm-identity) echo 'U2DM_DEMO_LOGIN=oauth-ok U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
     login-confirm-recovery-key) echo 'U2DM_DEMO_LOGIN=oauth-ok U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
@@ -31,12 +21,7 @@ scenario_env() {
     verify-self)     echo 'U2DM_DEMO_VERIFY=self' ;;
     verify-refused)  echo 'U2DM_DEMO_VERIFY=other U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
     verify-session-only) echo 'U2DM_DEMO_VERIFY=session-only U2DM_DEMO_WINDOW=900x760' ;;
-    audio-track)     echo 'U2DM_DEMO_AUDIO=silent,slow' ;;
-    voice-notes)     echo 'U2DM_DEMO_AUDIO=silent' ;;
-    delivery-marks)  echo 'U2DM_DEMO_RECEIPTS=late,crowd,seen' ;;
     space-index)     echo 'U2DM_DEMO_SPACE_INDEX=slow' ;;
-    polls)           echo 'U2DM_DEMO_TIMELINE=deep U2DM_DEMO_POLLS=late,live,ended' ;;
-    poll-edits)      echo 'U2DM_DEMO_POLLS=late,revoked' ;;
     room-log)        echo 'U2DM_DEMO_ROOM_INFO=slow' ;;
     user-info)       echo 'U2DM_DEMO_USER_INFO=slow,verified' ;;
     user-info-failures) echo 'U2DM_DEMO_USER_INFO=profile-fails' ;;
@@ -66,7 +51,6 @@ scenario_env() {
     read-only-room)  echo 'U2DM_DEMO_POWERS=read-only U2DM_DEMO_WINDOW=900x760' ;;
     announcement-room) echo 'U2DM_DEMO_POWERS=reactions-only U2DM_DEMO_WINDOW=900x760' ;;
     powers-revoked)  echo 'U2DM_DEMO_POWERS=revoked U2DM_DEMO_WINDOW=900x760' ;;
-    readers)         echo 'U2DM_DEMO_RECEIPTS=late,throng U2DM_DEMO_ROOM_INFO=slow' ;;
     room-search)     echo 'U2DM_DEMO_WINDOW=900x760' ;;
     room-search-open) echo 'U2DM_DEMO_WINDOW=900x760' ;;
     subspace-tabs)   echo 'U2DM_DEMO_WINDOW=900x760' ;;
@@ -211,40 +195,6 @@ scenario_env() {
 
 scenario_steps() {
   case $1 in
-    unread-anchor|reactions-late|jump-to-reply|compact-layout|all-unread|unread-unresolved|unread-far)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}' ;;
-    sticker-trickle)
-      echo '{"op":"select_room","room_id":"!stickers:demo.local"}' ;;
-    media-failures)
-      echo '{"op":"select_room","room_id":"!sarah:demo.local"}' ;;
-    pinned-bar)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"open_pinned","event_id":"demo-rust-chart-copy5"}'
-      echo 'sleep 2'
-      echo '{"op":"previous_pinned","event_id":"demo-rust-chart-copy5"}'
-      echo 'sleep 2'
-      echo '{"op":"next_pinned","event_id":"demo-rust-13-copy5"}'
-      echo 'sleep 2'
-      echo '{"op":"previous_pinned","event_id":"demo-rust-chart-copy5"}'
-      echo 'sleep 2'
-      echo '{"op":"previous_pinned","event_id":"demo-rust-13-copy5"}'
-      echo 'sleep 3' ;;
-    audio-track)
-      echo '{"op":"select_room","room_id":"!music:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"play_audio","event_id":"demo-music-interlude"}'
-      echo 'sleep 4'
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}' ;;
-    voice-notes)
-      echo '{"op":"select_room","room_id":"!nina:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"play_audio","event_id":"demo-nina-voice-1"}'
-      echo 'sleep 6' ;;
-    delivery-marks)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"send_message","body":"one check, then two"}' ;;
     space-index)
       echo '{"op":"select_space","space_id":"!space-matrix:demo.local"}'
       echo '{"op":"open_space_index"}'
@@ -252,19 +202,6 @@ scenario_steps() {
       echo '{"op":"page_space_index"}'
       echo 'sleep 3'
       echo '{"op":"join_space_child","room_id":"!matrix-dev:demo.local"}'
-      echo 'sleep 4' ;;
-    polls)
-      echo '{"op":"select_room","room_id":"!trip:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"vote_poll","event_id":"demo-trip-poll","answer_id":"train"}'
-      echo 'sleep 1'
-      echo '{"op":"vote_poll","event_id":"demo-trip-snacks","answer_id":"pierogi"}'
-      echo 'sleep 1'
-      echo '{"op":"end_poll","event_id":"demo-trip-snacks"}' ;;
-    poll-edits)
-      echo '{"op":"select_room","room_id":"!book:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"edit_poll","event_id":"demo-book-venue","question":"where do we meet next month","answers":["the café again","the library basement","the park, weather permitting"],"multiple":true}'
       echo 'sleep 4' ;;
     room-log)
       echo '{"op":"select_room","room_id":"!rust:demo.local"}'
@@ -448,16 +385,6 @@ scenario_steps() {
     powers-revoked)
       echo '{"op":"select_room","room_id":"!rust:demo.local"}'
       echo 'sleep 6' ;;
-    readers)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"open_readers","event_id":"demo-rust-15"}'
-      echo 'sleep 3'
-      echo '{"op":"close_readers"}'
-      echo '{"op":"open_readers","event_id":"demo-rust-24"}'
-      echo 'sleep 3'
-      echo '{"op":"page_readers"}'
-      echo 'sleep 3' ;;
     room-search)
       echo '{"op":"filter_rooms","query":"design"}'
       echo 'sleep 1' ;;
@@ -1381,16 +1308,6 @@ scenario_steps() {
 
 scenario_note() {
   case $1 in
-    unread-anchor)   echo 'deep history, a repeated Reset: anchor_index must equal the one first_unread row' ;;
-    all-unread)      echo 'every loaded message unread, so the anchor is the top row' ;;
-    unread-unresolved) echo 'the read position cannot be placed, so opening the room withholds the receipt' ;;
-    unread-far)      echo 'the first unread message is further back than the search goes: the room opens in a detached window at its divider, with no badge count' ;;
-    reactions-late)  echo 'every chip arrives as a Set, with an overflow run and a crowd of reactors' ;;
-    sticker-trickle) echo 'images arrive one batch at a time over a slow catalog, in an encrypted room' ;;
-    jump-to-reply)   echo 'a short live window, so a reply quote must take the focused /context path' ;;
-    pinned-bar)      echo 'three pins arrive late; opening keeps the newest preview, previous/next navigate through focused windows, then previous finishes on pin 1 / 3' ;;
-    media-failures)  echo 'every MediaFailure variant on one timeline' ;;
-    compact-layout)  echo 'below the 720px breakpoint; run with --headless, a compositor clamps the width' ;;
     login-oauth)     echo 'starts logged out on an OAuth flow that succeeds slowly; the new session reads verified at once, so the third step closes by itself' ;;
     login-confirm-identity) echo 'a fresh OAuth login whose session is unverified stops on the third step, Confirm your identity: Use another session, Use your recovery key, Reset your identity and Not now (step=confirm-identity; the shot)' ;;
     login-confirm-recovery-key) echo 'the third step'"'"'s recovery key verifies the session, so the step gives way to the chat under the encryption dialog (step=logged-in, encryption verified, dialog=unlocked)' ;;
@@ -1402,12 +1319,7 @@ scenario_note() {
     verify-self)     echo 'a scripted SAS verification arriving 3s after the chat opens' ;;
     verify-refused)  echo 'another person asks to verify while this session is unverified: declined with no dialog, toast verification-refused-cannot-sign' ;;
     verify-session-only) echo 'a person answers from a session that does not trust their identity: the dialog ends on Only their session was checked (shot.png)' ;;
-    audio-track)     echo 'a track downloads slowly, starts playing, and keeps playing after switching rooms' ;;
-    voice-notes)     echo 'a voice note advances to the next one, whose download then fails' ;;
-    delivery-marks)  echo 'read marks arrive as Sets, a crowd has read the newest, and a sent text turns read live' ;;
     space-index)     echo 'the Matrix space index loads slowly, pages, and joins a room that turns to Open on the sync echo' ;;
-    polls)           echo 'tallies arrive as Sets while members keep voting; an own vote and an own multi-choice change land, then the own poll is ended' ;;
-    poll-edits)      echo 'an own unanswered poll is edited, keeping two answer ids, then the room list bars voting in every poll' ;;
     room-log)        echo 'from !rust, the room logs show what named !rust since launch, and a mark-as-read lands in them live' ;;
     user-info)       echo 'in !rust the user sheet opens on an invited member, someone outside the room named from their global profile, then a verified moderator whose pronouns arrive late' ;;
     user-info-failures) echo 'the first profile read fails, so the sheet opens on its Retry card, and the retry loads it' ;;
@@ -1437,7 +1349,6 @@ scenario_note() {
     read-only-room)  echo 'in !rust, read-only as every room: the composer is its notice, a reaction on Sarah'"'"'s message is refused, a text comes back as Not sent with Discard only, a sticker toasts send-not-allowed (message_permissions, rows[].reactions, unsent, toast)' ;;
     announcement-room) echo 'in !rust, which lets you only react: the composer is its notice, a reaction on Sarah'"'"'s message lands, a text comes back as Not sent (message_permissions, rows[].reactions, unsent)' ;;
     powers-revoked)  echo 'in !rust, the room list bars sending 5 s after the room opens: the composer turns into its notice (message_permissions)' ;;
-    readers)         echo 'in !rust, the 123 readers of an older message load slowly, then the 121 readers of your newest message page in fifty at a time' ;;
     room-search)     echo 'in All rooms, "design" lists the Design Team room, then the Design space' ;;
     room-search-open) echo '"web" matches only the Web space under Rust (Web Accessibility is too deep to open); opening it selects Rust and its Web subspace' ;;
     settings-ignored) echo 'Marcus is ignored from his sheet, then the Privacy and safety page lists him under Ignored users beside Leo, Vera and @sprinkles:spam.example (settings.ignored.people), names arriving after the IDs; Stop ignoring keeps Leo busy until the homeserver echoes the list without him (the demo logs each change)' ;;
@@ -1591,18 +1502,17 @@ check_window() {
 }
 
 names() {
-  printf '%s\n' unread-anchor all-unread unread-unresolved unread-far reactions-late sticker-trickle jump-to-reply \
-    pinned-bar media-failures compact-layout login-oauth login-confirm-identity login-confirm-recovery-key \
+  printf '%s\n' \
+    login-oauth login-confirm-identity login-confirm-recovery-key \
     login-confirm-skip logout-left-behind identity-diverged \
     login-no-sliding-sync sync-unsupported verify-self verify-refused verify-session-only \
-    audio-track voice-notes delivery-marks \
-    space-index polls poll-edits \
+    space-index \
     room-log user-info user-info-failures user-dm user-dm-start user-dm-failures user-sessions \
     user-verify user-verify-new-chat user-verify-failures user-verify-declined user-verify-unverified-session \
     user-ignore user-moderation \
     user-moderation-failures user-tags custom-emoji spoilers message-types message-profiles message-link message-source message-pins message-pin-failures message-delete \
     message-delete-failures read-only-room announcement-room powers-revoked \
-    readers room-search room-search-open subspace-tabs reduced-motion mentions room-mention display-names \
+    room-search room-search-open subspace-tabs reduced-motion mentions room-mention display-names \
     message-shields identity-alerts identity-held-sends invites-folded invites invite-failures room-upgrades room-upgrade-failures room-state \
     removals removal-failures leave-space leave-space-failures moderation-reasons \
     room-links room-finder room-link-failures \

@@ -11,6 +11,7 @@ pub struct Element {
     pub ids: Vec<String>,
     pub label: Option<String>,
     pub role: Option<String>,
+    pub description: Option<String>,
     pub read_only: bool,
     pub x: f64,
     pub y: f64,
@@ -44,6 +45,8 @@ pub(crate) struct WireElement {
     accessible_label: Option<String>,
     #[serde(default)]
     accessible_role: Option<String>,
+    #[serde(default)]
+    accessible_description: Option<String>,
     #[serde(default)]
     accessible_read_only: bool,
     #[serde(default)]
@@ -100,6 +103,7 @@ impl WireElement {
                 .collect(),
             label: self.accessible_label,
             role: self.accessible_role,
+            description: self.accessible_description,
             read_only: self.accessible_read_only,
             x: self.absolute_position.x,
             y: self.absolute_position.y,
