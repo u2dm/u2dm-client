@@ -1,56 +1,11 @@
-use serde::Serialize;
+use u2dm_probe::view::calls::sheet::{CallSheetDto, DeviceTestDto, SheetPreviewDto};
 
-use super::{CallDevicesDto, call_devices};
+use super::call_devices;
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
     CallSheetView, JoinOffer, JoinRefusal, PreviewTrouble, SheetPreview, TestPhase,
 };
 use crate::domain::member_name::NamedUser;
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub(super) struct CallSheetDto {
-    serial: i32,
-    room_id: String,
-    room_name: String,
-    direct: bool,
-    offer: &'static str,
-    refusal: Option<&'static str>,
-    video: bool,
-    people: usize,
-    others: Vec<String>,
-    devices: Option<CallDevicesDto>,
-    microphone: bool,
-    camera: bool,
-    preview: Option<SheetPreviewDto>,
-    tests: bool,
-    test: Option<DeviceTestDto>,
-    leaving: Option<String>,
-    leaving_name: Option<String>,
-    ended: bool,
-}
-
-#[derive(Serialize)]
-struct DeviceTestDto {
-    kind: &'static str,
-    phase: &'static str,
-    level: u8,
-}
-
-#[derive(Serialize)]
-struct SheetPreviewDto {
-    state: &'static str,
-    feed: Option<String>,
-    call: Option<String>,
-    trouble: Option<&'static str>,
-}
-
-#[derive(Serialize)]
-pub(super) struct CallOfferDto {
-    pub(super) room_id: String,
-    pub(super) offer: &'static str,
-    pub(super) refusal: Option<&'static str>,
-}
 
 pub(super) fn call_sheet(sheet: &CallSheetView) -> CallSheetDto {
     CallSheetDto {
@@ -58,8 +13,8 @@ pub(super) fn call_sheet(sheet: &CallSheetView) -> CallSheetDto {
         room_id: sheet.room_id.to_string(),
         room_name: sheet.room_name.clone(),
         direct: sheet.direct,
-        offer: offer_word(sheet.offer),
-        refusal: offer_refusal(sheet.offer),
+        offer: offer_word(sheet.offer).to_owned(),
+        refusal: offer_refusal(sheet.offer).map(str::to_owned),
         video: sheet.video,
         people: sheet.people,
         others: sheet.others.iter().map(NamedUser::shown).collect(),
@@ -69,13 +24,14 @@ pub(super) fn call_sheet(sheet: &CallSheetView) -> CallSheetDto {
         preview: sheet.preview.as_ref().map(sheet_preview),
         tests: sheet.tests.offered(),
         test: sheet.tests.running().map(|test| DeviceTestDto {
-            kind: names::call_device_kind(test.kind),
+            kind: names::call_device_kind(test.kind).to_owned(),
             phase: match test.phase {
                 TestPhase::Starting => "starting",
                 TestPhase::Running => "running",
                 TestPhase::Failed => "failed",
                 TestPhase::Lost => "lost",
-            },
+            }
+            .to_owned(),
             level: test.level,
         }),
         leaving: sheet
@@ -99,10 +55,10 @@ fn sheet_preview(preview: &SheetPreview) -> SheetPreviewDto {
         SheetPreview::Failed(trouble) => ("failed", None, Some(preview_trouble_word(*trouble))),
     };
     SheetPreviewDto {
-        state,
+        state: state.to_owned(),
         feed: preview.feed().map(ToString::to_string),
         call,
-        trouble,
+        trouble: trouble.map(str::to_owned),
     }
 }
 

@@ -9089,6 +9089,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "u2dm-probe",
  "u2dm-ui",
  "unicode-normalization",
  "unicode-segmentation",
@@ -9101,6 +9102,13 @@ dependencies = [
  "xdg",
  "zbus",
  "zbus-secret-service-keyring-store",
+]
+
+[[package]]
+name = "u2dm-probe"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

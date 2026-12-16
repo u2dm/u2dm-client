@@ -10,7 +10,7 @@ keywords = ["matrix", "chat", "slint"]
 categories = ["network-programming"]
 
 [workspace]
-members = ["crates/ui"]
+members = ["crates/ui", "crates/probe"]
 
 [features]
 default = ["video", "compiled", "matrix", "calls", "heif"]
@@ -27,7 +27,7 @@ matrix = [
     "ashpd/background",
     "ashpd/settings",
 ]
-demo = ["dep:axum"]
+demo = ["dep:axum", "dep:u2dm-probe"]
 video = ["dep:alsa", "dep:cpal", "dep:ffmpeg-next"]
 calls = [
     "video",
@@ -153,6 +153,7 @@ tokio = { version = "1.54.1", features = [
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+u2dm-probe = { path = "crates/probe", optional = true }
 u2dm-ui = { path = "crates/ui", default-features = false }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.13.3"

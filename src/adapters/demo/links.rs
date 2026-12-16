@@ -2,9 +2,8 @@ use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
-use tokio::time::sleep;
-
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 
 const ENV_VAR: &str = "U2DM_DEMO_LINKS";
 const SHAPING: &str = "demo mode: shaping room previews from links";

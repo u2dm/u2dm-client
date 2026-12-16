@@ -2,10 +2,12 @@ use std::env;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
+use u2dm_probe::catalog::{Catalog, CatalogEntry, CatalogValue};
+
 use super::{
-    account, attachments, audio, background, calls, create_room, departures, encryption, identity,
-    invite_people, invites, links, login, logout, message_menu, motion, msgtypes, names,
-    notifications, pinned, polls, powers, presence, profiles, reactions, receipts, richtext,
+    account, attachments, audio, background, calls, create_room, departures, encryption, frames,
+    identity, invite_people, invites, links, login, logout, message_menu, motion, msgtypes, names,
+    notifications, pace, pinned, polls, powers, presence, profiles, reactions, receipts, richtext,
     room_info, settings, shields, space_index, stickers, sync, timeline, tray, typing, upgrades,
     user_info, verification, videos,
 };
@@ -69,6 +71,8 @@ pub fn all() -> &'static [&'static Scenarios] {
         &WINDOW,
         &DATA,
         &HANDOFF,
+        &pace::CATALOG,
+        &frames::CATALOG,
     ]
 }
 
@@ -133,7 +137,7 @@ pub fn print() -> ExitCode {
 }
 
 fn write_catalog() -> io::Result<()> {
-    let body = serde_json::to_vec_pretty(&json())
+    let body = serde_json::to_vec_pretty(&wire())
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let mut out = io::stdout().lock();
     out.write_all(&body)?;
@@ -141,23 +145,31 @@ fn write_catalog() -> io::Result<()> {
     out.flush()
 }
 
-pub fn json() -> serde_json::Value {
-    let scenarios: Vec<serde_json::Value> = all()
-        .iter()
-        .map(|scenario| {
-            serde_json::json!({
-                "env": scenario.env,
-                "summary": scenario.summary,
-                "combinable": scenario.combinable,
-                "current": env::var(scenario.env).ok(),
-                "notes": scenario.notes,
-                "values": scenario.flags.iter().map(|flag| serde_json::json!({
-                    "value": flag.value,
-                    "effect": flag.effect,
-                    "note": flag.note,
-                })).collect::<Vec<_>>(),
+pub fn wire() -> Catalog {
+    Catalog {
+        scenarios: all().iter().map(|scenario| entry(scenario)).collect(),
+    }
+}
+
+fn entry(scenario: &Scenarios) -> CatalogEntry {
+    CatalogEntry {
+        env: scenario.env.to_owned(),
+        summary: scenario.summary.to_owned(),
+        combinable: scenario.combinable,
+        current: env::var(scenario.env).ok(),
+        notes: scenario
+            .notes
+            .iter()
+            .map(|note| (*note).to_owned())
+            .collect(),
+        values: scenario
+            .flags
+            .iter()
+            .map(|flag| CatalogValue {
+                value: flag.value.to_owned(),
+                effect: flag.effect.to_owned(),
+                note: flag.note.to_owned(),
             })
-        })
-        .collect();
-    serde_json::json!({ "scenarios": scenarios })
+            .collect(),
+    }
 }

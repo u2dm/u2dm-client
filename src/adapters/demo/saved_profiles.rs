@@ -4,8 +4,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::watch;
-use tokio::time::sleep;
 
+use super::pace::sleep;
 use super::profiles;
 use crate::domain::profile_book::{DefaultProfile, ProfileBook};
 

@@ -5,13 +5,16 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use serde::Serialize;
 use slint::platform::WindowEvent;
-use slint::{ComponentHandle, LogicalSize, Model};
+use slint::{ComponentHandle, LogicalSize, Model, Timer, TimerMode};
 use tokio::sync::oneshot;
+use u2dm_probe::timeline::{
+    AudioDump, MessagePermissionsDump, PinnedDump, PollPermissionsDump, RoomLogDump, RoomMenuDump,
+    TimelineDump, TrayDump, WindowDump,
+};
 
-use self::call::{CallDump, call_view};
-use self::timeline::{TimelineRowDump, timeline_row};
+use self::call::call_view;
+use self::timeline::timeline_row;
 use super::backend::{UiBackend, in_event_loop};
 use super::fields::LogLineFields;
 use super::props::{BoolProp, EnumProp, IntProp, StringProp, UiProps};
@@ -19,113 +22,14 @@ use super::tray::shown_tray;
 use super::{activity, audio, call_window, context_press, touchpad_pinch};
 use crate::ports::tray::{TrayLook, TrayStatus};
 
-#[derive(Serialize)]
-pub struct AudioDump {
-    pub state: &'static str,
-    pub output: &'static str,
-    pub event_id: String,
-    pub room_id: String,
-    pub kind: String,
-    pub sender: String,
-    pub title: String,
-    pub position_ms: i32,
-    pub duration_ms: i32,
-}
-
-#[derive(Serialize)]
-pub struct PinnedDump {
-    pub count: i32,
-    pub index: i32,
-    pub event_id: String,
-    pub kind: String,
-    pub body: String,
-}
-
-#[derive(Serialize)]
-pub struct PollPermissionsDump {
-    pub vote: bool,
-    pub end: bool,
-    pub start: bool,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct MessagePermissionsDump {
-    pub send_messages: bool,
-    pub react: bool,
-    pub send_stickers: bool,
-    pub delete_own: bool,
-    pub delete_others: bool,
-    pub pin: bool,
-}
-
-#[derive(Serialize)]
-pub struct RoomMenuDump {
-    pub key: String,
-    pub room_id: String,
-    pub shown: bool,
-}
-
-#[derive(Serialize)]
-pub struct RoomLogDump {
-    pub visible: bool,
-    pub room_id: String,
-    pub name: String,
-    pub rows: usize,
-    pub dropped: i32,
-    pub lines_landed: i32,
-    pub newest: Vec<String>,
-}
-
-#[derive(Serialize)]
-pub struct WindowDump {
-    pub visible: bool,
-    pub focused: bool,
-    pub active: bool,
-    pub tray: TrayDump,
-}
-
-#[derive(Serialize)]
-pub struct TrayDump {
-    pub shown: bool,
-    pub needs_attention: bool,
-    pub tooltip: String,
-}
-
-impl TrayDump {
-    fn of(look: Option<TrayLook>) -> Self {
-        Self {
-            shown: look.is_some(),
-            needs_attention: look
-                .as_ref()
-                .is_some_and(|look| look.status == TrayStatus::NeedsAttention),
-            tooltip: look.map(|look| look.tooltip).unwrap_or_default(),
-        }
+fn tray_dump(look: Option<TrayLook>) -> TrayDump {
+    TrayDump {
+        shown: look.is_some(),
+        needs_attention: look
+            .as_ref()
+            .is_some_and(|look| look.status == TrayStatus::NeedsAttention),
+        tooltip: look.map(|look| look.tooltip).unwrap_or_default(),
     }
-}
-
-#[derive(Serialize)]
-pub struct TimelineDump {
-    pub window: WindowDump,
-    pub selected_room_id: String,
-    pub selected_room_name: String,
-    pub selected_room_encrypted: bool,
-    pub selected_room_readable_by_anyone: bool,
-    pub poll_permissions: PollPermissionsDump,
-    pub message_permissions: MessagePermissionsDump,
-    pub generation: i32,
-    pub timeline_token: i32,
-    pub prepend_token: i32,
-    pub anchor_index: i32,
-    pub focus_event_id: String,
-    pub unseen_mentions: i32,
-    pub pinned: PinnedDump,
-    pub rows: Vec<TimelineRowDump>,
-    pub audio: AudioDump,
-    pub room_menu: RoomMenuDump,
-    pub room_log: RoomLogDump,
-    pub call: CallDump,
-    pub title: String,
 }
 
 type Requester = Box<dyn Fn(oneshot::Sender<TimelineDump>) + Send + Sync>;
@@ -176,6 +80,30 @@ pub fn request() -> Option<oneshot::Receiver<TimelineDump>> {
     Some(rx)
 }
 
+thread_local! {
+    static PAINTER: Timer = Timer::default();
+}
+
+pub fn paint_every<B: UiBackend>(window: &B::Window, period: Duration) {
+    let main = window.as_weak();
+    PAINTER.with(|painter| {
+        painter.start(TimerMode::Repeated, period, move || {
+            if let Some(main) = main.upgrade() {
+                paint_if_shown(main.window());
+            }
+            if let Some(call) = B::call_window() {
+                paint_if_shown(call.window());
+            }
+        });
+    });
+}
+
+fn paint_if_shown(window: &slint::Window) {
+    if window.is_visible() {
+        drop(window.take_snapshot());
+    }
+}
+
 pub fn install_probe<B: UiBackend>(window: &B::Window) {
     install(Box::new(in_event_loop::<B, oneshot::Sender<TimelineDump>>(
         window,
@@ -222,7 +150,7 @@ fn collect<B: UiBackend>(window: &B::Window) -> TimelineDump {
             visible: window.window().is_visible(),
             focused: window.get_bool(BoolProp::WindowFocused),
             active: window.get_bool(BoolProp::WindowActive),
-            tray: TrayDump::of(shown_tray()),
+            tray: tray_dump(shown_tray()),
         },
         selected_room_id: window.get_string(StringProp::SelectedRoomId).to_string(),
         selected_room_name: window.get_string(StringProp::SelectedRoomName).to_string(),
@@ -318,11 +246,11 @@ fn audio_view(window: &impl UiProps) -> AudioDump {
         (true, false, false) => "paused",
     };
     AudioDump {
-        state,
+        state: state.to_owned(),
         output: if window.get_bool(BoolProp::AudioSilent) {
-            "silent"
+            "silent".to_owned()
         } else {
-            "device"
+            "device".to_owned()
         },
         event_id: window.get_string(StringProp::AudioEventId).to_string(),
         room_id: window.get_string(StringProp::AudioRoomId).to_string(),

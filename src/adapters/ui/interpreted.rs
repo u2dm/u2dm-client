@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+#[cfg(feature = "demo")]
+use std::time::Duration;
 
 use names::{callback, focus_keeper, notification_text, shortcuts, window_props};
 use slint::ModelRc;
@@ -384,6 +386,11 @@ impl SlintUiAdapter {
     #[cfg(feature = "demo")]
     pub fn prefer_silent_audio() {
         audio::prefer_silent();
+    }
+
+    #[cfg(feature = "demo")]
+    pub fn paint_every(&self, period: Duration) {
+        dump::paint_every::<InterpretedBackend>(&self.instance, period);
     }
 
     #[cfg(feature = "demo")]

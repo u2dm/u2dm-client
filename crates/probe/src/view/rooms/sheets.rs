@@ -1,0 +1,185 @@
+use serde::{Deserialize, Serialize};
+
+use crate::view::MessageDto;
+use crate::view::rooms::{InviteDto, RemovalDto};
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct CreateRoomDto {
+    pub status: String,
+    pub kind: String,
+    pub parent: Option<String>,
+    pub server: String,
+    pub error: MessageDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct InvitePeopleDto {
+    pub open: bool,
+    pub room_id: Option<String>,
+    pub room_name: Option<String>,
+    pub is_space: bool,
+    pub search: String,
+    pub limited: bool,
+    pub sending: bool,
+    pub error: MessageDto,
+    pub avatars_ready: usize,
+    pub results: Vec<InviteeDto>,
+    pub picked: Vec<InviteeDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct InviteeDto {
+    pub user_id: String,
+    pub shown: String,
+    pub has_avatar_mxc: bool,
+    pub membership: String,
+    pub state: String,
+    pub failure: Option<MessageDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct UpgradeDto {
+    pub room_id: Option<String>,
+    pub successor: String,
+    pub successor_id: Option<String>,
+    pub predecessor: String,
+    pub predecessor_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RoomLogDto {
+    pub room_id: String,
+    pub name: String,
+    pub lines: usize,
+    pub dropped: u64,
+    pub lines_landed: i32,
+    pub newest: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct RoomMenuDto {
+    pub room_id: String,
+    pub name: String,
+    pub is_space: bool,
+    pub unread: bool,
+    pub notify: String,
+    pub notify_busy: bool,
+    pub leaving: bool,
+    pub may_invite: bool,
+    pub may_add_children: bool,
+    pub has_call: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RoomPreviewDto {
+    pub status: String,
+    pub address: Option<String>,
+    pub entry: bool,
+    pub access: String,
+    pub room: Option<PreviewedRoomDto>,
+    pub opens_event: bool,
+    pub error: MessageDto,
+    pub avatars_ready: usize,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PreviewedRoomDto {
+    pub room_id: String,
+    pub name: String,
+    pub alias: Option<String>,
+    pub topic: Option<String>,
+    pub members: u64,
+    pub is_space: bool,
+    pub join_rule: Option<String>,
+    pub membership: String,
+    pub has_avatar_mxc: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct InviteSheetDto {
+    pub open: bool,
+    pub invite: Option<InviteDto>,
+    pub answer: String,
+    pub error: MessageDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RemovalSheetDto {
+    pub open: bool,
+    pub removal: Option<RemovalDto>,
+    pub forgetting: bool,
+    pub error: MessageDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct LeaveSpaceDto {
+    pub open: bool,
+    pub space_id: Option<String>,
+    pub name: Option<String>,
+    pub rooms: usize,
+    pub spaces: usize,
+    pub standing: Option<String>,
+    pub leaving: bool,
+    pub error: MessageDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SpaceIndexDto {
+    pub status: String,
+    pub space_name: String,
+    pub avatars_ready: usize,
+    pub pages_landed: i32,
+    pub rows: Vec<SpaceChildDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SpaceChildDto {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub children: Option<u64>,
+    pub members: u64,
+    pub join_rule: String,
+    pub via: Vec<String>,
+    pub has_avatar_mxc: bool,
+    pub access: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct RoomInfoDto {
+    pub open: bool,
+    pub placement: String,
+    pub room_id: Option<String>,
+    pub name: Option<String>,
+    pub member_count: Option<u64>,
+    pub is_direct: bool,
+    pub topic: Option<String>,
+    pub topic_html: Option<String>,
+    pub alias: Option<String>,
+    pub joined_at: Option<u64>,
+    pub link: Option<String>,
+    pub notify: String,
+    pub notify_busy: bool,
+    pub leaving: bool,
+    pub may_invite: bool,
+    pub readable_by_anyone: bool,
+    pub roster: String,
+    pub has_more: bool,
+    pub pages_landed: i32,
+    pub avatars_ready: usize,
+    pub error: MessageDto,
+    pub rows: Vec<MemberRowDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct MemberRowDto {
+    pub kind: String,
+    pub user_id: Option<String>,
+    pub name: Option<String>,
+    pub role: Option<String>,
+    pub invited: bool,
+    pub has_avatar_mxc: bool,
+}

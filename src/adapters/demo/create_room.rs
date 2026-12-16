@@ -1,10 +1,9 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use tokio::time::sleep;
-
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::invite_people;
+use super::pace::sleep;
 use crate::domain::room::SpacePowers;
 
 const ENV_VAR: &str = "U2DM_DEMO_CREATE_ROOM";

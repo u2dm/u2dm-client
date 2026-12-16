@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::{DemoAuthed, current_lists, unavailable, unavailable_if};
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
     data, invite_people, media, message_menu, room_info, typing, user_info,
 };

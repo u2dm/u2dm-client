@@ -2,9 +2,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::watch;
-use tokio::time::sleep;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 use super::revisions::Revisions;
 use crate::domain::encryption::{
     AccountEncryption, KeyImport, KeyPassphrase, KeyStorage, Recovery, RecoveryAttempt,

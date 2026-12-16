@@ -1,156 +1,22 @@
 mod sheets;
 
-use serde::Serialize;
+use u2dm_probe::view::rooms::{
+    DirectoryDto, InviteDto, MessagePermissionsDto, PollPermissionsDto, RemovalDto, RoomDto,
+    SpaceDto, SpaceHeadingDto, SpaceMatchDto,
+};
 
 use self::sheets::history_visibility;
 pub(super) use self::sheets::{
-    CreateRoomDto, InvitePeopleDto, InviteSheetDto, LeaveSpaceDto, RemovalSheetDto, RoomInfoDto,
-    RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceIndexDto, UpgradeDto, create_room, invite_people,
-    invite_sheet, leave_space, removal_sheet, room_info, room_log, room_menu, room_preview,
-    space_index, upgrade,
+    create_room, invite_people, invite_sheet, leave_space, removal_sheet, room_info, room_log,
+    room_menu, room_preview, space_index, upgrade,
 };
-use super::calls::{RoomCallDto, room_call};
+use super::calls::room_call;
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{DirectoryView, InvitesSection, SpaceMatch};
 use crate::domain::departure::Removal;
 use crate::domain::invite::Invite;
 use crate::domain::member_name::NamedUser;
 use crate::domain::room::{Room, Space};
-
-#[derive(Serialize)]
-struct PollPermissionsDto {
-    vote: bool,
-    end: bool,
-    start: bool,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct MessagePermissionsDto {
-    send_messages: bool,
-    react: bool,
-    send_stickers: bool,
-    delete_own: bool,
-    delete_others: bool,
-    pin: bool,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct RoomDto {
-    id: String,
-    name: String,
-    is_direct: bool,
-    direct_partner: Option<String>,
-    is_encrypted: bool,
-    history_visibility: &'static str,
-    poll_permissions: PollPermissionsDto,
-    message_permissions: MessagePermissionsDto,
-    may_invite: bool,
-    may_join_calls: bool,
-    call: Option<RoomCallDto>,
-    member_count: u64,
-    notifies_besides_mentions: bool,
-    unread_mentions: u64,
-    seen_mentions: u64,
-    has_activity: bool,
-    muted: bool,
-    alert: bool,
-    mention: bool,
-    hint: bool,
-    last_activity_ts: u64,
-    last_message_sender: Option<String>,
-    last_message_profile: Option<String>,
-    last_message_body: String,
-    last_message_is_own: bool,
-    last_message_edited: bool,
-    successor: Option<String>,
-    predecessor: Option<String>,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct SpaceDto {
-    id: String,
-    name: String,
-    member_count: u64,
-    child_room_ids: Vec<String>,
-    child_space_ids: Vec<String>,
-    order: Option<String>,
-    may_invite: bool,
-    may_add_children: bool,
-    alert: bool,
-    mention: bool,
-    hint: bool,
-}
-
-#[derive(Serialize)]
-struct SpaceHeadingDto {
-    id: String,
-    name: String,
-    member_count: u64,
-    may_invite: bool,
-    may_add_children: bool,
-}
-
-#[derive(Serialize)]
-struct SpaceMatchDto {
-    id: String,
-    name: String,
-    parent: Option<String>,
-    rooms: usize,
-    alert: bool,
-    mention: bool,
-    hint: bool,
-}
-
-#[derive(Serialize)]
-struct InviteDto {
-    id: String,
-    name: String,
-    kind: &'static str,
-    inviter: Option<String>,
-    inviter_name: Option<String>,
-    topic: Option<String>,
-    has_avatar_mxc: bool,
-    received_ts: u64,
-}
-
-#[derive(Serialize)]
-struct RemovalDto {
-    id: String,
-    name: String,
-    kind: &'static str,
-    is_space: bool,
-    is_direct: bool,
-    by: String,
-    by_name: String,
-    reason: Option<String>,
-    has_avatar_mxc: bool,
-    removed_ts: u64,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub(super) struct DirectoryDto {
-    scope: &'static str,
-    space_id: String,
-    space_name: String,
-    subspace_id: String,
-    listed_space: SpaceHeadingDto,
-    direct_alert: bool,
-    direct_mention: bool,
-    direct_hint: bool,
-    invites_pending: bool,
-    attention: usize,
-    invites: Vec<InviteDto>,
-    invites_section: &'static str,
-    removals: Vec<RemovalDto>,
-    rooms: Vec<RoomDto>,
-    space_matches: Vec<SpaceMatchDto>,
-    spaces: Vec<SpaceDto>,
-    subspaces: Vec<SpaceDto>,
-}
 
 fn room(source: &Room) -> RoomDto {
     RoomDto {
@@ -159,7 +25,7 @@ fn room(source: &Room) -> RoomDto {
         is_direct: source.is_direct,
         direct_partner: source.direct_partner.as_ref().map(ToString::to_string),
         is_encrypted: source.is_encrypted,
-        history_visibility: history_visibility(source.history_visibility),
+        history_visibility: history_visibility(source.history_visibility).to_owned(),
         poll_permissions: PollPermissionsDto {
             vote: source.poll_permissions.vote,
             end: source.poll_permissions.end,
@@ -226,7 +92,7 @@ fn space_match(source: &SpaceMatch) -> SpaceMatchDto {
 
 pub(super) fn directory(source: &DirectoryView) -> DirectoryDto {
     DirectoryDto {
-        scope: names::room_scope(source.scope),
+        scope: names::room_scope(source.scope).to_owned(),
         space_id: source.space_id.clone(),
         space_name: source.space_name.clone(),
         subspace_id: source.subspace_id.clone(),
@@ -243,7 +109,7 @@ pub(super) fn directory(source: &DirectoryView) -> DirectoryDto {
         invites_pending: source.invites_pending,
         attention: source.attention,
         invites: source.invites.iter().map(|entry| invite(entry)).collect(),
-        invites_section: invites_section_word(source.invites_section),
+        invites_section: invites_section_word(source.invites_section).to_owned(),
         removals: source.removals.iter().map(|entry| removal(entry)).collect(),
         rooms: source.rooms.iter().map(|entry| room(entry)).collect(),
         space_matches: source.space_matches.iter().map(space_match).collect(),
@@ -264,7 +130,7 @@ fn invite(source: &Invite) -> InviteDto {
     InviteDto {
         id: source.id.to_string(),
         name: source.name.clone(),
-        kind: names::invite_kind(source.kind),
+        kind: names::invite_kind(source.kind).to_owned(),
         inviter: source
             .inviter
             .as_ref()
@@ -280,7 +146,7 @@ fn removal(source: &Removal) -> RemovalDto {
     RemovalDto {
         id: source.id.to_string(),
         name: source.name.clone(),
-        kind: names::removal_kind(source.kind),
+        kind: names::removal_kind(source.kind).to_owned(),
         is_space: source.is_space,
         is_direct: source.is_direct,
         by: source.by.user_id.clone(),

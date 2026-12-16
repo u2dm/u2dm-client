@@ -1,4 +1,8 @@
-use serde::Serialize;
+use u2dm_probe::view::settings::{
+    IgnoredDto, IgnoredPersonDto, KeywordDto, ProfileRowDto, ProfilesDto, RememberedDevicesDto,
+    RulesDto, SendingProfilesDto, SettingsDialogDto, SettingsDto, SettingsValuesDto, ShortcutDto,
+    StandbyDto, StorageDto, TriggerDto,
+};
 
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
@@ -16,53 +20,6 @@ use crate::domain::settings::{
     ReactionPreferences, RowFilter, Settings,
 };
 use crate::domain::shortcut::{ShortcutCommand, ShortcutTable};
-
-#[derive(Serialize)]
-pub(super) struct SettingsDto {
-    values: SettingsValuesDto,
-    unsaved: bool,
-    dialog: Option<SettingsDialogDto>,
-    media_cleared: u64,
-    rules: RulesDto,
-    ignored: IgnoredDto,
-    profiles: ProfilesDto,
-}
-
-#[derive(Serialize)]
-struct ProfilesDto {
-    known: bool,
-    failed: &'static str,
-    picked: Option<String>,
-    picking: bool,
-    rows: Vec<ProfileRowDto>,
-}
-
-#[derive(Serialize)]
-struct ProfileRowDto {
-    id: String,
-    name: Option<String>,
-    avatar: String,
-    triggers: Vec<TriggerDto>,
-    by_default: bool,
-    busy: bool,
-    room_only: bool,
-}
-
-#[derive(Serialize)]
-pub(super) struct SendingProfilesDto {
-    room_id: Option<String>,
-    known: bool,
-    default: Option<String>,
-    overrides: bool,
-    rows: Vec<ProfileRowDto>,
-}
-
-#[derive(Serialize)]
-struct TriggerDto {
-    prefix: String,
-    suffix: String,
-    keep: bool,
-}
 
 impl From<&Trigger> for TriggerDto {
     fn from(trigger: &Trigger) -> Self {
@@ -132,7 +89,7 @@ impl From<&SavedProfilesView> for ProfilesDto {
     fn from(profiles: &SavedProfilesView) -> Self {
         Self {
             known: profiles.known,
-            failed: names::user_message_kind(profiles.failed),
+            failed: names::user_message_kind(profiles.failed).to_owned(),
             picked: profiles
                 .picked
                 .as_ref()
@@ -143,37 +100,17 @@ impl From<&SavedProfilesView> for ProfilesDto {
     }
 }
 
-#[derive(Serialize)]
-pub(super) struct StandbyDto {
-    without_window: &'static str,
-    offered: bool,
-    denied: bool,
-}
-
-pub(super) const fn standby(source: StandbyView) -> StandbyDto {
+pub(super) fn standby(source: StandbyView) -> StandbyDto {
     StandbyDto {
         without_window: match source.without_window {
             WithoutWindow::Runs => "runs",
             WithoutWindow::NeedsWindow => "needs-window",
             WithoutWindow::Quits => "quits",
-        },
+        }
+        .to_owned(),
         offered: source.offered,
         denied: source.denied,
     }
-}
-
-#[derive(Serialize)]
-struct IgnoredDto {
-    known: bool,
-    failed: Option<String>,
-    people: Vec<IgnoredPersonDto>,
-}
-
-#[derive(Serialize)]
-struct IgnoredPersonDto {
-    user_id: String,
-    name: Option<String>,
-    busy: bool,
 }
 
 impl From<&IgnoredPerson> for IgnoredPersonDto {
@@ -196,22 +133,6 @@ impl From<&IgnoredUsersView> for IgnoredDto {
     }
 }
 
-#[derive(Serialize)]
-struct RulesDto {
-    known: bool,
-    failed: bool,
-    account: &'static str,
-    direct: &'static str,
-    group: &'static str,
-    keywords: Vec<KeywordDto>,
-}
-
-#[derive(Serialize)]
-struct KeywordDto {
-    keyword: String,
-    busy: bool,
-}
-
 impl From<&KeywordRow> for KeywordDto {
     fn from(row: &KeywordRow) -> Self {
         Self {
@@ -226,72 +147,24 @@ impl From<&NotificationRulesView> for RulesDto {
         Self {
             known: rules.known,
             failed: rules.failed,
-            account: names::account_rule(rules.account),
-            direct: names::room_default(rules.direct),
-            group: names::room_default(rules.group),
+            account: names::account_rule(rules.account).to_owned(),
+            direct: names::room_default(rules.direct).to_owned(),
+            group: names::room_default(rules.group).to_owned(),
             keywords: rules.keywords.iter().map(KeywordDto::from).collect(),
         }
     }
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct SettingsValuesDto {
-    theme: &'static str,
-    motion: &'static str,
-    clock: &'static str,
-    send_key: &'static str,
-    receipts: &'static str,
-    typing_notices: bool,
-    share_presence: bool,
-    joins_and_leaves: bool,
-    profile_changes: bool,
-    quick_reactions: Vec<String>,
-    one_click: usize,
-    skin_tone: u8,
-    desktop_notifications: bool,
-    hide_message_text: bool,
-    notification_sound: bool,
-    ringtone: bool,
-    join_leave_sounds: bool,
-    remember_devices: bool,
-    camera_on_join: bool,
-    call_layout: &'static str,
-    follow_speaker: bool,
-    remembered_devices: RememberedDevicesDto,
-    auto_load_media: bool,
-    play_animations: bool,
-    voice_in_a_row: bool,
-    keep_running: bool,
-    start_at_login: bool,
-    shortcuts: Vec<ShortcutDto>,
-}
-
-#[derive(Serialize)]
-struct ShortcutDto {
-    command: &'static str,
-    keys: String,
-    on: bool,
-    custom: bool,
 }
 
 fn shortcut_rows(table: &ShortcutTable) -> Vec<ShortcutDto> {
     ShortcutCommand::ALL
         .into_iter()
         .map(|command| ShortcutDto {
-            command: names::shortcut_command(command),
+            command: names::shortcut_command(command).to_owned(),
             keys: table.binding(command).chord().to_string(),
             on: table.chord(command).is_some(),
             custom: table.is_custom(command),
         })
         .collect()
-}
-
-#[derive(Serialize)]
-struct RememberedDevicesDto {
-    microphone: Option<String>,
-    speaker: Option<String>,
-    camera: Option<String>,
 }
 
 impl From<&ByKind<DeviceChoice>> for RememberedDevicesDto {
@@ -305,28 +178,11 @@ impl From<&ByKind<DeviceChoice>> for RememberedDevicesDto {
     }
 }
 
-#[derive(Serialize)]
-struct SettingsDialogDto {
-    page: &'static str,
-    listing: bool,
-    layout: &'static str,
-    storage: StorageDto,
-    clear_failed: bool,
-    start_problem: &'static str,
-}
-
-#[derive(Serialize)]
-struct StorageDto {
-    state: &'static str,
-    clearable_bytes: Option<u64>,
-    kept_bytes: Option<u64>,
-}
-
 impl From<DownloadedMedia> for StorageDto {
     fn from(storage: DownloadedMedia) -> Self {
         let usage = storage.usage();
         Self {
-            state: names::downloaded_media_state(storage),
+            state: names::downloaded_media_state(storage).to_owned(),
             clearable_bytes: usage.map(|usage| usage.clearable),
             kept_bytes: usage.map(|usage| usage.kept),
         }
@@ -387,11 +243,11 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
     SettingsDto {
         unsaved: source.unsaved,
         values: SettingsValuesDto {
-            theme: names::theme_choice(theme),
-            motion: names::motion_choice(motion),
-            clock: names::clock_choice(clock),
-            send_key: names::send_key(send_key),
-            receipts: names::receipt_visibility(receipts),
+            theme: names::theme_choice(theme).to_owned(),
+            motion: names::motion_choice(motion).to_owned(),
+            clock: names::clock_choice(clock).to_owned(),
+            send_key: names::send_key(send_key).to_owned(),
+            receipts: names::receipt_visibility(receipts).to_owned(),
             typing_notices,
             share_presence,
             joins_and_leaves,
@@ -411,7 +267,7 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
             join_leave_sounds,
             remember_devices,
             camera_on_join,
-            call_layout: names::call_layout(layout),
+            call_layout: names::call_layout(layout).to_owned(),
             follow_speaker,
             remembered_devices: remembered_devices.into(),
             auto_load_media: auto_load,
@@ -422,12 +278,12 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
             shortcuts: shortcut_rows(shortcuts),
         },
         dialog: source.dialog.map(|dialog| SettingsDialogDto {
-            page: names::settings_page(dialog.page),
+            page: names::settings_page(dialog.page).to_owned(),
             listing: dialog.listing,
-            layout: names::settings_layout(dialog.layout),
+            layout: names::settings_layout(dialog.layout).to_owned(),
             storage: dialog.storage.into(),
             clear_failed: dialog.clear_failed,
-            start_problem: names::user_message_kind(dialog.start_problem),
+            start_problem: names::user_message_kind(dialog.start_problem).to_owned(),
         }),
         media_cleared: source.media_cleared,
         rules: (&source.rules).into(),

@@ -1,13 +1,19 @@
 use std::fmt;
 use std::time::Duration;
 
-use super::drafts::{CreateRoomOp, EmoteDto, message_edit, poll_draft, room_draft};
+use u2dm_probe::command::{
+    AnswerCall, CallDeviceKind, ClickNotification, ClickTray, EditMessage, EditPoll, HandOff,
+    JoinCall, OpenCallSheet, OpenRoomLink, PickAttachment, ProbeCommand, SendAs, SendAttachment,
+    SendMessage, SendPoll, SendSticker, StartCall, SuggestMentions, TimelineTarget,
+};
+
+use super::Rejected;
+use super::drafts::{emote_of, message_edit, poll_draft, room_draft};
 use super::targets::{
-    ProfileOp, Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
+    Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
     one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_default,
     room_notify, send_as, setting_change, settings_page, shortcut_change, target,
 };
-use super::{ProbeCommand, Rejected};
 use crate::adapters::demo::attachments;
 use crate::adapters::ui::dump::Poke;
 use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
@@ -15,7 +21,7 @@ use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, MessageDraft,
     ProfileCommand, ReplyDraft, RuleCommand, SettingsCommand, UiCommand,
 };
-use crate::domain::call::devices::DeviceKey;
+use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
 use crate::domain::capabilities::AccountPage;
 use crate::domain::emote::ComposerText;
@@ -132,11 +138,11 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             CallCommand::DeclineCall(RoomId::new(room_id)).into()
         }
         ProbeCommand::SilenceRing => CallCommand::SilenceRing.into(),
-        ProbeCommand::OpenCallSheet {
+        ProbeCommand::OpenCallSheet(OpenCallSheet {
             room_id,
             video,
             join,
-        } => {
+        }) => {
             return in_room(room_id, selected, |room_id| CallCommand::OpenCallSheet {
                 room_id,
                 video,
@@ -144,13 +150,13 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             });
         }
         ProbeCommand::CloseCallSheet => CallCommand::CloseCallSheet.into(),
-        ProbeCommand::StartCall {
+        ProbeCommand::StartCall(StartCall {
             room_id,
             video,
             microphone,
             camera,
             leaving,
-        } => {
+        }) => {
             return in_room(room_id, selected, |room_id| CallCommand::StartCall {
                 room_id,
                 video,
@@ -158,23 +164,23 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                 leaving: leaving.map(RoomId::new),
             });
         }
-        ProbeCommand::JoinCall {
+        ProbeCommand::JoinCall(JoinCall {
             room_id,
             microphone,
             camera,
             leaving,
-        } => {
+        }) => {
             return in_room(room_id, selected, |room_id| CallCommand::JoinCall {
                 room_id,
                 media: MediaChoice { microphone, camera },
                 leaving: leaving.map(RoomId::new),
             });
         }
-        ProbeCommand::AnswerCall {
+        ProbeCommand::AnswerCall(AnswerCall {
             room_id,
             camera,
             leaving,
-        } => CallCommand::AnswerCall {
+        }) => CallCommand::AnswerCall {
             room_id: RoomId::new(room_id),
             camera,
             leaving: leaving.map(RoomId::new),
@@ -189,7 +195,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::ShareScreen { on } => CallCommand::ShareScreen(on).into(),
         ProbeCommand::ChangeScreenShare => CallCommand::ChangeScreenShare.into(),
         ProbeCommand::UseCallDevice { kind, key } => CallCommand::UseCallDevice {
-            kind,
+            kind: device_kind(kind),
             key: key.filter(|key| !key.is_empty()).map(DeviceKey::new),
         }
         .into(),
@@ -210,12 +216,12 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::JoinSuccessor { room_id } => {
             return in_room(room_id, selected, UiCommand::JoinSuccessor);
         }
-        ProbeCommand::OpenRoomLink {
+        ProbeCommand::OpenRoomLink(OpenRoomLink {
             room_id,
             alias,
             event_id,
             via,
-        } => {
+        }) => {
             let room = match (room_id, alias) {
                 (Some(room_id), None) => RoomAddress::Id(RoomId::new(room_id)),
                 (None, Some(alias)) => RoomAddress::Alias(alias),
@@ -239,23 +245,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::OpenCreateRoom => UiCommand::OpenCreateRoom,
         ProbeCommand::OpenCreateSpace => UiCommand::OpenCreateSpace,
         ProbeCommand::CloseCreateRoom => UiCommand::CloseCreateRoom,
-        ProbeCommand::CreateRoom {
-            name,
-            topic,
-            kind,
-            access,
-            address,
-            encrypted,
-            in_space,
-        } => room_draft(CreateRoomOp {
-            name,
-            topic,
-            kind,
-            access,
-            address,
-            encrypted,
-            in_space,
-        })?,
+        ProbeCommand::CreateRoom(draft) => room_draft(draft)?,
         ProbeCommand::OpenInvitePeople { room_id } => {
             return in_room(room_id, selected, UiCommand::OpenInvitePeople);
         }
@@ -348,27 +338,13 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                 SettingsCommand::StopIgnoring(user_id).into()
             });
         }
-        ProbeCommand::SaveProfile {
-            id,
-            name,
-            avatar,
-            triggers,
-            by_default,
-        } => {
-            return profile_save(ProfileOp {
-                id,
-                name,
-                avatar,
-                triggers,
-                by_default,
-            });
-        }
+        ProbeCommand::SaveProfile(profile) => return profile_save(profile),
         ProbeCommand::RemoveProfile { id } => ProfileCommand::Remove(id).into(),
-        ProbeCommand::SendAs {
+        ProbeCommand::SendAs(SendAs {
             room_id,
             profile,
             yourself,
-        } => return in_room(room_id, selected, send_as(profile, yourself)),
+        }) => return in_room(room_id, selected, send_as(profile, yourself)),
         ProbeCommand::PickProfileAvatar => ProfileCommand::PickAvatar.into(),
         ProbeCommand::DropProfileAvatar => ProfileCommand::DropPickedAvatar.into(),
         ProbeCommand::ShowSettingsPage { page } => return settings_page(&page),
@@ -438,14 +414,14 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::CancelAuth => AuthCommand::CancelAuth.into(),
         ProbeCommand::ConfirmLogout => UiCommand::ConfirmLogout,
         ProbeCommand::CancelLogout => UiCommand::CancelLogout,
-        ProbeCommand::SendMessage {
+        ProbeCommand::SendMessage(SendMessage {
             room_id,
             body,
             emotes,
             reply_to,
             reply_sender,
             reply_preview,
-        } => UiCommand::SendMessage {
+        }) => UiCommand::SendMessage {
             room_id: room(room_id, selected)?,
             draft: MessageDraft {
                 body,
@@ -454,10 +430,10 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                     sender: reply_sender,
                     preview: reply_preview,
                 }),
-                emotes: emotes.into_iter().map(EmoteDto::into_emote).collect(),
+                emotes: emotes.into_iter().map(emote_of).collect(),
             },
         },
-        ProbeCommand::EditMessage {
+        ProbeCommand::EditMessage(EditMessage {
             room_id,
             event_id,
             local_id,
@@ -465,49 +441,49 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             body,
             original,
             emotes,
-        } => UiCommand::EditMessage {
+        }) => UiCommand::EditMessage {
             room_id: room(room_id, selected)?,
             edit: message_edit(
                 EditTarget::of(event_id, local_id),
                 caption,
                 body,
                 original,
-                emotes.into_iter().map(EmoteDto::into_emote).collect(),
+                emotes.into_iter().map(emote_of).collect(),
             )?,
         },
         ProbeCommand::DismissUnsent { submission } => UiCommand::DismissUnsent { submission },
-        ProbeCommand::SendPoll {
+        ProbeCommand::SendPoll(SendPoll {
             room_id,
             question,
             answers,
             multiple,
             hide_results,
-        } => UiCommand::SendPoll {
+        }) => UiCommand::SendPoll {
             room_id: room(room_id, selected)?,
             draft: poll_draft(question, answers, multiple, hide_results)?,
         },
-        ProbeCommand::EditPoll {
+        ProbeCommand::EditPoll(EditPoll {
             event_id,
             question,
             answers,
             multiple,
             hide_results,
-        } => UiCommand::EditPoll {
+        }) => UiCommand::EditPoll {
             event_id,
             draft: poll_draft(question, answers, multiple, hide_results)?,
         },
-        ProbeCommand::SendSticker {
+        ProbeCommand::SendSticker(SendSticker {
             room_id,
             pack,
             shortcode,
             reply_to,
-        } => UiCommand::SendSticker {
+        }) => UiCommand::SendSticker {
             room_id: room(room_id, selected)?,
             pack: PackId::new(pack),
             shortcode,
             reply_to,
         },
-        ProbeCommand::PickAttachment { room_id, document } => {
+        ProbeCommand::PickAttachment(PickAttachment { room_id, document }) => {
             if attachments::scenario().preset_pick.is_none() {
                 return Err(Rejected(
                     "PickAttachment opens a native file chooser, which cannot be driven and \
@@ -524,49 +500,46 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                 },
             }
         }
-        ProbeCommand::SendAttachment {
+        ProbeCommand::SendAttachment(SendAttachment {
             room_id,
             caption,
             caption_emotes,
             as_document,
             reply_to,
-        } => UiCommand::SendAttachment {
+        }) => UiCommand::SendAttachment {
             room_id: room(room_id, selected)?,
             caption: ComposerText {
                 text: caption,
-                emotes: caption_emotes
-                    .into_iter()
-                    .map(EmoteDto::into_emote)
-                    .collect(),
+                emotes: caption_emotes.into_iter().map(emote_of).collect(),
             },
             as_document,
             reply_to,
         },
         ProbeCommand::CancelAttachment => UiCommand::CancelAttachment,
-        ProbeCommand::PaginateBackwards {
+        ProbeCommand::PaginateBackwards(TimelineTarget {
             room_id,
             generation,
-        } => {
+        }) => {
             let at = target(room_id, generation, selected)?;
             UiCommand::PaginateBackwards {
                 room_id: at.room_id,
                 generation: at.generation,
             }
         }
-        ProbeCommand::PaginateForwards {
+        ProbeCommand::PaginateForwards(TimelineTarget {
             room_id,
             generation,
-        } => {
+        }) => {
             let at = target(room_id, generation, selected)?;
             UiCommand::PaginateForwards {
                 room_id: at.room_id,
                 generation: at.generation,
             }
         }
-        ProbeCommand::JumpToLatest {
+        ProbeCommand::JumpToLatest(TimelineTarget {
             room_id,
             generation,
-        } => {
+        }) => {
             let at = target(room_id, generation, selected)?;
             UiCommand::JumpToLatest {
                 room_id: at.room_id,
@@ -587,11 +560,11 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::OpenReaders { event_id } => UiCommand::OpenReaders { event_id },
         ProbeCommand::CloseReaders => UiCommand::CloseReaders,
         ProbeCommand::PageReaders => UiCommand::PageReaders,
-        ProbeCommand::SuggestMentions {
+        ProbeCommand::SuggestMentions(SuggestMentions {
             room_id,
             query,
             recent,
-        } => UiCommand::SuggestMentions {
+        }) => UiCommand::SuggestMentions {
             room_id: room(room_id, selected)?,
             query,
             recent: recent.into_iter().map(UserId::new).collect(),
@@ -674,26 +647,28 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::ContextPress => return Ok(Driven::Poke(Poke::ContextPress)),
         ProbeCommand::CloseWindow => return Ok(Driven::Poke(Poke::CloseWindow)),
         ProbeCommand::CloseCallWindow => return Ok(Driven::Poke(Poke::CloseCallWindow)),
-        ProbeCommand::ClickNotification {
+        ProbeCommand::ClickNotification(ClickNotification {
             room_id,
             token,
             action,
             text,
-        } => {
+        }) => {
             return Ok(Driven::NotificationClick {
                 room_id: RoomId::new(room_id),
                 token,
                 action: notice_action(action.as_deref(), text)?,
             });
         }
-        ProbeCommand::ClickTray { action, token } => return tray_click(action.as_deref(), token),
+        ProbeCommand::ClickTray(ClickTray { action, token }) => {
+            return tray_click(action.as_deref(), token);
+        }
         ProbeCommand::OpenLink { url } => {
             link_command(&url).ok_or_else(|| Rejected(format!("{url} is not a link U2DM opens")))?
         }
         ProbeCommand::OpenExternalLink { url } => UiCommand::OpenExternalLink(
             matrix_link(&url).ok_or_else(|| Rejected(format!("{url} is not a Matrix link")))?,
         ),
-        ProbeCommand::HandOff { link, token } => {
+        ProbeCommand::HandOff(HandOff { link, token }) => {
             return Ok(Driven::HandOff(Handoff { link, token }));
         }
         ProbeCommand::AcceptVerification => UiCommand::AcceptVerification,
@@ -760,4 +735,12 @@ fn scripted_save(
         filename,
         mimetype,
     })
+}
+
+fn device_kind(kind: CallDeviceKind) -> DeviceKind {
+    match kind {
+        CallDeviceKind::Microphone => DeviceKind::Microphone,
+        CallDeviceKind::Speaker => DeviceKind::Speaker,
+        CallDeviceKind::Camera => DeviceKind::Camera,
+    }
 }

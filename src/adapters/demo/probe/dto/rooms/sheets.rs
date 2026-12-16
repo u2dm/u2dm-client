@@ -1,7 +1,11 @@
-use serde::Serialize;
+use u2dm_probe::view::rooms::sheets::{
+    CreateRoomDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto, MemberRowDto,
+    PreviewedRoomDto, RemovalSheetDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto,
+    SpaceChildDto, SpaceIndexDto, UpgradeDto,
+};
 
-use super::{InviteDto, RemovalDto, invite, removal};
-use crate::adapters::demo::probe::dto::{MessageDto, message};
+use super::{invite, removal};
+use crate::adapters::demo::probe::dto::message;
 use crate::adapters::demo::probe::names;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
@@ -15,191 +19,10 @@ use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_state::HistoryVisibility;
 use crate::domain::space_index::{ChildKind, JoinRule};
 
-#[derive(Serialize)]
-pub(in crate::adapters::demo::probe::dto) struct CreateRoomDto {
-    status: &'static str,
-    kind: &'static str,
-    parent: Option<String>,
-    server: String,
-    error: MessageDto,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub(in crate::adapters::demo::probe::dto) struct InvitePeopleDto {
-    open: bool,
-    room_id: Option<String>,
-    room_name: Option<String>,
-    is_space: bool,
-    search: &'static str,
-    limited: bool,
-    sending: bool,
-    error: MessageDto,
-    avatars_ready: usize,
-    results: Vec<InviteeDto>,
-    picked: Vec<InviteeDto>,
-}
-
-#[derive(Serialize)]
-struct InviteeDto {
-    user_id: String,
-    shown: String,
-    has_avatar_mxc: bool,
-    membership: &'static str,
-    state: &'static str,
-    failure: Option<MessageDto>,
-}
-
-#[derive(Serialize)]
-pub(in crate::adapters::demo::probe::dto) struct UpgradeDto {
-    room_id: Option<String>,
-    successor: &'static str,
-    successor_id: Option<String>,
-    predecessor: &'static str,
-    predecessor_id: Option<String>,
-}
-
-#[derive(Serialize)]
-pub(in crate::adapters::demo::probe::dto) struct RoomLogDto {
-    room_id: String,
-    name: String,
-    lines: usize,
-    dropped: u64,
-    lines_landed: i32,
-    newest: Vec<String>,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub(in crate::adapters::demo::probe::dto) struct RoomMenuDto {
-    room_id: String,
-    name: String,
-    is_space: bool,
-    unread: bool,
-    notify: &'static str,
-    notify_busy: bool,
-    leaving: bool,
-    may_invite: bool,
-    may_add_children: bool,
-    has_call: bool,
-}
-
-#[derive(Serialize)]
-pub(in crate::adapters::demo::probe::dto) struct RoomPreviewDto {
-    status: &'static str,
-    address: Option<String>,
-    entry: bool,
-    access: &'static str,
-    room: Option<PreviewedRoomDto>,
-    opens_event: bool,
-    error: MessageDto,
-    avatars_ready: usize,
-}
-
-#[derive(Serialize)]
-struct PreviewedRoomDto {
-    room_id: String,
-    name: String,
-    alias: Option<String>,
-    topic: Option<String>,
-    members: u64,
-    is_space: bool,
-    join_rule: Option<&'static str>,
-    membership: &'static str,
-    has_avatar_mxc: bool,
-}
-
-#[derive(Serialize)]
-pub(in crate::adapters::demo::probe::dto) struct InviteSheetDto {
-    open: bool,
-    invite: Option<InviteDto>,
-    answer: &'static str,
-    error: MessageDto,
-}
-
-#[derive(Serialize)]
-pub(in crate::adapters::demo::probe::dto) struct RemovalSheetDto {
-    open: bool,
-    removal: Option<RemovalDto>,
-    forgetting: bool,
-    error: MessageDto,
-}
-
-#[derive(Serialize)]
-pub(in crate::adapters::demo::probe::dto) struct LeaveSpaceDto {
-    open: bool,
-    space_id: Option<String>,
-    name: Option<String>,
-    rooms: usize,
-    spaces: usize,
-    standing: Option<&'static str>,
-    leaving: bool,
-    error: MessageDto,
-}
-
-#[derive(Serialize)]
-pub(in crate::adapters::demo::probe::dto) struct SpaceIndexDto {
-    status: &'static str,
-    space_name: String,
-    avatars_ready: usize,
-    pages_landed: i32,
-    rows: Vec<SpaceChildDto>,
-}
-
-#[derive(Serialize)]
-struct SpaceChildDto {
-    id: String,
-    name: String,
-    kind: &'static str,
-    children: Option<u64>,
-    members: u64,
-    join_rule: &'static str,
-    via: Vec<String>,
-    has_avatar_mxc: bool,
-    access: &'static str,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub(in crate::adapters::demo::probe::dto) struct RoomInfoDto {
-    open: bool,
-    placement: &'static str,
-    room_id: Option<String>,
-    name: Option<String>,
-    member_count: Option<u64>,
-    is_direct: bool,
-    topic: Option<String>,
-    topic_html: Option<String>,
-    alias: Option<String>,
-    joined_at: Option<u64>,
-    link: Option<String>,
-    notify: &'static str,
-    notify_busy: bool,
-    leaving: bool,
-    may_invite: bool,
-    readable_by_anyone: bool,
-    roster: &'static str,
-    has_more: bool,
-    pages_landed: i32,
-    avatars_ready: usize,
-    error: MessageDto,
-    rows: Vec<MemberRowDto>,
-}
-
-#[derive(Serialize)]
-struct MemberRowDto {
-    kind: &'static str,
-    user_id: Option<String>,
-    name: Option<String>,
-    role: Option<&'static str>,
-    invited: bool,
-    has_avatar_mxc: bool,
-}
-
 pub(in crate::adapters::demo::probe::dto) fn create_room(source: &CreateRoomView) -> CreateRoomDto {
     CreateRoomDto {
-        status: names::create_room_status(source.status),
-        kind: names::room_kind(source.kind),
+        status: names::create_room_status(source.status).to_owned(),
+        kind: names::room_kind(source.kind).to_owned(),
         parent: (!source.parent_name.is_empty()).then(|| source.parent_name.clone()),
         server: source.server_name.clone(),
         error: message(&source.error),
@@ -215,7 +38,7 @@ pub(in crate::adapters::demo::probe::dto) fn invite_people(
         room_id: target.map(|target| target.room_id.to_string()),
         room_name: target.map(|target| target.name.clone()),
         is_space: target.is_some_and(|target| target.space),
-        search: names::people_search_status(source.search),
+        search: names::people_search_status(source.search).to_owned(),
         limited: source.limited,
         sending: source.sending,
         error: message(&source.error),
@@ -230,8 +53,8 @@ fn invitee(source: &InviteeRow) -> InviteeDto {
         user_id: source.person.user_id.to_string(),
         shown: source.person.shown(),
         has_avatar_mxc: source.person.avatar_mxc.is_some(),
-        membership: names::room_membership(source.person.membership),
-        state: names::invitee_state(source.state),
+        membership: names::room_membership(source.person.membership).to_owned(),
+        state: names::invitee_state(source.state).to_owned(),
         failure: (source.failure.kind != UserMessageKind::None).then(|| message(&source.failure)),
     }
 }
@@ -239,9 +62,9 @@ fn invitee(source: &InviteeRow) -> InviteeDto {
 pub(in crate::adapters::demo::probe::dto) fn upgrade(source: &UpgradeView) -> UpgradeDto {
     UpgradeDto {
         room_id: source.room_id.as_ref().map(ToString::to_string),
-        successor: names::upgrade_link(&source.successor),
+        successor: names::upgrade_link(&source.successor).to_owned(),
         successor_id: source.successor.room_id().map(ToString::to_string),
-        predecessor: names::upgrade_link(&source.predecessor),
+        predecessor: names::upgrade_link(&source.predecessor).to_owned(),
         predecessor_id: source.predecessor.room_id().map(ToString::to_string),
     }
 }
@@ -277,7 +100,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_menu(source: &RoomMenuTarget) 
         name: source.name.clone(),
         is_space: source.is_space,
         unread: source.unread,
-        notify: names::notify_mode(source.notify),
+        notify: names::notify_mode(source.notify).to_owned(),
         notify_busy: source.notify_busy,
         leaving: source.leaving,
         may_invite: source.may_invite,
@@ -305,9 +128,12 @@ pub(in crate::adapters::demo::probe::dto) fn leave_space(source: &LeaveSpaceView
         name: space.map(|space| space.name.clone()),
         rooms: space.map_or(0, |space| space.rooms),
         spaces: space.map_or(0, |space| space.spaces),
-        standing: source.standing.map(|standing| match standing {
-            AdminStanding::OnlyAdmin => "only-admin",
-            AdminStanding::NotOnlyAdmin => "not-only-admin",
+        standing: source.standing.map(|standing| {
+            match standing {
+                AdminStanding::OnlyAdmin => "only-admin",
+                AdminStanding::NotOnlyAdmin => "not-only-admin",
+            }
+            .to_owned()
         }),
         leaving: source.leaving,
         error: message(&source.error),
@@ -318,7 +144,7 @@ pub(in crate::adapters::demo::probe::dto) fn invite_sheet(source: &InviteView) -
     InviteSheetDto {
         open: source.invite.is_some(),
         invite: source.invite.as_deref().map(invite),
-        answer: names::pending_answer(source.answer),
+        answer: names::pending_answer(source.answer).to_owned(),
         error: message(&source.error),
     }
 }
@@ -336,10 +162,10 @@ pub(in crate::adapters::demo::probe::dto) fn room_preview(
         | RoomPreviewSheet::Failed => None,
     };
     RoomPreviewDto {
-        status: names::room_preview_status(&source.sheet),
+        status: names::room_preview_status(&source.sheet).to_owned(),
         address: (!source.address.is_empty()).then(|| source.address.clone()),
         entry: source.entry,
-        access: names::child_access(source.access),
+        access: names::child_access(source.access).to_owned(),
         room: shown.map(|shown| previewed_room(&shown.room)),
         opens_event: shown.is_some_and(|shown| shown.opens_event),
         error: message(&source.error),
@@ -355,21 +181,25 @@ fn previewed_room(source: &RoomPreview) -> PreviewedRoomDto {
         topic: source.topic.clone(),
         members: source.member_count,
         is_space: source.is_space,
-        join_rule: source.join_rule.as_ref().map(join_rule),
+        join_rule: source
+            .join_rule
+            .as_ref()
+            .map(|rule| join_rule(rule).to_owned()),
         membership: match source.membership {
             PreviewMembership::Outsider => "outsider",
             PreviewMembership::Joined => "joined",
             PreviewMembership::Invited => "invited",
             PreviewMembership::Knocked => "knocked",
             PreviewMembership::Banned => "banned",
-        },
+        }
+        .to_owned(),
         has_avatar_mxc: source.avatar_mxc.is_some(),
     }
 }
 
 pub(in crate::adapters::demo::probe::dto) fn space_index(source: &SpaceIndexView) -> SpaceIndexDto {
     SpaceIndexDto {
-        status: names::space_index_status(source.status),
+        status: names::space_index_status(source.status).to_owned(),
         space_name: source.space_name.clone(),
         avatars_ready: source.avatars_ready,
         pages_landed: source.pages_landed,
@@ -382,7 +212,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(source: &RoomInfoView) ->
     let about = source.about.as_ref();
     RoomInfoDto {
         open: card.is_some(),
-        placement: names::room_info_placement(source.placement),
+        placement: names::room_info_placement(source.placement).to_owned(),
         room_id: card.map(|card| card.id.to_string()),
         name: card.map(|card| card.name.clone()),
         member_count: card.map(|card| card.member_count),
@@ -394,12 +224,12 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(source: &RoomInfoView) ->
         alias: card.and_then(|card| card.alias.clone()),
         joined_at: about.and_then(|about| about.joined_at),
         link: about.map(|about| about.link.clone()),
-        notify: names::notify_mode(source.notify),
+        notify: names::notify_mode(source.notify).to_owned(),
         notify_busy: source.notify_busy,
         leaving: source.leaving,
         may_invite: card.is_some_and(|card| card.may_invite),
         readable_by_anyone: card.is_some_and(|card| card.readable_by_anyone),
-        roster: names::roster_status(source.roster),
+        roster: names::roster_status(source.roster).to_owned(),
         has_more: source.has_more,
         pages_landed: source.pages_landed,
         avatars_ready: source.avatars_ready,
@@ -411,7 +241,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(source: &RoomInfoView) ->
 fn member_row(source: &RosterRow) -> MemberRowDto {
     match source {
         RosterRow::InvitedHeading => MemberRowDto {
-            kind: "invited-heading",
+            kind: "invited-heading".to_owned(),
             user_id: None,
             name: None,
             role: None,
@@ -419,10 +249,10 @@ fn member_row(source: &RosterRow) -> MemberRowDto {
             has_avatar_mxc: false,
         },
         RosterRow::Member(member) => MemberRowDto {
-            kind: "member",
+            kind: "member".to_owned(),
             user_id: Some(member.user_id.clone()),
             name: Some(member.name.shown(&member.user_id)),
-            role: Some(names::member_role(member.role)),
+            role: Some(names::member_role(member.role).to_owned()),
             invited: member.section == RosterSection::Invited,
             has_avatar_mxc: member.avatar_mxc.is_some(),
         },
@@ -438,13 +268,13 @@ fn space_child(source: &SpaceIndexRow) -> SpaceChildDto {
     SpaceChildDto {
         id: child.id.to_string(),
         name: child.name.clone(),
-        kind,
+        kind: kind.to_owned(),
         children,
         members: child.member_count,
-        join_rule: join_rule(&child.join_rule),
+        join_rule: join_rule(&child.join_rule).to_owned(),
         via: child.via.clone(),
         has_avatar_mxc: child.avatar_mxc.is_some(),
-        access: names::child_access(source.access),
+        access: names::child_access(source.access).to_owned(),
     }
 }
 

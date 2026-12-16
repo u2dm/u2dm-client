@@ -11,12 +11,13 @@ use std::{result, thread};
 use async_trait::async_trait;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
-use tokio::time::sleep;
+use tokio::time;
 
 use self::painted::{PORTRAIT_SOURCE, SCREEN_SOURCE, SENT_SCREEN_SOURCE, SOURCE, hue_of, paint};
 use self::session::{DEMO_LEVEL_EVERY, DEMO_LEVEL_PERIOD, DemoMediaSession};
 use super::call_devices::{DemoDevices, plugged_in};
 use super::calls::{self, CAMERA_LOST_AFTER};
+use super::pace::sleep;
 use crate::domain::call::device_test::{DeviceTest, TestNews};
 use crate::domain::call::devices::{DeviceChoice, DeviceKind, DeviceLists};
 use crate::domain::call::media::{MediaEvent, MediaSetup};
@@ -225,7 +226,7 @@ async fn demo_levels(news: mpsc::UnboundedSender<TestNews>) {
             return;
         }
         step += 1.0;
-        sleep(DEMO_LEVEL_EVERY).await;
+        time::sleep(DEMO_LEVEL_EVERY).await;
     }
 }
 

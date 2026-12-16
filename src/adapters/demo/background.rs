@@ -2,9 +2,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use tokio::time::sleep;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 use crate::ports::background::{
     BackgroundGrant, BackgroundPort, BackgroundRefusal, BackgroundRule,
 };

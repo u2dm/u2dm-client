@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use u2dm_probe::command::{CreateRoom, EmoteDto};
 
 use super::Rejected;
 use crate::adapters::demo::probe::names;
@@ -6,37 +6,11 @@ use crate::commands::ui::UiCommand;
 use crate::domain::emote::Emote;
 use crate::domain::message::{EditKind, EditTarget, MessageEdit, TextRevision};
 use crate::domain::poll::{ChoiceMode, PollDisclosure, PollDraft};
-use crate::domain::room_creation::{RoomAccess, RoomDraft, RoomKind};
+use crate::domain::room_creation::RoomDraft;
 
 const PROBE_EMOTE_HEIGHT: &str = "32";
 
-pub(super) struct CreateRoomOp {
-    pub(super) name: String,
-    pub(super) topic: String,
-    pub(super) kind: String,
-    pub(super) access: String,
-    pub(super) address: String,
-    pub(super) encrypted: bool,
-    pub(super) in_space: bool,
-}
-
-pub(super) fn default_room_kind() -> String {
-    names::room_kind(RoomKind::Room).to_owned()
-}
-
-pub(super) fn default_room_access() -> String {
-    names::room_access(RoomAccess::InviteOnly).to_owned()
-}
-
-pub(super) fn encrypted_by_default() -> bool {
-    true
-}
-
-pub(super) fn in_space_by_default() -> bool {
-    true
-}
-
-pub(super) fn room_draft(draft: CreateRoomOp) -> Result<UiCommand, Rejected> {
+pub(super) fn room_draft(draft: CreateRoom) -> Result<UiCommand, Rejected> {
     let kind = names::room_kind_named(&draft.kind).ok_or_else(|| {
         Rejected(format!(
             "{} is not a room kind; use room or space",
@@ -60,26 +34,14 @@ pub(super) fn room_draft(draft: CreateRoomOp) -> Result<UiCommand, Rejected> {
     }))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EmoteDto {
-    token: String,
-    mxc: String,
-    title: String,
-    #[serde(default)]
-    alt: Option<String>,
-}
-
-impl EmoteDto {
-    pub(super) fn into_emote(self) -> Emote {
-        Emote {
-            token: self.token,
-            mxc: self.mxc,
-            title: self.title,
-            alt: self.alt,
-            height: Some(PROBE_EMOTE_HEIGHT.to_owned()),
-            width: None,
-        }
+pub(super) fn emote_of(dto: EmoteDto) -> Emote {
+    Emote {
+        token: dto.token,
+        mxc: dto.mxc,
+        title: dto.title,
+        alt: dto.alt,
+        height: Some(PROBE_EMOTE_HEIGHT.to_owned()),
+        width: None,
     }
 }
 

@@ -1,0 +1,13 @@
+[package]
+name = "u2dm-probe"
+version = "0.1.0"
+edition = "2024"
+description = "The demo probe's wire types, shared by U2DM's demo build and its end-to-end tests"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }

@@ -1,32 +1,12 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use serde::Serialize;
+use u2dm_probe::journal::{Page, Record};
 
 use crate::commands::effects::Effect;
 use crate::util::unix_now_ms;
 
 const CAPACITY: usize = 2048;
-
-#[derive(Serialize, Clone)]
-pub struct Record {
-    pub seq: u64,
-    pub at_ms: u64,
-    pub kind: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub room_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub generation: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-}
-
-#[derive(Serialize)]
-pub struct Page {
-    pub next: u64,
-    pub dropped: u64,
-    pub records: Vec<Record>,
-}
 
 struct Ring {
     next: u64,
@@ -73,7 +53,7 @@ impl Journal {
         ring.records.push_back(Record {
             seq,
             at_ms: unix_now_ms(),
-            kind,
+            kind: kind.to_owned(),
             room_id,
             generation,
             detail,
@@ -184,4 +164,3 @@ impl Selected {
         self.inner.lock().ok().and_then(|current| current.clone())
     }
 }
-

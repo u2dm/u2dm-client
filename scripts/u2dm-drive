@@ -8,6 +8,7 @@ readonly PROFILE=${PROFILE:-inspect}
 readonly FEATURES=${U2DM_DRIVE_FEATURES:-compiled demo video heif slint/mcp}
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly LOG=${U2DM_DRIVE_LOG:-$ROOT/target/u2dm-drive.log}
+readonly HEADLESS_FRAME_MS=40
 
 source "$ROOT/scripts/lib/mcp.sh"
 source "$ROOT/scripts/lib/codegen.sh"
@@ -25,7 +26,8 @@ usage: u2dm-drive <command> [args]
 
   build                  build the demo app, stopping nothing
   up [--mcp|--headless]  build and launch the demo app with the probe
-                         --headless needs no display and honours U2DM_DEMO_WINDOW exactly
+                         --headless needs no display, honours U2DM_DEMO_WINDOW exactly and
+                         paints a frame every 40 ms (U2DM_DEMO_FRAMES), as a window would
   down                   stop it
   health                 fixture path, load error, room counts, selection
   state [jq]             the AppViewState projection
@@ -74,7 +76,7 @@ cmd_up() {
   if (( with_mcp )); then
     env+=("SLINT_MCP_PORT=$MCP_PORT" "SLINT_EMIT_DEBUG_INFO=1")
     if (( headless )); then
-      env+=("SLINT_BACKEND=headless")
+      env+=("SLINT_BACKEND=headless" "U2DM_DEMO_FRAMES=${U2DM_DEMO_FRAMES:-$HEADLESS_FRAME_MS}")
     elif [[ -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
       die "no graphical session; use --headless"
     fi

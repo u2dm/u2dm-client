@@ -1,10 +1,14 @@
 mod sheet;
 
-use serde::Serialize;
-
-use self::sheet::{
-    CallOfferDto, CallSheetDto, call_sheet, offer_refusal, offer_word, refusal_word,
+use u2dm_probe::view::calls::sheet::CallOfferDto;
+use u2dm_probe::view::calls::{
+    ActiveCallDto, CallDevicesDto, CallDto, CallFaceDto, CallHereDto, CallNoticeDto,
+    CallParticipantDto, CallPersonDto, CallTileDto, DeviceNewsDto, DeviceOptionDto, FailedCallDto,
+    PeopleNewsDto, ReactionDto, ReactionNewsDto, RingDto, RoomCallDto, ServerDetailsDto,
+    ShareNewsDto,
 };
+
+use self::sheet::{call_sheet, offer_refusal, offer_word, refusal_word};
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
     ActiveCall, CallDevices, CallFace, CallFailure, CallNotice, CallPerson, CallPhase, CallTile,
@@ -18,228 +22,6 @@ use crate::domain::call::video::{FrameSize, ScreenRefusal, VideoKind};
 use crate::domain::call::{CallIntent, RoomCall};
 use crate::domain::member_name::NamedUser;
 use crate::util::unix_now_ms;
-
-#[derive(Serialize)]
-pub(super) struct CallDto {
-    ring: Option<RingDto>,
-    here: Option<CallHereDto>,
-    offer: Option<CallOfferDto>,
-    sheet: Option<CallSheetDto>,
-    active: Option<ActiveCallDto>,
-    failed: Option<FailedCallDto>,
-}
-
-#[derive(Serialize)]
-struct FailedCallDto {
-    room_id: String,
-    room_name: String,
-    failure: &'static str,
-    retry: bool,
-}
-
-#[derive(Serialize)]
-struct CallNoticeDto {
-    kind: &'static str,
-    who: Option<String>,
-    others: usize,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct ActiveCallDto {
-    call: u64,
-    room_id: String,
-    room_alert: bool,
-    room_mention: bool,
-    room_hint: bool,
-    phase: &'static str,
-    live: bool,
-    encrypted: bool,
-    video: bool,
-    microphone: &'static str,
-    microphone_level: Option<u8>,
-    camera: &'static str,
-    screen: &'static str,
-    screen_refusal: Option<&'static str>,
-    hand: &'static str,
-    hands_raised: usize,
-    hand_news: Option<ShareNewsDto>,
-    reaction: &'static str,
-    reaction_news: Option<ReactionNewsDto>,
-    share_preview: bool,
-    share_change_cancelled: u64,
-    notice: Option<CallNoticeDto>,
-    stage: Option<CallTileDto>,
-    stage_chosen: bool,
-    view_chosen: bool,
-    tiles: Vec<CallTileDto>,
-    compact_self: Option<CallTileDto>,
-    self_view: bool,
-    follows_speaker: bool,
-    faces_ready: u64,
-    shares: Vec<String>,
-    offered_share: Option<String>,
-    started_share: Option<ShareNewsDto>,
-    ended_share: Option<ShareNewsDto>,
-    people: Vec<CallPersonDto>,
-    people_news: Option<PeopleNewsDto>,
-    devices: CallDevicesDto,
-    connection: Option<Vec<ServerDetailsDto>>,
-}
-
-#[derive(Serialize)]
-struct ServerDetailsDto {
-    host: String,
-    publishing: bool,
-    state: &'static str,
-    sent_kbps: Option<u32>,
-    received_kbps: Option<u32>,
-    loss_permille: Option<u16>,
-    round_trip_ms: Option<u32>,
-    sent_video: Vec<String>,
-    received_video: Vec<String>,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct CallPersonDto {
-    user_id: String,
-    name: String,
-    avatar: Option<String>,
-    you: bool,
-    devices: usize,
-    muted: bool,
-    muted_for_you: bool,
-    hand: Option<usize>,
-    reaction: Option<ReactionDto>,
-    sharing: bool,
-    sees_no_video: bool,
-    exposes_e2ee: bool,
-    state: &'static str,
-    tile: Option<String>,
-}
-
-#[derive(Serialize)]
-struct CallDevicesDto {
-    microphones: Vec<DeviceOptionDto>,
-    speakers: Vec<DeviceOptionDto>,
-    cameras: Vec<DeviceOptionDto>,
-    news: Option<DeviceNewsDto>,
-}
-
-#[derive(Serialize)]
-struct DeviceOptionDto {
-    key: Option<String>,
-    name: String,
-    status: &'static str,
-    chosen: bool,
-}
-
-#[derive(Serialize)]
-struct DeviceNewsDto {
-    serial: u64,
-    kind: &'static str,
-    name: String,
-    trouble: &'static str,
-}
-
-#[derive(Serialize)]
-struct ShareNewsDto {
-    serial: u64,
-    who: String,
-}
-
-#[derive(Serialize)]
-struct PeopleNewsDto {
-    serial: u64,
-    change: &'static str,
-    joined: Vec<String>,
-    left: Vec<String>,
-    sounds: bool,
-}
-
-#[derive(Serialize)]
-struct ReactionDto {
-    emoji: String,
-    name: String,
-}
-
-#[derive(Serialize)]
-struct ReactionNewsDto {
-    serial: u64,
-    who: String,
-    emoji: String,
-    name: String,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct CallTileDto {
-    key: String,
-    member: String,
-    name: String,
-    device: u8,
-    avatar: Option<String>,
-    own: bool,
-    kind: &'static str,
-    state: &'static str,
-    muted: bool,
-    muted_for_you: bool,
-    speaking: bool,
-    hand: Option<usize>,
-    reaction: Option<ReactionDto>,
-    video: Option<String>,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct RingDto {
-    serial: u64,
-    room_id: String,
-    room_name: String,
-    direct: bool,
-    caller: String,
-    caller_id: String,
-    video: bool,
-    quiet: bool,
-    sounds: bool,
-    desktop: bool,
-    answerable: bool,
-    refusal: Option<&'static str>,
-    devices: Option<CallDevicesDto>,
-}
-
-#[derive(Serialize)]
-struct CallHereDto {
-    room_id: String,
-    people: usize,
-    faces: Vec<CallFaceDto>,
-    faces_ready: u64,
-    video: bool,
-    joined_by_you: bool,
-}
-
-#[derive(Serialize)]
-struct CallFaceDto {
-    user_id: String,
-    name: String,
-    avatar: Option<String>,
-    you: bool,
-}
-
-#[derive(Serialize)]
-pub(super) struct RoomCallDto {
-    participants: Vec<CallParticipantDto>,
-    intent: Option<&'static str>,
-    expires_in_s: Option<u64>,
-}
-
-#[derive(Serialize)]
-struct CallParticipantDto {
-    user_id: String,
-    device_id: String,
-    name: String,
-}
 
 pub(super) fn call(source: &CallView) -> CallDto {
     CallDto {
@@ -255,7 +37,7 @@ pub(super) fn call(source: &CallView) -> CallDto {
             sounds: ring.sounds,
             desktop: ring.desktop,
             answerable: ring.answerable,
-            refusal: ring.refusal.map(refusal_word),
+            refusal: ring.refusal.map(|refusal| refusal_word(refusal).to_owned()),
             devices: ring.devices.as_ref().map(call_devices),
         }),
         here: source.here.as_ref().map(|here| CallHereDto {
@@ -268,8 +50,8 @@ pub(super) fn call(source: &CallView) -> CallDto {
         }),
         offer: source.offer.as_ref().map(|offer| CallOfferDto {
             room_id: offer.room_id.to_string(),
-            offer: offer_word(offer.offer),
-            refusal: offer_refusal(offer.offer),
+            offer: offer_word(offer.offer).to_owned(),
+            refusal: offer_refusal(offer.offer).map(str::to_owned),
         }),
         sheet: source.sheet.as_ref().map(call_sheet),
         active: source.active.as_ref().map(active_call),
@@ -283,7 +65,8 @@ pub(super) fn call(source: &CallView) -> CallDto {
                 CallFailure::MediaFailed => "media-failed",
                 CallFailure::CutOff => "cut-off",
                 CallFailure::NotEncrypted => "not-encrypted",
-            },
+            }
+            .to_owned(),
             retry: failed.retry,
         }),
     }
@@ -303,7 +86,8 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
             CallPhase::Waiting => "waiting",
             CallPhase::Live => "live",
             CallPhase::Reconnecting => "reconnecting",
-        },
+        }
+        .to_owned(),
         live: active.live_since_ms.is_some(),
         encrypted: active.encrypted,
         video: active.video,
@@ -312,24 +96,27 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
             MicrophoneView::Off => "off",
             MicrophoneView::Starting => "starting",
             MicrophoneView::Failed => "failed",
-        },
+        }
+        .to_owned(),
         microphone_level: active.microphone_level,
         camera: match active.camera {
             CameraView::Off => "off",
             CameraView::Starting => "starting",
             CameraView::On => "on",
             CameraView::Failed => "failed",
-        },
+        }
+        .to_owned(),
         screen: match active.screen {
             ScreenView::Off => "off",
             ScreenView::Choosing => "choosing",
             ScreenView::On => "on",
             ScreenView::Failed => "failed",
             ScreenView::Unavailable(_) => "unavailable",
-        },
+        }
+        .to_owned(),
         screen_refusal: match active.screen {
-            ScreenView::Unavailable(ScreenRefusal::NotWayland) => Some("not-wayland"),
-            ScreenView::Unavailable(ScreenRefusal::NoPortal) => Some("no-portal"),
+            ScreenView::Unavailable(ScreenRefusal::NotWayland) => Some("not-wayland".to_owned()),
+            ScreenView::Unavailable(ScreenRefusal::NoPortal) => Some("no-portal".to_owned()),
             _ => None,
         },
         hand: match active.hand {
@@ -340,7 +127,8 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
             HandView::Lowering => "lowering",
             HandView::RaiseFailed => "raise-failed",
             HandView::LowerFailed => "lower-failed",
-        },
+        }
+        .to_owned(),
         hands_raised: active.hands_raised,
         hand_news: active.hand_news.as_ref().map(|news| ShareNewsDto {
             serial: news.serial,
@@ -352,7 +140,8 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
             ReactionView::Sending => "sending",
             ReactionView::Showing => "showing",
             ReactionView::Failed => "failed",
-        },
+        }
+        .to_owned(),
         reaction_news: active.reaction_news.as_ref().map(|news| ReactionNewsDto {
             serial: news.serial,
             who: news.who.shown(),
@@ -398,7 +187,8 @@ fn server_details(server: &ServerDetails) -> ServerDetailsDto {
             LinkView::Connected => "connected",
             LinkView::Reconnecting => "reconnecting",
             LinkView::Failed => "failed",
-        },
+        }
+        .to_owned(),
         sent_kbps: server.sent_kbps,
         received_kbps: server.received_kbps,
         loss_permille: server.loss_permille,
@@ -425,7 +215,7 @@ fn call_devices(devices: &CallDevices) -> CallDevicesDto {
             .map(|option| DeviceOptionDto {
                 key: option.key.as_ref().map(ToString::to_string),
                 name: option.name.clone(),
-                status: names::call_device_status(option.status),
+                status: names::call_device_status(option.status).to_owned(),
                 chosen: option.chosen,
             })
             .collect()
@@ -436,9 +226,9 @@ fn call_devices(devices: &CallDevices) -> CallDevicesDto {
         cameras: options(&devices.options.camera),
         news: devices.news.as_ref().map(|news| DeviceNewsDto {
             serial: news.serial,
-            kind: names::call_device_kind(news.kind),
+            kind: names::call_device_kind(news.kind).to_owned(),
             name: news.name.clone(),
-            trouble: names::call_device_trouble(news.trouble),
+            trouble: names::call_device_trouble(news.trouble).to_owned(),
         }),
     }
 }
@@ -465,7 +255,11 @@ fn call_notice(notice: &CallNotice) -> CallNoticeDto {
             *others,
         ),
     };
-    CallNoticeDto { kind, who, others }
+    CallNoticeDto {
+        kind: kind.to_owned(),
+        who,
+        others,
+    }
 }
 
 fn reaction_dto(reaction: &Reaction) -> ReactionDto {
@@ -486,8 +280,9 @@ fn call_tile(tile: &CallTile) -> CallTileDto {
         kind: match tile.kind {
             TileKind::Person => "person",
             TileKind::Screen => "screen",
-        },
-        state: tile_state_word(tile.state),
+        }
+        .to_owned(),
+        state: tile_state_word(tile.state).to_owned(),
         muted: tile.muted,
         muted_for_you: tile.muted_for_you,
         speaking: tile.speaking,
@@ -510,7 +305,8 @@ fn people_news(news: &PeopleNews) -> PeopleNewsDto {
         change: match news.change() {
             PeopleChange::Joined => "joined",
             PeopleChange::Left => "left",
-        },
+        }
+        .to_owned(),
         joined: news.joined.iter().map(NamedUser::shown).collect(),
         left: news.left.iter().map(NamedUser::shown).collect(),
         sounds: news.sounds,
@@ -540,7 +336,7 @@ fn call_person(person: &CallPerson) -> CallPersonDto {
         sharing: person.sharing,
         sees_no_video: person.sees_no_video,
         exposes_e2ee: person.exposes_e2ee,
-        state: tile_state_word(person.state),
+        state: tile_state_word(person.state).to_owned(),
         tile: person.tile.as_ref().map(ToString::to_string),
     }
 }
@@ -582,9 +378,12 @@ pub(super) fn room_call(call: &RoomCall) -> RoomCallDto {
                 name: member.user.shown(),
             })
             .collect(),
-        intent: call.intent().map(|intent| match intent {
-            CallIntent::Voice => "voice",
-            CallIntent::Video => "video",
+        intent: call.intent().map(|intent| {
+            match intent {
+                CallIntent::Voice => "voice",
+                CallIntent::Video => "video",
+            }
+            .to_owned()
         }),
         expires_in_s: call
             .next_expiry_ms()

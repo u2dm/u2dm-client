@@ -12,16 +12,17 @@ use std::time::Duration;
 
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
-use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::time::timeout;
+use u2dm_probe::command::ProbeCommand;
+use u2dm_probe::reply::{Accepted, FixtureCounts, Health, Refusal, SelectedRoom, StateReply};
 
-use self::command::{Driven, ProbeCommand};
+use self::command::Driven;
 use self::journal::{Journal, Selected};
 use self::output::ProbeOutput;
 use super::{catalog, data, handoff, notifications, tray};
@@ -132,23 +133,33 @@ fn port() -> Option<u16> {
     }
 }
 
-fn failure(status: StatusCode, reason: impl Into<String>) -> (StatusCode, Json<Value>) {
-    (status, Json(json!({ "error": reason.into() })))
+fn failure(status: StatusCode, reason: impl Into<String>) -> Response {
+    let refusal = Refusal {
+        error: reason.into(),
+    };
+    (status, Json(refusal)).into_response()
 }
 
 async fn health(State(server): State<Server>) -> impl IntoResponse {
     let (rooms, spaces, timelines) = data::counts();
-    Json(json!({
-        "ok": true,
-        "demo": true,
-        "data_path": data::source_path(),
-        "data_error": data::load_error(),
-        "fixture": { "rooms": rooms, "spaces": spaces, "timelines": timelines },
-        "selected": server.selected.get().map(|(id, generation)| json!({
-            "room_id": id,
-            "generation": generation,
-        })),
-    }))
+    Json(Health {
+        ok: true,
+        demo: true,
+        data_path: data::source_path(),
+        data_error: data::load_error().map(str::to_owned),
+        fixture: FixtureCounts {
+            rooms,
+            spaces,
+            timelines,
+        },
+        selected: server
+            .selected
+            .get()
+            .map(|(room_id, generation)| SelectedRoom {
+                room_id,
+                generation,
+            }),
+    })
 }
 
 #[derive(Deserialize)]
@@ -171,13 +182,13 @@ async fn state(
         }
     }
     let snapshot = server.view.borrow_and_update().clone();
-    Json(json!({
-        "seq": server.revision.load(Ordering::Relaxed),
-        "view": dto::view(&snapshot),
-    }))
+    Json(StateReply {
+        seq: server.revision.load(Ordering::Relaxed),
+        view: dto::view(&snapshot),
+    })
 }
 
-async fn timeline() -> impl IntoResponse {
+async fn timeline() -> Response {
     let Some(pending) = dump::request() else {
         return failure(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -185,7 +196,7 @@ async fn timeline() -> impl IntoResponse {
         );
     };
     match timeout(DUMP_TIMEOUT, pending).await {
-        Ok(Ok(dump)) => (StatusCode::OK, Json(json!(dump))),
+        Ok(Ok(dump)) => (StatusCode::OK, Json(dump)).into_response(),
         Ok(Err(_)) => failure(
             StatusCode::SERVICE_UNAVAILABLE,
             "the window went away before it answered",
@@ -214,13 +225,10 @@ async fn read_journal(
 }
 
 async fn scenarios() -> impl IntoResponse {
-    Json(catalog::json())
+    Json(catalog::wire())
 }
 
-async fn run_command(
-    State(server): State<Server>,
-    Json(request): Json<ProbeCommand>,
-) -> impl IntoResponse {
+async fn run_command(State(server): State<Server>, Json(request): Json<ProbeCommand>) -> Response {
     let driven = match command::to_driven(request, server.selected.get().as_ref()) {
         Ok(driven) => driven,
         Err(command::Rejected(reason)) => return failure(StatusCode::CONFLICT, reason),
@@ -275,8 +283,9 @@ async fn run_command(
     if let Err(e) = delivered {
         return failure(StatusCode::SERVICE_UNAVAILABLE, e.to_string());
     }
-    (
-        StatusCode::OK,
-        Json(json!({ "accepted": true, "command": label })),
-    )
+    let accepted = Accepted {
+        accepted: true,
+        command: label,
+    };
+    (StatusCode::OK, Json(accepted)).into_response()
 }

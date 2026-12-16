@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tokio::time::sleep;
 
 use super::calls::{self, PLUGGED_BACK_AFTER, UNPLUGGED_AFTER};
+use super::pace::sleep;
 use crate::domain::call::devices::{
     ByKind, DeviceChoice, DeviceChoices, DeviceKey, DeviceKind, DeviceLists, MediaDevice,
 };

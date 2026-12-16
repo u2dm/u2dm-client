@@ -262,8 +262,10 @@ pub fn named_member(
 }
 
 fn people_names(data: &DemoData) -> HashMap<String, String> {
+    let mut rooms: Vec<_> = data.timelines.iter().collect();
+    rooms.sort_unstable_by_key(|(room, _)| *room);
     let mut names = HashMap::new();
-    for message in data.timelines.values().flatten() {
+    for message in rooms.into_iter().flat_map(|(_, messages)| messages) {
         let (sender, name) = message.author();
         if names_a_person(name) {
             names

@@ -3,9 +3,9 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::watch;
-use tokio::time::sleep;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 use super::revisions::Revisions;
 use super::{data, room_info};
 use crate::domain::room_info::{ADMIN_LEVEL, MODERATOR_LEVEL, MemberRole};

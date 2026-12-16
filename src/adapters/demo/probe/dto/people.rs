@@ -1,6 +1,9 @@
-use serde::Serialize;
+use u2dm_probe::view::people::{
+    MentionDto, MentionsDto, PartnerPresenceDto, PersonPresenceDto, PresenceDto, ReaderDto,
+    ReadersDto, TypingDto, TypistDto, UserDeviceDto, UserInfoDto,
+};
 
-use super::{MessageDto, message};
+use super::message;
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
     CardStatus, MentionsView, PresenceView, ReadersView, TypingView, UserInfoView,
@@ -8,111 +11,6 @@ use crate::commands::view::{
 use crate::domain::presence::PresenceLine;
 use crate::domain::room_info::Reader;
 use crate::domain::user_info::{Moderation, Pronouns};
-
-#[derive(Serialize)]
-pub(super) struct TypingDto {
-    room_id: Option<String>,
-    typists: Vec<TypistDto>,
-}
-
-#[derive(Serialize)]
-struct TypistDto {
-    user_id: String,
-    shown: String,
-}
-
-#[derive(Serialize)]
-pub(super) struct PresenceDto {
-    partner: Option<PartnerPresenceDto>,
-    person: Option<PersonPresenceDto>,
-}
-
-#[derive(Serialize)]
-struct PartnerPresenceDto {
-    room_id: String,
-    user_id: String,
-    line: &'static str,
-    minutes: Option<u32>,
-}
-
-#[derive(Serialize)]
-struct PersonPresenceDto {
-    user_id: String,
-    line: &'static str,
-    minutes: Option<u32>,
-    status: Option<String>,
-}
-
-#[derive(Serialize)]
-pub(super) struct MentionsDto {
-    room_id: Option<String>,
-    offers_room: bool,
-    avatars_ready: usize,
-    rows: Vec<MentionDto>,
-}
-
-#[derive(Serialize)]
-struct MentionDto {
-    user_id: String,
-    name: String,
-}
-
-#[derive(Serialize)]
-pub(super) struct ReadersDto {
-    status: &'static str,
-    event_id: Option<String>,
-    sender: Option<String>,
-    kind: Option<&'static str>,
-    total: usize,
-    has_more: bool,
-    pages_landed: i32,
-    avatars_ready: usize,
-    rows: Vec<ReaderDto>,
-}
-
-#[derive(Serialize)]
-struct ReaderDto {
-    user_id: String,
-    name: String,
-    role: &'static str,
-    has_avatar_mxc: bool,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub(super) struct UserInfoDto {
-    open: bool,
-    status: Option<&'static str>,
-    room_id: Option<String>,
-    user_id: Option<String>,
-    name: Option<String>,
-    has_avatar_mxc: bool,
-    pronouns: Option<Vec<String>>,
-    role: Option<&'static str>,
-    membership: Option<&'static str>,
-    identity: &'static str,
-    is_self: bool,
-    link: Option<String>,
-    direct_room: Option<String>,
-    direct: &'static str,
-    verify: &'static str,
-    sessions: Option<Vec<UserDeviceDto>>,
-    ignored: bool,
-    ignore_busy: bool,
-    may_kick: bool,
-    may_ban: bool,
-    may_unban: bool,
-    moderating: &'static str,
-    avatars_ready: usize,
-    error: MessageDto,
-}
-
-#[derive(Serialize)]
-struct UserDeviceDto {
-    device_id: String,
-    name: Option<String>,
-    trust: &'static str,
-}
 
 pub(super) fn typing(source: &TypingView) -> TypingDto {
     TypingDto {
@@ -134,12 +32,12 @@ pub(super) fn presence(source: &PresenceView) -> PresenceDto {
         partner: source.partner.as_ref().map(|partner| PartnerPresenceDto {
             room_id: partner.room_id.to_string(),
             user_id: partner.user_id.to_string(),
-            line: names::presence_line(partner.line),
+            line: names::presence_line(partner.line).to_owned(),
             minutes: minutes_seen(partner.line),
         }),
         person: source.person.as_ref().map(|person| PersonPresenceDto {
             user_id: person.user_id.to_string(),
-            line: names::presence_line(person.line),
+            line: names::presence_line(person.line).to_owned(),
             minutes: minutes_seen(person.line),
             status: person.status.clone(),
         }),
@@ -171,7 +69,7 @@ pub(super) fn mentions(source: &MentionsView) -> MentionsDto {
 
 pub(super) fn readers(source: &ReadersView) -> ReadersDto {
     ReadersDto {
-        status: names::readers_status(source.status),
+        status: names::readers_status(source.status).to_owned(),
         event_id: source
             .message
             .as_ref()
@@ -183,7 +81,7 @@ pub(super) fn readers(source: &ReadersView) -> ReadersDto {
         kind: source
             .message
             .as_ref()
-            .map(|message| names::preview_kind(message.body.preview_kind())),
+            .map(|message| names::preview_kind(message.body.preview_kind()).to_owned()),
         total: source.total,
         has_more: source.has_more,
         pages_landed: source.pages_landed,
@@ -200,7 +98,7 @@ fn reader_row(source: &Reader) -> ReaderDto {
     ReaderDto {
         user_id: source.user_id.clone(),
         name: source.name.shown(&source.user_id),
-        role: names::member_role(source.role),
+        role: names::member_role(source.role).to_owned(),
         has_avatar_mxc: source.avatar_mxc.is_some(),
     }
 }
@@ -210,7 +108,7 @@ pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
     let profile = card.map(|card| &card.profile);
     UserInfoDto {
         open: card.is_some(),
-        status: card.map(|card| card_status(card.status)),
+        status: card.map(|card| card_status(card.status).to_owned()),
         room_id: card.map(|card| card.room_id.to_string()),
         user_id: profile.map(|profile| profile.user_id.to_string()),
         name: profile.and_then(|profile| profile.name.set().map(str::to_owned)),
@@ -219,22 +117,24 @@ pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
             Pronouns::Known(pronouns) => Some(pronouns.clone()),
             Pronouns::Unknown => None,
         }),
-        role: profile.map(|profile| names::member_role(profile.role)),
-        membership: profile.map(|profile| names::room_membership(profile.membership)),
-        identity: profile.map_or("unverified", |profile| names::identity_trust(profile.trust)),
+        role: profile.map(|profile| names::member_role(profile.role).to_owned()),
+        membership: profile.map(|profile| names::room_membership(profile.membership).to_owned()),
+        identity: profile
+            .map_or("unverified", |profile| names::identity_trust(profile.trust))
+            .to_owned(),
         is_self: profile.is_some_and(|profile| profile.is_self),
         link: profile.map(|profile| profile.link.clone()),
         direct_room: profile
             .and_then(|profile| profile.direct_room.as_ref().map(ToString::to_string)),
-        direct: names::direct_chat(source.direct),
-        verify: names::verify_offer(source.verify),
+        direct: names::direct_chat(source.direct).to_owned(),
+        verify: names::verify_offer(source.verify).to_owned(),
         sessions: source.sessions.as_ref().map(|devices| {
             devices
                 .iter()
                 .map(|device| UserDeviceDto {
                     device_id: device.device_id.clone(),
                     name: device.name.clone(),
-                    trust: names::device_trust(device.trust),
+                    trust: names::device_trust(device.trust).to_owned(),
                 })
                 .collect()
         }),
@@ -243,7 +143,7 @@ pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
         may_kick: profile.is_some_and(|profile| profile.offers(Moderation::Kick)),
         may_ban: profile.is_some_and(|profile| profile.offers(Moderation::Ban)),
         may_unban: profile.is_some_and(|profile| profile.offers(Moderation::Unban)),
-        moderating: names::pending_moderation(source.moderating),
+        moderating: names::pending_moderation(source.moderating).to_owned(),
         avatars_ready: source.avatars_ready,
         error: message(&source.error),
     }

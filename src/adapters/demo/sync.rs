@@ -1,10 +1,10 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 use crate::domain::sync::{SyncEvent, SyncOutcome, SyncSupport};
 use crate::ports::matrix::SyncSink;
 

@@ -2,11 +2,11 @@ use std::collections::BTreeMap;
 use std::mem;
 
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::sends::send_patch;
 use crate::adapters::body_emoji;
 use crate::adapters::demo::matrix::{DemoAuthed, SharedActiveRoom};
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{data, media, timeline};
 use crate::domain::emote::Emote;
 use crate::domain::message::{

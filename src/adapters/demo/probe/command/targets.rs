@@ -1,4 +1,4 @@
-use serde::{Deserialize, Deserializer, de};
+use u2dm_probe::command::SaveProfile;
 
 use super::Rejected;
 use super::driven::Driven;
@@ -6,7 +6,6 @@ use crate::adapters::demo::probe::names;
 use crate::commands::ui::{
     DepartureCommand, ProfileCommand, RuleCommand, SettingsCommand, UiCommand,
 };
-use crate::domain::call::devices::DeviceKind;
 use crate::domain::departure::membership_reason;
 use crate::domain::profile_book::{AvatarChoice, DefaultProfile, ProfileEdit, Trigger};
 use crate::domain::room::RoomId;
@@ -18,26 +17,7 @@ use crate::domain::user_info::UserId;
 
 pub type Selection<'a> = Option<&'a (String, i32)>;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ProfileTriggerOp {
-    #[serde(default)]
-    prefix: String,
-    #[serde(default)]
-    suffix: String,
-    #[serde(default)]
-    keep: bool,
-}
-
-pub struct ProfileOp {
-    pub id: Option<String>,
-    pub name: String,
-    pub avatar: Option<String>,
-    pub triggers: Vec<ProfileTriggerOp>,
-    pub by_default: bool,
-}
-
-pub(super) fn profile_save(op: ProfileOp) -> Result<Driven, Rejected> {
+pub(super) fn profile_save(op: SaveProfile) -> Result<Driven, Rejected> {
     let avatar = match op.avatar.as_deref() {
         None => AvatarChoice::Keep,
         Some(choice) => names::avatar_choice_named(choice)
@@ -242,17 +222,6 @@ pub(super) fn person(
         return Err(Rejected("an empty user_id names nobody".to_owned()));
     }
     Ok(Driven::Command(command(UserId::new(user_id))))
-}
-
-pub(super) fn device_kind<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<DeviceKind, D::Error> {
-    let name = String::deserialize(deserializer)?;
-    names::call_device_kind_named(&name).ok_or_else(|| {
-        de::Error::custom(format!(
-            "{name} is not a call device kind; use microphone, speaker or camera"
-        ))
-    })
 }
 
 pub(super) fn room_notify(

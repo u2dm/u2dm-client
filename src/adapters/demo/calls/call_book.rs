@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::hands::DemoHand;
 use super::news::camera_news;
 use super::{DESIGN, EXPIRES_AFTER, JORDAN, KAI, NADIA, NINA, PRIYA, RUST, UNTRUSTED, scenario};
+use crate::adapters::demo::pace::{self, sleep};
 use crate::adapters::demo::{data, room_info};
 use crate::domain::call::identity::{MediaIdentity, spellings};
 use crate::domain::call::keys::{KeyIndex, MediaKey, OWN_KEY_LEN, ReceivedKey};
@@ -218,7 +218,7 @@ impl CallBook {
         calls.rooms.clear();
         if shaped.active {
             let kai = Joiner {
-                expires_after: shaped.expiring.then_some(EXPIRES_AFTER),
+                expires_after: shaped.expiring.then(|| pace::lag(EXPIRES_AFTER)),
                 ..Joiner::member(KAI, CallIntent::Voice)
             };
             let declares = |declares| {

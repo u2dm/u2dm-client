@@ -1,9 +1,9 @@
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::call_book::{CallBook, Joiner, Watcher, sfu_id};
 use super::scripted::{end_screen_share_later, share_screen_later, toggle_camera_later};
 use super::{JORDAN, NADIA, SECOND_SHARER, SLOW_ANSWER, scenario};
+use crate::adapters::demo::pace::sleep;
 use crate::domain::call::media::MediaEvent;
 use crate::domain::call::sfu::SfuId;
 use crate::domain::call::video::{FeedId, VideoKind};

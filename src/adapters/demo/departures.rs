@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use tokio::time::sleep;
-
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 use crate::domain::departure::RemovalKind;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessageBody, SendState, ServiceEvent, TimelineMessage};

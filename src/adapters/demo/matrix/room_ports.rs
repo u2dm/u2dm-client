@@ -2,9 +2,9 @@ use std::sync::atomic::Ordering;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::{DemoAuthed, current_lists, unavailable, unavailable_if};
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
     account, create_room, data, departures, invites, links, media, notifications, room_info,
     space_index, upgrades,

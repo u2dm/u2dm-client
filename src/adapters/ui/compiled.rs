@@ -2,6 +2,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+#[cfg(feature = "demo")]
+use std::time::Duration;
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, StyledText, VecModel};
 #[cfg(feature = "video")]
@@ -1159,6 +1161,11 @@ impl SlintUiAdapter {
     #[cfg(feature = "demo")]
     pub fn prefer_silent_audio() {
         audio::prefer_silent();
+    }
+
+    #[cfg(feature = "demo")]
+    pub fn paint_every(&self, period: Duration) {
+        dump::paint_every::<CompiledBackend>(&self.window, period);
     }
 
     #[cfg(feature = "demo")]

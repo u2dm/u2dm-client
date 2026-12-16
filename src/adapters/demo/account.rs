@@ -4,11 +4,11 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::watch;
-use tokio::time::sleep;
 use url::Url;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::data::MINUTE_MS;
+use super::pace::sleep;
 use super::revisions::Revisions;
 use crate::domain::capabilities::{
     AVATAR_FIELD, AccountApi, AccountFacts, AccountPage, Capabilities, DISPLAY_NAME_FIELD,

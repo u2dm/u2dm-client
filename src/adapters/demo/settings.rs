@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::sync::watch;
-use tokio::time::sleep;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 use crate::adapters::settings::JsonSettings;
 use crate::domain::server_rules::{RoomDefault, ServerRules};
 use crate::domain::settings::Settings;

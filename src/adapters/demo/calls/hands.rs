@@ -1,10 +1,11 @@
 use std::time::Duration;
 
-use tokio::time::{Instant, sleep_until};
+use tokio::time::Instant;
 
 use super::call_book::{CallBook, echo};
 use super::{JORDAN, NADIA, scenario};
 use crate::adapters::demo::data;
+use crate::adapters::demo::pace::sleep_until;
 use crate::domain::call::hands::HandSighting;
 use crate::domain::call::ring::CallSignal;
 use crate::domain::room::RoomId;
@@ -132,13 +133,13 @@ impl CallBook {
             return;
         }
         let start = Instant::now();
-        sleep_until(start + NADIA_RAISES_AFTER).await;
+        sleep_until(start, NADIA_RAISES_AFTER).await;
         let Some(reaction) = self.nadia_raises(room_id).await else {
             return;
         };
-        sleep_until(start + NADIA_LOWERS_AFTER).await;
+        sleep_until(start, NADIA_LOWERS_AFTER).await;
         self.nadia_lowers(room_id, reaction).await;
-        sleep_until(start + JORDAN_RENEWS_AFTER).await;
+        sleep_until(start, JORDAN_RENEWS_AFTER).await;
         self.jordan_renews(room_id);
         renewed();
     }

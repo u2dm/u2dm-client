@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 
 use self::deletions::spawn_deletion_refusal;
@@ -20,6 +19,7 @@ pub(super) use self::window::opening_patch;
 use self::window::{OpenedWindow, Paging};
 use super::timeline_tasks::{spawn_poll_activity, spawn_scenario_tasks, spawn_upload_progress};
 use super::{ActiveRoom, DemoAuthed, unavailable, unavailable_if, with_room_facts};
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
     attachments, data, media, message_menu, powers, reactions, receipts, settings, source, timeline,
 };

@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::call_book::{CallBook, Joiner, book, bridge};
 use super::news::{send_media, video_news};
@@ -9,6 +8,7 @@ use super::{
     DESIGN, EXPIRES_AFTER, JORDAN, KAI, NADIA, RUST, SARAH, SECOND_SHARER, Scenario, scenario,
 };
 use crate::adapters::demo::data;
+use crate::adapters::demo::pace::sleep;
 use crate::domain::call::CallIntent;
 use crate::domain::call::media::MediaEvent;
 use crate::domain::call::ring::{CallSignal, Ring, RingId, RingKind};

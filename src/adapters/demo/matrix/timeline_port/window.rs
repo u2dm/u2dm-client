@@ -1,11 +1,11 @@
 use std::ops::Range;
 
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::deletions::stamp_deleted_reply;
 use super::sends::send_patch;
 use crate::adapters::demo::matrix::{ActiveRoom, DemoAuthed, unavailable};
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{data, polls, reactions, receipts, room_info, timeline};
 use crate::domain::message::{SendState, TimelineMessage};
 use crate::domain::room::RoomId;

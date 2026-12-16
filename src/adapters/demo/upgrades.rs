@@ -1,9 +1,8 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use tokio::time::sleep;
-
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 
 const ENV_VAR: &str = "U2DM_DEMO_UPGRADES";
 const SHAPING: &str = "demo mode: shaping joins across room upgrades";

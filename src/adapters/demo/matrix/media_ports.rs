@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use tokio::sync::{mpsc, watch};
 use tokio::task::spawn_blocking;
-use tokio::time::sleep;
 
 use super::{DemoAuthed, unavailable_if};
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
     audio, data, media, message_menu, pinned, powers, settings, stickers, videos,
 };

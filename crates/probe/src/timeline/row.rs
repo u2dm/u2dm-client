@@ -1,0 +1,117 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ReactionRowDump {
+    pub key: String,
+    pub label: String,
+    pub art: String,
+    pub count: i32,
+    pub mine: bool,
+    pub send: String,
+    pub overflow: bool,
+    pub reactors: String,
+    pub hidden_reactors: i32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct LinkRowDump {
+    pub label: String,
+    pub url: String,
+    pub target: String,
+    pub kind: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct BodyEmojiDump {
+    pub line: usize,
+    pub key: String,
+    pub art: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PollAnswerRowDump {
+    pub id: String,
+    pub label: String,
+    pub count: i32,
+    pub share: f32,
+    pub mine: bool,
+    pub leading: bool,
+    pub votable: bool,
+    pub voters: String,
+    pub hidden_voters: i32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct TimelineRowDump {
+    pub row: usize,
+    pub unique_id: String,
+    pub local_id: String,
+    pub event_id: String,
+    pub sender: String,
+    pub sender_id: String,
+    pub profile_name: String,
+    pub profile_id: String,
+    pub profile_fallback: String,
+    pub sender_initial: String,
+    pub color_index: i32,
+    pub pronouns: Vec<String>,
+    pub body: String,
+    pub has_links: bool,
+    pub links: Vec<LinkRowDump>,
+    pub mentions_you: bool,
+    pub emote_only: bool,
+    pub spoilers: String,
+    pub preview_body: String,
+    pub body_lines: Vec<usize>,
+    pub body_emoji: Vec<BodyEmojiDump>,
+    pub timestamp: String,
+    pub sent_at: String,
+    pub day: i32,
+    pub message_type: String,
+    pub preview_kind: String,
+    pub service_kind: String,
+    pub service_target: String,
+    pub service_reason: String,
+    pub media_state: String,
+    pub media_failure: String,
+    pub send_state: String,
+    pub send_progress: f32,
+    pub delivery: String,
+    pub shield: String,
+    pub shield_reason: String,
+    pub decryption_failure: String,
+    pub readers: String,
+    pub hidden_readers: i32,
+    pub reader_count: i32,
+    pub is_own: bool,
+    pub edited: bool,
+    pub text_editable: bool,
+    pub edit_text: String,
+    pub pinned: bool,
+    pub unseen_mention: bool,
+    pub first_unread: bool,
+    pub needs_media: bool,
+    pub has_avatar: bool,
+    pub image_width: i32,
+    pub image_height: i32,
+    pub duration: String,
+    pub filename: String,
+    pub mimetype: String,
+    pub size: String,
+    pub map_link: String,
+    pub unsupported_kind: String,
+    pub audio_kind: String,
+    pub waveform: Vec<f32>,
+    pub has_reply: bool,
+    pub reply_event_id: String,
+    pub reply_sender: String,
+    pub reply_profile: String,
+    pub reply_body: String,
+    pub reactions: Vec<ReactionRowDump>,
+    pub poll_phase: String,
+    pub poll_editable: bool,
+    pub poll_choices: i32,
+    pub poll_voters: i32,
+    pub poll_answers: Vec<PollAnswerRowDump>,
+}

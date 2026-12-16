@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::sends::send_patch;
 use crate::adapters::demo::matrix::{DemoAuthed, SharedActiveRoom};
 use crate::adapters::demo::message_menu;
+use crate::adapters::demo::pace::sleep;
 use crate::domain::message::{MessagePreviewKind, RichText, TimelineMessage};
 use crate::domain::room::RoomId;
 use crate::domain::timeline::{TimelinePatch, TimelineUpdate};

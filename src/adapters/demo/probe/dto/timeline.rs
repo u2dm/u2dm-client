@@ -1,4 +1,7 @@
-use serde::Serialize;
+use u2dm_probe::view::timeline::{
+    AttachmentDto, LinkDto, NotificationDto, NowPlayingDto, PackDto, PacksDto, PaginationDto,
+    PinnedDto, PinnedMessageDto, SourceDto, UnseenMentionsDto, UnsentDto, VideoDto,
+};
 
 use crate::adapters::demo::probe::names;
 use crate::commands::ui::Draft;
@@ -12,135 +15,6 @@ use crate::domain::member_name::NamedUser;
 use crate::domain::message::{EditKind, PinnedMessage};
 use crate::domain::push::{NoticeButton, NoticeContent};
 use crate::domain::timeline::{OlderHistory, SourceEncryption};
-
-#[derive(Serialize)]
-pub(super) struct NotificationDto {
-    serial: u64,
-    room_id: String,
-    room_name: String,
-    kind: &'static str,
-    sender: Option<String>,
-    profile: Option<String>,
-    highlight: bool,
-    sound: bool,
-    buttons: Vec<&'static str>,
-    reply: bool,
-}
-
-#[derive(Serialize)]
-pub(super) struct SourceDto {
-    status: &'static str,
-    event_id: Option<String>,
-    encryption: Option<&'static str>,
-    json: Option<String>,
-    edit_json: Option<String>,
-    encryption_json: Option<String>,
-}
-
-#[derive(Serialize)]
-pub(super) struct LinkDto {
-    serial: i32,
-    url: String,
-}
-
-#[derive(Serialize)]
-pub(super) struct PaginationDto {
-    generation: i32,
-    backwards_loading: bool,
-    older_history: &'static str,
-    forwards_loading: bool,
-    new_messages: u32,
-}
-
-#[derive(Serialize)]
-struct PinnedMessageDto {
-    event_id: String,
-    kind: &'static str,
-    body: String,
-}
-
-#[derive(Serialize)]
-pub(super) struct PinnedDto {
-    room_id: Option<String>,
-    shown: usize,
-    messages: Vec<PinnedMessageDto>,
-    pinned_ids: Vec<String>,
-}
-
-#[derive(Serialize)]
-pub(super) struct UnseenMentionsDto {
-    room_id: Option<String>,
-    event_ids: Vec<String>,
-}
-
-#[derive(Serialize)]
-struct PackDto {
-    id: String,
-    title: String,
-    untitled: bool,
-    origin: &'static str,
-    shortcodes: Vec<String>,
-    stickers: Vec<String>,
-}
-
-#[derive(Serialize)]
-pub(super) struct PacksDto {
-    generation: i32,
-    ready_images: usize,
-    room_encrypted: bool,
-    loading: bool,
-    packs: Vec<PackDto>,
-}
-
-#[derive(Serialize)]
-pub(super) struct AttachmentDto {
-    visible: bool,
-    filename: String,
-    mimetype: String,
-    size: u64,
-    width: u32,
-    height: u32,
-    kind: &'static str,
-    duration_ms: Option<u128>,
-    has_preview: bool,
-    sending: bool,
-    error: &'static str,
-    error_detail: String,
-}
-
-#[derive(Serialize)]
-pub(super) struct VideoDto {
-    visible: bool,
-    loading: bool,
-    has_path: bool,
-    error: &'static str,
-}
-
-#[derive(Serialize)]
-pub(super) struct UnsentDto {
-    submission: i32,
-    room_id: String,
-    body: String,
-    reply_to: Option<String>,
-    edits: Option<String>,
-    caption: bool,
-    emotes: Vec<String>,
-    shorten_by: Option<u8>,
-}
-
-#[derive(Serialize)]
-pub(super) struct NowPlayingDto {
-    request: u64,
-    room_id: String,
-    event_id: String,
-    sender: String,
-    profile: String,
-    kind: &'static str,
-    title: String,
-    duration_ms: Option<u128>,
-    has_waveform: bool,
-    downloaded: bool,
-}
 
 pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> {
     source
@@ -161,7 +35,7 @@ pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> 
                 serial: shown.serial,
                 room_id: notice.room_id.to_string(),
                 room_name: notice.room_name.clone(),
-                kind,
+                kind: kind.to_owned(),
                 sender: sender.map(NamedUser::shown),
                 profile,
                 highlight: notice.tweaks.highlight,
@@ -170,7 +44,7 @@ pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> 
                     .offer
                     .buttons
                     .iter()
-                    .map(|button| button_name(*button))
+                    .map(|button| button_name(*button).to_owned())
                     .collect(),
                 reply: shown.offer.reply,
             }
@@ -198,7 +72,7 @@ pub(super) fn event_source(state: &SourceState) -> SourceDto {
     let status = names::source_status(state);
     match state {
         SourceState::Closed => SourceDto {
-            status,
+            status: status.to_owned(),
             event_id: None,
             encryption: None,
             json: None,
@@ -206,7 +80,7 @@ pub(super) fn event_source(state: &SourceState) -> SourceDto {
             encryption_json: None,
         },
         SourceState::Locating { event_id } | SourceState::Unavailable { event_id } => SourceDto {
-            status,
+            status: status.to_owned(),
             event_id: Some(event_id.clone()),
             encryption: None,
             json: None,
@@ -214,9 +88,9 @@ pub(super) fn event_source(state: &SourceState) -> SourceDto {
             encryption_json: None,
         },
         SourceState::Ready(source) => SourceDto {
-            status,
+            status: status.to_owned(),
             event_id: Some(source.event_id.clone()),
-            encryption: Some(names::source_encryption(&source.encryption)),
+            encryption: Some(names::source_encryption(&source.encryption).to_owned()),
             json: Some(source.json.clone()),
             edit_json: source.edit_json.clone(),
             encryption_json: match &source.encryption {
@@ -231,7 +105,7 @@ pub(super) fn pagination(source: PaginationView) -> PaginationDto {
     PaginationDto {
         generation: source.generation,
         backwards_loading: source.older_history == OlderHistory::Loading,
-        older_history: older_history(source.older_history),
+        older_history: older_history(source.older_history).to_owned(),
         forwards_loading: source.forwards_loading,
         new_messages: source.new_messages,
     }
@@ -250,7 +124,7 @@ fn older_history(source: OlderHistory) -> &'static str {
 fn pinned_message(source: &PinnedMessage) -> PinnedMessageDto {
     PinnedMessageDto {
         event_id: source.event_id.clone(),
-        kind: names::preview_kind(source.kind),
+        kind: names::preview_kind(source.kind).to_owned(),
         body: source.body.plain.clone(),
     }
 }
@@ -293,7 +167,7 @@ fn pack(source: &ImagePack) -> PackDto {
         id: source.id.to_string(),
         title,
         untitled,
-        origin,
+        origin: origin.to_owned(),
         shortcodes: shortcodes(|_| true),
         stickers: shortcodes(ImageUsage::offers_sticker),
     }
@@ -317,11 +191,11 @@ pub(super) fn attachment(source: &AttachmentView) -> AttachmentDto {
         size: source.size,
         width: source.width,
         height: source.height,
-        kind: names::attachment_kind(source.kind),
+        kind: names::attachment_kind(source.kind).to_owned(),
         duration_ms: source.duration.map(|value| value.as_millis()),
         has_preview: source.preview_path.is_some(),
         sending: source.sending,
-        error: names::user_message_kind(source.error),
+        error: names::user_message_kind(source.error).to_owned(),
         error_detail: source.error_detail.clone(),
     }
 }
@@ -331,7 +205,7 @@ pub(super) fn video(source: &VideoView) -> VideoDto {
         visible: source.visible,
         loading: source.loading,
         has_path: source.path.is_some(),
-        error: names::user_message_kind(source.error),
+        error: names::user_message_kind(source.error).to_owned(),
     }
 }
 
@@ -376,7 +250,7 @@ pub(super) fn audio(source: &AudioView) -> Option<NowPlayingDto> {
         event_id: now.event_id.clone(),
         sender: now.sender.clone(),
         profile: now.profile.clone(),
-        kind: names::audio_kind(now.meta.kind),
+        kind: names::audio_kind(now.meta.kind).to_owned(),
         title: now.meta.filename.clone(),
         duration_ms: now.meta.duration.map(|value| value.as_millis()),
         has_waveform: now.meta.waveform.is_some(),

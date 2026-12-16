@@ -1,6 +1,9 @@
-use serde::Serialize;
+use u2dm_probe::view::account::{
+    AccountDto, AccountFactsDto, AuthDto, ConnectionDto, EncryptionDto, IdentityAlertDto,
+    LifecycleDto, LogoutDto, OwnSessionDto, ThisSessionDto,
+};
 
-use super::{MessageDto, message};
+use super::message;
 use crate::adapters::demo::probe::names;
 use crate::adapters::ui::identity_banner;
 use crate::commands::view::{
@@ -12,108 +15,10 @@ use crate::domain::encryption::KeyStorage;
 use crate::domain::sessions::OwnSessions;
 use crate::domain::sync::{ConnectionStatus, ReauthReason};
 
-#[derive(Serialize)]
-pub(super) struct IdentityAlertDto {
-    kind: &'static str,
-    user_id: Option<String>,
-    name: Option<String>,
-    busy: bool,
-}
-
-#[derive(Serialize)]
-pub(super) struct EncryptionDto {
-    standing: &'static str,
-    verified_sessions: bool,
-    recovery: &'static str,
-    key_storage: &'static str,
-    attention: &'static str,
-    open: bool,
-    step: Option<&'static str>,
-    activity: Option<&'static str>,
-    recovery_key: Option<String>,
-    key_file: Option<String>,
-    keys_exported: Option<usize>,
-    keys_imported: Option<(usize, usize)>,
-    auth: Option<AuthDto>,
-    error: Option<MessageDto>,
-}
-
-#[derive(Serialize)]
-struct AuthDto {
-    stage: &'static str,
-    error: MessageDto,
-}
-
-#[derive(Serialize)]
-pub(super) struct AccountDto {
-    step: &'static str,
-    activity: &'static str,
-    busy_session: Option<String>,
-    auth: Option<AuthDto>,
-    auth_for: Option<&'static str>,
-    this_session: Option<ThisSessionDto>,
-    sessions: Option<Vec<OwnSessionDto>>,
-    facts: Option<AccountFactsDto>,
-    error: MessageDto,
-    notice: MessageDto,
-}
-
-#[derive(Serialize)]
-struct ThisSessionDto {
-    device_id: String,
-    name: Option<String>,
-    fingerprint: Option<String>,
-}
-
-#[derive(Serialize)]
-struct OwnSessionDto {
-    device_id: String,
-    name: Option<String>,
-    last_seen_ms: Option<u64>,
-    last_seen_ip: Option<String>,
-    trust: &'static str,
-}
-
-#[derive(Serialize)]
-#[allow(clippy::struct_excessive_bools)]
-struct AccountFactsDto {
-    api: &'static str,
-    pages: bool,
-    change_password: bool,
-    display_name_settable: bool,
-    avatar_settable: bool,
-    default_room_version: String,
-    forget_forced_upon_leave: bool,
-}
-
-#[derive(Serialize)]
-pub(super) struct LogoutDto {
-    keys_at_risk: bool,
-    unsent: usize,
-}
-
-#[derive(Serialize)]
-pub(super) struct LifecycleDto {
-    step: &'static str,
-    reauth_reason: Option<&'static str>,
-    activity: &'static str,
-    method: &'static str,
-    resolved_homeserver: String,
-    user_id: String,
-    has_avatar: bool,
-    messages: Vec<MessageDto>,
-}
-
-#[derive(Serialize)]
-pub(super) struct ConnectionDto {
-    status: &'static str,
-    detail: Option<String>,
-}
-
 pub(super) fn identity_alert(source: &IdentityAlertView) -> IdentityAlertDto {
     let banner = identity_banner(source.alert.as_ref());
     IdentityAlertDto {
-        kind: names::identity_alert_kind(banner.kind),
+        kind: names::identity_alert_kind(banner.kind).to_owned(),
         user_id: (!banner.user_id.is_empty()).then(|| banner.user_id.to_owned()),
         name: (!banner.name.is_empty()).then_some(banner.name),
         busy: source.busy,
@@ -123,17 +28,18 @@ pub(super) fn identity_alert(source: &IdentityAlertView) -> IdentityAlertDto {
 pub(super) fn encryption(source: &EncryptionView) -> EncryptionDto {
     let dialog = source.dialog.as_ref();
     EncryptionDto {
-        standing: names::encryption_standing(source.standing),
+        standing: names::encryption_standing(source.standing).to_owned(),
         verified_sessions: source.verified_sessions,
-        recovery: names::recovery_status(source.recovery),
+        recovery: names::recovery_status(source.recovery).to_owned(),
         key_storage: match source.key_storage {
             KeyStorage::Allowed => "allowed",
             KeyStorage::TurnedOff => "turned-off",
-        },
-        attention: names::encryption_attention(source.attention()),
+        }
+        .to_owned(),
+        attention: names::encryption_attention(source.attention()).to_owned(),
         open: dialog.is_some(),
-        step: dialog.map(|dialog| names::encryption_step(&dialog.step)),
-        activity: dialog.map(|dialog| names::encryption_activity(dialog.activity)),
+        step: dialog.map(|dialog| names::encryption_step(&dialog.step).to_owned()),
+        activity: dialog.map(|dialog| names::encryption_activity(dialog.activity).to_owned()),
         recovery_key: dialog.and_then(|dialog| match &dialog.step {
             EncryptionStep::ShowingKey(key) => Some(key.expose().to_owned()),
             _ => None,
@@ -163,7 +69,7 @@ pub(super) fn encryption(source: &EncryptionView) -> EncryptionDto {
 
 fn auth(prompt: &AuthPrompt) -> AuthDto {
     AuthDto {
-        stage: names::auth_stage(prompt.stage),
+        stage: names::auth_stage(prompt.stage).to_owned(),
         error: message(&prompt.error),
     }
 }
@@ -171,8 +77,8 @@ fn auth(prompt: &AuthPrompt) -> AuthDto {
 pub(super) fn account(source: &AccountView) -> Option<AccountDto> {
     let dialog = source.dialog.as_ref()?;
     Some(AccountDto {
-        step: names::account_step(&dialog.step),
-        activity: names::account_activity(dialog.activity),
+        step: names::account_step(&dialog.step).to_owned(),
+        activity: names::account_activity(dialog.activity).to_owned(),
         busy_session: dialog.busy_session.clone(),
         auth: match &dialog.step {
             AccountStep::Authenticating(account_auth) => Some(auth(&account_auth.prompt)),
@@ -180,7 +86,7 @@ pub(super) fn account(source: &AccountView) -> Option<AccountDto> {
         },
         auth_for: match &dialog.step {
             AccountStep::Authenticating(account_auth) => {
-                Some(names::account_activity(account_auth.guarding))
+                Some(names::account_activity(account_auth.guarding).to_owned())
             }
             _ => None,
         },
@@ -205,7 +111,7 @@ fn own_sessions(sessions: &OwnSessions) -> Vec<OwnSessionDto> {
             name: session.name.clone(),
             last_seen_ms: session.last_seen_ms,
             last_seen_ip: session.last_seen_ip.clone(),
-            trust: names::device_trust(session.trust),
+            trust: names::device_trust(session.trust).to_owned(),
         })
         .collect()
 }
@@ -216,7 +122,8 @@ fn account_facts(facts: &AccountFacts) -> AccountFactsDto {
         api: match facts.api {
             AccountApi::Legacy => "legacy",
             AccountApi::OAuth { .. } => "oauth",
-        },
+        }
+        .to_owned(),
         pages: matches!(facts.api, AccountApi::OAuth { pages: true }),
         change_password: capabilities.change_password,
         display_name_settable: capabilities.profile_fields.can_set(DISPLAY_NAME_FIELD),
@@ -235,10 +142,10 @@ pub(super) fn logout(source: LogoutView) -> Option<LogoutDto> {
 
 pub(super) fn lifecycle(source: &LifecycleView) -> LifecycleDto {
     LifecycleDto {
-        step: names::login_step(source.step),
-        reauth_reason: reauth_reason(source.step),
-        activity: names::login_activity(source.activity),
-        method: names::login_method(source.method),
+        step: names::login_step(source.step).to_owned(),
+        reauth_reason: reauth_reason(source.step).map(str::to_owned),
+        activity: names::login_activity(source.activity).to_owned(),
+        method: names::login_method(source.method).to_owned(),
         resolved_homeserver: source.resolved_homeserver.clone(),
         user_id: source.user_id.clone(),
         has_avatar: source.avatar_path.is_some(),
@@ -258,7 +165,7 @@ fn reauth_reason(step: LoginStep) -> Option<&'static str> {
 
 pub(super) fn connection(source: &ConnectionStatus) -> ConnectionDto {
     ConnectionDto {
-        status: names::connection_status(source),
+        status: names::connection_status(source).to_owned(),
         detail: match source {
             ConnectionStatus::Error(detail) => Some(detail.clone()),
             _ => None,

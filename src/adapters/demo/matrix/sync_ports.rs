@@ -4,12 +4,13 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc;
-use tokio::time::sleep;
+use tokio::time;
 use tokio_util::sync::CancellationToken;
 
 use crate::adapters::demo::matrix::{
     DemoAuthed, EVERY_LIST, ListKind, RoomLists, announce_lists, current_lists,
 };
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
     calls, create_room, data, departures, invites, notifications, room_info, space_index, sync,
     timeline,
@@ -46,7 +47,7 @@ impl SyncPort for DemoAuthed {
         loop {
             tokio::select! {
                 () = cancel.cancelled() => return SyncOutcome::Cancelled,
-                () = sleep(timeline::ROOM_LIST_INTERVAL) => {
+                () = time::sleep(timeline::ROOM_LIST_INTERVAL) => {
                     let kinds = [ListKind::Removals, ListKind::Rooms, ListKind::Invites];
                     announce_lists(&on_sync, &self.lists, &kinds);
                 }

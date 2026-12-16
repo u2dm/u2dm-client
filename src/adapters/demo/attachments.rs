@@ -3,9 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
-use tokio::time::sleep;
-
 use super::catalog::{Flag, Scenarios, scenario_from_env};
+use super::pace::sleep;
 
 const ENV_VAR: &str = "U2DM_DEMO_ATTACHMENTS";
 const SHAPING: &str = "demo mode: reproducing real-account attachment upload timing";

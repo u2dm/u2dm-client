@@ -3,10 +3,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::{DemoAuthed, current_lists, unavailable, unavailable_if};
 use crate::adapters::demo::calls::{self, Step};
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{data, media, room_info};
 use crate::domain::call::hands::HandSighting;
 use crate::domain::call::identity::spellings;

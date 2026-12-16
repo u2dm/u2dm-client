@@ -1,11 +1,12 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use tokio::time::{Instant, sleep_until};
+use tokio::time::Instant;
 
 use super::call_book::{CallBook, echo};
 use super::{JORDAN, NADIA, scenario};
 use crate::adapters::demo::data;
+use crate::adapters::demo::pace::sleep_until;
 use crate::domain::call::reactions::{ReactionOption, ReactionSighting};
 use crate::domain::call::ring::CallSignal;
 use crate::domain::room::RoomId;
@@ -105,7 +106,7 @@ impl CallBook {
         }
         let start = Instant::now();
         for scripted in SCRIPTED_REACTIONS {
-            sleep_until(start + scripted.after).await;
+            sleep_until(start, scripted.after).await;
             self.react_as(room_id, scripted).await;
         }
     }

@@ -3,10 +3,10 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::watch;
-use tokio::time::sleep;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::data;
+use super::pace::sleep;
 use super::revisions::Revisions;
 use crate::domain::identity::{OwnIdentity, RoomAlert};
 use crate::domain::member_name::NamedUser;

@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use super::timeline_port::{opening_patch, send_patch, send_update};
 use super::{ActiveRoom, DemoAuthed, ListKind, SharedActiveRoom, announce_lists};
+use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{attachments, data, polls, powers, reactions, receipts, timeline};
 use crate::domain::member_name::MemberName;
 use crate::domain::message::{MessageBody, RichText, SendState, TimelineMessage};

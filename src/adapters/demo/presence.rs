@@ -1,10 +1,9 @@
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use tokio::time::sleep;
-
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::data;
+use super::pace::sleep;
 use crate::domain::presence::{
     Availability, BeaconFailure, BeaconResult, LookupFailure, LookupResult, PresenceReport,
 };

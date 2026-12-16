@@ -2,9 +2,8 @@ use std::env;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use tokio::time::sleep;
-
 use super::catalog::{Flag, Scenarios};
+use super::pace::sleep;
 use crate::domain::verification::{
     VerificationEmoji, VerificationEvent, VerificationPeer, VerificationRefusal,
 };

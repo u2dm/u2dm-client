@@ -9,7 +9,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tokio::time::{Instant, sleep, sleep_until};
+use tokio::time::Instant;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 
@@ -20,6 +20,7 @@ use crate::adapters::demo::calls::{
     RECONNECT_FOR, SHARE_ENDS_AFTER, SPEAKING_TURN, Trouble, UNTRUSTED,
 };
 use crate::adapters::demo::data;
+use crate::adapters::demo::pace::{sleep, sleep_until};
 use crate::domain::call::device_test::loudness_percent;
 use crate::domain::call::devices::{DeviceChoice, DeviceKind};
 use crate::domain::call::identity::{MediaIdentity, spellings};
@@ -162,7 +163,7 @@ impl DemoMediaSession {
         self.tasks.push(tokio::spawn(async move {
             let connected = Instant::now();
             for trouble in troubles {
-                sleep_until(connected + trouble.after).await;
+                sleep_until(connected, trouble.after).await;
                 tracing::info!("{}", trouble.says);
                 drop(events_tx.send(trouble.event));
             }

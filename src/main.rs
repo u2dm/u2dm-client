@@ -325,6 +325,7 @@ fn attach_probe(
     let (output, probe) = demo::probe::wrap_output(output);
     if let Some(probe) = probe {
         install_timeline_dump(ui);
+        demo::frames::paint_frames(ui);
         ui.enable_probe_introspection();
         demo::probe::spawn(probe, view_rx, cmd_tx.clone());
     }
