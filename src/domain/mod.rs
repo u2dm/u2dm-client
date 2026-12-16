@@ -80,6 +80,7 @@ pub mod message;
 pub mod message_profile;
 pub mod poll;
 pub mod presence;
+pub mod profile_book;
 pub mod push;
 pub mod room;
 pub mod room_creation;

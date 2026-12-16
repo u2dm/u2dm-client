@@ -28,11 +28,14 @@ use crate::domain::image_pack::{ImagePack, PackId};
 use crate::domain::invite_people::{InviteResult, SearchResult};
 use crate::domain::link::LauncherSafeUrl;
 use crate::domain::matrix_link::RoomAddress;
-use crate::domain::media::{MediaRendition, MediaUsage, OutgoingAttachment, WaveformNeed};
+use crate::domain::media::{
+    MediaRendition, MediaUsage, OutgoingAttachment, PickedAttachment, WaveformNeed,
+};
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessageEdit, PinChange, PinnedMessage};
 use crate::domain::poll::PollDraft;
 use crate::domain::presence::{Availability, BeaconResult, LookupResult};
+use crate::domain::profile_book::{ProfileBook, ProfileWrite};
 use crate::domain::push::PushNotice;
 use crate::domain::room::{NotifyMode, RoomId};
 use crate::domain::room_creation::{CreateResult, RoomBlueprint};
@@ -165,6 +168,7 @@ pub struct AuthenticatedSession {
     pub pinned: Arc<dyn PinnedPort>,
     pub media: Arc<dyn MediaPort>,
     pub server_rules: Arc<dyn ServerRulesPort>,
+    pub profiles: Arc<dyn ProfilePort>,
     pub verification: Arc<dyn VerificationPort>,
     pub identity: Arc<dyn IdentityPort>,
     pub encryption: Arc<dyn EncryptionPort>,
@@ -463,6 +467,15 @@ pub trait ServerRulesPort: Send + Sync {
     async fn set_room_default(&self, rooms: RoomClass, mode: RoomDefault) -> Result<()>;
     async fn add_keyword(&self, keyword: &Keyword) -> Result<()>;
     async fn remove_keyword(&self, keyword: &str) -> Result<()>;
+}
+
+#[async_trait]
+pub trait ProfilePort: Send + Sync {
+    async fn follow_profiles(&self, book_tx: mpsc::Sender<ProfileBook>) -> Result<()>;
+    async fn save_profile(&self, write: &ProfileWrite) -> Result<()>;
+    async fn remove_profile(&self, id: &str) -> Result<()>;
+    async fn upload_avatar(&self, picked: &PickedAttachment) -> Result<String>;
+    async fn fetch_avatars(&self, mxcs: &[String]) -> usize;
 }
 
 #[derive(Debug, Default)]

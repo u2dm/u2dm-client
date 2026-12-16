@@ -14,6 +14,7 @@ mod opened_client;
 mod permissions;
 mod preview;
 mod profile;
+mod profiles;
 mod requests;
 mod room_state;
 mod rooms;

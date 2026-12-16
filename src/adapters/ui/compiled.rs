@@ -16,13 +16,14 @@ use u2dm_ui::{
     IdentityAlertView, IgnoredPersonEntry, InvitePeopleView, InviteView, InviteeEntry, KeyChord,
     KeywordEntry, LeaveSpaceView, LogLineEntry, LoginView, LogoutView, MemberEntry, MentionWord,
     MentionsView, MessageEntry, MessageLink, Motion, NotificationText, PackCell, PackRow,
-    PackTabEntry, PackView, PollAnswerEntry, PresenceView, ReactionEntry, ReactorAvatar,
-    ReadersView, RemovalView, ReplySwipe, RoomEntry, RoomInfoView, RoomLogView, RoomMenuView,
-    RoomPreviewView, RoomView, SessionView, SettingsView, ShortcutBinding,
-    ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry, SpaceEntry,
-    SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView, UnsentView,
-    UpgradeView, UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage, VerificationEmoji,
-    VerificationView, VideoView, WindowTitle, WindowView,
+    PackTabEntry, PackView, PollAnswerEntry, PresenceView, ProfileSaveRequest, ProfileTriggerEntry,
+    ReactionEntry, ReactorAvatar, ReadersView, RemovalView, ReplySwipe, RoomEntry, RoomInfoView,
+    RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry, SessionView,
+    SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView,
+    SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText,
+    TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
+    UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, WindowTitle,
+    WindowView,
 };
 #[cfg(feature = "demo")]
 use u2dm_ui::{Probe, RoomMenu};
@@ -42,9 +43,9 @@ use super::dto::{
     CallPersonDto, CallScreenMark, CallTileDto, CallTileMark, EmojiArt, IgnoredPersonDto,
     InviteeDto, KeywordDto, LinkKind, LogLineDto, MediaFailureKind, MediaState, MemberRowDto,
     MemberRowKind, MessageDto, MessageLinkDto, PackCellDto, PackRowDto, PackSurface, PackTabDto,
-    PollAnswerDto, ReactionDto, ReactorAvatarDto, RoomCallMark, RoomDto, RoomRowKind,
-    SheetPreviewMark, SpaceChildDto, SpaceDto, SpoilerState, TestPhaseMark, UserDeviceDto,
-    pack_surface_named,
+    PollAnswerDto, ProfileTriggerDto, ReactionDto, ReactorAvatarDto, RoomCallMark, RoomDto,
+    RoomRowKind, SavedProfileDto, SheetPreviewMark, SpaceChildDto, SpaceDto, SpoilerState,
+    TestPhaseMark, UserDeviceDto, pack_surface_named,
 };
 #[cfg(feature = "demo")]
 use super::dump;
@@ -52,29 +53,29 @@ use super::fields::{
     BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields, CallPersonFields,
     CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields, LogLineFields,
     MemberRowFields, MessageFields, MessageLinkFields, PackCellFields, PackRowFields,
-    PackTabFields, PollAnswerFields, ReactionFields, ReactorFields, RoomFields, SpaceChildFields,
-    SpaceFields, UserDeviceFields,
+    PackTabFields, PollAnswerFields, ProfileTriggerFields, ReactionFields, ReactorFields,
+    RoomFields, SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
 };
 use super::notices::{self, NoticeWords};
 use super::present::{
     Delivery, IdentityAlertKind, MessageKind, PeerKind, PollPhase, ServiceKind, ShieldReason,
-    VerifyStep, date_label,
+    VerifyStep, avatar_initials, date_label, profile_color_index,
 };
 #[cfg(feature = "demo")]
 use super::props::EnumProp;
 use super::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
 use super::router::{
-    DraftOutcome, DraftVerdict, EditedRow, EditedText, ShortcutEdit, ShortcutRefusalMark,
-    ShortcutVerdict,
+    DraftOutcome, DraftVerdict, EditedRow, EditedText, ProfileForm, ProfileVerdict, ShortcutEdit,
+    ShortcutRefusalMark, ShortcutVerdict,
 };
 use super::schema::{
     body_line_fields, body_piece_fields, bool_props, call_connection_fields, call_device_fields,
     call_person_fields, call_tile_fields, enum_props, ignored_person_fields, image_props,
     int_props, invitee_fields, keyword_fields, log_line_fields, member_row_fields, message_fields,
     message_link_fields, model_props, pack_cell_fields, pack_row_fields, pack_tab_fields,
-    poll_answer_fields, reaction_fields, reactor_fields, room_fields, shortcut_props,
-    simple_callbacks, slint_enums, space_child_fields, space_fields, string_props,
-    user_device_fields,
+    poll_answer_fields, profile_trigger_fields, reaction_fields, reactor_fields, room_fields,
+    saved_profile_fields, shortcut_props, simple_callbacks, slint_enums, space_child_fields,
+    space_fields, string_props, user_device_fields,
 };
 use super::session::active_models;
 use super::standby::{self, Opening};
@@ -108,6 +109,7 @@ use crate::domain::message::{
     DecryptionFailure, MessagePreviewKind, ReactionSend, SendState, Shield,
 };
 use crate::domain::presence::PresenceLine;
+use crate::domain::profile_book::{AvatarChoice, Trigger, new_profile_id};
 use crate::domain::room::NotifyMode;
 use crate::domain::room_creation::{RoomAccess, RoomKind};
 use crate::domain::room_info::MemberRole;
@@ -380,6 +382,20 @@ fn slint_binding(table: &ShortcutTable, command: ShortcutCommand) -> ShortcutBin
     }
 }
 
+fn profile_form(request: &ProfileSaveRequest) -> ProfileForm<'_> {
+    ProfileForm {
+        id: &request.id,
+        name: &request.name,
+        avatar: request.avatar.slint_name(),
+        triggers: request
+            .triggers
+            .iter()
+            .filter_map(|trigger| Trigger::new(&trigger.prefix, &trigger.suffix, trigger.keep))
+            .collect(),
+        by_default: request.by_default,
+    }
+}
+
 fn shortcut_verdict(verdict: &ShortcutVerdict, asked: u2dm_ui::Shortcut) -> UiShortcutVerdict {
     UiShortcutVerdict {
         refusal: verdict.refusal.slint(),
@@ -610,6 +626,8 @@ call_device_fields!(impl_entry CallDeviceDto CallDeviceFields CallDeviceEntry;);
 user_device_fields!(impl_entry UserDeviceDto UserDeviceFields UserDeviceEntry;);
 keyword_fields!(impl_entry KeywordDto KeywordFields KeywordEntry;);
 ignored_person_fields!(impl_entry IgnoredPersonDto IgnoredPersonFields IgnoredPersonEntry;);
+saved_profile_fields!(impl_entry SavedProfileDto SavedProfileFields SavedProfileEntry;);
+profile_trigger_fields!(impl_entry ProfileTriggerDto ProfileTriggerFields ProfileTriggerEntry;);
 pack_cell_fields!(impl_entry PackCellDto PackCellFields PackCell;);
 pack_tab_fields!(impl_entry PackTabDto PackTabFields PackTabEntry;);
 pack_row_fields!(impl_entry PackRowDto PackRowFields PackRow;);
@@ -658,6 +676,8 @@ impl UiBackend for CompiledBackend {
     type UserDevice = UserDeviceEntry;
     type Keyword = KeywordEntry;
     type IgnoredPerson = IgnoredPersonEntry;
+    type SavedProfile = SavedProfileEntry;
+    type ProfileTrigger = ProfileTriggerEntry;
     type PackRow = PackRow;
     type PackCell = PackCell;
     type PackTab = PackTabEntry;
@@ -931,6 +951,22 @@ impl SlintUiAdapter {
         });
     }
 
+    fn bind_profile_callbacks(win: &AppWindow, cmd_tx: &CommandSender) {
+        let tx = cmd_tx.clone();
+        actions(win).on_save_profile(move |request| {
+            router::save_profile(&tx, &profile_form(&request)).slint()
+        });
+
+        actions(win).on_copied_triggers(|triggers| {
+            ModelRc::new(triggers.iter().collect::<VecModel<ProfileTriggerEntry>>())
+        });
+
+        actions(win).on_new_profile_id(|| SharedString::from(new_profile_id()));
+        actions(win).on_profile_initials(|name| SharedString::from(avatar_initials(&name)));
+        actions(win)
+            .on_profile_color(|user_id, profile_id| profile_color_index(&user_id, &profile_id));
+    }
+
     fn bind_draft_callbacks(win: &AppWindow) {
         actions(win).on_keep_draft(|draft| drafts::keep(draft.room_id.to_string(), draft));
         actions(win).on_take_draft(|room_id| drafts::take(&room_id).unwrap_or_default());
@@ -1015,6 +1051,7 @@ impl SlintUiAdapter {
         Self::bind_room_callbacks(win, cmd_tx);
         Self::bind_reaction_callbacks(win, cmd_tx);
         Self::bind_edit_callbacks(win, cmd_tx);
+        Self::bind_profile_callbacks(win, cmd_tx);
         Self::bind_draft_callbacks(win);
         Self::bind_mention_callbacks(win, cmd_tx);
         Self::bind_decode_requests(win);

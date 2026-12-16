@@ -235,6 +235,7 @@ impl AppService {
                 events.clone(),
                 settings,
                 loaded_settings,
+                Arc::clone(&media_files),
             ),
             session: SessionController::new(
                 auth,

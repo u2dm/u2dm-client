@@ -26,7 +26,10 @@ impl MessageProfile {
         avatar: ProfileAvatar,
         fallback: bool,
     ) -> Option<Self> {
-        if id.is_empty() || !within_limits(id) || name.is_some_and(|name| !within_limits(name)) {
+        if id.is_empty()
+            || !fits_profile_field(id)
+            || name.is_some_and(|name| !fits_profile_field(name))
+        {
             return None;
         }
         Some(Self {
@@ -44,6 +47,6 @@ impl MessageProfile {
     }
 }
 
-fn within_limits(field: &str) -> bool {
+pub fn fits_profile_field(field: &str) -> bool {
     field.len() <= PROFILE_FIELD_MAX_BYTES && !field.contains(NUL)
 }

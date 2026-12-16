@@ -27,15 +27,15 @@ use super::dto::{
     BodyLineDto, CallConnectionDto, CallDeviceDto, CallPersonDto, CallTileDto, IgnoredPersonDto,
     InviteeDto, KeywordDto, LogLineDto, MediaFailureKind, MediaState, MemberRowDto, MessageDto,
     MessageLinkDto, PackBrowse, PackRowDto, PackSurface, PackTabDto, REVEALABLE, RoomDto, RowBody,
-    SpaceChildDto, SpaceDto, ThumbUpdate, UserDeviceDto, decode_failure_kind, enrich_to_update,
-    message_links,
+    SavedProfileDto, SpaceChildDto, SpaceDto, ThumbUpdate, UserDeviceDto, decode_failure_kind,
+    enrich_to_update, message_links,
 };
 use super::fields::{
     BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields, CallPersonFields,
     CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields, LogLineFields,
     MemberRowFields, MessageFields, MessageLinkFields, PackCellFields, PackRowFields,
-    PackTabFields, PollAnswerFields, ReactionFields, ReactorFields, RoomFields, SpaceChildFields,
-    SpaceFields, UserDeviceFields,
+    PackTabFields, PollAnswerFields, ProfileTriggerFields, ReactionFields, ReactorFields,
+    RoomFields, SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
 };
 use super::handoff::follow_handoffs;
 use super::multiplex::spawn_event_multiplexer;
@@ -91,6 +91,12 @@ pub trait UiBackend: Sized + 'static {
         + PartialEq
         + From<IgnoredPersonDto>
         + 'static;
+    type SavedProfile: SavedProfileFields<Self>
+        + Clone
+        + PartialEq
+        + From<SavedProfileDto>
+        + 'static;
+    type ProfileTrigger: ProfileTriggerFields<Self> + Clone + 'static;
     type PackRow: PackRowFields<Self> + Clone + From<PackRowDto> + 'static;
     type PackCell: PackCellFields<Self> + Clone + 'static;
     type PackTab: PackTabFields<Self> + Clone + From<PackTabDto> + 'static;

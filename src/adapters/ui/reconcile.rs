@@ -18,9 +18,10 @@ pub(super) use self::timeline::{
 };
 use super::dto::{
     INVITED_HEADING_ROW, prefetch_space_avatar, request_invitee_avatar, request_member_avatar,
-    request_mention_avatar, request_reader_avatar, request_space_child_avatar,
+    request_mention_avatar, request_reader_avatar, request_saved_profile_avatar,
+    request_space_child_avatar,
 };
-use crate::commands::view::{CallTile, InviteeRow, RosterRow, SpaceIndexRow};
+use crate::commands::view::{CallTile, InviteeRow, RosterRow, SavedProfileRow, SpaceIndexRow};
 use crate::domain::room::Space;
 use crate::domain::room_info::{Reader, RosterMember};
 use crate::ports::media::MediaCache;
@@ -54,6 +55,12 @@ impl SameItem for RosterRow {
 }
 
 impl SameItem for InviteeRow {
+    fn same_item(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl SameItem for SavedProfileRow {
     fn same_item(&self, other: &Self) -> bool {
         self == other
     }
@@ -114,6 +121,16 @@ impl RowItem for InviteeRow {
 
     fn request_avatar(&self, media: &dyn MediaCache) {
         request_invitee_avatar(self, media);
+    }
+}
+
+impl RowItem for SavedProfileRow {
+    fn item_id(&self) -> &str {
+        &self.profile.id
+    }
+
+    fn request_avatar(&self, media: &dyn MediaCache) {
+        request_saved_profile_avatar(self, media);
     }
 }
 

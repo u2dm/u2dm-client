@@ -38,6 +38,7 @@ mod receipts;
 mod revisions;
 mod richtext;
 mod room_info;
+mod saved_profiles;
 mod settings;
 mod shields;
 mod source;

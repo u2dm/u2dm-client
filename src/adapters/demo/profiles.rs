@@ -8,6 +8,7 @@ use crate::domain::media::{AvatarImage, ContentKey};
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessageBody, SendState, TimelineMessage};
 use crate::domain::message_profile::{MessageProfile, ProfileAvatar};
+use crate::domain::profile_book::{DefaultProfile, ProfileBook, SavedProfile, Trigger};
 
 const ENV_VAR: &str = "U2DM_DEMO_PROFILES";
 const SHAPING: &str = "demo mode: appending messages with per-message profiles";
@@ -46,8 +47,20 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "saved",
+            effect: "saved profiles in the account (MSC4461): Night shift (initials, \"ns: \") and \
+                     Day shift (an avatar, \"ds: \" and \" -day\"), none used by default; their \
+                     writes echo after a moment",
+            note: "",
+        },
+        Flag {
+            value: "saved-fails",
+            effect: "saved, and every save or removal of a profile fails",
+            note: "",
+        },
+        Flag {
             value: "all",
-            effect: "bridge, encrypted, quotes and own",
+            effect: "bridge, encrypted, quotes, own and saved",
             note: "",
         },
     ],
@@ -61,7 +74,9 @@ const AVATAR_ASSETS: &[(&str, &str)] = &[
     (BRIDGE_AVATAR, "room-devops.png"),
     ("mxc://demo.local/profile-mira", "room-cat-tax.png"),
     ("mxc://demo.local/profile-bridge", "space-hiking-club.png"),
+    (DAY_SHIFT_AVATAR, "room-climbing-crew.png"),
 ];
+const DAY_SHIFT_AVATAR: &str = "mxc://demo.local/profile-day-shift";
 const ENCRYPTED_AVATAR_ASSETS: &[(&str, &str)] =
     &[("demo-encrypted-avatar-noor", "room-book-club.png")];
 
@@ -132,6 +147,12 @@ const NIGHT_SHIFT: Persona = Persona {
     id: "night-shift",
     name: Some("Night shift"),
     avatar: Face::Cleared,
+    fallback: true,
+};
+const DAY_SHIFT: Persona = Persona {
+    id: "day-shift",
+    name: Some("Day shift"),
+    avatar: Face::Mxc(DAY_SHIFT_AVATAR),
     fallback: true,
 };
 
@@ -219,6 +240,8 @@ pub struct Scenario {
     pub encrypted: bool,
     pub quotes: bool,
     pub own: bool,
+    pub saved: bool,
+    pub saves_fail: bool,
 }
 
 impl Scenario {
@@ -241,13 +264,47 @@ fn apply(scenario: &mut Scenario, flag: &str) {
             scenario.quotes = true;
         }
         "own" => scenario.own = true,
+        "saved" => scenario.saved = true,
+        "saved-fails" => {
+            scenario.saved = true;
+            scenario.saves_fail = true;
+        }
         "all" => {
             scenario.bridge = true;
             scenario.encrypted = true;
             scenario.quotes = true;
             scenario.own = true;
+            scenario.saved = true;
         }
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
+    }
+}
+
+pub fn saved_book() -> ProfileBook {
+    if !scenario().saved {
+        return ProfileBook::default();
+    }
+    ProfileBook {
+        default: DefaultProfile::Inherit,
+        profiles: vec![
+            saved(NIGHT_SHIFT, &[("ns: ", "")]),
+            saved(DAY_SHIFT, &[("ds: ", ""), ("", " -day")]),
+        ],
+    }
+}
+
+fn saved(persona: Persona, triggers: &[(&str, &str)]) -> SavedProfile {
+    let MessageProfile {
+        id, name, avatar, ..
+    } = persona.profile();
+    SavedProfile {
+        id,
+        name,
+        avatar,
+        triggers: triggers
+            .iter()
+            .filter_map(|(prefix, suffix)| Trigger::new(prefix, suffix, false))
+            .collect(),
     }
 }
 

@@ -16,6 +16,11 @@ pub mod callback {
     pub const PASTE_ATTACHMENT: &str = "paste-attachment";
     pub const ADD_KEYWORD: &str = "add-keyword";
     pub const EDIT_SHORTCUT: &str = "edit-shortcut";
+    pub const SAVE_PROFILE: &str = "save-profile";
+    pub const COPIED_TRIGGERS: &str = "copied-triggers";
+    pub const NEW_PROFILE_ID: &str = "new-profile-id";
+    pub const PROFILE_INITIALS: &str = "profile-initials";
+    pub const PROFILE_COLOR: &str = "profile-color";
     pub const TOGGLE_REACTION: &str = "toggle-reaction";
     pub const REACT_WITH_EMOTE: &str = "react-with-emote";
     pub const SET_PACK_GLOBAL: &str = "set-pack-global";
@@ -150,6 +155,20 @@ pub mod shortcut_edit_request {
     pub const COMMAND: &str = "command";
     pub const EDIT: &str = "edit";
     pub const KEYS: &str = "keys";
+}
+
+pub mod profile_save_request {
+    pub const ID: &str = "id";
+    pub const NAME: &str = "name";
+    pub const AVATAR: &str = "avatar";
+    pub const TRIGGERS: &str = "triggers";
+    pub const BY_DEFAULT: &str = "by-default";
+}
+
+pub mod profile_trigger {
+    pub const PREFIX: &str = "prefix";
+    pub const SUFFIX: &str = "suffix";
+    pub const KEEP: &str = "keep";
 }
 
 pub mod shortcut_verdict {

@@ -94,12 +94,13 @@ const PROFILE_KEY_SEPARATOR: char = '\0';
 
 pub fn message_color_index(m: &TimelineMessage) -> i32 {
     match &m.profile {
-        Some(profile) => avatar_color_index(&format!(
-            "{}{PROFILE_KEY_SEPARATOR}{}",
-            m.sender, profile.id
-        )),
+        Some(profile) => profile_color_index(&m.sender, &profile.id),
         None => avatar_color_index(&m.sender),
     }
+}
+
+pub fn profile_color_index(sender: &str, profile_id: &str) -> i32 {
+    avatar_color_index(&format!("{sender}{PROFILE_KEY_SEPARATOR}{profile_id}"))
 }
 
 pub fn message_pronouns(m: &TimelineMessage) -> Vec<String> {

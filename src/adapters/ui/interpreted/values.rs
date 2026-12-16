@@ -9,15 +9,16 @@ use crate::adapters::ui::dto::{
     CallPersonDto, CallScreenMark, CallTileDto, CallTileMark, EmojiArt, IgnoredPersonDto,
     InviteeDto, KeywordDto, LinkKind, LogLineDto, MediaFailureKind, MediaState, MemberRowDto,
     MemberRowKind, MessageDto, MessageLinkDto, PackCellDto, PackRowDto, PackSurface, PackTabDto,
-    PollAnswerDto, ReactionDto, ReactorAvatarDto, RoomCallMark, RoomDto, RoomRowKind,
-    SheetPreviewMark, SpaceChildDto, SpaceDto, SpoilerState, TestPhaseMark, UserDeviceDto,
+    PollAnswerDto, ProfileTriggerDto, ReactionDto, ReactorAvatarDto, RoomCallMark, RoomDto,
+    RoomRowKind, SavedProfileDto, SheetPreviewMark, SpaceChildDto, SpaceDto, SpoilerState,
+    TestPhaseMark, UserDeviceDto,
 };
 use crate::adapters::ui::fields::{
     BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields, CallPersonFields,
     CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields, LogLineFields,
     MemberRowFields, MessageFields, MessageLinkFields, PackCellFields, PackRowFields,
-    PackTabFields, PollAnswerFields, ReactionFields, ReactorFields, RoomFields, SpaceChildFields,
-    SpaceFields, UserDeviceFields,
+    PackTabFields, PollAnswerFields, ProfileTriggerFields, ReactionFields, ReactorFields,
+    RoomFields, SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
 };
 use crate::adapters::ui::mention;
 use crate::adapters::ui::present::{
@@ -25,14 +26,15 @@ use crate::adapters::ui::present::{
     VerifyStep,
 };
 use crate::adapters::ui::router::{
-    DraftOutcome, DraftVerdict, ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict,
+    DraftOutcome, DraftVerdict, ProfileVerdict, ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict,
 };
 use crate::adapters::ui::schema::{
     body_line_fields, body_piece_fields, call_connection_fields, call_device_fields,
     call_person_fields, call_tile_fields, ignored_person_fields, invitee_fields, keyword_fields,
     log_line_fields, member_row_fields, message_fields, message_link_fields, pack_cell_fields,
-    pack_row_fields, pack_tab_fields, poll_answer_fields, reaction_fields, reactor_fields,
-    room_fields, slint_enums, space_child_fields, space_fields, user_device_fields,
+    pack_row_fields, pack_tab_fields, poll_answer_fields, profile_trigger_fields, reaction_fields,
+    reactor_fields, room_fields, saved_profile_fields, slint_enums, space_child_fields,
+    space_fields, user_device_fields,
 };
 use crate::commands::effects::VerificationActivity;
 use crate::commands::messages::UserMessageKind;
@@ -57,6 +59,7 @@ use crate::domain::message::{
     DecryptionFailure, MessagePreviewKind, ReactionSend, SendState, Shield,
 };
 use crate::domain::presence::PresenceLine;
+use crate::domain::profile_book::AvatarChoice;
 use crate::domain::room::NotifyMode;
 use crate::domain::room_creation::{RoomAccess, RoomKind};
 use crate::domain::room_info::MemberRole;
@@ -313,6 +316,10 @@ user_device_fields!(impl_value UserDeviceDto UserDeviceFields;);
 keyword_fields!(impl_value KeywordDto KeywordFields;);
 
 ignored_person_fields!(impl_value IgnoredPersonDto IgnoredPersonFields;);
+
+saved_profile_fields!(impl_value SavedProfileDto SavedProfileFields;);
+
+profile_trigger_fields!(impl_value ProfileTriggerDto ProfileTriggerFields;);
 
 pack_cell_fields!(impl_value PackCellDto PackCellFields;);
 

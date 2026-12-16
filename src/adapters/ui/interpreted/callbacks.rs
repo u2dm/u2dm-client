@@ -3,8 +3,8 @@ use slint_interpreter::{ComponentHandle, ComponentInstance, SharedString, Value}
 use tokio::sync::watch;
 
 use super::args::{
-    bool_arg, field, flag, int_arg, number, seen_args, shortcut_edit_args, string_arg, strings,
-    struct_arg, usize_arg,
+    bool_arg, field, flag, int_arg, number, profile_form_args, seen_args, shortcut_edit_args,
+    string_arg, strings, struct_arg, usize_arg,
 };
 use super::emoji_rows::setup_emoji_store;
 use super::names::{callback, composer_draft};
@@ -23,8 +23,8 @@ use crate::adapters::ui::decode::{
     AvatarSlot, request_avatar, request_custom_emoji, request_media, request_pack_cell,
 };
 use crate::adapters::ui::dto::RoomRowKind;
-use crate::adapters::ui::present::date_label;
-use crate::adapters::ui::router::{DraftVerdict, EditedRow, EditedText};
+use crate::adapters::ui::present::{avatar_initials, date_label, profile_color_index};
+use crate::adapters::ui::router::{DraftVerdict, EditedRow, EditedText, ProfileForm};
 use crate::adapters::ui::schema::simple_callbacks;
 use crate::adapters::ui::video::{self, millis_to_duration};
 use crate::adapters::ui::{
@@ -32,6 +32,7 @@ use crate::adapters::ui::{
 };
 use crate::app::input::CommandSender;
 use crate::commands::ui::{ComposerActivity, TimelineVisibility, ViewportChanged, WindowAttention};
+use crate::domain::profile_book::new_profile_id;
 use crate::error::{AppError, Result};
 
 pub(super) fn bind(
@@ -403,12 +404,47 @@ impl SlintUiAdapter {
         self.bind_room_callbacks(cmd_tx)?;
         self.bind_reaction_callbacks(cmd_tx)?;
         self.bind_edit_callbacks(cmd_tx)?;
+        self.bind_profile_callbacks(cmd_tx)?;
         self.bind_draft_callbacks()?;
         self.bind_mention_callbacks(cmd_tx)?;
         self.bind_decode_requests()?;
         self.bind_video_callbacks()?;
         self.bind_audio_callbacks(cmd_tx)?;
         self.bind_window_watches(scroll_tx, visibility_tx, composer_tx, attention_tx)
+    }
+
+    fn bind_profile_callbacks(&self, cmd_tx: &CommandSender) -> Result<()> {
+        let tx = cmd_tx.clone();
+        bind_action(&self.instance, callback::SAVE_PROFILE, move |args| {
+            let args = profile_form_args(args);
+            let form = ProfileForm {
+                id: &args.id,
+                name: &args.name,
+                avatar: &args.avatar,
+                triggers: args.triggers,
+                by_default: args.by_default,
+            };
+            enum_value(&router::save_profile(&tx, &form))
+        })?;
+
+        bind_action(&self.instance, callback::COPIED_TRIGGERS, |args| {
+            model_value(model_of(args.first()).iter().collect())
+        })?;
+
+        bind_action(&self.instance, callback::NEW_PROFILE_ID, |_| {
+            text_value(new_profile_id())
+        })?;
+
+        bind_action(&self.instance, callback::PROFILE_INITIALS, |args| {
+            text_value(avatar_initials(&string_arg(args, 0)))
+        })?;
+
+        bind_action(&self.instance, callback::PROFILE_COLOR, |args| {
+            num(profile_color_index(
+                &string_arg(args, 0),
+                &string_arg(args, 1),
+            ))
+        })
     }
 
     fn bind_room_callbacks(&self, cmd_tx: &CommandSender) -> Result<()> {

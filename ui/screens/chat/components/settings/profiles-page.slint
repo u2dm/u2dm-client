@@ -1,0 +1,630 @@
+import { Palette } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+
+import { Avatar } from "../../../../components/avatar.slint";
+import { ErrorBanner } from "../../../../components/banner.slint";
+import { AppButton, IconButton } from "../../../../components/button.slint";
+import { CheckRow } from "../../../../components/check-row.slint";
+import { SwitchRow } from "../../../../components/switch-row.slint";
+import { TextField } from "../../../../components/text-field.slint";
+import { ProfileAvatarChoice, ProfileVerdict, SettingKey, UserMessageKind } from "../../../../enums.slint";
+import { ProfileTriggerEntry, SavedProfileEntry } from "../../../../types.slint";
+import { SessionView, SettingsView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { ProfileWords, SettingsWords } from "../../../../messages.slint";
+import { AppStyle, Fonts, Glyph, Metrics, Size, Space, Weight } from "../../../../theme.slint";
+import { NoteRow, SettingsGroup } from "./group.slint";
+
+component DefaultBadge inherits Rectangle {
+    width: badge.preferred-width + Space.lg;
+    height: badge.preferred-height + Space.xs;
+    border-radius: self.height / 2;
+    background: AppStyle.overlay-hover;
+
+    badge := Text {
+        text: @tr("Default");
+        font-size: Fonts.caption;
+        font-weight: Weight.semibold;
+        color: AppStyle.accent-on-surface;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ProfileLine inherits Rectangle {
+    in property <SavedProfileEntry> entry;
+    in property <string> return-to;
+
+    callback edit();
+    callback focus-returned();
+
+    property <string> about: ProfileWords.triggers(root.entry.triggers);
+
+    height: max(Metrics.settings-row, line.preferred-height + Space.md);
+    background: AppStyle.control;
+
+    line := HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.md;
+        spacing: Space.lg;
+
+        Avatar {
+            cross-axis-self-alignment: center;
+            width: Metrics.settings-profile-avatar;
+            height: Metrics.settings-profile-avatar;
+            color-index: root.entry.color-index;
+            has-image: root.entry.own-avatar ? SessionView.user-has-avatar : root.entry.has-avatar;
+            image: root.entry.own-avatar ? SessionView.user-avatar : root.entry.avatar;
+            initial: root.entry.initial;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.xs;
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: Space.sm;
+
+                Text {
+                    text: root.entry.label;
+                    font-family: Fonts.emoji;
+                    font-size: Fonts.label;
+                    font-weight: Weight.semibold;
+                    color: root.entry.busy ? AppStyle.overlay-foreground-muted : Palette.foreground;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                if root.entry.by-default: DefaultBadge {
+                    cross-axis-self-alignment: center;
+                }
+            }
+
+            Text {
+                text: root.about;
+                font-size: Fonts.body-small;
+                color: AppStyle.overlay-foreground-muted;
+                overflow: elide;
+            }
+        }
+
+        AppButton {
+            horizontal-stretch: 0;
+            cross-axis-self-alignment: center;
+            above-modal: true;
+            text: @tr("Edit");
+            label: @tr("Edit {}", root.entry.label);
+            description: ProfileWords.line(root.about, root.entry.by-default);
+            filled: false;
+            busy: root.entry.busy;
+            init => {
+                if root.return-to != "" && root.return-to == root.entry.id {
+                    root.focus-returned();
+                    self.take-focus();
+                }
+            }
+            clicked => {
+                root.edit();
+            }
+        }
+    }
+}
+
+component TriggerLine inherits Rectangle {
+    in property <ProfileTriggerEntry> trigger;
+
+    callback remove();
+
+    property <string> words: ProfileWords.trigger(root.trigger.prefix, root.trigger.suffix);
+
+    height: max(Metrics.settings-row, line.preferred-height + Space.md);
+    background: AppStyle.control;
+
+    line := HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.sm;
+        spacing: Space.md;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.xs;
+
+            Text {
+                text: root.words;
+                font-size: Fonts.label;
+                overflow: elide;
+            }
+
+            Text {
+                text: ProfileWords.kept(root.trigger.keep);
+                font-size: Fonts.body-small;
+                color: AppStyle.overlay-foreground-muted;
+                overflow: elide;
+            }
+        }
+
+        IconButton {
+            cross-axis-self-alignment: center;
+            size: Size.md;
+            icon: IconSet.X;
+            above-modal: true;
+            label: @tr("Remove trigger");
+            description: @tr("{}, {}", root.words, ProfileWords.kept(root.trigger.keep));
+            clicked => {
+                root.remove();
+            }
+        }
+    }
+}
+
+component TriggerForm inherits VerticalLayout {
+    callback added(ProfileTriggerEntry);
+
+    property <string> prefix;
+    property <string> suffix;
+    property <bool> keep;
+    property <bool> can-add: root.prefix != "" || root.suffix != "";
+
+    public function focus-start() {
+        starts.focus-input();
+    }
+
+    function add() {
+        if !root.can-add {
+            return;
+        }
+        root.added({ prefix: root.prefix, suffix: root.suffix, keep: root.keep });
+        root.prefix = "";
+        root.suffix = "";
+        root.keep = false;
+        starts.focus-input();
+    }
+
+    spacing: Space.md;
+
+    HorizontalLayout {
+        spacing: Space.md;
+
+        starts := TextField {
+            horizontal-stretch: 1;
+            icon: IconSet.ArrowLeftToLine;
+            above-modal: true;
+            label: @tr("Starts with");
+            placeholder: @tr("Starts with");
+            text <=> root.prefix;
+            accepted => {
+                root.add();
+            }
+        }
+
+        TextField {
+            horizontal-stretch: 1;
+            icon: IconSet.ArrowRightToLine;
+            above-modal: true;
+            label: @tr("Ends with");
+            placeholder: @tr("Ends with");
+            text <=> root.suffix;
+            accepted => {
+                root.add();
+            }
+        }
+    }
+
+    CheckRow {
+        label: @tr("Keep the trigger in the message");
+        checked <=> root.keep;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+
+        AppButton {
+            above-modal: true;
+            text: @tr("Add trigger");
+            icon: IconSet.Plus;
+            filled: false;
+            enabled: root.can-add;
+            clicked => {
+                root.add();
+            }
+        }
+    }
+}
+
+component RemovalSection inherits VerticalLayout {
+    in property <string> label;
+    in-out property <bool> asking;
+
+    callback confirmed();
+
+    property <string> question: @tr("Remove {}? Messages already sent as this profile keep its name and avatar.", root.label);
+    property <bool> refocus-button;
+
+    spacing: Space.md;
+
+    if !root.asking: HorizontalLayout {
+        alignment: start;
+
+        AppButton {
+            above-modal: true;
+            text: @tr("Remove profile");
+            icon: IconSet.Trash2;
+            tint: AppStyle.danger-muted;
+            filled: false;
+            init => {
+                if root.refocus-button {
+                    root.refocus-button = false;
+                    self.take-focus();
+                }
+            }
+            clicked => {
+                root.refocus-button = true;
+                root.asking = true;
+            }
+        }
+    }
+
+    if root.asking: VerticalLayout {
+        spacing: Space.md;
+
+        Text {
+            text: root.question;
+            font-size: Fonts.label;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: Space.md;
+
+            AppButton {
+                above-modal: true;
+                text: @tr("Cancel");
+                description: root.question;
+                filled: false;
+                init => {
+                    self.take-focus();
+                }
+                clicked => {
+                    root.asking = false;
+                }
+            }
+
+            AppButton {
+                above-modal: true;
+                text: @tr("Remove");
+                description: root.question;
+                tint: AppStyle.danger-muted;
+                clicked => {
+                    root.refocus-button = false;
+                    root.confirmed();
+                }
+            }
+        }
+    }
+}
+
+component ProfileEditor inherits VerticalLayout {
+    in property <SavedProfileEntry> edited;
+    in property <bool> creating;
+    in-out property <bool> asking-removal;
+
+    callback finished(string);
+
+    property <string> id;
+    property <string> draft-name;
+    property <ProfileAvatarChoice> draft-avatar: ProfileAvatarChoice.keep;
+    property <[ProfileTriggerEntry]> draft-triggers;
+    property <bool> draft-default;
+    property <ProfileVerdict> verdict: ProfileVerdict.saved;
+    property <bool> picked: SettingsView.has-picked-profile-avatar;
+    property <bool> shows-picked: root.draft-avatar == ProfileAvatarChoice.picked && root.picked;
+    property <bool> shows-own: root.draft-avatar == ProfileAvatarChoice.remove
+        || (root.draft-avatar == ProfileAvatarChoice.keep && (root.creating || root.edited.own-avatar));
+    property <bool> has-own-image: root.shows-picked || (!root.shows-own && root.edited.has-avatar && root.draft-avatar == ProfileAvatarChoice.keep);
+    property <bool> has-image: root.shows-own ? SessionView.user-has-avatar : root.has-own-image;
+
+    function save() {
+        root.verdict = Actions.save-profile({
+            id: root.id,
+            name: root.draft-name,
+            avatar: root.shows-picked ? ProfileAvatarChoice.picked
+                : root.draft-avatar == ProfileAvatarChoice.picked ? ProfileAvatarChoice.keep : root.draft-avatar,
+            triggers: root.draft-triggers,
+            by-default: root.draft-default,
+        });
+        if root.verdict == ProfileVerdict.saved {
+            Actions.drop-profile-avatar();
+            root.finished(root.id);
+        } else {
+            name-field.focus-input();
+        }
+    }
+
+    function cancel() {
+        Actions.drop-profile-avatar();
+        root.finished(root.creating ? "" : root.id);
+    }
+
+    changed picked => {
+        if self.picked {
+            root.draft-avatar = ProfileAvatarChoice.picked;
+        }
+    }
+
+    changed draft-name => {
+        root.verdict = ProfileVerdict.saved;
+    }
+
+    init => {
+        root.id = root.creating ? Actions.new-profile-id() : root.edited.id;
+        root.draft-name = root.edited.name;
+        root.draft-triggers = Actions.copied-triggers(root.edited.triggers);
+        root.draft-default = root.edited.by-default;
+        root.draft-avatar = ProfileAvatarChoice.keep;
+        root.verdict = ProfileVerdict.saved;
+        name-field.focus-input();
+    }
+
+    spacing: Space.xl;
+
+    HorizontalLayout {
+        spacing: Space.md;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.creating ? @tr("New profile") : @tr("Edit profile");
+            font-size: Fonts.label;
+            font-weight: Weight.semibold;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+
+        AppButton {
+            horizontal-stretch: 0;
+            above-modal: true;
+            text: @tr("Cancel");
+            filled: false;
+            clicked => {
+                root.cancel();
+            }
+        }
+
+        AppButton {
+            horizontal-stretch: 0;
+            above-modal: true;
+            text: @tr("Save");
+            enabled: root.draft-name != "";
+            clicked => {
+                root.save();
+            }
+        }
+    }
+
+    SettingsGroup {
+        Rectangle {
+            height: identity.preferred-height;
+            background: AppStyle.control;
+
+            identity := VerticalLayout {
+                padding: Space.lg;
+                spacing: Space.md;
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Space.lg;
+
+                    Avatar {
+                        cross-axis-self-alignment: center;
+                        width: Metrics.settings-profile-face;
+                        height: Metrics.settings-profile-face;
+                        color-index: Actions.profile-color(SessionView.user-id, root.id);
+                        has-image: root.has-image;
+                        image: root.shows-picked ? SettingsView.picked-profile-avatar
+                            : root.shows-own ? SessionView.user-avatar : root.edited.avatar;
+                        initial: Actions.profile-initials(root.draft-name);
+                        initial-size: Glyph.xxl;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: Space.sm;
+
+                        choose-button := AppButton {
+                            above-modal: true;
+                            text: @tr("Choose avatar...");
+                            icon: IconSet.ImagePlus;
+                            filled: false;
+                            busy: SettingsView.picking-profile-avatar;
+                            clicked => {
+                                Actions.pick-profile-avatar();
+                            }
+                        }
+
+                        if root.shows-picked || !root.shows-own: AppButton {
+                            above-modal: true;
+                            text: @tr("Remove avatar");
+                            description: @tr("Messages sent as this profile show your own avatar");
+                            filled: false;
+                            clicked => {
+                                choose-button.take-focus();
+                                Actions.drop-profile-avatar();
+                                root.draft-avatar = ProfileAvatarChoice.remove;
+                            }
+                        }
+                    }
+                }
+
+                name-field := TextField {
+                    icon: IconSet.UserPen;
+                    above-modal: true;
+                    label: @tr("Name");
+                    placeholder: @tr("Name shown on messages");
+                    text <=> root.draft-name;
+                    accepted => {
+                        root.save();
+                    }
+                }
+
+                if root.verdict != ProfileVerdict.saved: Text {
+                    text: ProfileWords.refusal(root.verdict);
+                    font-size: Fonts.body-small;
+                    color: AppStyle.danger-muted;
+                    wrap: word-wrap;
+                    accessible-live-region: AccessibleLiveness.assertive;
+                }
+            }
+        }
+    }
+
+    SettingsGroup {
+        label: @tr("TRIGGERS");
+        note: @tr("A message that starts or ends with a trigger is sent as this profile");
+
+        if root.draft-triggers.length == 0: NoteRow {
+            text: @tr("No triggers");
+        }
+
+        for trigger[index] in root.draft-triggers: TriggerLine {
+            trigger: trigger;
+            remove => {
+                root.draft-triggers.remove(index);
+                form.focus-start();
+            }
+        }
+    }
+
+    form := TriggerForm {
+        added(trigger) => {
+            root.draft-triggers.push(trigger);
+        }
+    }
+
+    SettingsGroup {
+        SwitchRow {
+            text: @tr("Use by default");
+            detail: @tr("Messages that match no trigger are sent as this profile");
+            on: root.draft-default;
+            toggled(on) => {
+                root.draft-default = on;
+            }
+        }
+    }
+
+    if !root.creating: RemovalSection {
+        label: root.edited.label;
+        asking <=> root.asking-removal;
+        confirmed => {
+            Actions.drop-profile-avatar();
+            Actions.remove-profile(root.id);
+            root.finished("");
+        }
+    }
+}
+
+export component ProfilesPage inherits VerticalLayout {
+    in property <int> peels;
+    in-out property <bool> editing;
+    in-out property <bool> asking-removal;
+
+    callback park-focus();
+
+    property <SavedProfileEntry> edited;
+    property <bool> creating;
+    property <string> return-to;
+    property <bool> return-to-add;
+
+    function open-editor(entry: SavedProfileEntry, creating: bool) {
+        Actions.drop-profile-avatar();
+        root.edited = entry;
+        root.creating = creating;
+        root.asking-removal = false;
+        root.editing = true;
+    }
+
+    function close-editor(id: string) {
+        root.park-focus();
+        root.return-to = id;
+        root.return-to-add = id == "";
+        root.asking-removal = false;
+        root.editing = false;
+    }
+
+    changed peels => {
+        Actions.drop-profile-avatar();
+        root.close-editor(root.creating ? "" : root.edited.id);
+    }
+
+    spacing: Space.xl;
+
+    if !root.editing && SettingsView.profile-failed != UserMessageKind.none: ErrorBanner {
+        messages: [{ kind: SettingsView.profile-failed, detail: "" }];
+    }
+
+    if !root.editing: VerticalLayout {
+        spacing: Space.md;
+
+        profiles-group := SettingsGroup {
+            key: SettingKey.saved-profiles;
+            label: @tr("YOUR PROFILES");
+            note: @tr("A message sent as a profile shows its name and avatar, and names your account beside it");
+            arrived(keyed) => {
+                if keyed && SettingsView.profiles-known {
+                    add-button.take-focus();
+                }
+            }
+
+            if !SettingsView.profiles-known: NoteRow {
+                text: @tr("Loading profiles...");
+            }
+
+            if SettingsView.profiles-known && SettingsView.saved-profiles.length == 0: NoteRow {
+                text: @tr("No profiles yet");
+            }
+
+            for entry in SettingsView.saved-profiles: ProfileLine {
+                entry: entry;
+                return-to: root.return-to;
+                edit => {
+                    root.open-editor(entry, false);
+                }
+                focus-returned => {
+                    root.return-to = "";
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            add-button := AppButton {
+                above-modal: true;
+                text: @tr("Add profile");
+                icon: IconSet.Plus;
+                filled: false;
+                enabled: SettingsView.profiles-known;
+                init => {
+                    if root.return-to-add {
+                        root.return-to-add = false;
+                        self.take-focus();
+                    }
+                }
+                clicked => {
+                    root.open-editor({ }, true);
+                }
+            }
+        }
+    }
+
+    if root.editing: ProfileEditor {
+        edited: root.edited;
+        creating: root.creating;
+        asking-removal <=> root.asking-removal;
+        finished(id) => {
+            root.close-editor(id);
+        }
+    }
+}

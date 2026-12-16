@@ -146,5 +146,8 @@ impl AppService {
             .spawn_user_avatar_fetch(&mut self.background, lifecycle_port, session);
         self.begin_presence(session);
         self.begin_calls(session);
+        if let Some(profiles) = self.port(|a| &a.profiles) {
+            self.settings.begin_profiles(profiles);
+        }
     }
 }

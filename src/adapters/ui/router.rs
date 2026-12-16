@@ -12,10 +12,11 @@ pub(super) use self::drafts::{
     send_attachment, send_message, send_poll,
 };
 pub(super) use self::settings::{
-    ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict, add_keyword, edit_shortcut, open_settings,
-    open_settings_page, reset_quick_reactions, reset_shortcuts, set_call_layout, set_clock,
-    set_motion, set_one_click_reaction, set_quick_reaction, set_receipts, set_room_default,
-    set_send_key, set_setting_flag, set_skin_tone, set_theme, settings_layout, show_settings_page,
+    ProfileForm, ProfileVerdict, ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict, add_keyword,
+    edit_shortcut, open_settings, open_settings_page, reset_quick_reactions, reset_shortcuts,
+    save_profile, set_call_layout, set_clock, set_motion, set_one_click_reaction,
+    set_quick_reaction, set_receipts, set_room_default, set_send_key, set_setting_flag,
+    set_skin_tone, set_theme, settings_layout, show_settings_page,
 };
 pub(super) use self::watches::{
     composer_changed, scroll_position, timeline_visibility, user_activity, window_focus,
@@ -25,8 +26,8 @@ use super::schema::{notify_modes, room_accesses, room_kinds, simple_callbacks, v
 use super::{clipboard, permalink};
 use crate::app::input::CommandSender;
 use crate::commands::ui::{
-    AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, RuleCommand,
-    SettingsCommand, UiCommand,
+    AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
+    RuleCommand, SettingsCommand, UiCommand,
 };
 use crate::domain::auth::LoginCredentials;
 use crate::domain::capabilities::AccountPage;

@@ -55,8 +55,10 @@ import {
     AccountNotificationsRequest,
     SettingsIndexEntry,
     RoomEntry,
+    ProfileSaveRequest,
+    ProfileTriggerEntry,
 } from "./types.slint";
-import { NotifyMode, PackSurface } from "./enums.slint";
+import { NotifyMode, PackSurface, ProfileVerdict } from "./enums.slint";
 
 export global Actions {
     callback retry-restore();
@@ -81,6 +83,11 @@ export global Actions {
     callback add-keyword(string) -> bool;
     callback remove-keyword(string);
     callback stop-ignoring(string);
+    callback save-profile(ProfileSaveRequest) -> ProfileVerdict;
+    callback remove-profile(string);
+    callback pick-profile-avatar();
+    callback drop-profile-avatar();
+    callback new-profile-id() -> string;
     callback show-settings-page(SettingsPageRequest);
     callback show-settings-list();
     callback settings-layout(SettingsLayoutRequest);
@@ -215,6 +222,9 @@ export global Actions {
     callback edit-poll(EditPollRequest) -> DraftVerdict;
     pure callback poll-answer-texts([PollAnswerEntry]) -> [string];
     pure callback settings-matches(string, [SettingsIndexEntry]) -> [int];
+    pure callback copied-triggers([ProfileTriggerEntry]) -> [ProfileTriggerEntry];
+    pure callback profile-initials(string) -> string;
+    pure callback profile-color(string, string) -> int;
     pure callback room-row-of(string, [RoomEntry]) -> int;
     pure callback room-row-starting-with(string, [RoomEntry], int) -> int;
     pure callback room-beside(string, [RoomEntry], bool, bool) -> int;

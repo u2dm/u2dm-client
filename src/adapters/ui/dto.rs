@@ -3,6 +3,7 @@ mod call_rows;
 mod message;
 mod packs;
 mod people;
+mod profiles;
 mod reactions;
 mod rooms;
 mod rules;
@@ -32,6 +33,10 @@ pub(super) use self::people::{
     mention_to_dto, own_session_to_dto, reader_to_dto, request_invitee_avatar,
     request_member_avatar, request_mention_avatar, request_reader_avatar, user_device_to_dto,
     user_info_pronouns,
+};
+pub(super) use self::profiles::{
+    ProfileTriggerDto, SavedProfileDto, load_picked_profile_avatar, request_saved_profile_avatar,
+    saved_profile_to_dto,
 };
 pub(super) use self::reactions::{ReactionDto, ReactorAvatarDto};
 pub(super) use self::rooms::{

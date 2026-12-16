@@ -85,6 +85,7 @@ scenario_env() {
     settings-about) echo 'U2DM_DEMO_WINDOW=900x760' ;;
     settings-search) echo 'U2DM_DEMO_WINDOW=900x760' ;;
     settings-messages) echo 'U2DM_DEMO_WINDOW=900x760' ;;
+    settings-profiles) echo 'U2DM_DEMO_PROFILES=saved U2DM_DEMO_WINDOW=900x760' ;;
     settings-presence) echo 'U2DM_DEMO_PRESENCE=partners,status U2DM_DEMO_WINDOW=900x760' ;;
     settings-notifications) echo 'U2DM_DEMO_NOTIFY=group,dm,mention U2DM_DEMO_WINDOW=900x760' ;;
     settings-calls) echo 'U2DM_DEMO_CALLS=active,speeches U2DM_DEMO_WINDOW=900x760' ;;
@@ -1322,6 +1323,13 @@ scenario_steps() {
       echo 'sleep 1'
       echo '{"op":"set_setting","name":"typing-notices","value":"false"}'
       echo 'sleep 1' ;;
+    settings-profiles)
+      echo '{"op":"open_settings","page":"profiles"}'
+      echo 'sleep 2'
+      echo '{"op":"save_profile","name":"Fox","triggers":[{"prefix":"f: "},{"suffix":" -fox","keep":true}],"by_default":true}'
+      echo 'sleep 2'
+      echo '{"op":"save_profile","id":"night-shift","name":"Night owl","triggers":[{"prefix":"no: "}]}'
+      echo 'sleep 2' ;;
     settings-narrow)
       echo '{"op":"open_settings"}'
       echo 'sleep 1'
@@ -1510,6 +1518,7 @@ scenario_note() {
     settings-notifications) echo 'with the window unfocused and Hide message text on, each arrival notifies as "New message" (the log: demo: a desktop notification shows); Show notifications off withdraws them all while the rooms stay unread (notifications, directory.attention)' ;;
     settings-presence) echo 'Share your presence off says offline once with your status kept, and on again says online at once (the log: demo: presence reaches the homeserver)' ;;
     settings-messages) echo 'Messages: Ctrl+Enter sends; Privacy and safety: read receipts go private and typing notices stop (settings.values; the demo logs each receipt with its visibility)' ;;
+    settings-profiles) echo 'Message profiles: Night shift (initials, "ns: ") and Day shift (an avatar, "ds: " and " -day"); Fox is added as the default with two triggers, then Night shift becomes Night owl; each row is busy until its echo 400 ms later (settings.profiles)' ;;
     settings-appearance) echo 'Settings opens on Appearance beside its categories, and Appearance turns the theme dark at once and reduces motion (settings.values, settings.dialog.page and layout; the shot is dark)' ;;
     settings-search) echo 'Settings opens with Search settings atop the sidebar; type into it (MCP or by hand): "dark" lists Theme on Appearance, "keyword" the Keywords section; Down enters the results, Enter opens one with its row tinted, scrolled into view and focused; Escape clears the search, then closes (target/settings-redesign/checks.py search)' ;;
     settings-about) echo 'About, the last row of the sidebar after Account and sessions and Encryption: the version, what this build includes (calls, the video player), the licence, no source link while Cargo.toml names no repository, and Copy version info (settings.dialog.page about; the shot)' ;;
@@ -1687,7 +1696,7 @@ names() {
     account-sessions account-keyless-session account-verify-session account-password account-sso \
     account-oauth account-limits \
     account-deactivate \
-    logout-warning settings-appearance settings-messages settings-presence settings-notifications \
+    logout-warning settings-appearance settings-messages settings-profiles settings-presence settings-notifications \
     settings-calls settings-media settings-cache settings-rules settings-ignored settings-narrow \
     settings-reactions settings-timeline settings-about settings-search
 }

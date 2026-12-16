@@ -92,6 +92,7 @@ impl AppService {
                     self.settings.change_rule(port, command);
                 }
             }
+            SettingsCommand::Profile(command) => self.settings.change_profile(command),
             SettingsCommand::StopIgnoring(user_id) => {
                 if let Some(port) = self.port(|session| &session.user_info) {
                     self.settings.stop_ignoring(port, user_id);
@@ -158,6 +159,23 @@ impl AppService {
                     self.user_info
                         .ignore_changed_elsewhere(&user_id, IgnoreChange::Unignore);
                 }
+            }
+            SettingsEvent::ProfilesFollowed { generation, book } => {
+                self.settings.profiles_followed(generation, *book);
+            }
+            SettingsEvent::ProfileWritten {
+                generation,
+                request,
+                outcome,
+                avatar,
+            } => self
+                .settings
+                .profile_written(generation, request, outcome, avatar),
+            SettingsEvent::ProfileAvatarPicked { generation, picked } => {
+                self.settings.profile_avatar_picked(generation, picked);
+            }
+            SettingsEvent::ProfileAvatarsLanded { generation } => {
+                self.settings.profile_avatars_landed(generation);
             }
             SettingsEvent::MediaCleared(outcome) => {
                 let media = self.port(|session| &session.media);

@@ -10,8 +10,8 @@ pub(crate) use self::activity::{
 };
 pub(crate) use self::drafts::{Draft, MessageDraft, ReplyDraft};
 pub(crate) use self::groups::{
-    AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, RuleCommand,
-    SettingsCommand,
+    AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
+    RuleCommand, SettingsCommand,
 };
 use crate::domain::auth::LoginCredentials;
 use crate::domain::emote::ComposerText;

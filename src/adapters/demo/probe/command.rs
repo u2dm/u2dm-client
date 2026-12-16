@@ -8,7 +8,7 @@ use self::drafts::{
     EmoteDto, default_room_access, default_room_kind, encrypted_by_default, in_space_by_default,
 };
 pub(super) use self::driven::{Driven, to_driven};
-use self::targets::device_kind;
+use self::targets::{ProfileTriggerOp, device_kind};
 use crate::domain::call::devices::DeviceKind;
 
 fn signs_out_others() -> bool {
@@ -371,6 +371,22 @@ pub enum ProbeCommand {
     StopIgnoring {
         user_id: String,
     },
+    SaveProfile {
+        #[serde(default)]
+        id: Option<String>,
+        name: String,
+        #[serde(default)]
+        avatar: Option<String>,
+        #[serde(default)]
+        triggers: Vec<ProfileTriggerOp>,
+        #[serde(default)]
+        by_default: bool,
+    },
+    RemoveProfile {
+        id: String,
+    },
+    PickProfileAvatar,
+    DropProfileAvatar,
     ShowSettingsPage {
         page: String,
     },

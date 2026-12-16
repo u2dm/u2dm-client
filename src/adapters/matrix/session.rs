@@ -17,6 +17,7 @@ use super::image_packs::MatrixImagePacks;
 use super::media::{MatrixMedia, MediaService, fetch_avatar_thumbnails};
 use super::opened_client::OpenedClient;
 use super::profile::PronounCache;
+use super::profiles::MatrixProfiles;
 use super::rooms::{
     MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixPresence, MatrixPush,
     MatrixRoomCreation, MatrixRoomInfo, MatrixRoomPreviews, MatrixServerRules, MatrixSpaceIndex,
@@ -211,6 +212,7 @@ pub(super) async fn authenticate(
         pinned: Arc::new(MatrixPinned::new(Arc::clone(&matrix))),
         media: Arc::new(MatrixMedia::new(Arc::clone(&matrix))),
         server_rules: Arc::new(MatrixServerRules::new(Arc::clone(&matrix))),
+        profiles: Arc::new(MatrixProfiles::new(Arc::clone(&matrix))),
         verification,
         identity: Arc::new(MatrixIdentityAlerts::new(Arc::clone(&matrix))),
         encryption: Arc::new(MatrixEncryption::new(Arc::clone(&matrix))),

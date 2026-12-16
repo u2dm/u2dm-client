@@ -121,6 +121,8 @@ impl UiBackend for InterpretedBackend {
     type UserDevice = Value;
     type Keyword = Value;
     type IgnoredPerson = Value;
+    type SavedProfile = Value;
+    type ProfileTrigger = Value;
     type PackRow = Value;
     type PackCell = Value;
     type PackTab = Value;

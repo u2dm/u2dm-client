@@ -3,9 +3,12 @@ use serde::{Deserialize, Deserializer, de};
 use super::Rejected;
 use super::driven::Driven;
 use crate::adapters::demo::probe::names;
-use crate::commands::ui::{DepartureCommand, RuleCommand, SettingsCommand, UiCommand};
+use crate::commands::ui::{
+    DepartureCommand, ProfileCommand, RuleCommand, SettingsCommand, UiCommand,
+};
 use crate::domain::call::devices::DeviceKind;
 use crate::domain::departure::membership_reason;
+use crate::domain::profile_book::{AvatarChoice, ProfileEdit, Trigger};
 use crate::domain::room::RoomId;
 use crate::domain::server_rules::Keyword;
 use crate::domain::settings::quick_reactions::{QuickReaction, QuickReactionChange, ReactionSlot};
@@ -14,6 +17,52 @@ use crate::domain::shortcut::{ShortcutChange, ShortcutCommand};
 use crate::domain::user_info::UserId;
 
 pub type Selection<'a> = Option<&'a (String, i32)>;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileTriggerOp {
+    #[serde(default)]
+    prefix: String,
+    #[serde(default)]
+    suffix: String,
+    #[serde(default)]
+    keep: bool,
+}
+
+pub struct ProfileOp {
+    pub id: Option<String>,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub triggers: Vec<ProfileTriggerOp>,
+    pub by_default: bool,
+}
+
+pub(super) fn profile_save(op: ProfileOp) -> Result<Driven, Rejected> {
+    let avatar = match op.avatar.as_deref() {
+        None => AvatarChoice::Keep,
+        Some(choice) => names::avatar_choice_named(choice)
+            .ok_or_else(|| Rejected(format!("{choice} is not an avatar choice")))?,
+    };
+    let triggers = op
+        .triggers
+        .iter()
+        .map(|trigger| {
+            Trigger::new(&trigger.prefix, &trigger.suffix, trigger.keep)
+                .ok_or_else(|| Rejected("a trigger needs a prefix or a suffix".to_owned()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let edit = ProfileEdit {
+        id: op.id.filter(|id| !id.is_empty()),
+        name: op.name.trim().to_owned(),
+        avatar,
+        triggers,
+        by_default: op.by_default,
+    };
+    if let Some(refusal) = edit.refusal() {
+        return Err(Rejected(format!("the profile is refused: {refusal:?}")));
+    }
+    Ok(Driven::Command(ProfileCommand::Save(edit).into()))
+}
 
 pub(super) fn open_settings(page: Option<&str>) -> Result<Driven, Rejected> {
     let page = page

@@ -21,6 +21,7 @@ import { CallsPage } from "./calls-page.slint";
 import { MediaPage } from "./media-page.slint";
 import { KeyboardPage } from "./keyboard-page.slint";
 import { PrivacyPage } from "./privacy-page.slint";
+import { ProfilesPage } from "./profiles-page.slint";
 import { ReactionsPage } from "./reactions-page.slint";
 import { QuickReactions } from "../timeline/quick-reactions.slint";
 import { SettingsHeader, UnsavedBanner } from "./page-header.slint";
@@ -30,6 +31,7 @@ export global SettingsPages {
     out property <[SettingsPage]> all: [
         SettingsPage.appearance,
         SettingsPage.messages,
+        SettingsPage.profiles,
         SettingsPage.reactions,
         SettingsPage.notifications,
         SettingsPage.privacy,
@@ -42,18 +44,22 @@ export global SettingsPages {
     public pure function position(page: SettingsPage) -> int {
         return page == SettingsPage.about ? root.all.length + root.link-count
             : page == SettingsPage.messages ? 1
-            : page == SettingsPage.reactions ? 2
-            : page == SettingsPage.notifications ? 3
-            : page == SettingsPage.privacy ? 4
-            : page == SettingsPage.calls ? 5
-            : page == SettingsPage.media ? 6
-            : page == SettingsPage.keyboard ? 7
+            : page == SettingsPage.profiles ? 2
+            : page == SettingsPage.reactions ? 3
+            : page == SettingsPage.notifications ? 4
+            : page == SettingsPage.privacy ? 5
+            : page == SettingsPage.calls ? 6
+            : page == SettingsPage.media ? 7
+            : page == SettingsPage.keyboard ? 8
             : 0;
     }
 
     public pure function title(page: SettingsPage) -> string {
         if page == SettingsPage.messages {
             return @tr("Messages");
+        }
+        if page == SettingsPage.profiles {
+            return @tr("Message profiles");
         }
         if page == SettingsPage.reactions {
             return @tr("Reactions");
@@ -83,6 +89,9 @@ export global SettingsPages {
         if page == SettingsPage.messages {
             return IconSet.MessageSquareText;
         }
+        if page == SettingsPage.profiles {
+            return IconSet.VenetianMask;
+        }
         if page == SettingsPage.reactions {
             return IconSet.SmilePlus;
         }
@@ -110,6 +119,9 @@ export global SettingsPages {
     public pure function summary(page: SettingsPage) -> string {
         if page == SettingsPage.messages {
             return SettingsWords.messages-summary(SettingsView.send-key, SettingsView.joins-and-leaves, SettingsView.profile-changes);
+        }
+        if page == SettingsPage.profiles {
+            return SettingsWords.profiles-summary(SettingsView.profiles-known, SettingsView.saved-profiles.length);
         }
         if page == SettingsPage.reactions {
             return SettingsWords.reactions-summary(QuickReactions.default-key);
@@ -179,6 +191,13 @@ export global SettingsIndex {
             label: SettingsWords.label(SettingKey.profile-changes),
             page-title: SettingsPages.title(SettingsPage.messages),
             terms: @tr("settings search" => "rename display name avatar picture timeline"),
+        },
+        {
+            key: SettingKey.saved-profiles,
+            page: SettingsPage.profiles,
+            label: SettingsWords.label(SettingKey.saved-profiles),
+            page-title: SettingsPages.title(SettingsPage.profiles),
+            terms: @tr("settings search" => "per-message profile persona name avatar picture trigger prefix suffix proxy plural bridge default"),
         },
         {
             key: SettingKey.quick-reactions,
@@ -875,6 +894,9 @@ export component SettingsDialog inherits ModalHost {
     property <bool> asking-clear;
     property <int> picking-slot: -1;
     property <int> picker-peels;
+    property <bool> editing-profile;
+    property <bool> asking-profile-removal;
+    property <int> profile-peels;
     property <bool> wide: root.width >= Metrics.settings-split-min;
     property <bool> listing: !root.wide && SettingsView.listing;
     property <SettingsPage> page: SettingsView.page;
@@ -924,6 +946,7 @@ export component SettingsDialog inherits ModalHost {
     function open-page(page: SettingsPage, by-keys: bool) {
         root.asking-clear = false;
         root.picking-slot = -1;
+        root.leave-profile-editor();
         root.keyed = by-keys;
         if !root.wide {
             root.focus();
@@ -937,6 +960,7 @@ export component SettingsDialog inherits ModalHost {
     function open-result(index: int, by-keys: bool) {
         root.asking-clear = false;
         root.picking-slot = -1;
+        root.leave-profile-editor();
         root.keyed = false;
         SettingsSearch.sought = SettingsIndex.entries[index].key;
         SettingsSearch.keyed = by-keys;
@@ -948,6 +972,11 @@ export component SettingsDialog inherits ModalHost {
             root.arriving = true;
         }
         Actions.show-settings-page({ page: SettingsIndex.entries[index].page });
+    }
+
+    function leave-profile-editor() {
+        root.editing-profile = false;
+        root.asking-profile-removal = false;
     }
 
     function follow-link(account: bool) {
@@ -963,6 +992,7 @@ export component SettingsDialog inherits ModalHost {
         root.focus();
         root.asking-clear = false;
         root.picking-slot = -1;
+        root.leave-profile-editor();
         root.keyed = by-keys;
         root.returning = true;
         Actions.show-settings-list();
@@ -974,6 +1004,10 @@ export component SettingsDialog inherits ModalHost {
     }
 
     changed picking-slot => {
+        pane.content-y = 0;
+    }
+
+    changed editing-profile => {
         pane.content-y = 0;
     }
 
@@ -1004,6 +1038,15 @@ export component SettingsDialog inherits ModalHost {
             root.focus();
             root.picking-slot = -1;
             root.picker-peels += 1;
+            return;
+        }
+        if root.asking-profile-removal && !root.dismissing-by-pointer {
+            root.asking-profile-removal = false;
+            return;
+        }
+        if root.editing-profile && !root.dismissing-by-pointer {
+            root.focus();
+            root.profile-peels += 1;
             return;
         }
         if !root.wide && !SettingsView.listing && !root.dismissing-by-pointer {
@@ -1142,6 +1185,15 @@ export component SettingsDialog inherits ModalHost {
                         if !root.listing && root.page == SettingsPage.appearance: AppearancePage { }
 
                         if !root.listing && root.page == SettingsPage.messages: MessagesPage { }
+
+                        if !root.listing && root.page == SettingsPage.profiles: ProfilesPage {
+                            peels: root.profile-peels;
+                            editing <=> root.editing-profile;
+                            asking-removal <=> root.asking-profile-removal;
+                            park-focus => {
+                                root.park-focus();
+                            }
+                        }
 
                         if !root.listing && root.page == SettingsPage.reactions: ReactionsPage {
                             room: pane.height - Space.lg - root.pad;

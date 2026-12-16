@@ -1,6 +1,6 @@
-import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind } from "./enums.slint";
+import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind } from "./enums.slint";
 import { CallStates } from "./call-states.slint";
-import { CallPersonEntry, CallTileEntry, KeyChord, ShortcutBinding, ShortcutVerdict } from "./types.slint";
+import { CallPersonEntry, CallTileEntry, KeyChord, ProfileTriggerEntry, ShortcutBinding, ShortcutVerdict } from "./types.slint";
 import { Shortcuts } from "./shortcuts.slint";
 
 export global UserMessages {
@@ -418,6 +418,12 @@ export global UserMessages {
         }
         if kind == UserMessageKind.notification-rules-not-changed {
             return @tr("Your notification rules could not be changed. Try again.");
+        }
+        if kind == UserMessageKind.profile-not-saved {
+            return @tr("The profile could not be saved. Try again.");
+        }
+        if kind == UserMessageKind.profile-not-removed {
+            return @tr("The profile could not be removed. Try again.");
         }
         if kind == UserMessageKind.background-not-allowed {
             return @tr("U2DM is not allowed to run in the background, so closing the window quits it. Allow it in the system settings, then restart U2DM.");
@@ -1985,6 +1991,9 @@ export global SettingsWords {
         if key == SettingKey.profile-changes {
             return @tr("Show name and avatar changes");
         }
+        if key == SettingKey.saved-profiles {
+            return @tr("Your profiles");
+        }
         if key == SettingKey.quick-reactions {
             return @tr("Quick reactions");
         }
@@ -2188,6 +2197,13 @@ export global SettingsWords {
         return sends;
     }
 
+    public pure function profiles-summary(known: bool, count: int) -> string {
+        if !known {
+            return "";
+        }
+        return count == 0 ? @tr("No profiles") : @tr("{n} profile" | "{n} profiles" % count);
+    }
+
     public pure function keyboard-summary(changed: int) -> string {
         return changed == 0
             ? @tr("Default shortcuts")
@@ -2312,6 +2328,48 @@ export global UpgradeLinks {
         }
         if link == UpgradeLink.joining {
             return @tr("Joining the old room...");
+        }
+        return "";
+    }
+}
+
+export global ProfileWords {
+    public pure function trigger(prefix: string, suffix: string) -> string {
+        if prefix != "" && suffix != "" {
+            return @tr("Starts with “{}” and ends with “{}”", prefix, suffix);
+        }
+        if prefix != "" {
+            return @tr("Starts with “{}”", prefix);
+        }
+        return @tr("Ends with “{}”", suffix);
+    }
+
+    public pure function kept(keep: bool) -> string {
+        return keep ? @tr("Kept in the message") : @tr("Removed from the message");
+    }
+
+    public pure function triggers(triggers: [ProfileTriggerEntry]) -> string {
+        if triggers.length == 0 {
+            return @tr("No triggers");
+        }
+        let first = root.trigger(triggers[0].prefix, triggers[0].suffix);
+        let more = triggers.length - 1;
+        if more == 0 {
+            return first;
+        }
+        return @tr("{}, and {n} other trigger" | "{}, and {n} other triggers" % more, first);
+    }
+
+    public pure function line(triggers: string, by-default: bool) -> string {
+        return by-default ? @tr("{}, used by default", triggers) : triggers;
+    }
+
+    public pure function refusal(verdict: ProfileVerdict) -> string {
+        if verdict == ProfileVerdict.name-missing {
+            return @tr("Enter a name for this profile");
+        }
+        if verdict == ProfileVerdict.name-too-long {
+            return @tr("This name is too long");
         }
         return "";
     }

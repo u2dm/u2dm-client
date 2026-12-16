@@ -1,6 +1,9 @@
+use std::path::PathBuf;
+
 use crate::commands::messages::UserMessageKind;
 use crate::domain::media::MediaUsage;
 use crate::domain::member_name::MemberName;
+use crate::domain::profile_book::SavedProfile;
 use crate::domain::server_rules::RoomDefault;
 use crate::domain::settings::Settings;
 use crate::domain::user_info::UserId;
@@ -13,6 +16,7 @@ pub struct SettingsView {
     pub media_cleared: u64,
     pub rules: NotificationRulesView,
     pub ignored: IgnoredUsersView,
+    pub profiles: SavedProfilesView,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,6 +67,7 @@ pub enum SettingsPage {
     #[default]
     Appearance,
     Messages,
+    Profiles,
     Reactions,
     Notifications,
     Privacy,
@@ -125,5 +130,22 @@ pub struct IgnoredUsersView {
 pub struct IgnoredPerson {
     pub user_id: UserId,
     pub name: MemberName,
+    pub busy: bool,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct SavedProfilesView {
+    pub known: bool,
+    pub rows: Vec<SavedProfileRow>,
+    pub failed: UserMessageKind,
+    pub picked: Option<PathBuf>,
+    pub picking: bool,
+    pub avatars_landed: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedProfileRow {
+    pub profile: SavedProfile,
+    pub by_default: bool,
     pub busy: bool,
 }

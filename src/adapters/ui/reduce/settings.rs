@@ -4,17 +4,19 @@ use super::sheets::apply_joined_on;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::clock::refresh_room_labels;
 use crate::adapters::ui::decode::{forget_failed_decodes, set_animations_paused};
-use crate::adapters::ui::dto::{ignored_person_to_dto, keyword_to_dto};
-use crate::adapters::ui::fields::MessageFields;
+use crate::adapters::ui::dto::{
+    ignored_person_to_dto, keyword_to_dto, load_picked_profile_avatar, saved_profile_to_dto,
+};
+use crate::adapters::ui::fields::{MessageFields, SavedProfileFields};
 use crate::adapters::ui::motion::follow_choice;
 use crate::adapters::ui::present::{message_sent_at_label, message_timestamp_label, use_clock};
-use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
-use crate::adapters::ui::reconcile::{RowTime, restamp_rows};
+use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
+use crate::adapters::ui::reconcile::{RowTime, apply_rows, restamp_rows};
 use crate::adapters::ui::shortcuts::use_shortcuts;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
-    AppViewState, DownloadedMedia, IgnoredUsersView, NotificationRulesView, SettingsPage,
-    SettingsView,
+    AppViewState, DownloadedMedia, IgnoredUsersView, NotificationRulesView, SavedProfilesView,
+    SettingsPage, SettingsView,
 };
 use crate::domain::settings::{
     Alerts, Appearance, BackgroundPreferences, CallPreferences, MediaPreferences, Messaging,
@@ -46,6 +48,7 @@ pub(super) fn apply_settings<W: UiProps>(w: &W, last: Option<&SettingsView>, vie
         media_cleared,
         rules: _,
         ignored: _,
+        profiles: _,
     } = view;
     w.set_bool(BoolProp::SettingsVisible, dialog.is_some());
     w.set_bool(BoolProp::SettingsUnsaved, *unsaved);
@@ -163,6 +166,46 @@ pub(super) fn apply_ignored_users<B: UiBackend>(
         .map(B::IgnoredPerson::from)
         .collect::<Vec<_>>();
     ctx.models.ignored_people.set_vec(rows);
+}
+
+pub(super) fn apply_saved_profiles<B: UiBackend>(
+    w: &B::Window,
+    last: Option<&SavedProfilesView>,
+    profiles: &SavedProfilesView,
+    own_user_id: &str,
+    ctx: &UiEventContext<'_, B>,
+) {
+    if last == Some(profiles) {
+        return;
+    }
+    let SavedProfilesView {
+        known,
+        rows,
+        failed,
+        picked,
+        picking,
+        avatars_landed,
+    } = profiles;
+    w.set_bool(BoolProp::SettingsProfilesKnown, *known);
+    w.set_bool(BoolProp::SettingsPickingProfileAvatar, *picking);
+    w.set_profile_failed(*failed);
+    if last.is_none_or(|last| last.picked != *picked) {
+        w.set_image(
+            ImageProp::PickedProfileAvatar,
+            load_picked_profile_avatar(picked.as_deref()),
+        );
+    }
+    let previous = last
+        .filter(|last| last.avatars_landed == *avatars_landed)
+        .map_or(&[] as &[_], |last| last.rows.as_slice());
+    apply_rows(
+        &ctx.models.saved_profiles,
+        rows,
+        previous,
+        ctx.media,
+        &|row| B::SavedProfile::from(saved_profile_to_dto(row, own_user_id, ctx.media)),
+        &B::SavedProfile::id,
+    );
 }
 
 fn apply_storage<W: UiProps>(w: &W, storage: DownloadedMedia) {

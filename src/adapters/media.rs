@@ -35,6 +35,7 @@ const UNNAMED_SAVE: &str = "attachment";
 const NAME_MAX_BYTES: usize = 255;
 const SNIFFED_HEAD_BYTES: u64 = 8192;
 
+const PICKABLE_IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
 const PICKABLE_MEDIA_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "avif", "heic", "heif",
     "jxl", "mp4", "m4v", "mov", "3gp", "3g2", "webm", "mkv", "avi",
@@ -135,6 +136,14 @@ impl MediaFilePort for DesktopMediaFiles {
             AttachmentPick::Document => {
                 self.pick_from(AsyncFileDialog::new().set_title("Send a document"))
                     .await
+            }
+            AttachmentPick::Image => {
+                self.pick_from(
+                    AsyncFileDialog::new()
+                        .set_title("Choose an image")
+                        .add_filter("Images", PICKABLE_IMAGE_EXTENSIONS),
+                )
+                .await
             }
             AttachmentPick::Pasted(PastedMedia::File(path)) => self.describe(&path).await.map(Some),
             AttachmentPick::Pasted(PastedMedia::Image(image)) => {

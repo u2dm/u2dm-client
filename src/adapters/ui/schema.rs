@@ -257,6 +257,11 @@ macro_rules! simple_callbacks {
             request(rooms "rooms" variant, mode "mode" variant) RuleCommand::SetRoomDefault;
         on_remove_keyword "remove-keyword" remove_keyword pass RuleCommand::RemoveKeyword;
         on_stop_ignoring "stop-ignoring" stop_ignoring user SettingsCommand::StopIgnoring;
+        on_remove_profile "remove-profile" remove_profile pass ProfileCommand::Remove;
+        on_pick_profile_avatar "pick-profile-avatar" pick_profile_avatar plain
+            ProfileCommand::PickAvatar;
+        on_drop_profile_avatar "drop-profile-avatar" drop_profile_avatar plain
+            ProfileCommand::DropPickedAvatar;
         on_show_settings_page "show-settings-page" show_settings_page
             request(page "page" variant) SettingsCommand::ShowPage;
         on_show_settings_list "show-settings-list" show_settings_list plain
@@ -551,6 +556,8 @@ macro_rules! bool_props {
         SettingsRulesKnown SettingsView "SettingsView" "rules-known" set_rules_known get_rules_known;
         SettingsRulesFailed SettingsView "SettingsView" "rules-failed" set_rules_failed get_rules_failed;
         SettingsIgnoredKnown SettingsView "SettingsView" "ignored-known" set_ignored_known get_ignored_known;
+        SettingsProfilesKnown SettingsView "SettingsView" "profiles-known" set_profiles_known get_profiles_known;
+        SettingsPickingProfileAvatar SettingsView "SettingsView" "picking-profile-avatar" set_picking_profile_avatar get_picking_profile_avatar;
         SettingsUnsaved SettingsView "SettingsView" "unsaved" set_unsaved get_unsaved;
         SettingsMediaClearFailed SettingsView "SettingsView" "media-clear-failed" set_media_clear_failed get_media_clear_failed;
         SettingsHasClearableMedia SettingsView "SettingsView" "has-clearable-media" set_has_clearable_media get_has_clearable_media;
@@ -812,6 +819,8 @@ macro_rules! enum_props {
             SettingsView "SettingsView" "downloaded-media" set_downloaded_media get_downloaded_media;
         StartProblem set_start_problem(UserMessageKind)
             SettingsView "SettingsView" "start-problem" set_start_problem get_start_problem;
+        ProfileFailed set_profile_failed(UserMessageKind)
+            SettingsView "SettingsView" "profile-failed" set_profile_failed get_profile_failed;
         AccountRule set_account_rule(AccountRule)
             SettingsView "SettingsView" "account-rule" set_account_rule get_account_rule;
         DirectDefault set_direct_default(RoomDefault)
@@ -1026,6 +1035,7 @@ macro_rules! model_props {
         account_sessions UserDevice VecModel AccountView "AccountView" "sessions" set_sessions;
         keywords Keyword VecModel SettingsView "SettingsView" "keywords" set_keywords;
         ignored_people IgnoredPerson VecModel SettingsView "SettingsView" "ignored-people" set_ignored_people;
+        saved_profiles SavedProfile VecModel SettingsView "SettingsView" "saved-profiles" set_saved_profiles;
     } };
 }
 pub(crate) use model_props;
@@ -1050,6 +1060,9 @@ macro_rules! image_props {
         RemovalAvatar RemovalView "RemovalView" "avatar" set_avatar "has-avatar" set_has_avatar;
         RoomPreviewAvatar RoomPreviewView "RoomPreviewView"
             "avatar" set_avatar "has-avatar" set_has_avatar;
+        PickedProfileAvatar SettingsView "SettingsView"
+            "picked-profile-avatar" set_picked_profile_avatar
+            "has-picked-profile-avatar" set_has_picked_profile_avatar;
     } };
 }
 pub(crate) use image_props;
@@ -1175,6 +1188,8 @@ macro_rules! slint_enums {
             shortcut_commands ShortcutCommand Shortcut;
             shortcut_edits ShortcutEdit ShortcutEdit;
             shortcut_refusals ShortcutRefusalMark ShortcutRefusal;
+            profile_verdicts ProfileVerdict ProfileVerdict;
+            profile_avatar_choices AvatarChoice ProfileAvatarChoice;
             draft_outcomes DraftOutcome DraftOutcome;
             settings_layouts SettingsLayout SettingsLayout;
             downloaded_media_states DownloadedMedia DownloadedMedia;
@@ -1456,6 +1471,8 @@ macro_rules! user_message_kinds {
         SettingsNotSaved          SettingsNotSaved        "settings-not-saved";
         DownloadedMediaNotCleared DownloadedMediaNotCleared "downloaded-media-not-cleared";
         NotificationRulesNotChanged NotificationRulesNotChanged "notification-rules-not-changed";
+        ProfileNotSaved           ProfileNotSaved         "profile-not-saved";
+        ProfileNotRemoved         ProfileNotRemoved       "profile-not-removed";
         BackgroundNotAllowed      BackgroundNotAllowed    "background-not-allowed";
         StartAtLoginNoPortal      StartAtLoginNoPortal    "start-at-login-no-portal";
         StartAtLoginNotInstalled  StartAtLoginNotInstalled "start-at-login-not-installed";
@@ -1887,6 +1904,7 @@ macro_rules! settings_pages {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         Appearance Appearance "appearance";
         Messages   Messages   "messages";
+        Profiles   Profiles   "profiles";
         Reactions  Reactions  "reactions";
         Notifications Notifications "notifications";
         Privacy    Privacy    "privacy";
@@ -1949,6 +1967,24 @@ macro_rules! shortcut_refusals {
     } };
 }
 pub(crate) use shortcut_refusals;
+
+macro_rules! profile_verdicts {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Saved       Saved       "saved";
+        NameMissing NameMissing "name-missing";
+        NameTooLong NameTooLong "name-too-long";
+    } };
+}
+pub(crate) use profile_verdicts;
+
+macro_rules! profile_avatar_choices {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Keep   Keep   "keep";
+        Picked Picked "picked";
+        Remove Remove "remove";
+    } };
+}
+pub(crate) use profile_avatar_choices;
 
 macro_rules! downloaded_media_states {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
@@ -2920,6 +2956,32 @@ macro_rules! ignored_person_fields {
     } };
 }
 pub(crate) use ignored_person_fields;
+
+macro_rules! saved_profile_fields {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        id set_id "id" text;
+        name set_name "name" text;
+        label set_label "label" text;
+        initial set_initial "initial" text;
+        color_index set_color_index "color-index" int;
+        avatar set_avatar "avatar" image;
+        has_avatar set_has_avatar "has-avatar" flag;
+        own_avatar set_own_avatar "own-avatar" flag;
+        triggers set_triggers "triggers" structs(ProfileTrigger);
+        by_default set_by_default "by-default" flag;
+        busy set_busy "busy" flag;
+    } };
+}
+pub(crate) use saved_profile_fields;
+
+macro_rules! profile_trigger_fields {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        prefix set_prefix "prefix" text;
+        suffix set_suffix "suffix" text;
+        keep set_keep "keep" flag;
+    } };
+}
+pub(crate) use profile_trigger_fields;
 
 macro_rules! log_line_fields {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

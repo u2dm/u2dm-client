@@ -2,6 +2,7 @@ mod call_ports;
 mod crypto_ports;
 mod media_ports;
 mod people_ports;
+mod profile_port;
 mod room_ports;
 mod rule_ports;
 mod sync_ports;
@@ -21,7 +22,8 @@ use super::account::AccountBook;
 use super::encryption::EncryptionBook;
 use super::identity::IdentityBook;
 use super::{
-    data, login, logout, media, powers, presence, receipts, settings, sync, typing, user_info,
+    data, login, logout, media, powers, presence, receipts, saved_profiles, settings, sync, typing,
+    user_info,
 };
 use crate::adapters::draft_size::RoomFacts;
 use crate::adapters::markdown::RoomMentions;
@@ -209,6 +211,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
     let pinned = Arc::clone(&authed);
     let media = Arc::clone(&authed);
     let server_rules = Arc::clone(&authed);
+    let profiles = Arc::clone(&authed);
     let verification = Arc::clone(&authed);
     let identity = Arc::clone(&authed);
     let encryption = Arc::clone(&authed);
@@ -236,6 +239,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
         pinned,
         media,
         server_rules,
+        profiles,
         verification,
         identity,
         encryption,
@@ -361,6 +365,7 @@ struct DemoAuthed {
     typing_notices: typing::NoticeClock,
     presence: presence::PresenceBook,
     server_rules: settings::RulesBook,
+    saved_profiles: saved_profiles::SavedBook,
 }
 
 #[async_trait]

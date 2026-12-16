@@ -1,5 +1,6 @@
 mod change;
 mod ignored;
+mod profiles;
 mod rules;
 
 use std::path::PathBuf;
@@ -8,25 +9,28 @@ use std::sync::Arc;
 use tokio::sync::watch;
 
 use self::ignored::IgnoredUsers;
+use self::profiles::SavedProfiles;
 use self::rules::NotificationRules;
 use super::event::{ActionOutcome, AppEvent, RuleSlot, SettingsEvent};
 use super::input::EventSender;
 use super::show_toast;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
-use crate::commands::ui::RuleCommand;
+use crate::commands::ui::{ProfileCommand, RuleCommand};
 use crate::commands::view::{
     DownloadedMedia, SettingsDialog, SettingsLayout, SettingsPage, SettingsView, Toast,
 };
 use crate::domain::call::devices::DeviceChoices;
-use crate::domain::media::MediaUsage;
+use crate::domain::media::{MediaUsage, PickedAttachment};
 use crate::domain::member_name::MemberName;
+use crate::domain::profile_book::ProfileBook;
 use crate::domain::server_rules::ServerRules;
 use crate::domain::settings::quick_reactions::QuickReactionChange;
 use crate::domain::settings::{SettingChange, SettingFlag, Settings};
 use crate::domain::shortcut::ShortcutChange;
 use crate::domain::user_info::UserId;
-use crate::ports::matrix::{MediaPort, ServerRulesPort, UserInfoPort};
+use crate::ports::matrix::{MediaPort, ProfilePort, ServerRulesPort, UserInfoPort};
+use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
 use crate::ports::settings::SettingsPort;
 
@@ -49,6 +53,7 @@ pub(super) struct SettingsController {
     media_cleared: u64,
     rules: NotificationRules,
     ignored: IgnoredUsers,
+    profiles: SavedProfiles,
 }
 
 impl SettingsController {
@@ -57,6 +62,7 @@ impl SettingsController {
         events: EventSender,
         port: Arc<dyn SettingsPort>,
         loaded: Settings,
+        files: Arc<dyn MediaFilePort>,
     ) -> Self {
         let (lane, changes) = watch::channel(loaded.clone());
         let mut saves = TaskGroup::new("settings-saves");
@@ -65,6 +71,7 @@ impl SettingsController {
             output,
             rules: NotificationRules::new(events.clone()),
             ignored: IgnoredUsers::new(events.clone()),
+            profiles: SavedProfiles::new(events.clone(), files),
             events,
             values: loaded,
             unsaved: false,
@@ -109,6 +116,7 @@ impl SettingsController {
         tracing::debug!("closing the settings dialog");
         self.rules.stop();
         self.ignored.stop();
+        self.profiles.leave_page();
         self.publish();
     }
 
@@ -190,8 +198,65 @@ impl SettingsController {
         match page {
             SettingsPage::Notifications => self.rules.stop(),
             SettingsPage::Privacy => self.ignored.stop(),
+            SettingsPage::Profiles => self.profiles.leave_page(),
             _ => {}
         }
+    }
+
+    pub(super) fn begin_profiles(&mut self, port: Arc<dyn ProfilePort>) {
+        self.profiles.begin(port);
+        self.publish();
+    }
+
+    pub(super) fn change_profile(&mut self, command: ProfileCommand) {
+        match command {
+            ProfileCommand::Save(edit) => self.profiles.save(edit),
+            ProfileCommand::Remove(id) => self.profiles.remove(id),
+            ProfileCommand::PickAvatar => self.profiles.pick_avatar(),
+            ProfileCommand::DropPickedAvatar => self.profiles.drop_picked_avatar(),
+        }
+        self.publish();
+    }
+
+    pub(super) fn profiles_followed(&mut self, generation: u64, book: ProfileBook) {
+        self.profiles.followed(generation, book);
+        self.publish();
+    }
+
+    pub(super) fn profile_written(
+        &mut self,
+        generation: u64,
+        request: u64,
+        outcome: ActionOutcome,
+        avatar: Option<String>,
+    ) {
+        let shown = self
+            .dialog
+            .is_some_and(|dialog| dialog.shows(SettingsPage::Profiles));
+        if let Some(failure) = self
+            .profiles
+            .written(generation, request, outcome, avatar, shown)
+        {
+            show_toast(
+                self.output.as_ref(),
+                Toast::Error(UserMessage::new(failure)),
+            );
+        }
+        self.publish();
+    }
+
+    pub(super) fn profile_avatar_picked(
+        &mut self,
+        generation: u64,
+        picked: Option<Box<PickedAttachment>>,
+    ) {
+        self.profiles.avatar_picked(generation, picked);
+        self.publish();
+    }
+
+    pub(super) fn profile_avatars_landed(&mut self, generation: u64) {
+        self.profiles.avatars_landed(generation);
+        self.publish();
     }
 
     pub(super) fn stop_ignoring(&mut self, port: Arc<dyn UserInfoPort>, user_id: UserId) {
@@ -427,6 +492,7 @@ impl SettingsController {
         self.storage.cancel_and_detach();
         self.rules.forget_session();
         self.ignored.forget_session();
+        self.profiles.forget_session();
         self.dialog = None;
         self.last_page = SettingsPage::default();
         self.view()
@@ -438,6 +504,7 @@ impl SettingsController {
         self.storage.shutdown().await;
         self.rules.shutdown().await;
         self.ignored.shutdown().await;
+        self.profiles.shutdown().await;
     }
 
     fn save_and_publish(&self) {
@@ -455,6 +522,7 @@ impl SettingsController {
             media_cleared: self.media_cleared,
             rules: self.rules.view(),
             ignored: self.ignored.view(),
+            profiles: self.profiles.view(),
         }
     }
 

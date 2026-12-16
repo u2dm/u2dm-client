@@ -1,7 +1,9 @@
+use slint::Model;
 use slint_interpreter::{Struct, Value};
 
-use super::names::{key_chord, shortcut_edit_request};
-use super::values::{flag_of, int_of, strings_of, text_of, variant_of};
+use super::names::{key_chord, profile_save_request, profile_trigger, shortcut_edit_request};
+use super::values::{flag_of, int_of, model_of, strings_of, text_of, variant_of};
+use crate::domain::profile_book::Trigger;
 use crate::domain::shortcut::Modifiers;
 
 pub(super) struct ShortcutEditArgs {
@@ -10,6 +12,14 @@ pub(super) struct ShortcutEditArgs {
     pub(super) key: String,
     pub(super) held: Modifiers,
     pub(super) asked: Value,
+}
+
+pub(super) struct ProfileFormArgs {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) avatar: String,
+    pub(super) triggers: Vec<Trigger>,
+    pub(super) by_default: bool,
 }
 
 pub(super) fn string_arg(args: &[Value], index: usize) -> String {
@@ -100,5 +110,27 @@ pub(super) fn shortcut_edit_args(args: &[Value]) -> ShortcutEditArgs {
             meta: held(key_chord::META),
         },
         asked: asked.cloned().unwrap_or_default(),
+    }
+}
+
+pub(super) fn profile_form_args(args: &[Value]) -> ProfileFormArgs {
+    let request = struct_arg(args, 0);
+    let entry = |name: &str| request.and_then(|request| request.get_field(name));
+    ProfileFormArgs {
+        id: text_of(entry(profile_save_request::ID)).to_owned(),
+        name: text_of(entry(profile_save_request::NAME)).to_owned(),
+        avatar: variant_of(entry(profile_save_request::AVATAR)).to_owned(),
+        triggers: model_of(entry(profile_save_request::TRIGGERS))
+            .iter()
+            .filter_map(|trigger| match trigger {
+                Value::Struct(trigger) => Trigger::new(
+                    &field(&trigger, profile_trigger::PREFIX),
+                    &field(&trigger, profile_trigger::SUFFIX),
+                    flag(&trigger, profile_trigger::KEEP),
+                ),
+                _ => None,
+            })
+            .collect(),
+        by_default: flag_of(entry(profile_save_request::BY_DEFAULT)),
     }
 }

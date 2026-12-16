@@ -45,7 +45,10 @@ impl MediaFilePort for DemoMediaFiles {
 
     async fn pick_attachment(&self, pick: AttachmentPick) -> Result<Option<PickedAttachment>> {
         match (pick, attachments::scenario().preset_pick.as_deref()) {
-            (AttachmentPick::Media | AttachmentPick::Document, Some(preset)) => {
+            (
+                AttachmentPick::Media | AttachmentPick::Document | AttachmentPick::Image,
+                Some(preset),
+            ) => {
                 tracing::info!(path = %preset.display(), "demo: picking a preset attachment");
                 self.inner.describe(preset).await.map(Some)
             }

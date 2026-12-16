@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use super::drafts::{CreateRoomOp, EmoteDto, message_edit, poll_draft, room_draft};
 use super::targets::{
-    Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
-    one_click_reaction, open_settings, person, quick_reaction, room, room_default, room_notify,
-    setting_change, settings_page, shortcut_change, target,
+    ProfileOp, Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
+    one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_default,
+    room_notify, setting_change, settings_page, shortcut_change, target,
 };
 use super::{ProbeCommand, Rejected};
 use crate::adapters::demo::attachments;
@@ -13,7 +13,7 @@ use crate::adapters::ui::dump::Poke;
 use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, MessageDraft,
-    ReplyDraft, RuleCommand, SettingsCommand, UiCommand,
+    ProfileCommand, ReplyDraft, RuleCommand, SettingsCommand, UiCommand,
 };
 use crate::domain::call::devices::DeviceKey;
 use crate::domain::call::media::MediaChoice;
@@ -348,6 +348,24 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                 SettingsCommand::StopIgnoring(user_id).into()
             });
         }
+        ProbeCommand::SaveProfile {
+            id,
+            name,
+            avatar,
+            triggers,
+            by_default,
+        } => {
+            return profile_save(ProfileOp {
+                id,
+                name,
+                avatar,
+                triggers,
+                by_default,
+            });
+        }
+        ProbeCommand::RemoveProfile { id } => ProfileCommand::Remove(id).into(),
+        ProbeCommand::PickProfileAvatar => ProfileCommand::PickAvatar.into(),
+        ProbeCommand::DropProfileAvatar => ProfileCommand::DropPickedAvatar.into(),
         ProbeCommand::ShowSettingsPage { page } => return settings_page(&page),
         ProbeCommand::ShowSettingsList => SettingsCommand::ShowList.into(),
         ProbeCommand::SetSetting { name, value } => return setting_change(&name, &value),

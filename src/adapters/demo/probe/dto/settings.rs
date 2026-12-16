@@ -3,9 +3,12 @@ use serde::Serialize;
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
     DownloadedMedia, IgnoredPerson, IgnoredUsersView, KeywordRow, NotificationRulesView,
-    SettingsView, StandbyView, WithoutWindow,
+    SavedProfileRow, SavedProfilesView, SettingsView, StandbyView, WithoutWindow,
 };
 use crate::domain::call::devices::{ByKind, DeviceChoice};
+use crate::domain::media::AvatarImage;
+use crate::domain::message_profile::ProfileAvatar;
+use crate::domain::profile_book::Trigger;
 use crate::domain::settings::quick_reactions::QuickReaction;
 use crate::domain::settings::{
     Alerts, Appearance, BackgroundPreferences, CallPreferences, MediaPreferences, Messaging,
@@ -21,6 +24,80 @@ pub(super) struct SettingsDto {
     media_cleared: u64,
     rules: RulesDto,
     ignored: IgnoredDto,
+    profiles: ProfilesDto,
+}
+
+#[derive(Serialize)]
+struct ProfilesDto {
+    known: bool,
+    failed: &'static str,
+    picked: Option<String>,
+    picking: bool,
+    rows: Vec<ProfileRowDto>,
+}
+
+#[derive(Serialize)]
+struct ProfileRowDto {
+    id: String,
+    name: Option<String>,
+    avatar: String,
+    triggers: Vec<TriggerDto>,
+    by_default: bool,
+    busy: bool,
+}
+
+#[derive(Serialize)]
+struct TriggerDto {
+    prefix: String,
+    suffix: String,
+    keep: bool,
+}
+
+impl From<&Trigger> for TriggerDto {
+    fn from(trigger: &Trigger) -> Self {
+        Self {
+            prefix: trigger.prefix.clone(),
+            suffix: trigger.suffix.clone(),
+            keep: trigger.keep,
+        }
+    }
+}
+
+fn avatar_words(avatar: &ProfileAvatar) -> String {
+    match avatar {
+        ProfileAvatar::Member => "member".to_owned(),
+        ProfileAvatar::Cleared => "cleared".to_owned(),
+        ProfileAvatar::Image(AvatarImage::Mxc(mxc)) => mxc.clone(),
+        ProfileAvatar::Image(AvatarImage::Encrypted(_)) => "encrypted".to_owned(),
+    }
+}
+
+impl From<&SavedProfileRow> for ProfileRowDto {
+    fn from(row: &SavedProfileRow) -> Self {
+        Self {
+            id: row.profile.id.clone(),
+            name: row.profile.name.clone(),
+            avatar: avatar_words(&row.profile.avatar),
+            triggers: row.profile.triggers.iter().map(TriggerDto::from).collect(),
+            by_default: row.by_default,
+            busy: row.busy,
+        }
+    }
+}
+
+impl From<&SavedProfilesView> for ProfilesDto {
+    fn from(profiles: &SavedProfilesView) -> Self {
+        Self {
+            known: profiles.known,
+            failed: names::user_message_kind(profiles.failed),
+            picked: profiles
+                .picked
+                .as_ref()
+                .map(|path| path.display().to_string()),
+            picking: profiles.picking,
+            rows: profiles.rows.iter().map(ProfileRowDto::from).collect(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -312,5 +389,6 @@ pub(super) fn settings(source: &SettingsView) -> SettingsDto {
         media_cleared: source.media_cleared,
         rules: (&source.rules).into(),
         ignored: (&source.ignored).into(),
+        profiles: (&source.profiles).into(),
     }
 }

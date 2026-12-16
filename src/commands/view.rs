@@ -31,8 +31,8 @@ pub(crate) use self::security::{
 };
 pub(crate) use self::settings::{
     AccountRule, DownloadedMedia, IgnoredPerson, IgnoredUsersView, KeywordRow,
-    NotificationRulesView, SettingsDialog, SettingsLayout, SettingsPage, SettingsView, StandbyView,
-    WithoutWindow,
+    NotificationRulesView, SavedProfileRow, SavedProfilesView, SettingsDialog, SettingsLayout,
+    SettingsPage, SettingsView, StandbyView, WithoutWindow,
 };
 use super::messages::{UserMessage, UserMessageKind};
 use super::ui::Draft;

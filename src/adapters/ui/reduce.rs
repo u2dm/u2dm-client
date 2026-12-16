@@ -20,7 +20,10 @@ use self::security::{
     reset_verification,
 };
 pub(super) use self::settings::seed_settings;
-use self::settings::{apply_ignored_users, apply_notification_rules, apply_settings, follow_clock};
+use self::settings::{
+    apply_ignored_users, apply_notification_rules, apply_saved_profiles, apply_settings,
+    follow_clock,
+};
 use self::sheets::{
     apply_create_room, apply_invite, apply_invite_people, apply_leave_space, apply_removal,
     apply_room_info, apply_room_log, apply_room_preview, apply_user_info,
@@ -383,6 +386,13 @@ fn apply_snapshot<B: UiBackend>(
     follow_clock::<B>(w, view, ctx);
     apply_notification_rules::<B>(w, last.map(|l| &l.settings.rules), &settings.rules, ctx);
     apply_ignored_users::<B>(w, last.map(|l| &l.settings.ignored), &settings.ignored, ctx);
+    apply_saved_profiles::<B>(
+        w,
+        last.map(|l| &l.settings.profiles),
+        &settings.profiles,
+        &lifecycle.user_id,
+        ctx,
+    );
     apply_logout(w, last.map(|l| &l.logout), logout);
     apply_standby::<B>(w, last.map(|l| l.standby), *standby);
     apply_toast(w, last.map(|l| &l.toast), toast);

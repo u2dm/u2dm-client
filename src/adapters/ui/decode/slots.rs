@@ -72,6 +72,8 @@ pub enum AvatarSlot {
         pick: u64,
     },
     Pack(String),
+    SavedProfile(String),
+    ProfilePick,
 }
 
 impl AvatarSlot {

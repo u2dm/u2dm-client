@@ -212,6 +212,8 @@ export enum UserMessageKind {
     settings-not-saved,
     downloaded-media-not-cleared,
     notification-rules-not-changed,
+    profile-not-saved,
+    profile-not-removed,
     background-not-allowed,
     start-at-login-no-portal,
     start-at-login-not-installed,
@@ -706,6 +708,7 @@ export enum AccountActivity {
 export enum SettingsPage {
     appearance,
     messages,
+    profiles,
     reactions,
     notifications,
     privacy,
@@ -723,6 +726,7 @@ export enum SettingKey {
     send-key,
     joins-and-leaves,
     profile-changes,
+    saved-profiles,
     quick-reactions,
     skin-tone,
     desktop-notifications,
@@ -768,6 +772,18 @@ export enum SettingKey {
     fixed-keys,
     licence,
     version-info,
+}
+
+export enum ProfileVerdict {
+    saved,
+    name-missing,
+    name-too-long,
+}
+
+export enum ProfileAvatarChoice {
+    keep,
+    picked,
+    remove,
 }
 
 export enum Shortcut {

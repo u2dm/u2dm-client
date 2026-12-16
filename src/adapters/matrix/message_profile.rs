@@ -31,7 +31,10 @@ const AVATAR_URL_FIELD: &str = "avatar_url";
 const AVATAR_FILE_FIELD: &str = "avatar_file";
 
 pub(super) fn profile_in(content: &Value) -> Option<MessageProfile> {
-    let profile = profile_object(content)?;
+    profile_of_object(profile_object(content)?)
+}
+
+pub(super) fn profile_of_object(profile: &Map<String, Value>) -> Option<MessageProfile> {
     let id = profile.get(PROFILE_ID_FIELD)?.as_str()?;
     let name = match profile.get(PROFILE_NAME_FIELD) {
         None | Some(Value::Null) => None,

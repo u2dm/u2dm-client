@@ -1,8 +1,9 @@
 use super::ActionOutcome;
 use crate::commands::messages::UserMessageKind;
 use crate::domain::call::devices::DeviceChoices;
-use crate::domain::media::MediaUsage;
+use crate::domain::media::{MediaUsage, PickedAttachment};
 use crate::domain::member_name::MemberName;
+use crate::domain::profile_book::ProfileBook;
 use crate::domain::server_rules::{RoomClass, ServerRules};
 use crate::domain::user_info::UserId;
 
@@ -35,6 +36,23 @@ pub(in crate::app) enum SettingsEvent {
         user_id: UserId,
         outcome: ActionOutcome,
     },
+    ProfilesFollowed {
+        generation: u64,
+        book: Box<ProfileBook>,
+    },
+    ProfileWritten {
+        generation: u64,
+        request: u64,
+        outcome: ActionOutcome,
+        avatar: Option<String>,
+    },
+    ProfileAvatarPicked {
+        generation: u64,
+        picked: Option<Box<PickedAttachment>>,
+    },
+    ProfileAvatarsLanded {
+        generation: u64,
+    },
 }
 
 impl SettingsEvent {
@@ -50,6 +68,10 @@ impl SettingsEvent {
             Self::IgnoredListed(_) => "SettingsIgnoredListed",
             Self::IgnoredNamed { .. } => "SettingsIgnoredNamed",
             Self::Unignored { .. } => "SettingsUnignored",
+            Self::ProfilesFollowed { .. } => "SettingsProfilesFollowed",
+            Self::ProfileWritten { .. } => "SettingsProfileWritten",
+            Self::ProfileAvatarPicked { .. } => "SettingsProfileAvatarPicked",
+            Self::ProfileAvatarsLanded { .. } => "SettingsProfileAvatarsLanded",
         }
     }
 }

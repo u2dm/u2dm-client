@@ -6,6 +6,7 @@ use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
 use crate::domain::capabilities::AccountPage;
 use crate::domain::encryption::KeyPassphrase;
+use crate::domain::profile_book::ProfileEdit;
 use crate::domain::room::RoomId;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault};
 use crate::domain::settings::SettingChange;
@@ -108,6 +109,21 @@ pub enum SettingsCommand {
     Rule(RuleCommand),
     #[strum(to_string = "StopIgnoring({0})")]
     StopIgnoring(UserId),
+    #[strum(to_string = "ChangeSavedProfiles")]
+    Profile(ProfileCommand),
+}
+
+pub enum ProfileCommand {
+    Save(ProfileEdit),
+    Remove(String),
+    PickAvatar,
+    DropPickedAvatar,
+}
+
+impl From<ProfileCommand> for UiCommand {
+    fn from(command: ProfileCommand) -> Self {
+        Self::Settings(SettingsCommand::Profile(command))
+    }
 }
 
 pub enum RuleCommand {

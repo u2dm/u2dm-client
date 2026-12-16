@@ -1,13 +1,15 @@
 use super::Tx;
 use crate::adapters::ui::props::send_command;
 use crate::adapters::ui::schema::{
-    call_layouts, clock_choices, define_ui_enum, motion_choices, receipt_visibilities,
-    room_classes, room_defaults, send_keys, setting_flags, settings_layouts, settings_pages,
-    shortcut_commands, shortcut_edits, shortcut_refusals, theme_choices, variant_named,
+    call_layouts, clock_choices, define_ui_enum, motion_choices, profile_avatar_choices,
+    profile_verdicts, receipt_visibilities, room_classes, room_defaults, send_keys, setting_flags,
+    settings_layouts, settings_pages, shortcut_commands, shortcut_edits, shortcut_refusals,
+    theme_choices, variant_named,
 };
 use crate::adapters::ui::shortcuts::{binding_in_use, checked, pressed_chord};
-use crate::commands::ui::{RuleCommand, SettingsCommand};
+use crate::commands::ui::{ProfileCommand, RuleCommand, SettingsCommand};
 use crate::commands::view::{SettingsLayout, SettingsPage};
+use crate::domain::profile_book::{AvatarChoice, ProfileEdit, ProfileRefusal, Trigger};
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault};
 use crate::domain::settings::quick_reactions::{QuickReaction, QuickReactionChange, ReactionSlot};
 use crate::domain::settings::{
@@ -33,6 +35,16 @@ shortcut_commands!(variant_named shortcut_command_named ShortcutCommand;);
 shortcut_edits!(define_ui_enum ShortcutEdit;);
 shortcut_edits!(variant_named shortcut_edit_named ShortcutEdit;);
 shortcut_refusals!(define_ui_enum ShortcutRefusalMark;);
+profile_verdicts!(define_ui_enum ProfileVerdict;);
+profile_avatar_choices!(variant_named profile_avatar_choice_named AvatarChoice;);
+
+pub struct ProfileForm<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub avatar: &'a str,
+    pub triggers: Vec<Trigger>,
+    pub by_default: bool,
+}
 
 pub struct ShortcutVerdict {
     pub refusal: ShortcutRefusalMark,
@@ -208,6 +220,31 @@ pub fn add_keyword(tx: &Tx, text: &str) -> bool {
     };
     send_command(tx, RuleCommand::AddKeyword(keyword));
     true
+}
+
+pub fn save_profile(tx: &Tx, form: &ProfileForm<'_>) -> ProfileVerdict {
+    let avatar = profile_avatar_choice_named(form.avatar).unwrap_or_else(|| {
+        tracing::warn!(
+            avatar = form.avatar,
+            "keeping the avatar of a profile saved with an unknown choice"
+        );
+        AvatarChoice::Keep
+    });
+    let edit = ProfileEdit {
+        id: (!form.id.is_empty()).then(|| form.id.to_owned()),
+        name: form.name.trim().to_owned(),
+        avatar,
+        triggers: form.triggers.clone(),
+        by_default: form.by_default,
+    };
+    match edit.refusal() {
+        Some(ProfileRefusal::NameMissing) => ProfileVerdict::NameMissing,
+        Some(ProfileRefusal::NameTooLong) => ProfileVerdict::NameTooLong,
+        None => {
+            send_command(tx, ProfileCommand::Save(edit));
+            ProfileVerdict::Saved
+        }
+    }
 }
 
 pub fn edit_shortcut(

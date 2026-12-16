@@ -163,6 +163,8 @@ pub enum UserMessageKind {
     SettingsNotSaved,
     DownloadedMediaNotCleared,
     NotificationRulesNotChanged,
+    ProfileNotSaved,
+    ProfileNotRemoved,
     BackgroundNotAllowed,
     StartAtLoginNoPortal,
     StartAtLoginNotInstalled,

@@ -8,7 +8,7 @@ use crate::adapters::ui::call;
 use crate::adapters::ui::decode::{AvatarSlot, DecodeOutcome};
 use crate::adapters::ui::fields::{
     InviteeFields, MemberRowFields, MessageFields, ReactionFields, ReactorFields, RoomFields,
-    SpaceChildFields, SpaceFields,
+    SavedProfileFields, SpaceChildFields, SpaceFields,
 };
 use crate::adapters::ui::props::{ImageProp, UiProps};
 use crate::adapters::ui::reconcile::timeline_row_of;
@@ -26,6 +26,7 @@ struct AvatarTargets<'a> {
     readers: HashSet<&'a str>,
     mentions: HashSet<&'a str>,
     invitees: HashSet<&'a str>,
+    saved_profiles: HashSet<&'a str>,
     call_faces: HashSet<&'a str>,
     singles: HashSet<ImageProp>,
 }
@@ -59,6 +60,8 @@ fn group_slots(slots: &[AvatarSlot]) -> AvatarTargets<'_> {
             AvatarSlot::AttachmentPreview { .. } => {
                 targets.singles.extend([ImageProp::AttachmentPreview]);
             }
+            AvatarSlot::SavedProfile(id) => targets.saved_profiles.extend([id.as_str()]),
+            AvatarSlot::ProfilePick => targets.singles.extend([ImageProp::PickedProfileAvatar]),
             AvatarSlot::Pack(_) => {}
         }
     }
@@ -190,6 +193,17 @@ fn patch_person_avatars<B: UiBackend>(targets: &AvatarTargets<'_>, image: &Image
                 entry.set_has_avatar(true);
             });
         }
+    }
+    if !targets.saved_profiles.is_empty() {
+        patch_rows_by_id(
+            &*models.saved_profiles,
+            &targets.saved_profiles,
+            &B::SavedProfile::id,
+            |entry| {
+                entry.set_avatar(image.clone());
+                entry.set_has_avatar(true);
+            },
+        );
     }
     if !targets.invitees.is_empty() {
         for rows in [&models.invitee_results, &models.invitee_picks] {

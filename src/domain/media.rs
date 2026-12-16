@@ -20,6 +20,7 @@ pub struct MediaUsage {
 pub enum AttachmentPick {
     Media,
     Document,
+    Image,
     Pasted(PastedMedia),
 }
 

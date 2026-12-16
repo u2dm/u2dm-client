@@ -17,6 +17,7 @@ import {
     UserDeviceEntry,
     KeywordEntry,
     IgnoredPersonEntry,
+    SavedProfileEntry,
 } from "./types.slint";
 import { AccountActivity, AccountRule, AccountStep, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, LoginActivity, LoginMethodKind, LoginPhase, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoomDefault, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPeer, VerificationPhase, VerifyOffer } from "./enums.slint";
 import { Metrics } from "./theme.slint";
@@ -655,6 +656,12 @@ export global SettingsView {
     in property <bool> ignored-known;
     in property <[IgnoredPersonEntry]> ignored-people;
     in property <string> unignore-failed;
+    in property <bool> profiles-known;
+    in property <[SavedProfileEntry]> saved-profiles;
+    in property <UserMessageKind> profile-failed: UserMessageKind.none;
+    in property <image> picked-profile-avatar;
+    in property <bool> has-picked-profile-avatar;
+    in property <bool> picking-profile-avatar;
     in property <bool> unsaved;
     in property <bool> media-clear-failed;
 }
