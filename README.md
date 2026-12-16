@@ -45,6 +45,7 @@ Early development. Close to first release.
 cargo run
 cargo run --features demo                                            # fake data, no account
 cargo run --no-default-features --features interpreted,video,matrix  # if you want to edit the UI without rebuilding
+just e2e                                                             # end-to-end tests against the demo, headless
 ```
 
 The first build downloads the emoji font from [u2dm/twemoji](https://github.com/u2dm/twemoji). Run `just` for shortcuts.

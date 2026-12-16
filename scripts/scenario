@@ -37,13 +37,6 @@ scenario_env() {
     space-index)     echo 'U2DM_DEMO_SPACE_INDEX=slow' ;;
     polls)           echo 'U2DM_DEMO_TIMELINE=deep U2DM_DEMO_POLLS=late,live,ended' ;;
     poll-edits)      echo 'U2DM_DEMO_POLLS=late,revoked' ;;
-    room-info)       echo 'U2DM_DEMO_ROOM_INFO=slow' ;;
-    room-leave)      echo 'U2DM_DEMO_ROOM_INFO=slow' ;;
-    room-info-failures) echo 'U2DM_DEMO_ROOM_INFO=roster-fails,notify-fails,leave-fails' ;;
-    room-info-pane)  echo 'U2DM_DEMO_ROOM_INFO=slow' ;;
-    room-menu)       echo 'U2DM_DEMO_ROOM_INFO=slow' ;;
-    room-menu-leave) echo 'U2DM_DEMO_ROOM_INFO=slow' ;;
-    room-menu-failures) echo 'U2DM_DEMO_ROOM_INFO=read-fails,link-fails,notify-fails,leave-fails' ;;
     room-log)        echo 'U2DM_DEMO_ROOM_INFO=slow' ;;
     user-info)       echo 'U2DM_DEMO_USER_INFO=slow,verified' ;;
     user-info-failures) echo 'U2DM_DEMO_USER_INFO=profile-fails' ;;
@@ -273,62 +266,6 @@ scenario_steps() {
       echo 'sleep 1'
       echo '{"op":"edit_poll","event_id":"demo-book-venue","question":"where do we meet next month","answers":["the café again","the library basement","the park, weather permitting"],"multiple":true}'
       echo 'sleep 4' ;;
-    room-info)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"open_room_info"}'
-      echo 'sleep 3'
-      echo '{"op":"page_room_members"}'
-      echo 'sleep 2'
-      echo '{"op":"filter_room_members","query":"sa"}'
-      echo 'sleep 1'
-      echo '{"op":"set_room_notify","mode":"mentions-only"}'
-      echo 'sleep 3' ;;
-    room-leave)
-      echo '{"op":"select_room","room_id":"!ohio:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"open_room_info"}'
-      echo 'sleep 2'
-      echo '{"op":"leave_room"}'
-      echo 'sleep 3' ;;
-    room-info-failures)
-      echo '{"op":"select_room","room_id":"!trip:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"open_room_info"}'
-      echo 'sleep 1'
-      echo '{"op":"retry_room_members"}'
-      echo 'sleep 1'
-      echo '{"op":"set_room_notify","mode":"muted"}'
-      echo 'sleep 1'
-      echo '{"op":"leave_room"}'
-      echo 'sleep 1' ;;
-    room-info-pane)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"show_room_info_pane"}'
-      echo 'sleep 2'
-      echo '{"op":"select_room","room_id":"!trip:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"close_room_info"}'
-      echo '{"op":"select_room","room_id":"!matrixhq:demo.local"}'
-      echo 'sleep 3' ;;
-    room-menu)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"open_room_menu","room_id":"!trip:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"mark_room_read","room_id":"!trip:demo.local"}'
-      echo '{"op":"set_room_notify","room_id":"!trip:demo.local","mode":"mentions-only"}'
-      echo 'sleep 1'
-      echo '{"op":"copy_room_link","room_id":"!matrixhq:demo.local"}'
-      echo '{"op":"copy_room_link","room_id":"!trip:demo.local"}'
-      echo 'sleep 3' ;;
-    room-menu-leave)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"open_room_menu","room_id":"!ohio:demo.local"}'
-      echo '{"op":"leave_room","room_id":"!ohio:demo.local"}'
-      echo 'sleep 3' ;;
     room-log)
       echo '{"op":"select_room","room_id":"!rust:demo.local"}'
       echo 'sleep 1'
@@ -336,16 +273,6 @@ scenario_steps() {
       echo 'sleep 1'
       echo '{"op":"mark_room_read","room_id":"!rust:demo.local"}'
       echo 'sleep 2' ;;
-    room-menu-failures)
-      echo '{"op":"open_room_menu","room_id":"!trip:demo.local"}'
-      echo '{"op":"mark_room_read","room_id":"!trip:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"copy_room_link","room_id":"!trip:demo.local"}'
-      echo 'sleep 1'
-      echo '{"op":"set_room_notify","room_id":"!trip:demo.local","mode":"muted"}'
-      echo 'sleep 1'
-      echo '{"op":"leave_room","room_id":"!trip:demo.local"}'
-      echo 'sleep 1' ;;
     user-info)
       echo '{"op":"select_room","room_id":"!rust:demo.local"}'
       echo 'sleep 1'
@@ -1481,13 +1408,6 @@ scenario_note() {
     space-index)     echo 'the Matrix space index loads slowly, pages, and joins a room that turns to Open on the sync echo' ;;
     polls)           echo 'tallies arrive as Sets while members keep voting; an own vote and an own multi-choice change land, then the own poll is ended' ;;
     poll-edits)      echo 'an own unanswered poll is edited, keeping two answer ids, then the room list bars voting in every poll' ;;
-    room-info)       echo 'the room info of a 1243-member room loads slowly, pages, filters, and turns notifications to mentions' ;;
-    room-leave)      echo 'a room is left from its room info; it drops from the list on the sync echo and the timeline closes' ;;
-    room-info-failures) echo 'the member list fails once and is retried, then a notification change and a leave fail inline' ;;
-    room-info-pane)  echo 'with the docked pane up, the sheet follows two room switches and ignores a close meant for the dialog' ;;
-    room-menu)       echo 'from !rust, the room menu marks !trip read, mutes it to mentions, and two quick room links coalesce to the second' ;;
-    room-menu-leave) echo 'from !rust, the room menu leaves !ohio: it drops from the list and from the menu, and the selection stays' ;;
-    room-menu-failures) echo 'with no sheet open, a mark-as-read, a room link, a notification change and a leave each fail as a toast' ;;
     room-log)        echo 'from !rust, the room logs show what named !rust since launch, and a mark-as-read lands in them live' ;;
     user-info)       echo 'in !rust the user sheet opens on an invited member, someone outside the room named from their global profile, then a verified moderator whose pronouns arrive late' ;;
     user-info-failures) echo 'the first profile read fails, so the sheet opens on its Retry card, and the retry loads it' ;;
@@ -1676,8 +1596,8 @@ names() {
     login-confirm-skip logout-left-behind identity-diverged \
     login-no-sliding-sync sync-unsupported verify-self verify-refused verify-session-only \
     audio-track voice-notes delivery-marks \
-    space-index polls poll-edits room-info room-leave room-info-failures room-info-pane room-menu room-menu-leave \
-    room-menu-failures room-log user-info user-info-failures user-dm user-dm-start user-dm-failures user-sessions \
+    space-index polls poll-edits \
+    room-log user-info user-info-failures user-dm user-dm-start user-dm-failures user-sessions \
     user-verify user-verify-new-chat user-verify-failures user-verify-declined user-verify-unverified-session \
     user-ignore user-moderation \
     user-moderation-failures user-tags custom-emoji spoilers message-types message-profiles message-link message-source message-pins message-pin-failures message-delete \

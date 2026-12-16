@@ -35,6 +35,14 @@ drive *ARGS:
 scenario *ARGS:
     ./scripts/scenario {{ ARGS }}
 
+e2e *ARGS:
+    ./scripts/u2dm-drive build
+    cargo test -p u2dm-e2e --test suite -- {{ ARGS }}
+
+e2e-bless *ARGS:
+    ./scripts/u2dm-drive build
+    U2DM_E2E_BLESS=1 cargo test -p u2dm-e2e --test suite -- {{ ARGS }}
+
 scenarios:
     ./scripts/scenario list
 
@@ -71,7 +79,10 @@ clean-inspect:
 clean-scenarios:
     rm -rf target/scenarios
 
-clean-isolated: clean-modes clean-inspect clean-scenarios
+clean-e2e:
+    rm -rf target/e2e
+
+clean-isolated: clean-modes clean-inspect clean-scenarios clean-e2e
 
 clean-all:
     cargo clean

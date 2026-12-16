@@ -10,7 +10,7 @@ keywords = ["matrix", "chat", "slint"]
 categories = ["network-programming"]
 
 [workspace]
-members = ["crates/ui", "crates/probe"]
+members = ["crates/ui", "crates/probe", "e2e"]
 
 [features]
 default = ["video", "compiled", "matrix", "calls", "heif"]

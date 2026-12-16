@@ -1,0 +1,319 @@
+use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, File};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{env, thread};
+
+use serde::Serialize;
+use serde_json::Value;
+use u2dm_probe::catalog::Catalog;
+use u2dm_probe::timeline::TimelineDump;
+
+use crate::demo::Demo;
+use crate::failure::Failure;
+use crate::probe::Probe;
+use crate::run_dir::{self, XDG_CACHE, XDG_CONFIG, XDG_DATA, XDG_RUNTIME, XDG_STATE};
+
+pub(crate) const BIN_VAR: &str = "U2DM_E2E_BIN";
+const DEFAULT_BINARY: &str = "target/inspect/u2dm";
+const BUILD_HINT: &str = "run `scripts/u2dm-drive build` (`just e2e` does)";
+const COMPILED_SOURCES: [&str; 4] = ["src", "ui", "crates", "build.rs"];
+const STARTUP: Duration = Duration::from_secs(60);
+const STARTUP_POLL: Duration = Duration::from_millis(100);
+const LOG: &str = "app.log";
+const LAUNCH_RECORD: &str = "app.json";
+const LOG_TAIL_LINES: usize = 30;
+const SECONDS_PER_HOUR: u64 = 3600;
+const HOURS_PER_DAY: u64 = 24;
+const NOON: i64 = 12;
+
+const DROPPED: [&str; 8] = [
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "WAYLAND_SOCKET",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    "RUST_LOG",
+];
+const DROPPED_PREFIXES: [&str; 4] = ["LC_", "U2DM_", "SLINT_", "XDG_"];
+const KEPT_XDG: [&str; 2] = ["XDG_CONFIG_DIRS", "XDG_DATA_DIRS"];
+
+static BINARY: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+static CATALOG: OnceLock<Result<Catalog, String>> = OnceLock::new();
+static TAKEN_PORTS: Mutex<BTreeSet<u16>> = Mutex::new(BTreeSet::new());
+
+pub(crate) struct Launched {
+    pub(crate) child: Child,
+    pub(crate) probe_port: u16,
+    pub(crate) mcp_port: u16,
+}
+
+#[derive(Serialize)]
+struct LaunchRecord<'a> {
+    pid: u32,
+    binary: &'a Path,
+    probe_port: u16,
+    mcp_port: u16,
+    environment: &'a [(String, String)],
+}
+
+pub(crate) fn start(demo: Demo, dir: &Path) -> Result<Launched, Failure> {
+    let binary = binary()?;
+    demo.check(catalog(&binary)?)?;
+    let demo_variables = demo.into_variables()?;
+    let probe_port = free_port()?;
+    let mcp_port = free_port()?;
+    let log = File::create(dir.join(LOG))
+        .map_err(|e| Failure::new(format!("cannot create {}: {e}", dir.join(LOG).display())))?;
+    let errors = log
+        .try_clone()
+        .map_err(|e| Failure::new(format!("cannot share the log file: {e}")))?;
+    let mut variables = harness_variables(dir, probe_port, mcp_port);
+    variables.extend(demo_variables);
+    let child = Command::new(&binary)
+        .current_dir(run_dir::repo_root())
+        .env_clear()
+        .envs(inherited())
+        .envs(variables.iter().map(|(key, value)| (key, value)))
+        .stdin(Stdio::null())
+        .stdout(log)
+        .stderr(errors)
+        .spawn()
+        .map_err(|e| Failure::new(format!("cannot start {}: {e}", binary.display())))?;
+    let record = LaunchRecord {
+        pid: child.id(),
+        binary: &binary,
+        probe_port,
+        mcp_port,
+        environment: &variables,
+    };
+    if let Ok(text) = serde_json::to_string_pretty(&record) {
+        drop(fs::write(dir.join(LAUNCH_RECORD), text));
+    }
+    Ok(Launched {
+        child,
+        probe_port,
+        mcp_port,
+    })
+}
+
+pub(crate) fn wait_up(child: &mut Child, probe: &Probe, dir: &Path) -> Result<(), Failure> {
+    let deadline = Instant::now() + STARTUP;
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(
+                Failure::new(format!("the app exited while starting ({status})"))
+                    .with(log_tail(dir))
+                    .with(format!("run directory: {}", dir.display())),
+            );
+        }
+        if probe.text("/health").is_ok() && probe.json::<TimelineDump>("/timeline").is_ok() {
+            return Ok(());
+        }
+        if Instant::now() > deadline {
+            return Err(Failure::new(format!(
+                "the app did not answer its probe within {}s",
+                STARTUP.as_secs()
+            ))
+            .with(log_tail(dir))
+            .with(format!("run directory: {}", dir.display())));
+        }
+        thread::sleep(STARTUP_POLL);
+    }
+}
+
+pub(crate) fn log_tail(dir: &Path) -> String {
+    let Ok(text) = fs::read_to_string(dir.join(LOG)) else {
+        return String::new();
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    let tail = lines
+        .iter()
+        .skip(lines.len().saturating_sub(LOG_TAIL_LINES))
+        .map(|line| readable(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!("the log ends:\n{tail}")
+}
+
+pub(crate) fn log_message(line: &str) -> Option<String> {
+    let parsed: Value = serde_json::from_str(line).ok()?;
+    parsed
+        .get("fields")
+        .and_then(|fields| fields.get("message"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+fn readable(line: &str) -> String {
+    let Ok(parsed) = serde_json::from_str::<Value>(line) else {
+        return line.to_owned();
+    };
+    let level = parsed.get("level").and_then(Value::as_str).unwrap_or("");
+    let target = parsed.get("target").and_then(Value::as_str).unwrap_or("");
+    let message = log_message(line).unwrap_or_default();
+    format!("  {level} {target}: {message}")
+}
+
+fn binary() -> Result<PathBuf, Failure> {
+    BINARY
+        .get_or_init(find_binary)
+        .clone()
+        .map_err(Failure::new)
+}
+
+fn find_binary() -> Result<PathBuf, String> {
+    if let Some(chosen) = env::var_os(BIN_VAR) {
+        let chosen = PathBuf::from(chosen);
+        return if chosen.is_file() {
+            Ok(chosen)
+        } else {
+            Err(format!(
+                "{BIN_VAR} names {}, which is not a file",
+                chosen.display()
+            ))
+        };
+    }
+    let root = run_dir::repo_root();
+    let binary = root.join(DEFAULT_BINARY);
+    let built = fs::metadata(&binary)
+        .and_then(|metadata| metadata.modified())
+        .map_err(|_| {
+            format!(
+                "there is no demo build at {}: {BUILD_HINT}",
+                binary.display()
+            )
+        })?;
+    let mut newest: Option<(SystemTime, PathBuf)> = None;
+    for source in COMPILED_SOURCES {
+        newest_under(&root.join(source), &mut newest);
+    }
+    match newest {
+        Some((changed, file)) if changed > built => Err(format!(
+            "the demo build at {} is older than {}: {BUILD_HINT}",
+            binary.display(),
+            file.display()
+        )),
+        _ => Ok(binary),
+    }
+}
+
+fn newest_under(path: &Path, newest: &mut Option<(SystemTime, PathBuf)>) {
+    let Ok(metadata) = fs::metadata(path) else {
+        return;
+    };
+    if metadata.is_dir() {
+        let Ok(entries) = fs::read_dir(path) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            newest_under(&entry.path(), newest);
+        }
+        return;
+    }
+    let Ok(modified) = metadata.modified() else {
+        return;
+    };
+    if newest.as_ref().is_none_or(|(seen, _)| modified > *seen) {
+        *newest = Some((modified, path.to_owned()));
+    }
+}
+
+fn catalog(binary: &Path) -> Result<&'static Catalog, Failure> {
+    CATALOG
+        .get_or_init(|| read_catalog(binary))
+        .as_ref()
+        .map_err(|e| Failure::new(e.clone()))
+}
+
+fn read_catalog(binary: &Path) -> Result<Catalog, String> {
+    let output = Command::new(binary)
+        .arg("--demo-scenarios")
+        .current_dir(run_dir::repo_root())
+        .env_clear()
+        .envs(inherited())
+        .env("U2DM_ASSERT_DEMO", "1")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot run {} --demo-scenarios: {e}", binary.display()))?;
+    if !output.status.success() {
+        return Err(format!(
+            "{} --demo-scenarios failed ({}): {}",
+            binary.display(),
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    serde_json::from_slice(&output.stdout)
+        .map_err(|e| format!("the demo build's scenario catalog did not parse: {e}"))
+}
+
+fn free_port() -> Result<u16, Failure> {
+    let mut taken = TAKEN_PORTS.lock().unwrap_or_else(PoisonError::into_inner);
+    for _ in 0..64 {
+        let listener = TcpListener::bind(("127.0.0.1", 0))
+            .map_err(|e| Failure::new(format!("cannot find a free port: {e}")))?;
+        let port = listener
+            .local_addr()
+            .map_err(|e| Failure::new(format!("cannot read a free port: {e}")))?
+            .port();
+        drop(listener);
+        if taken.insert(port) {
+            return Ok(port);
+        }
+    }
+    Err(Failure::new("every free port the system offered was taken"))
+}
+
+fn inherited() -> impl Iterator<Item = (OsString, OsString)> {
+    env::vars_os().filter(|(key, _)| !dropped(key))
+}
+
+fn dropped(key: &OsStr) -> bool {
+    let Some(key) = key.to_str() else {
+        return false;
+    };
+    if KEPT_XDG.contains(&key) {
+        return false;
+    }
+    DROPPED.contains(&key)
+        || DROPPED_PREFIXES
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+}
+
+fn harness_variables(dir: &Path, probe_port: u16, mcp_port: u16) -> Vec<(String, String)> {
+    let within = |relative: &str| dir.join(relative).display().to_string();
+    vec![
+        ("U2DM_ASSERT_DEMO".to_owned(), "1".to_owned()),
+        ("U2DM_PROBE_PORT".to_owned(), probe_port.to_string()),
+        ("U2DM_LOG_FORMAT".to_owned(), "json".to_owned()),
+        ("RUST_LOG".to_owned(), "u2dm=debug".to_owned()),
+        ("RUST_BACKTRACE".to_owned(), "1".to_owned()),
+        ("SLINT_BACKEND".to_owned(), "headless".to_owned()),
+        ("SLINT_MCP_PORT".to_owned(), mcp_port.to_string()),
+        ("SLINT_EMIT_DEBUG_INFO".to_owned(), "1".to_owned()),
+        ("LANG".to_owned(), "en_US.UTF-8".to_owned()),
+        ("LC_TIME".to_owned(), "POSIX".to_owned()),
+        ("TZ".to_owned(), noon_zone()),
+        ("XDG_DATA_HOME".to_owned(), within(XDG_DATA)),
+        ("XDG_CACHE_HOME".to_owned(), within(XDG_CACHE)),
+        ("XDG_CONFIG_HOME".to_owned(), within(XDG_CONFIG)),
+        ("XDG_STATE_HOME".to_owned(), within(XDG_STATE)),
+        ("XDG_RUNTIME_DIR".to_owned(), within(XDG_RUNTIME)),
+    ]
+}
+
+fn noon_zone() -> String {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let hour = i64::try_from(seconds / SECONDS_PER_HOUR % HOURS_PER_DAY).unwrap_or(NOON);
+    format!("NOON{}", hour - NOON)
+}

@@ -1,0 +1,128 @@
+use std::time::{Duration, Instant};
+use std::{fs, thread};
+
+use u2dm_probe::journal::Record;
+use u2dm_probe::timeline::TimelineDump;
+use u2dm_probe::view::ViewDto;
+
+use crate::app::App;
+use crate::failure::Failure;
+use crate::launch;
+
+const WAIT: Duration = Duration::from_secs(20);
+const LONGEST_POLL: Duration = Duration::from_secs(5);
+const POLL: Duration = Duration::from_millis(50);
+const LOG: &str = "app.log";
+
+impl App {
+    pub fn until<T>(
+        &self,
+        what: &str,
+        found: impl FnMut(&ViewDto) -> Option<T>,
+    ) -> Result<T, Failure> {
+        self.until_within(what, WAIT, found)
+    }
+
+    pub fn until_within<T>(
+        &self,
+        what: &str,
+        budget: Duration,
+        mut found: impl FnMut(&ViewDto) -> Option<T>,
+    ) -> Result<T, Failure> {
+        let deadline = Instant::now() + budget;
+        let mut reply = self
+            .probe
+            .state(None)
+            .map_err(|e| self.failure(format!("waiting for {what}: {e}")))?;
+        loop {
+            if let Some(value) = found(&reply.view) {
+                return Ok(value);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(self.timed_out(what, budget));
+            }
+            reply = self
+                .probe
+                .state(Some((reply.seq, left.min(LONGEST_POLL))))
+                .map_err(|e| self.failure(format!("waiting for {what}: {e}")))?;
+        }
+    }
+
+    pub fn until_timeline<T>(
+        &self,
+        what: &str,
+        mut found: impl FnMut(&TimelineDump) -> Option<T>,
+    ) -> Result<T, Failure> {
+        let deadline = Instant::now() + WAIT;
+        let mut last_error = String::new();
+        loop {
+            match self.probe.json::<TimelineDump>("/timeline") {
+                Ok(timeline) => {
+                    if let Some(value) = found(&timeline) {
+                        return Ok(value);
+                    }
+                }
+                Err(e) => last_error = e.to_string(),
+            }
+            if Instant::now() > deadline {
+                return Err(self.timed_out(what, WAIT).with(last_error));
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    pub fn until_journal<T>(
+        &self,
+        what: &str,
+        mut found: impl FnMut(&[Record]) -> Option<T>,
+    ) -> Result<T, Failure> {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let records = self.journal()?;
+            if let Some(value) = found(&records) {
+                return Ok(value);
+            }
+            if Instant::now() > deadline {
+                return Err(self.timed_out(what, WAIT));
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    pub fn until_logged(&self, what: &str, needle: &str) -> Result<String, Failure> {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let text = fs::read_to_string(self.dir.join(LOG)).unwrap_or_default();
+            let found = text.lines().find_map(|line| {
+                let message = launch::log_message(line).unwrap_or_else(|| line.to_owned());
+                message.contains(needle).then_some(message)
+            });
+            if let Some(message) = found {
+                return Ok(message);
+            }
+            if Instant::now() > deadline {
+                return Err(self.timed_out(what, WAIT));
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    pub fn logged(&self, needle: &str) -> bool {
+        fs::read_to_string(self.dir.join(LOG))
+            .unwrap_or_default()
+            .lines()
+            .any(|line| {
+                launch::log_message(line)
+                    .unwrap_or_else(|| line.to_owned())
+                    .contains(needle)
+            })
+    }
+
+    fn timed_out(&self, what: &str, budget: Duration) -> Failure {
+        self.failure(format!(
+            "waited {}s for {what}; the app's last state is kept beside its log",
+            budget.as_secs()
+        ))
+    }
+}

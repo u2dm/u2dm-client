@@ -1,0 +1,35 @@
+pub const RUST: &str = "!rust:demo.local";
+pub const STICKERS: &str = "!stickers:demo.local";
+pub const MATRIX_HQ: &str = "!matrixhq:demo.local";
+pub const SARAH_DM: &str = "!sarah:demo.local";
+pub const LINUX: &str = "!linux:demo.local";
+pub const DESIGN: &str = "!design:demo.local";
+pub const TRIP: &str = "!trip:demo.local";
+pub const CATS: &str = "!cats:demo.local";
+pub const OHIO: &str = "!ohio:demo.local";
+pub const FRONTEND: &str = "!frontend:demo.local";
+pub const PRIYA_DM: &str = "!priya:demo.local";
+pub const NINA_DM: &str = "!nina:demo.local";
+pub const GYM: &str = "!gym:demo.local";
+pub const JOBS: &str = "!jobs:demo.local";
+pub const BOOK: &str = "!book:demo.local";
+pub const SQUARE: &str = "!square:demo.local";
+pub const MUSIC: &str = "!music:demo.local";
+pub const DEVOPS: &str = "!devops:demo.local";
+pub const RETRO: &str = "!retro:demo.local";
+
+pub const SPACE_RUST: &str = "!space-rust:demo.local";
+pub const SPACE_RUST_WEB: &str = "!space-rust-web:demo.local";
+pub const SPACE_RUST_WEB_A11Y: &str = "!space-rust-web-a11y:demo.local";
+pub const SPACE_RUST_INFRA: &str = "!space-rust-infra:demo.local";
+pub const SPACE_MATRIX: &str = "!space-matrix:demo.local";
+pub const SPACE_DESIGN: &str = "!space-design:demo.local";
+pub const SPACE_SOCIAL: &str = "!space-social:demo.local";
+
+pub const SARAH: &str = "@sarah:matrix.org";
+pub const NADIA: &str = "@nadia:matrix.org";
+pub const KAI: &str = "@kai:matrix.org";
+pub const ALEX: &str = "@alex:matrix.org";
+pub const MARCUS: &str = "@marcus:matrix.org";
+pub const LEO: &str = "@leo:matrix.org";
+pub const VERA: &str = "@vera:matrix.org";
