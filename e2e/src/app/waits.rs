@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
+use serde_json::Value;
 use u2dm_probe::journal::Record;
 use u2dm_probe::timeline::TimelineDump;
 use u2dm_probe::view::ViewDto;
@@ -123,6 +124,27 @@ impl App {
         }
     }
 
+    pub fn readings_until(
+        &self,
+        what: &str,
+        element: &Element,
+        mut done: impl FnMut(&Element) -> bool,
+    ) -> Result<Vec<Element>, Failure> {
+        let deadline = Instant::now() + WAIT;
+        let mut readings = Vec::new();
+        loop {
+            let reading = self.reread(element)?;
+            let finished = done(&reading);
+            readings.push(reading);
+            if finished {
+                return Ok(readings);
+            }
+            if Instant::now() > deadline {
+                return Err(self.timed_out(what, WAIT));
+            }
+        }
+    }
+
     pub fn until_journal<T>(
         &self,
         what: &str,
@@ -141,16 +163,28 @@ impl App {
         }
     }
 
-    pub fn until_logged(&self, what: &str, needle: &str) -> Result<String, Failure> {
+    pub fn until_logged(&self, what: &str, needle: &str) -> Result<Value, Failure> {
+        self.until_logged_where(what, needle, |_| true)
+    }
+
+    pub fn until_logged_where(
+        &self,
+        what: &str,
+        needle: &str,
+        mut matches: impl FnMut(&Value) -> bool,
+    ) -> Result<Value, Failure> {
         let deadline = Instant::now() + WAIT;
         loop {
             let text = fs::read_to_string(self.dir.join(LOG)).unwrap_or_default();
-            let found = text.lines().find_map(|line| {
-                let message = launch::log_message(line).unwrap_or_else(|| line.to_owned());
-                message.contains(needle).then_some(message)
+            let found = text.lines().map(launch::log_fields).find(|fields| {
+                fields
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .is_some_and(|message| message.contains(needle))
+                    && matches(fields)
             });
-            if let Some(message) = found {
-                return Ok(message);
+            if let Some(fields) = found {
+                return Ok(fields);
             }
             if Instant::now() > deadline {
                 return Err(self.timed_out(what, WAIT));

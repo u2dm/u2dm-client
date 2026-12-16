@@ -34,3 +34,4 @@ pub const MARCUS: &str = "@marcus:matrix.org";
 pub const LEO: &str = "@leo:matrix.org";
 pub const VERA: &str = "@vera:matrix.org";
 pub const PRIYA: &str = "@priya:matrix.org";
+pub const JORDAN: &str = "@jordan:matrix.org";

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, thread};
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use u2dm_probe::catalog::Catalog;
 use u2dm_probe::timeline::TimelineDump;
 
@@ -149,6 +149,13 @@ pub(crate) fn log_message(line: &str) -> Option<String> {
         .and_then(|fields| fields.get("message"))
         .and_then(Value::as_str)
         .map(str::to_owned)
+}
+
+pub(crate) fn log_fields(line: &str) -> Value {
+    serde_json::from_str::<Value>(line)
+        .ok()
+        .and_then(|parsed| parsed.get("fields").cloned())
+        .unwrap_or_else(|| json!({ "message": line }))
 }
 
 fn readable(line: &str) -> String {

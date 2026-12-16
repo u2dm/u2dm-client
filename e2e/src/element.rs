@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+const SAME_PLACE: f64 = 0.5;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Handle(Value);
 
@@ -31,6 +33,14 @@ impl Element {
 
     pub fn shown(&self) -> bool {
         self.opacity > 0.0 && self.width > 0.0 && self.height > 0.0
+    }
+
+    pub fn covers(&self, other: &Self) -> bool {
+        let same = |mine: f64, theirs: f64| (mine - theirs).abs() < SAME_PLACE;
+        same(self.x, other.x)
+            && same(self.y, other.y)
+            && same(self.width, other.width)
+            && same(self.height, other.height)
     }
 }
 

@@ -13,7 +13,9 @@ use crate::volatile::TEXT;
 const WINDOW_WAIT: Duration = Duration::from_secs(10);
 const SCROLL_PROBE: &str = "TimelineContent::probe-scroll";
 const COMPOSER: &str = "ComposerField";
+const COMPOSER_INPUT: &str = "ComposerField::text-input";
 const FOCUS_RING: &str = "FocusRing";
+const CLICK_AGAIN_AFTER: Duration = Duration::from_secs(1);
 const WINDOW_POLL: Duration = Duration::from_millis(100);
 
 impl App {
@@ -41,6 +43,22 @@ impl App {
         }
     }
 
+    pub fn descendants(&self, element: &Element, type_name: &str) -> Result<Vec<Element>, Failure> {
+        self.inspector
+            .elements(
+                &element.handle,
+                &json!({ "matchElementTypeNameOrBase": type_name }),
+            )
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn reread(&self, element: &Element) -> Result<Element, Failure> {
+        self.inspector
+            .element(&element.handle)
+            .map_err(|e| self.failure(e))?
+            .ok_or_else(|| self.failure("an element the inspector listed is gone"))
+    }
+
     pub fn click(&self, label: &str) -> Outcome {
         let target = self.control(label)?;
         self.click_element(&target)
@@ -59,9 +77,37 @@ impl App {
     }
 
     pub fn focus_composer(&self) -> Outcome {
-        let field = self.element(COMPOSER)?;
-        self.click_element(&field)?;
-        self.until_shown(FOCUS_RING).map(drop)
+        let mut clicked: Option<Instant> = None;
+        self.until_inspected("the composer's focus ring", |app| {
+            let field = app.element(COMPOSER)?;
+            let ringed = app
+                .elements(FOCUS_RING)?
+                .iter()
+                .any(|ring| ring.shown() && ring.covers(&field));
+            if ringed {
+                return Ok(Some(()));
+            }
+            if clicked.is_none_or(|at| at.elapsed() > CLICK_AGAIN_AFTER) {
+                app.click_element(&app.by_id(COMPOSER_INPUT)?)?;
+                clicked = Some(Instant::now());
+            }
+            Ok(None)
+        })
+    }
+
+    fn by_id(&self, id: &str) -> Result<Element, Failure> {
+        let window = self.main_window()?;
+        let handles = self
+            .inspector
+            .by_id(&window, id)
+            .map_err(|e| self.failure(e))?;
+        let Some(handle) = handles.first() else {
+            return Err(self.failure(format!("nothing has the id {id}")));
+        };
+        self.inspector
+            .element(handle)
+            .map_err(|e| self.failure(e))?
+            .ok_or_else(|| self.failure(format!("{id} is gone")))
     }
 
     pub fn set_text(&self, label: &str, text: &str) -> Outcome {
