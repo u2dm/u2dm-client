@@ -431,6 +431,14 @@ export global TouchpadView {
     in property <int> pinch-permille;
 }
 
+export global SendAsView {
+    in property <string> room-id;
+    in property <[SavedProfileEntry]> profiles;
+    in property <bool> yourself: true;
+    in property <bool> overrides;
+    in property <int> revision;
+}
+
 export global TypingView {
     in property <string> room-id;
     in property <int> count;

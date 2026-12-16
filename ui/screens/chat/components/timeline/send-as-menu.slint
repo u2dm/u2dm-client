@@ -1,0 +1,305 @@
+import { Palette } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+
+import { Avatar } from "../../../../components/avatar.slint";
+import { ClickArea, RovingKeys } from "../../../../components/a11y.slint";
+import { MenuDivider } from "../../../../components/divider.slint";
+import { MenuScroll } from "../../../../components/menu.slint";
+import { MenuRow } from "../../../../components/menu-row.slint";
+import { PickerCard } from "../../../../components/overlay.slint";
+import { StateLayer } from "../../../../components/state-layer.slint";
+import { TipSource } from "../../../../components/tip.slint";
+import { SavedProfileEntry } from "../../../../types.slint";
+import { SendAsView, SessionView } from "../../../../views.slint";
+import { ProfileWords } from "../../../../messages.slint";
+import { AppStyle, Avatars, Fonts, IconSize, Metrics, Opacity, Radius, Space } from "../../../../theme.slint";
+
+component SendingFace inherits Avatar {
+    in property <bool> yourself;
+    in property <SavedProfileEntry> entry;
+
+    property <bool> own-image: root.yourself || root.entry.own-avatar;
+
+    background: root.yourself ? AppStyle.accent-background-soft : Avatars.color(root.entry.color-index);
+    has-image: root.own-image ? SessionView.user-has-avatar : root.entry.has-avatar;
+    image: root.own-image ? SessionView.user-avatar : root.entry.avatar;
+    initial: root.yourself ? SessionView.user-initial : root.entry.initial;
+    initial-color: root.yourself ? Palette.accent-background : white;
+}
+
+export component SendAsButton inherits Rectangle {
+    in property <SavedProfileEntry> entry;
+    in property <bool> yourself: true;
+    in property <string> label;
+    in property <string> words;
+    in property <bool> enabled: true;
+    in property <bool> above-modal: false;
+    in property <bool> active: false;
+    out property <bool> has-focus: touch.has-focus;
+
+    callback clicked();
+
+    width: Metrics.composer-row;
+    height: Metrics.composer-row;
+    opacity: root.enabled ? 1 : Opacity.disabled;
+
+    StateLayer {
+        border-radius: self.height / 2;
+        ink: root.active ? Palette.accent-background : AppStyle.foreground-muted;
+        hovered: (touch.has-hover && root.enabled) || root.active;
+        pressed: touch.pressed && root.enabled;
+    }
+
+    SendingFace {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: Metrics.send-as-avatar;
+        height: self.width;
+        yourself: root.yourself;
+        entry: root.entry;
+    }
+
+    touch := ClickArea {
+        enabled: root.enabled;
+        above-modal: root.above-modal;
+        label: root.label;
+        accessible-description: root.words;
+        ring-radius: root.height / 2;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    TipSource {
+        width: root.width;
+        height: root.height;
+        text: root.words;
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+        tabbed-to: touch.tabbed-to;
+        above-modal: root.above-modal;
+    }
+}
+
+component ProfileChoiceRow inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <bool> checked;
+    in property <bool> roving-focus;
+    in property <int> index;
+    in property <bool> above-modal;
+
+    callback clicked();
+
+    height: Metrics.send-as-row;
+    border-radius: Radius.sm;
+
+    StateLayer {
+        border-radius: root.border-radius;
+        ink: Palette.foreground;
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+    }
+
+    touch := ClickArea {
+        label: root.label;
+        accessible-description: root.detail;
+        accessible-checkable: true;
+        accessible-checked: root.checked;
+        accessible-item-index: root.index;
+        above-modal: root.above-modal;
+        ring-radius: Radius.sm;
+        focusable: false;
+        roving-focus: root.roving-focus;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: Space.lg;
+        spacing: Space.md;
+
+        @children
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+
+            Text {
+                text: root.label;
+                font-family: Fonts.emoji;
+                font-size: Fonts.body;
+                color: Palette.foreground;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.detail != "": Text {
+                text: root.detail;
+                font-size: Fonts.caption;
+                color: AppStyle.foreground-muted;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        if root.checked: IconDisplay {
+            cross-axis-self-alignment: center;
+            icon: IconSet.Check;
+            size: IconSize.sm;
+            stroke: AppStyle.foreground-muted;
+        }
+    }
+}
+
+export component SendAsMenu inherits PickerCard {
+    in property <length> room;
+    in property <bool> manages: true;
+    in property <bool> above-modal: false;
+
+    callback yourself();
+    callback profile(string);
+    callback use-default();
+    callback manage();
+
+    property <int> profile-count: SendAsView.profiles.length;
+    property <bool> resets: SendAsView.overrides;
+    property <int> default-row: root.resets ? root.profile-count + 1 : -1;
+    property <int> choices: root.profile-count + (root.resets ? 2 : 1);
+    property <int> manage-row: root.manages ? root.choices : -1;
+    property <int> count: root.choices + (root.manages ? 1 : 0);
+    property <int> cursor: -1;
+    out property <int> spoken-index: root.cursor;
+    property <bool> keys-focused: keys.has-focus;
+
+    public function open(by-keys: bool) {
+        root.cursor = by-keys ? 0 : -1;
+        keys.focus();
+    }
+
+    function choose(index: int) {
+        if index == 0 {
+            root.yourself();
+        } else if index <= root.profile-count {
+            root.profile(SendAsView.profiles[index - 1].id);
+        } else if index == root.default-row {
+            root.use-default();
+        } else if index == root.manage-row {
+            root.manage();
+        }
+    }
+
+    width: Metrics.send-as-menu-width;
+    height: min(scroll.rows-height + 2 * Space.sm, root.room);
+
+    TouchArea { }
+
+    keys := RovingKeys {
+        count: root.count;
+        cursor <=> root.cursor;
+        intercept(event) => {
+            if event.text == Key.Tab || event.text == Key.Backtab {
+                return accept;
+            }
+            return reject;
+        }
+        activated(index) => {
+            root.choose(index);
+        }
+    }
+
+    scroll := MenuScroll {
+        width: parent.width;
+        height: parent.height - 2 * Space.sm;
+
+        ProfileChoiceRow {
+            label: @tr("Yourself");
+            detail: SessionView.user-id;
+            checked: SendAsView.yourself;
+            index: 0;
+            above-modal: root.above-modal;
+            roving-focus: root.keys-focused && root.cursor == 0;
+            changed roving-focus => {
+                if self.roving-focus {
+                    scroll.reveal(self.y, self.height);
+                }
+            }
+            clicked => {
+                root.choose(0);
+            }
+
+            SendingFace {
+                cross-axis-self-alignment: center;
+                width: Metrics.send-as-avatar;
+                height: Metrics.send-as-avatar;
+                yourself: true;
+            }
+        }
+
+        for entry[index] in SendAsView.profiles: ProfileChoiceRow {
+            label: entry.label;
+            detail: ProfileWords.choice(entry.room-only, entry.triggers);
+            checked: entry.by-default;
+            index: index + 1;
+            above-modal: root.above-modal;
+            roving-focus: root.keys-focused && root.cursor == index + 1;
+            changed roving-focus => {
+                if self.roving-focus {
+                    scroll.reveal(self.y, self.height);
+                }
+            }
+            clicked => {
+                root.choose(index + 1);
+            }
+
+            SendingFace {
+                cross-axis-self-alignment: center;
+                width: Metrics.send-as-avatar;
+                height: Metrics.send-as-avatar;
+                entry: entry;
+            }
+        }
+
+        if root.resets || root.manages: MenuDivider {
+            height: Space.md;
+        }
+
+        if root.resets: MenuRow {
+            height: Metrics.attach-row;
+            icon: IconSet.RotateCcw;
+            label: @tr("Use the default profile");
+            focusable: false;
+            above-modal: root.above-modal;
+            index: root.default-row;
+            roving-focus: root.keys-focused && root.cursor == root.default-row;
+            changed roving-focus => {
+                if self.roving-focus {
+                    scroll.reveal(self.y, self.height);
+                }
+            }
+            clicked => {
+                root.choose(root.default-row);
+            }
+        }
+
+        if root.manages: MenuRow {
+            height: Metrics.attach-row;
+            icon: IconSet.Settings;
+            label: @tr("Manage profiles...");
+            focusable: false;
+            above-modal: root.above-modal;
+            index: root.manage-row;
+            roving-focus: root.keys-focused && root.cursor == root.manage-row;
+            changed roving-focus => {
+                if self.roving-focus {
+                    scroll.reveal(self.y, self.height);
+                }
+            }
+            clicked => {
+                root.choose(root.manage-row);
+            }
+        }
+    }
+}

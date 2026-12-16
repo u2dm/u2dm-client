@@ -4,6 +4,7 @@ use std::sync::Arc;
 use super::event::{AppEvent, PacksEvent};
 use super::input::EventSender;
 use super::send_lanes::SendLanes;
+use super::sending_profiles::ProfileSource;
 use super::show_toast;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
@@ -15,6 +16,13 @@ use crate::ports::matrix::{ImagePackPort, PackCatalog};
 use crate::ports::output::AppOutputPort;
 
 const PREFETCH_BATCH: usize = 12;
+
+pub(super) struct StickerSend {
+    pub(super) room_id: RoomId,
+    pub(super) pack: PackId,
+    pub(super) shortcode: String,
+    pub(super) reply_to: Option<String>,
+}
 
 pub(super) struct Packs {
     output: Arc<dyn AppOutputPort>,
@@ -91,15 +99,26 @@ impl Packs {
         &self,
         lanes: &mut SendLanes,
         port: Arc<dyn ImagePackPort>,
-        room_id: RoomId,
-        pack: PackId,
-        shortcode: String,
-        reply_to: Option<String>,
+        sticker: StickerSend,
+        profiles: ProfileSource,
     ) {
+        let StickerSend {
+            room_id,
+            pack,
+            shortcode,
+            reply_to,
+        } = sticker;
         let output = Arc::clone(&self.output);
         lanes.spawn(room_id.clone(), async move {
+            let chosen = profiles.chosen(&room_id, "").await;
             let result = port
-                .send_sticker(&room_id, &pack, &shortcode, reply_to.as_deref())
+                .send_sticker(
+                    &room_id,
+                    &pack,
+                    &shortcode,
+                    reply_to.as_deref(),
+                    chosen.profile.as_ref(),
+                )
                 .await;
             if let Err(e) = result {
                 tracing::warn!("failed to send sticker: {e}");

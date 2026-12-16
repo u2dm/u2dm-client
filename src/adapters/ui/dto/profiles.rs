@@ -24,6 +24,7 @@ pub struct SavedProfileDto {
     pub triggers: Vec<ProfileTriggerDto>,
     pub by_default: bool,
     pub busy: bool,
+    pub room_only: bool,
 }
 
 pub struct ProfileTriggerDto {
@@ -41,6 +42,7 @@ pub fn saved_profile_to_dto(
         profile,
         by_default,
         busy,
+        room_only,
     } = row;
     let shown = profile.name.as_deref().unwrap_or(&profile.id);
     let avatar = avatar_path(&profile.avatar, media).and_then(|path| peek_avatar(&path));
@@ -56,6 +58,7 @@ pub fn saved_profile_to_dto(
         triggers: profile.triggers.iter().map(trigger_to_dto).collect(),
         by_default: *by_default,
         busy: *busy,
+        room_only: *room_only,
     }
 }
 

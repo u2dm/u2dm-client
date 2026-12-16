@@ -4,6 +4,7 @@ use std::sync::Arc;
 use super::event::{AppEvent, Enqueue};
 use super::input::EventSender;
 use super::send_lanes::SendLanes;
+use super::sending_profiles::ProfileSource;
 use crate::commands::ui::{Draft, MessageDraft};
 use crate::commands::view::UnsentMessage;
 use crate::domain::message::MessageEdit;
@@ -22,6 +23,12 @@ enum Stage {
 pub(super) enum Origin {
     Composer,
     Notification,
+}
+
+pub(super) struct Submitted {
+    pub(super) room_id: RoomId,
+    pub(super) draft: MessageDraft,
+    pub(super) origin: Origin,
 }
 
 pub(super) enum NotifiedReply {
@@ -62,23 +69,33 @@ impl Submissions {
         &mut self,
         lanes: &mut SendLanes,
         timeline: Arc<dyn TimelinePort>,
-        room_id: RoomId,
-        draft: MessageDraft,
-        origin: Origin,
+        message: Submitted,
+        profiles: ProfileSource,
     ) {
+        let Submitted {
+            room_id,
+            draft,
+            origin,
+        } = message;
         let body = draft.body.clone();
         let emotes = draft.emotes.clone();
         let reply_to = draft.reply.as_ref().map(|reply| reply.event_id.clone());
         let submission = self.hold(&room_id, Draft::Message(draft), Stage::Enqueueing, origin);
         let lane_room = room_id.clone();
         self.settle_on_lane(lanes, room_id, submission, async move {
+            let chosen = profiles.chosen(&lane_room, &body).await;
+            let profile = chosen.profile.as_ref();
             match reply_to {
                 Some(event_id) => {
                     timeline
-                        .send_reply(&lane_room, &body, &emotes, &event_id)
+                        .send_reply(&lane_room, &chosen.text, &emotes, &event_id, profile)
                         .await
                 }
-                None => timeline.send_text(&lane_room, &body, &emotes).await,
+                None => {
+                    timeline
+                        .send_text(&lane_room, &chosen.text, &emotes, profile)
+                        .await
+                }
             }
         });
     }

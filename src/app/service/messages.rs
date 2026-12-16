@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
 use super::AppService;
+use crate::app::attachments::AttachmentSend;
 use crate::app::event::{
     Enqueue, MentionsEvent, MessageActionEvent, PacksEvent, ReadersEvent, TimelineEvent,
 };
 use crate::app::mentions::Suggestion;
+use crate::app::packs::StickerSend;
 use crate::app::polls;
-use crate::app::submissions::{NotifiedReply, Origin};
+use crate::app::submissions::{NotifiedReply, Origin, Submitted};
 use crate::commands::ui::MessageDraft;
 use crate::domain::emote::ComposerText;
 use crate::domain::image_pack::PackId;
@@ -188,12 +190,16 @@ impl AppService {
         let Some(timeline) = self.port(|a| &a.timeline) else {
             return;
         };
+        let profiles = self.sending_profiles.source_for(&room_id);
         self.submissions.send(
             &mut self.send_lanes,
             timeline,
-            room_id.clone(),
-            draft,
-            Origin::Composer,
+            Submitted {
+                room_id: room_id.clone(),
+                draft,
+                origin: Origin::Composer,
+            },
+            profiles,
         );
         self.return_to_live_for_send(room_id).await;
     }
@@ -209,12 +215,16 @@ impl AppService {
             reply: None,
             emotes: Vec::new(),
         };
+        let profiles = self.sending_profiles.source_for(&room_id);
         self.submissions.send(
             &mut self.send_lanes,
             timeline,
-            room_id,
-            draft,
-            Origin::Notification,
+            Submitted {
+                room_id,
+                draft,
+                origin: Origin::Notification,
+            },
+            profiles,
         );
     }
 
@@ -276,13 +286,17 @@ impl AppService {
         let Some(stickers) = self.port(|a| &a.image_packs) else {
             return;
         };
+        let profiles = self.sending_profiles.source_for(&room_id);
         self.packs.send(
             &mut self.send_lanes,
             stickers,
-            room_id.clone(),
-            pack,
-            shortcode,
-            reply_to,
+            StickerSend {
+                room_id: room_id.clone(),
+                pack,
+                shortcode,
+                reply_to,
+            },
+            profiles,
         );
         self.return_to_live_for_send(room_id).await;
     }
@@ -315,13 +329,17 @@ impl AppService {
         let Some(timeline) = self.port(|a| &a.timeline) else {
             return;
         };
+        let profiles = self.sending_profiles.source_for(&room_id);
         let sent = self.attachments.send(
             &mut self.send_lanes,
             timeline,
-            room_id.clone(),
-            caption,
-            as_document,
-            reply_to,
+            AttachmentSend {
+                room_id: room_id.clone(),
+                caption,
+                as_document,
+                reply_to,
+            },
+            profiles,
         );
         if sent {
             self.return_to_live_for_send(room_id).await;

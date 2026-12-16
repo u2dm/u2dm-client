@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use self::deletions::spawn_deletion_refusal;
 use self::edits::{RevisedText, spawn_edit_refusal};
-use self::sends::Settle;
+use self::sends::{OwnText, Settle};
 pub(super) use self::sends::{send_patch, send_update};
 pub(super) use self::window::opening_patch;
 use self::window::{OpenedWindow, Paging};
@@ -28,6 +28,7 @@ use crate::domain::emote::Emote;
 use crate::domain::media::{ContentKey, OutgoingAttachment, ThumbnailOutcome};
 use crate::domain::message::{MessageEdit, SendState, TimelineMessage};
 use crate::domain::poll::PollDraft;
+use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
 use crate::domain::timeline::{
@@ -392,12 +393,30 @@ impl TimelinePort for DemoAuthed {
             .unwrap_or(Ok(()))
     }
 
-    async fn send_text(&self, room_id: &RoomId, body: &str, emotes: &[Emote]) -> Result<()> {
+    async fn send_text(
+        &self,
+        room_id: &RoomId,
+        body: &str,
+        emotes: &[Emote],
+        profile: Option<&SavedProfile>,
+    ) -> Result<()> {
         powers::refuse_unless(powers::messages().send_messages, "sending messages")?;
         self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending messages")?;
-        with_room_facts(room_id, |facts| draft_size::message(body, emotes, facts)).checked()?;
-        self.append_own_message(room_id, body, emotes, None).await;
+        with_room_facts(room_id, |facts| {
+            draft_size::message(body, emotes, profile, facts)
+        })
+        .checked()?;
+        self.append_own_message(
+            room_id,
+            OwnText {
+                body,
+                emotes,
+                profile,
+            },
+            None,
+        )
+        .await;
         Ok(())
     }
 
@@ -407,16 +426,25 @@ impl TimelinePort for DemoAuthed {
         body: &str,
         emotes: &[Emote],
         in_reply_to: &str,
+        profile: Option<&SavedProfile>,
     ) -> Result<()> {
         powers::refuse_unless(powers::messages().send_messages, "sending replies")?;
         self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending replies")?;
         with_room_facts(room_id, |facts| {
-            draft_size::reply(body, emotes, in_reply_to, facts)
+            draft_size::reply(body, emotes, in_reply_to, profile, facts)
         })
         .checked()?;
-        self.append_own_message(room_id, body, emotes, Some(in_reply_to))
-            .await;
+        self.append_own_message(
+            room_id,
+            OwnText {
+                body,
+                emotes,
+                profile,
+            },
+            Some(in_reply_to),
+        )
+        .await;
         Ok(())
     }
 

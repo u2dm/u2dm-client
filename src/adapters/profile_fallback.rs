@@ -99,6 +99,11 @@ pub fn with_html(html: &str, name: &str) -> String {
     }
 }
 
+pub fn text_with(mut text: TextMessageEventContent, name: &str) -> TextMessageEventContent {
+    mark(&mut text.body, &mut text.formatted, name);
+    text
+}
+
 pub fn msgtype_with(mut msgtype: MessageType, name: &str) -> MessageType {
     match &mut msgtype {
         MessageType::Text(TextMessageEventContent {

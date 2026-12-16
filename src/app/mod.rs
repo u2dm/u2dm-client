@@ -34,6 +34,7 @@ mod room_log;
 mod room_preview;
 mod selection;
 mod send_lanes;
+mod sending_profiles;
 mod service;
 mod session;
 mod session_requests;

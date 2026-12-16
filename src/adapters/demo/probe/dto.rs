@@ -22,7 +22,9 @@ use self::rooms::{
     directory, invite_people, invite_sheet, leave_space, removal_sheet, room_info, room_log,
     room_menu, room_preview, space_index, upgrade,
 };
-use self::settings::{SettingsDto, StandbyDto, settings, standby};
+use self::settings::{
+    SendingProfilesDto, SettingsDto, StandbyDto, sending_profiles, settings, standby,
+};
 use self::timeline::{
     AttachmentDto, LinkDto, NotificationDto, NowPlayingDto, PacksDto, PaginationDto, PinnedDto,
     SourceDto, UnseenMentionsDto, UnsentDto, VideoDto, attachment, audio, event_source,
@@ -58,6 +60,7 @@ pub struct ViewDto {
     identity_alert: IdentityAlertDto,
     upgrade: UpgradeDto,
     typing: TypingDto,
+    sending_profiles: SendingProfilesDto,
     presence: PresenceDto,
     call: CallDto,
     notifications: Vec<NotificationDto>,
@@ -113,6 +116,7 @@ pub fn view(source: &AppViewState) -> ViewDto {
         identity_alert: identity_alert(&source.identity_alert),
         upgrade: upgrade(&source.upgrade),
         typing: typing(&source.typing),
+        sending_profiles: sending_profiles(&source.sending_profiles),
         presence: presence(&source.presence),
         call: call(&source.call),
         notifications: notifications(&source.notifications),

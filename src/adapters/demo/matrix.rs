@@ -366,6 +366,7 @@ struct DemoAuthed {
     presence: presence::PresenceBook,
     server_rules: settings::RulesBook,
     saved_profiles: saved_profiles::SavedBook,
+    room_profiles: saved_profiles::RoomBooks,
 }
 
 #[async_trait]

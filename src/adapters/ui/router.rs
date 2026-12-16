@@ -9,7 +9,7 @@ pub(super) use self::call::{
 };
 pub(super) use self::drafts::{
     DraftOutcome, DraftVerdict, EditedRow, EditedText, RowProfile, edit_message, edit_poll,
-    send_attachment, send_message, send_poll,
+    send_as_default, send_as_profile, send_as_yourself, send_attachment, send_message, send_poll,
 };
 pub(super) use self::settings::{
     ProfileForm, ProfileVerdict, ShortcutEdit, ShortcutRefusalMark, ShortcutVerdict, add_keyword,

@@ -5,6 +5,7 @@ use tokio_util::sync::CancellationToken;
 use super::event::{AppEvent, AttachmentPicked};
 use super::input::EventSender;
 use super::send_lanes::SendLanes;
+use super::sending_profiles::ProfileSource;
 use super::show_toast;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
@@ -17,6 +18,13 @@ use crate::ports::matrix::{AttachmentHandoff, TimelinePort};
 use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
 use crate::util::format_bytes;
+
+pub(super) struct AttachmentSend {
+    pub(super) room_id: RoomId,
+    pub(super) caption: ComposerText,
+    pub(super) as_document: bool,
+    pub(super) reply_to: Option<String>,
+}
 
 struct InFlight {
     submission: u64,
@@ -142,11 +150,15 @@ impl Attachments {
         &mut self,
         lanes: &mut SendLanes,
         timeline: Arc<dyn TimelinePort>,
-        room_id: RoomId,
-        caption: ComposerText,
-        as_document: bool,
-        reply_to: Option<String>,
+        send: AttachmentSend,
+        profiles: ProfileSource,
     ) -> bool {
+        let AttachmentSend {
+            room_id,
+            caption,
+            as_document,
+            reply_to,
+        } = send;
         self.submissions = self.submissions.saturating_add(1);
         let submission = self.submissions;
         let Some(draft) = self
@@ -161,18 +173,21 @@ impl Attachments {
             submission,
             abandon: abandon.clone(),
         });
-        let attachment = OutgoingAttachment {
-            picked: draft.attachment.clone(),
-            caption: (!caption.text.is_empty()).then_some(caption.text),
-            caption_emotes: caption.emotes,
-            as_document,
-            reply_to,
-        };
+        let picked = draft.attachment.clone();
         let sending = describe(draft, UserMessage::default());
         self.publish(sending);
 
         let events = self.events.clone();
         lanes.spawn(room_id.clone(), async move {
+            let chosen = profiles.chosen(&room_id, &caption.text).await;
+            let attachment = OutgoingAttachment {
+                picked,
+                caption: (!chosen.text.is_empty()).then_some(chosen.text),
+                caption_emotes: caption.emotes,
+                as_document,
+                reply_to,
+                profile: chosen.profile,
+            };
             let outcome = timeline
                 .send_attachment(&room_id, &attachment, abandon)
                 .await;

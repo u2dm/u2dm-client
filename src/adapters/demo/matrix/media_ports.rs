@@ -14,6 +14,7 @@ use crate::adapters::video;
 use crate::domain::image_pack::PackId;
 use crate::domain::media::{MediaRendition, MediaUsage, WaveformNeed};
 use crate::domain::message::{PinChange, PinnedMessage};
+use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{ImagePackPort, MediaPort, PackCatalog, PinnedPort};
@@ -225,13 +226,15 @@ impl ImagePackPort for DemoAuthed {
         pack: &PackId,
         shortcode: &str,
         in_reply_to: Option<&str>,
+        profile: Option<&SavedProfile>,
     ) -> Result<()> {
         powers::refuse_unless(powers::messages().send_stickers, "sending stickers")?;
         self.refuse_held(room_id)?;
         unavailable_if(stickers::scenario().send_fails, "sending stickers")?;
         let image = data::sticker_image(pack, shortcode)
             .ok_or_else(|| AppError::Other(format!("no demo sticker {pack}/{shortcode}")))?;
-        self.append_own_sticker(room_id, &image, in_reply_to).await;
+        self.append_own_sticker(room_id, &image, in_reply_to, profile)
+            .await;
         Ok(())
     }
 

@@ -9,6 +9,7 @@ use crate::domain::emote::ComposerText;
 use crate::domain::event_size::{EventSize, Oversize};
 use crate::domain::message::{EditKind, EditTarget, MessageEdit, TextRevision};
 use crate::domain::poll::{ChoiceMode, PollDisclosure, PollDraft};
+use crate::domain::profile_book::DefaultProfile;
 use crate::domain::room::RoomId;
 
 draft_outcomes!(define_ui_enum DraftOutcome;);
@@ -75,10 +76,17 @@ pub fn send_message(
         return DraftVerdict::Held;
     }
     let emotes = emote::bound_in(&body);
+    let choice = context.choice(&body);
     let size = if reply_to.is_empty() {
-        draft_size::message(&body, &emotes, &context.facts())
+        draft_size::message(choice.text, &emotes, choice.profile, &context.facts())
     } else {
-        draft_size::reply(&body, &emotes, &reply_to, &context.facts())
+        draft_size::reply(
+            choice.text,
+            &emotes,
+            &reply_to,
+            choice.profile,
+            &context.facts(),
+        )
     };
     let reply = (!reply_to.is_empty()).then_some(ReplyDraft {
         event_id: reply_to,
@@ -272,4 +280,31 @@ pub fn edit_poll(
     sent_if_it_fits(size, || {
         send_command(tx, UiCommand::EditPoll { event_id, draft });
     })
+}
+
+fn send_as(tx: &Tx, room_id: String, default: DefaultProfile) {
+    if room_id.is_empty() {
+        return;
+    }
+    send_command(
+        tx,
+        UiCommand::SendAs {
+            room_id: RoomId::new(room_id),
+            default,
+        },
+    );
+}
+
+pub fn send_as_profile(tx: &Tx, room_id: String, profile_id: String) {
+    if !profile_id.is_empty() {
+        send_as(tx, room_id, DefaultProfile::Profile(profile_id));
+    }
+}
+
+pub fn send_as_yourself(tx: &Tx, room_id: String) {
+    send_as(tx, room_id, DefaultProfile::Nobody);
+}
+
+pub fn send_as_default(tx: &Tx, room_id: String) {
+    send_as(tx, room_id, DefaultProfile::Inherit);
 }

@@ -158,6 +158,10 @@ impl SavedProfiles {
         self.book = Some(book);
     }
 
+    pub(super) fn book(&self) -> Option<&ProfileBook> {
+        self.book.as_ref()
+    }
+
     pub(super) fn save(&mut self, edit: ProfileEdit) {
         if let Some(refusal) = edit.refusal() {
             tracing::debug!(?refusal, "not saving a profile the router should have refused");
@@ -308,6 +312,7 @@ impl SavedProfiles {
                         .pending
                         .iter()
                         .any(|pending| pending.write.id() == profile.id),
+                    room_only: false,
                     profile: profile.clone(),
                 })
                 .collect(),

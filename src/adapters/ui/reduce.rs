@@ -2,6 +2,7 @@ mod composer;
 mod directory;
 mod media;
 mod security;
+mod send_as;
 mod settings;
 mod sheets;
 mod timeline;
@@ -19,6 +20,7 @@ use self::security::{
     apply_account, apply_encryption, apply_lifecycle, apply_logout, apply_verification,
     reset_verification,
 };
+use self::send_as::apply_send_as;
 pub(super) use self::settings::seed_settings;
 use self::settings::{
     apply_ignored_users, apply_notification_rules, apply_saved_profiles, apply_settings,
@@ -311,6 +313,7 @@ fn apply_snapshot<B: UiBackend>(
         identity_alert,
         upgrade,
         typing,
+        sending_profiles,
         presence,
         call,
         notifications,
@@ -390,6 +393,13 @@ fn apply_snapshot<B: UiBackend>(
         w,
         last.map(|l| &l.settings.profiles),
         &settings.profiles,
+        &lifecycle.user_id,
+        ctx,
+    );
+    apply_send_as::<B>(
+        w,
+        last.map(|l| &l.sending_profiles),
+        sending_profiles,
         &lifecycle.user_id,
         ctx,
     );

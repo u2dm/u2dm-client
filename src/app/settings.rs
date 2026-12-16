@@ -223,6 +223,10 @@ impl SettingsController {
         self.publish();
     }
 
+    pub(super) fn profile_book(&self) -> Option<&ProfileBook> {
+        self.profiles.book()
+    }
+
     pub(super) fn profile_written(
         &mut self,
         generation: u64,

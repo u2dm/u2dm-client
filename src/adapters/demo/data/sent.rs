@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::history::{messages, own_sender_name};
 use super::{MINUTE_MS, UNKNOWN_SENDER, data, own_user, pronouns};
 use crate::adapters::demo::dto::RoomDto;
-use crate::adapters::demo::{media, powers};
+use crate::adapters::demo::{media, powers, profiles};
 use crate::adapters::markdown::{self, Composed, RoomMentions};
 use crate::domain::emote::Emote;
 use crate::domain::image_pack::PackImage;
@@ -232,6 +232,7 @@ pub fn own_attachment(
         mentions_room,
         reply,
         editable: true,
+        profile: attachment.profile.as_ref().map(profiles::sent_as),
         ..own_post(&id, body)
     }
 }

@@ -23,7 +23,9 @@ use self::wire::{PackDefaults, PackDto};
 use super::media::count_fetched;
 use super::session::ClientHandle;
 use super::timeline::{refuse_held, refuse_oversized, refuse_unpermitted};
+use crate::adapters::sent_profile::SentProfile;
 use crate::domain::image_pack::{ImagePack, PackId, PackOrigin, PackTitle};
+use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{ImagePackPort, PackCatalog};
@@ -207,8 +209,12 @@ impl ImagePackPort for MatrixImagePacks {
         pack: &PackId,
         shortcode: &str,
         in_reply_to: Option<&str>,
+        profile: Option<&SavedProfile>,
     ) -> Result<()> {
-        let content = self.sticker_event_content(pack, shortcode, in_reply_to)?;
+        let mut content = self.sticker_event_content(pack, shortcode, in_reply_to)?;
+        if let (Some(profile), Some(fields)) = (profile, content.as_object_mut()) {
+            SentProfile::without_fallback(profile).carried_into(fields);
+        }
         let room = self.matrix.room(room_id).await?;
         refuse_unpermitted(&room, MessageLikeEventType::Sticker).await?;
         refuse_held(&room).await?;

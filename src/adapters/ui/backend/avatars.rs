@@ -195,15 +195,17 @@ fn patch_person_avatars<B: UiBackend>(targets: &AvatarTargets<'_>, image: &Image
         }
     }
     if !targets.saved_profiles.is_empty() {
-        patch_rows_by_id(
-            &*models.saved_profiles,
-            &targets.saved_profiles,
-            &B::SavedProfile::id,
-            |entry| {
-                entry.set_avatar(image.clone());
-                entry.set_has_avatar(true);
-            },
-        );
+        for rows in [&models.saved_profiles, &models.send_as_profiles] {
+            patch_rows_by_id(
+                &**rows,
+                &targets.saved_profiles,
+                &B::SavedProfile::id,
+                |entry| {
+                    entry.set_avatar(image.clone());
+                    entry.set_has_avatar(true);
+                },
+            );
+        }
     }
     if !targets.invitees.is_empty() {
         for rows in [&models.invitee_results, &models.invitee_picks] {

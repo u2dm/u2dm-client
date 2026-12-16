@@ -18,7 +18,7 @@ use matrix_sdk_ui::timeline::{
 
 use self::bodies::{
     SentVersions, emoji_states, extract_poll_body, extract_sticker_body, message_body, name_target,
-    names_room, without_profile_fallback,
+    names_room, queued_profile, without_profile_fallback,
 };
 pub(super) use self::revealed::RevealedMessage;
 use super::TimelineContext;
@@ -593,7 +593,10 @@ fn convert_event_item_with_uid(
             }
         }
         Renderable::Sticker(sticker) => {
-            let profile = event.latest_json().and_then(profile_of_event);
+            let profile = match event.latest_json() {
+                Some(json) => profile_of_event(json),
+                None => queued_profile(event, ctx),
+            };
             TimelineMessage {
                 body: without_profile_fallback(
                     extract_sticker_body(sticker.content()),

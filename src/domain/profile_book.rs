@@ -19,6 +19,30 @@ impl Trigger {
             keep,
         })
     }
+
+    fn sent_text<'a>(&self, typed: &'a str) -> Option<&'a str> {
+        let between = typed
+            .strip_prefix(self.prefix.as_str())?
+            .strip_suffix(self.suffix.as_str())?;
+        if self.keep {
+            return Some(typed);
+        }
+        let between = between.trim();
+        (!between.is_empty()).then_some(between)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProfileObject(String);
+
+impl ProfileObject {
+    pub const fn new(json: String) -> Self {
+        Self(json)
+    }
+
+    pub fn json(&self) -> &str {
+        &self.0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +51,7 @@ pub struct SavedProfile {
     pub name: Option<String>,
     pub avatar: ProfileAvatar,
     pub triggers: Vec<Trigger>,
+    pub outgoing: ProfileObject,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -52,6 +77,65 @@ pub struct ProfileBook {
 impl ProfileBook {
     pub fn profile(&self, id: &str) -> Option<&SavedProfile> {
         self.profiles.iter().find(|profile| profile.id == id)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProfileShelf {
+    pub room: ProfileBook,
+    pub global: ProfileBook,
+}
+
+pub struct Choice<'a> {
+    pub profile: Option<&'a SavedProfile>,
+    pub text: &'a str,
+}
+
+impl ProfileShelf {
+    pub fn profiles(&self) -> impl Iterator<Item = &SavedProfile> {
+        let room = &self.room;
+        room.profiles.iter().chain(
+            self.global
+                .profiles
+                .iter()
+                .filter(move |profile| room.profile(&profile.id).is_none()),
+        )
+    }
+
+    pub fn room_only(&self, profile: &SavedProfile) -> bool {
+        self.room.profile(&profile.id).is_some()
+    }
+
+    pub fn overrides_default(&self) -> bool {
+        self.room.default != DefaultProfile::Inherit
+    }
+
+    pub fn default_profile(&self) -> Option<&SavedProfile> {
+        let ((DefaultProfile::Profile(id), _)
+        | (DefaultProfile::Inherit, DefaultProfile::Profile(id))) =
+            (&self.room.default, &self.global.default)
+        else {
+            return None;
+        };
+        self.profiles().find(|profile| profile.id == *id)
+    }
+
+    pub fn choose<'a>(&'a self, typed: &'a str) -> Choice<'a> {
+        self.profiles()
+            .find_map(|profile| {
+                let text = profile
+                    .triggers
+                    .iter()
+                    .find_map(|trigger| trigger.sent_text(typed))?;
+                Some(Choice {
+                    profile: Some(profile),
+                    text,
+                })
+            })
+            .unwrap_or_else(|| Choice {
+                profile: self.default_profile(),
+                text: typed,
+            })
     }
 }
 
@@ -121,7 +205,8 @@ impl ProfileWrite {
     }
 
     pub fn applied_to(&self, book: &mut ProfileBook) {
-        let avatar = match (&self.avatar, book.profile(&self.id)) {
+        let kept = book.profile(&self.id);
+        let avatar = match (&self.avatar, kept) {
             (AvatarWrite::Set(mxc), _) => ProfileAvatar::Image(AvatarImage::Mxc(mxc.clone())),
             (AvatarWrite::Keep, Some(kept)) => kept.avatar.clone(),
             (AvatarWrite::Keep | AvatarWrite::Remove, _) => ProfileAvatar::Member,
@@ -131,6 +216,7 @@ impl ProfileWrite {
             name: Some(self.name.clone()),
             avatar,
             triggers: self.triggers.clone(),
+            outgoing: kept.map(|kept| kept.outgoing.clone()).unwrap_or_default(),
         };
         match book
             .profiles

@@ -21,6 +21,7 @@ pub mod callback {
     pub const NEW_PROFILE_ID: &str = "new-profile-id";
     pub const PROFILE_INITIALS: &str = "profile-initials";
     pub const PROFILE_COLOR: &str = "profile-color";
+    pub const SENDING_AS: &str = "sending-as";
     pub const TOGGLE_REACTION: &str = "toggle-reaction";
     pub const REACT_WITH_EMOTE: &str = "react-with-emote";
     pub const SET_PACK_GLOBAL: &str = "set-pack-global";

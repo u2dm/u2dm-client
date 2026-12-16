@@ -1,7 +1,7 @@
 import { Palette } from "std-widgets.slint";
 import { Icon, IconDisplay, IconSet } from "@lucide";
 
-import { TextSplice } from "../../../../types.slint";
+import { SavedProfileEntry, TextSplice } from "../../../../types.slint";
 import { Actions } from "../../../../actions.slint";
 import { EmojiStore } from "../../../../emoji-store.slint";
 import { SendKey } from "../../../../enums.slint";
@@ -10,6 +10,7 @@ import { AppStyle, Fonts, IconSize, Metrics, Opacity, Radius, Size, Space } from
 import { ClickArea, Interaction } from "../../../../components/a11y.slint";
 import { DotPulse } from "../../../../components/dot-pulse.slint";
 import { StateLayer } from "../../../../components/state-layer.slint";
+import { SendAsButton } from "./send-as-menu.slint";
 
 component ComposerButton inherits Rectangle {
     in property <Icon> icon;
@@ -91,11 +92,20 @@ export component ComposerField inherits Rectangle {
     in property <string> notice;
     in property <bool> lead-shown: true;
     in property <bool> emoji-shown: true;
+    in property <bool> profile-shown: false;
+    in property <bool> profile-enabled: true;
+    in property <bool> profile-active: false;
+    in property <string> profile-label;
+    in property <string> profile-words;
+    in property <bool> profile-yourself: true;
+    in property <SavedProfileEntry> profile-entry;
     out property <length> row-inset: Space.sm;
+    out property <length> lead-x: root.profile-shown ? Metrics.composer-row : root.row-inset;
     out property <int> caret: 0;
     out property <bool> input-focused: text-input.has-focus;
     out property <int> edits: 0;
 
+    callback profile-clicked(bool);
     callback lead-clicked();
     callback emoji-clicked();
     callback submitted();
@@ -215,8 +225,22 @@ export component ComposerField inherits Rectangle {
 
         HorizontalLayout {
             height: root.row-height;
-            padding-left: root.row-inset;
+            padding-left: root.profile-shown ? 0 : root.row-inset;
             padding-right: root.row-inset;
+
+            if root.profile-shown: SendAsButton {
+                cross-axis-self-alignment: end;
+                entry: root.profile-entry;
+                yourself: root.profile-yourself;
+                label: root.profile-label;
+                words: root.profile-words;
+                active: root.profile-active;
+                enabled: root.profile-enabled;
+                above-modal: root.above-modal;
+                clicked => {
+                    root.profile-clicked(self.has-focus);
+                }
+            }
 
             if root.lead-shown: ComposerButton {
                 cross-axis-self-alignment: end;

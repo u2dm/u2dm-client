@@ -425,6 +425,9 @@ export global UserMessages {
         if kind == UserMessageKind.profile-not-removed {
             return @tr("The profile could not be removed. Try again.");
         }
+        if kind == UserMessageKind.room-profile-not-changed {
+            return @tr("The profile for this room could not be changed. Try again.");
+        }
         if kind == UserMessageKind.background-not-allowed {
             return @tr("U2DM is not allowed to run in the background, so closing the window quits it. Allow it in the system settings, then restart U2DM.");
         }
@@ -2362,6 +2365,19 @@ export global ProfileWords {
 
     public pure function line(triggers: string, by-default: bool) -> string {
         return by-default ? @tr("{}, used by default", triggers) : triggers;
+    }
+
+    public pure function sending-as(label: string) -> string {
+        return label == "" ? @tr("Sending as yourself") : @tr("Sending as {}", label);
+    }
+
+    public pure function choice(room-only: bool, triggers: [ProfileTriggerEntry]) -> string {
+        if room-only {
+            return triggers.length == 0
+                ? @tr("This room only")
+                : @tr("This room only · {}", root.triggers(triggers));
+        }
+        return triggers.length == 0 ? "" : root.triggers(triggers);
     }
 
     public pure function refusal(verdict: ProfileVerdict) -> string {

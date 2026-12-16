@@ -10,15 +10,17 @@ import { IdentityBanner } from "./identity-banner.slint";
 import { UpgradeBanner } from "./upgrade-banner.slint";
 import { ReplyQuote } from "./reply-quote.slint";
 import { ComposerStrip } from "./composer-strip.slint";
+import { SendAsMenu } from "./send-as-menu.slint";
 import { AppStyle, Metrics, Space, Stroke } from "../../../../theme.slint";
 import { LinkButton } from "../../../../components/button.slint";
 import { ModalHost } from "../../../../components/overlay.slint";
 import { Announcer, FocusRing, FocusTrail, Interaction } from "../../../../components/a11y.slint";
 import { Actions } from "../../../../actions.slint";
 import { Composer, FocusHome, FocusRegion, Overlays, Polls, Reactions, Shell } from "../../../../local.slint";
-import { ComposerDraft, EditedMessage, ReplyDraft } from "../../../../types.slint";
-import { IdentityAlertView, RoomView, UnsentView, UpgradeView } from "../../../../views.slint";
-import { DraftOutcome, IdentityAlertKind, UpgradeLink } from "../../../../enums.slint";
+import { ComposerDraft, EditedMessage, ReplyDraft, SavedProfileEntry } from "../../../../types.slint";
+import { IdentityAlertView, RoomView, SendAsView, UnsentView, UpgradeView } from "../../../../views.slint";
+import { DraftOutcome, IdentityAlertKind, SettingsPage, UpgradeLink } from "../../../../enums.slint";
+import { ProfileWords } from "../../../../messages.slint";
 
 component OversizeBanner inherits Rectangle {
     in property <bool> saving;
@@ -145,6 +147,16 @@ export component MessageInput inherits Rectangle {
         && !Composer.editing;
     property <length> picker-headroom: root.overlay-height - root.height
         - Metrics.header-row - Space.xl;
+    property <bool> profiles-offered: root.writable && SendAsView.room-id == root.room-id
+        && SendAsView.profiles.length > 0;
+    property <int> sending-index: Actions.sending-as(root.room-id, root.message, SendAsView.revision);
+    property <bool> sends-as-profile: root.profiles-offered && !Composer.editing
+        && root.sending-index >= 0;
+    property <SavedProfileEntry> sending-entry: root.sends-as-profile
+        ? SendAsView.profiles[root.sending-index]
+        : { };
+    property <string> sending-label: root.sending-entry.label;
+    property <bool> send-as-by-keys;
 
     property <string> stashed-text;
     property <ReplyDraft> stashed-reply;
@@ -187,6 +199,19 @@ export component MessageInput inherits Rectangle {
     changed writable => {
         Shell.picker-open = false;
         Shell.attach-open = false;
+        Shell.send-as-open = false;
+    }
+
+    changed profiles-offered => {
+        if !self.profiles-offered {
+            Shell.send-as-open = false;
+        }
+    }
+
+    changed sending-label => {
+        if root.field-focused && root.profiles-offered && !Composer.editing {
+            news.say(ProfileWords.sending-as(self.sending-label));
+        }
     }
 
     changed picker-offered => {
@@ -278,6 +303,7 @@ export component MessageInput inherits Rectangle {
     function begin-edit(target: EditedMessage, text: string) {
         Shell.picker-open = false;
         Shell.attach-open = false;
+        Shell.send-as-open = false;
         if Composer.is-being-edited(target.event-id, target.local-id) {
             field.focus-input();
             return;
@@ -393,6 +419,16 @@ export component MessageInput inherits Rectangle {
         field.focus-input();
     }
 
+    function close-send-as() {
+        Shell.send-as-open = false;
+        field.focus-input();
+    }
+
+    function manage-profiles() {
+        Shell.send-as-open = false;
+        Actions.open-settings-page({ page: SettingsPage.profiles });
+    }
+
     function open-poll() {
         Polls.stop-editing();
         Shell.attach-open = false;
@@ -449,6 +485,44 @@ export component MessageInput inherits Rectangle {
         }
     }
 
+    if Shell.send-as-open: ModalHost {
+        layer: Overlays.popup;
+        x: root.overlay-x;
+        y: root.overlay-y;
+        width: root.overlay-width;
+        height: root.overlay-height;
+        dim: false;
+        label: @tr("Send as");
+        accessible-delegate-focus: send-as-menu.spoken-index;
+        dismissed => {
+            root.close-send-as();
+        }
+        opened => {
+            send-as-menu.open(root.send-as-by-keys);
+        }
+
+        send-as-menu := SendAsMenu {
+            x: root.surface-inset + field.row-inset - root.overlay-x;
+            y: -self.height - Space.md - root.overlay-y;
+            room: root.picker-headroom;
+            yourself => {
+                Actions.send-as-yourself({ room-id: root.room-id });
+                root.close-send-as();
+            }
+            profile(id) => {
+                Actions.send-as-profile({ room-id: root.room-id, profile-id: id });
+                root.close-send-as();
+            }
+            use-default => {
+                Actions.send-as-default({ room-id: root.room-id });
+                root.close-send-as();
+            }
+            manage => {
+                root.manage-profiles();
+            }
+        }
+    }
+
     if Shell.attach-open: ModalHost {
         layer: Overlays.popup;
         x: root.overlay-x;
@@ -464,7 +538,7 @@ export component MessageInput inherits Rectangle {
 
         AttachMenu {
             takes-focus: true;
-            x: root.surface-inset + field.row-inset - root.overlay-x;
+            x: root.surface-inset + field.lead-x - root.overlay-x;
             y: -self.height - Space.md - root.overlay-y;
             photo-chosen => {
                 root.pick(false);
@@ -527,6 +601,12 @@ export component MessageInput inherits Rectangle {
         notice: @tr("You cannot send messages in this room");
         lead-shown: root.attach-offered;
         emoji-shown: root.picker-offered;
+        profile-shown: root.profiles-offered && !Composer.editing;
+        profile-active: Shell.send-as-open;
+        profile-label: @tr("Choose who to send as");
+        profile-words: ProfileWords.sending-as(root.sending-label);
+        profile-yourself: !root.sends-as-profile;
+        profile-entry: root.sending-entry;
         lead-icon: IconSet.Paperclip;
         lead-label: root.attach-label;
         lead-active: Shell.attach-open;
@@ -536,14 +616,23 @@ export component MessageInput inherits Rectangle {
         text-optional: root.edits-caption;
         send-icon: Composer.editing ? IconSet.Check : IconSet.SendHorizontal;
         send-label: Composer.editing ? @tr("Save") : @tr("Send");
+        profile-clicked(by-keys) => {
+            Reactions.close();
+            Shell.picker-open = false;
+            Shell.attach-open = false;
+            root.send-as-by-keys = by-keys;
+            Shell.send-as-open = !Shell.send-as-open;
+        }
         lead-clicked => {
             Reactions.close();
             Shell.picker-open = false;
+            Shell.send-as-open = false;
             Shell.attach-open = !Shell.attach-open;
         }
         emoji-clicked => {
             Reactions.close();
             Shell.attach-open = false;
+            Shell.send-as-open = false;
             Shell.picker-open = !Shell.picker-open;
         }
         submitted => {

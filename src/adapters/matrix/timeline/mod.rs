@@ -7,6 +7,7 @@ mod emoji_files;
 mod event_filter;
 mod filter;
 mod identity_hold;
+mod local_profiles;
 mod members;
 mod merge;
 mod missing_keys;
@@ -57,6 +58,7 @@ use self::commands::Commands;
 use self::edits::DiscardedEdits;
 use self::emoji_files::EmojiFiles;
 pub(super) use self::identity_hold::refuse_held;
+use self::local_profiles::LocalProfiles;
 use self::members::Members;
 pub(super) use self::pinned::MatrixPinned;
 use self::poll_ends::EndingPolls;
@@ -77,11 +79,13 @@ use crate::adapters::draft_size::MediaDraft;
 use crate::adapters::markdown::{self, Composed, RoomMentions};
 use crate::adapters::matrix::requests::in_time;
 use crate::adapters::poll_content;
+use crate::adapters::sent_profile::SentProfile;
 use crate::domain::emote::Emote;
 use crate::domain::event_size::Encryption;
 use crate::domain::media::OutgoingAttachment;
 use crate::domain::message::MessageEdit;
 use crate::domain::poll::PollDraft;
+use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
 use crate::domain::timeline::{TimelineCommand, TimelineFocus, TimelineUpdate};
@@ -105,6 +109,7 @@ pub(super) struct TimelineContext<'a> {
     pub(super) discarded: &'a DiscardedEdits,
     pub(super) row_ids: &'a RowIds,
     pub(super) quotes: &'a Quotes,
+    pub(super) local_profiles: &'a LocalProfiles,
     pub(super) own_user_id: Option<&'a str>,
     pub(super) focused: bool,
     pub(super) first_unread: Option<&'a str>,
@@ -307,27 +312,45 @@ async fn reply_event(
     .await
 }
 
-async fn with_resolved_reply(
+struct ResolvedReply {
+    relation: Value,
+    mentions: Option<Mentions>,
+}
+
+async fn resolved_reply(
     room: &Room,
-    config: AttachmentConfig,
     in_reply_to: &str,
     mentions: Option<Mentions>,
-) -> Result<AttachmentConfig> {
+) -> Result<ResolvedReply> {
     let mut content = RoomMessageEventContentWithoutRelation::text_plain("");
     content.mentions = mentions;
     let reply = reply_event(room, content, in_reply_to).await?;
     let relation = Raw::new(&reply)?
         .get_field::<Value>(RELATION_FIELD)?
         .ok_or_else(|| AppError::Other(format!("the reply to {in_reply_to} has no relation")))?;
-    Ok(config
-        .mentions(reply.mentions)
-        .extra_content(Some(relation_content(relation))))
+    Ok(ResolvedReply {
+        relation,
+        mentions: reply.mentions,
+    })
 }
 
-fn relation_content(relation: Value) -> Map<String, Value> {
-    [(RELATION_FIELD.to_owned(), relation)]
-        .into_iter()
-        .collect()
+fn sent_msgtype(msgtype: MessageType, sent: Option<SentProfile<'_>>) -> MessageType {
+    match sent {
+        Some(sent) => sent.msgtype(msgtype),
+        None => msgtype,
+    }
+}
+
+async fn queue_message(
+    room: &Room,
+    content: &RoomMessageEventContent,
+    sent: Option<SentProfile<'_>>,
+) -> Result<()> {
+    let mut content = serde_json::to_value(content)?;
+    if let (Some(sent), Some(fields)) = (sent, content.as_object_mut()) {
+        sent.carried_into(fields);
+    }
+    queue_raw(room, &content, MessageLikeEventType::RoomMessage).await
 }
 
 async fn latest_encryption(room: &Room) -> Encryption {
@@ -393,18 +416,7 @@ async fn queueable_attachment(
         return Err(AppError::AttachmentTooLarge { limit });
     }
 
-    let mut config =
-        AttachmentConfig::new().info(attachment::attachment_info(picked, &content_type));
-    let mut mentions = None;
-    if let Some(caption) = attachment.caption.as_deref() {
-        let composed = composed(room, caption, &attachment.caption_emotes).await;
-        config = config.caption(Some(composed.content()));
-        mentions = Some(composed.mentions);
-    }
-    config = match attachment.reply_to.as_deref() {
-        Some(in_reply_to) => with_resolved_reply(room, config, in_reply_to, mentions).await?,
-        None => config.mentions(mentions),
-    };
+    let config = attachment_config(room, attachment, &content_type).await?;
 
     let data = fs::read(&picked.path).await?;
     let thumbnail = match attachment::thumbnail_source(picked, &content_type) {
@@ -428,6 +440,40 @@ async fn queueable_attachment(
         data,
         config: config.thumbnail(thumbnail),
     })
+}
+
+async fn attachment_config(
+    room: &Room,
+    attachment: &OutgoingAttachment,
+    content_type: &Mime,
+) -> Result<AttachmentConfig> {
+    let picked = &attachment.picked;
+    let sent = attachment.profile.as_ref().map(SentProfile::with_fallback);
+    let mut caption = None;
+    let mut mentions = None;
+    if let Some(text) = attachment.caption.as_deref() {
+        let composed = composed(room, text, &attachment.caption_emotes).await;
+        caption = Some(composed.content());
+        mentions = Some(composed.mentions);
+    }
+    let caption = match sent {
+        Some(sent) => sent.caption(caption, &picked.filename),
+        None => caption,
+    };
+    let mut extra = Map::new();
+    if let Some(in_reply_to) = attachment.reply_to.as_deref() {
+        let reply = resolved_reply(room, in_reply_to, mentions).await?;
+        extra.insert(RELATION_FIELD.to_owned(), reply.relation);
+        mentions = reply.mentions;
+    }
+    if let Some(sent) = sent {
+        sent.carried_into(&mut extra);
+    }
+    Ok(AttachmentConfig::new()
+        .info(attachment::attachment_info(picked, content_type))
+        .caption(caption)
+        .mentions(mentions)
+        .extra_content((!extra.is_empty()).then_some(extra)))
 }
 
 async fn queue_attachment(
@@ -495,12 +541,20 @@ impl TimelinePort for MatrixTimeline {
         .await
     }
 
-    async fn send_text(&self, room_id: &RoomId, body: &str, emotes: &[Emote]) -> Result<()> {
+    async fn send_text(
+        &self,
+        room_id: &RoomId,
+        body: &str,
+        emotes: &[Emote],
+        profile: Option<&SavedProfile>,
+    ) -> Result<()> {
         let room = self.matrix.room(room_id).await?;
         let composed = composed(&room, body, emotes).await;
-        let content = RoomMessageEventContent::new(MessageType::Text(composed.content()))
-            .add_mentions(composed.mentions);
-        queue(&room, content.into()).await
+        let sent = profile.map(SentProfile::with_fallback);
+        let content =
+            RoomMessageEventContent::new(sent_msgtype(MessageType::Text(composed.content()), sent))
+                .add_mentions(composed.mentions);
+        queue_message(&room, &content, sent).await
     }
 
     async fn send_reply(
@@ -509,14 +563,18 @@ impl TimelinePort for MatrixTimeline {
         body: &str,
         emotes: &[Emote],
         in_reply_to: &str,
+        profile: Option<&SavedProfile>,
     ) -> Result<()> {
         let room = self.matrix.room(room_id).await?;
         let composed = composed(&room, body, emotes).await;
-        let content =
-            RoomMessageEventContentWithoutRelation::new(MessageType::Text(composed.content()))
-                .add_mentions(composed.mentions);
+        let sent = profile.map(SentProfile::with_fallback);
+        let content = RoomMessageEventContentWithoutRelation::new(sent_msgtype(
+            MessageType::Text(composed.content()),
+            sent,
+        ))
+        .add_mentions(composed.mentions);
         let content = reply_event(&room, content, in_reply_to).await?;
-        queue(&room, content.into()).await
+        queue_message(&room, &content, sent).await
     }
 
     async fn edit_message(&self, room_id: &RoomId, edit: &MessageEdit) -> Result<()> {

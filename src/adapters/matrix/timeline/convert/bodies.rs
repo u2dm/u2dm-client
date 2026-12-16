@@ -253,6 +253,7 @@ pub(super) fn emoji_states(
 pub(super) struct SentVersions<'a> {
     edit: Option<&'a Raw<AnySyncTimelineEvent>>,
     original: Option<&'a Raw<AnySyncTimelineEvent>>,
+    queued: Option<MessageProfile>,
     own: bool,
 }
 
@@ -261,6 +262,7 @@ impl<'a> SentVersions<'a> {
         Self {
             edit: event.latest_edit_json(),
             original: event.original_json(),
+            queued: queued_profile(event, ctx),
             own: ctx
                 .own_user_id
                 .is_some_and(|own| own == event.sender().as_str()),
@@ -271,6 +273,7 @@ impl<'a> SentVersions<'a> {
         Self {
             edit: Some(event),
             original: Some(event),
+            queued: None,
             own,
         }
     }
@@ -283,7 +286,10 @@ impl<'a> SentVersions<'a> {
     }
 
     pub(super) fn original_profile(&self) -> Option<MessageProfile> {
-        self.original.and_then(profile_of_event)
+        match self.original {
+            Some(original) => profile_of_event(original),
+            None => self.queued.clone(),
+        }
     }
 
     fn formatted_bodies(&self) -> impl Iterator<Item = String> {
@@ -402,4 +408,12 @@ fn message_type_to_body(msgtype: &MessageType) -> MessageBody {
             fallback: other.body().to_string(),
         },
     }
+}
+
+pub(super) fn queued_profile(
+    event: &EventTimelineItem,
+    ctx: &TimelineContext<'_>,
+) -> Option<MessageProfile> {
+    let transaction_id = event.transaction_id()?;
+    ctx.local_profiles.of(transaction_id.as_str())
 }

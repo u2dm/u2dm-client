@@ -57,6 +57,7 @@ import {
     RoomEntry,
     ProfileSaveRequest,
     ProfileTriggerEntry,
+    SendAsRequest,
 } from "./types.slint";
 import { NotifyMode, PackSurface, ProfileVerdict } from "./enums.slint";
 
@@ -88,6 +89,9 @@ export global Actions {
     callback pick-profile-avatar();
     callback drop-profile-avatar();
     callback new-profile-id() -> string;
+    callback send-as-profile(SendAsRequest);
+    callback send-as-yourself(SendAsRequest);
+    callback send-as-default(SendAsRequest);
     callback show-settings-page(SettingsPageRequest);
     callback show-settings-list();
     callback settings-layout(SettingsLayoutRequest);
@@ -225,6 +229,7 @@ export global Actions {
     pure callback copied-triggers([ProfileTriggerEntry]) -> [ProfileTriggerEntry];
     pure callback profile-initials(string) -> string;
     pure callback profile-color(string, string) -> int;
+    pure callback sending-as(string, string, int) -> int;
     pure callback room-row-of(string, [RoomEntry]) -> int;
     pure callback room-row-starting-with(string, [RoomEntry], int) -> int;
     pure callback room-beside(string, [RoomEntry], bool, bool) -> int;

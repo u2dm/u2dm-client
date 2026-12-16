@@ -24,6 +24,7 @@ use super::poll_content;
 use super::profile_fallback::{
     self, HAS_FALLBACK_FIELD, PROFILE_ID_FIELD, PROFILE_NAME_FIELD, UNSTABLE_PROFILE_FIELD,
 };
+use super::sent_profile::SentProfile;
 use crate::domain::emote::Emote;
 use crate::domain::event_size::{
     AES_BLOCK_BYTES, AES_KEY_BYTES, AUTH_EVENTS_MAX, ED25519_SIGNATURE_BYTES, Encryption, EventIds,
@@ -33,6 +34,7 @@ use crate::domain::event_size::{
 use crate::domain::media::{OutgoingAttachment, PickedAttachment, Waveform};
 use crate::domain::message::{EditKind, EditTarget, MessageEdit};
 use crate::domain::poll::PollDraft;
+use crate::domain::profile_book::SavedProfile;
 
 pub const MESSAGE_TYPE: &str = "m.room.message";
 pub const POLL_START_TYPE: &str = "org.matrix.msc3381.poll.start";
@@ -93,20 +95,51 @@ pub fn event_size(content: &Value, event_type: &str, facts: &RoomFacts<'_>) -> E
     )
 }
 
-pub fn message(text: &str, emotes: &[Emote], facts: &RoomFacts<'_>) -> EventSize {
-    sized(
-        &RoomMessageEventContent::from(text_content(text, emotes, None, facts)),
+pub fn message(
+    text: &str,
+    emotes: &[Emote],
+    profile: Option<&SavedProfile>,
+    facts: &RoomFacts<'_>,
+) -> EventSize {
+    let sent = profile.map(SentProfile::with_fallback);
+    let fallback = sent.and_then(SentProfile::fallback);
+    measured(
+        profiled(
+            RoomMessageEventContent::from(text_content(text, emotes, fallback, facts)),
+            sent,
+        ),
         MESSAGE_TYPE,
         facts,
     )
 }
 
-pub fn reply(text: &str, emotes: &[Emote], replied_to: &str, facts: &RoomFacts<'_>) -> EventSize {
+pub fn reply(
+    text: &str,
+    emotes: &[Emote],
+    replied_to: &str,
+    profile: Option<&SavedProfile>,
+    facts: &RoomFacts<'_>,
+) -> EventSize {
+    let sent = profile.map(SentProfile::with_fallback);
+    let fallback = sent.and_then(SentProfile::fallback);
     measured(
-        replying(text_content(text, emotes, None, facts), replied_to, facts),
+        replying(
+            text_content(text, emotes, fallback, facts),
+            replied_to,
+            facts,
+        )
+        .and_then(|content| profiled(content, sent)),
         MESSAGE_TYPE,
         facts,
     )
+}
+
+fn profiled(content: impl Serialize, sent: Option<SentProfile<'_>>) -> Option<Value> {
+    let mut content = serde_json::to_value(content).ok()?;
+    if let (Some(sent), Some(fields)) = (sent, content.as_object_mut()) {
+        sent.carried_into(fields);
+    }
+    Some(content)
 }
 
 pub fn edit(
@@ -233,7 +266,7 @@ pub fn media(draft: &MediaDraft<'_>, facts: &RoomFacts<'_>) -> EventSize {
     measured(media_content(draft, facts), MESSAGE_TYPE, facts)
 }
 
-fn media_content(draft: &MediaDraft<'_>, facts: &RoomFacts<'_>) -> Option<RoomMessageEventContent> {
+fn media_content(draft: &MediaDraft<'_>, facts: &RoomFacts<'_>) -> Option<Value> {
     let attachment = draft.attachment;
     let caption = attachment.caption.as_deref().map(|caption| {
         markdown::compose(
@@ -243,17 +276,20 @@ fn media_content(draft: &MediaDraft<'_>, facts: &RoomFacts<'_>) -> Option<RoomMe
             &attachment.caption_emotes,
         )
     });
-    let msgtype = media_type(
-        draft,
-        caption.as_ref().map(markdown::Composed::content),
-        facts,
-    )?;
+    let sent = attachment.profile.as_ref().map(SentProfile::with_fallback);
+    let shown_caption = caption.as_ref().map(markdown::Composed::content);
+    let shown_caption = match sent {
+        Some(sent) => sent.caption(shown_caption, &attachment.picked.filename),
+        None => shown_caption,
+    };
+    let msgtype = media_type(draft, shown_caption, facts)?;
     let mut content = RoomMessageEventContentWithoutRelation::new(msgtype);
     content.mentions = caption.map(|composed| composed.mentions);
-    match attachment.reply_to.as_deref() {
-        Some(replied_to) => replying(content, replied_to, facts),
-        None => Some(content.into()),
-    }
+    let content = match attachment.reply_to.as_deref() {
+        Some(replied_to) => replying(content, replied_to, facts)?,
+        None => content.into(),
+    };
+    profiled(content, sent)
 }
 
 struct MediaParts {

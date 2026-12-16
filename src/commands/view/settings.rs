@@ -148,4 +148,5 @@ pub struct SavedProfileRow {
     pub profile: SavedProfile,
     pub by_default: bool,
     pub busy: bool,
+    pub room_only: bool,
 }

@@ -53,6 +53,15 @@ pub(in crate::app) enum SettingsEvent {
     ProfileAvatarsLanded {
         generation: u64,
     },
+    RoomProfilesFollowed {
+        watch: u64,
+        book: Box<ProfileBook>,
+    },
+    RoomDefaultWritten {
+        request: u64,
+        outcome: ActionOutcome,
+    },
+    RoomProfileAvatarsLanded,
 }
 
 impl SettingsEvent {
@@ -72,6 +81,9 @@ impl SettingsEvent {
             Self::ProfileWritten { .. } => "SettingsProfileWritten",
             Self::ProfileAvatarPicked { .. } => "SettingsProfileAvatarPicked",
             Self::ProfileAvatarsLanded { .. } => "SettingsProfileAvatarsLanded",
+            Self::RoomProfilesFollowed { .. } => "SettingsRoomProfilesFollowed",
+            Self::RoomDefaultWritten { .. } => "SettingsRoomDefaultWritten",
+            Self::RoomProfileAvatarsLanded => "SettingsRoomProfileAvatarsLanded",
         }
     }
 }

@@ -147,6 +147,7 @@ impl AppService {
         self.begin_presence(session);
         self.begin_calls(session);
         if let Some(profiles) = self.port(|a| &a.profiles) {
+            self.sending_profiles.begin(Arc::clone(&profiles));
             self.settings.begin_profiles(profiles);
         }
     }

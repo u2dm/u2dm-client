@@ -46,6 +46,7 @@ use super::room_log::RoomLogViewer;
 use super::room_preview::RoomPreviews;
 use super::selection::Selection;
 use super::send_lanes::SendLanes;
+use super::sending_profiles::SendingProfiles;
 use super::session::{EndingSession, SessionController, SuspendedSession};
 use super::settings::SettingsController;
 use super::space_index::SpaceIndex;
@@ -178,6 +179,7 @@ pub struct AppService {
     room_creation: RoomCreation,
     invite_people: InvitePeople,
     typing: Typing,
+    sending_profiles: SendingProfiles,
     presence: Presence,
     calls: Calls,
     notifications: DesktopNotifications,
@@ -263,6 +265,7 @@ impl AppService {
             room_creation: RoomCreation::new(Arc::clone(&output), events.clone()),
             invite_people: InvitePeople::new(Arc::clone(&output), events.clone()),
             typing: Typing::new(Arc::clone(&output), events.clone()),
+            sending_profiles: SendingProfiles::new(Arc::clone(&output), events.clone()),
             presence: Presence::new(Arc::clone(&output), events.clone()),
             calls: Calls::new(
                 Arc::clone(&output),
@@ -633,6 +636,9 @@ impl AppService {
             }
             UiCommand::ReplyFromNotification { room_id, body } => {
                 self.reply_from_notification(room_id, body);
+            }
+            UiCommand::SendAs { room_id, default } => {
+                self.sending_profiles.set_default(room_id, default);
             }
             UiCommand::EditMessage { room_id, edit } => {
                 self.edit_message(room_id, edit);

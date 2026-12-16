@@ -18,10 +18,10 @@ use u2dm_ui::{
     MentionsView, MessageEntry, MessageLink, Motion, NotificationText, PackCell, PackRow,
     PackTabEntry, PackView, PollAnswerEntry, PresenceView, ProfileSaveRequest, ProfileTriggerEntry,
     ReactionEntry, ReactorAvatar, ReadersView, RemovalView, ReplySwipe, RoomEntry, RoomInfoView,
-    RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry, SessionView,
-    SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView,
-    SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText,
-    TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
+    RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry, SendAsView,
+    SessionView, SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts,
+    SourceView, SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice,
+    TouchpadView, TrayText, TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
     UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, WindowTitle,
     WindowView,
 };
@@ -81,7 +81,7 @@ use super::session::active_models;
 use super::standby::{self, Opening};
 use super::video::{self, millis_to_duration};
 use super::{
-    about, audio, drafts, emoji, emote, list_keys, mention, motion, reduce, router,
+    about, audio, drafts, emoji, emote, list_keys, mention, motion, reduce, router, sending,
     settings_search, shortcuts, tray,
 };
 use crate::app::input::CommandSender;
@@ -965,6 +965,8 @@ impl SlintUiAdapter {
         actions(win).on_profile_initials(|name| SharedString::from(avatar_initials(&name)));
         actions(win)
             .on_profile_color(|user_id, profile_id| profile_color_index(&user_id, &profile_id));
+        actions(win)
+            .on_sending_as(|room_id, typed, _revision| sending::sending_as(&room_id, &typed));
     }
 
     fn bind_draft_callbacks(win: &AppWindow) {

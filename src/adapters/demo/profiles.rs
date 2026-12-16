@@ -1,4 +1,7 @@
+use std::collections::HashMap;
 use std::sync::OnceLock;
+
+use serde_json::json;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::dto::rich_text;
@@ -8,7 +11,9 @@ use crate::domain::media::{AvatarImage, ContentKey};
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessageBody, SendState, TimelineMessage};
 use crate::domain::message_profile::{MessageProfile, ProfileAvatar};
-use crate::domain::profile_book::{DefaultProfile, ProfileBook, SavedProfile, Trigger};
+use crate::domain::profile_book::{
+    DefaultProfile, ProfileBook, ProfileObject, SavedProfile, Trigger,
+};
 
 const ENV_VAR: &str = "U2DM_DEMO_PROFILES";
 const SHAPING: &str = "demo mode: appending messages with per-message profiles";
@@ -49,8 +54,9 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "saved",
             effect: "saved profiles in the account (MSC4461): Night shift (initials, \"ns: \") and \
-                     Day shift (an avatar, \"ds: \" and \" -day\"), none used by default; their \
-                     writes echo after a moment",
+                     Day shift (an avatar, \"ds: \" and \" -day\"), none used by default; Rust \
+                     Programming's own Release crew (initials, \"rc: \"); Design Team sending as \
+                     Night shift by default; their writes echo after a moment",
             note: "",
         },
         Flag {
@@ -155,6 +161,14 @@ const DAY_SHIFT: Persona = Persona {
     avatar: Face::Mxc(DAY_SHIFT_AVATAR),
     fallback: true,
 };
+const RELEASE_CREW: Persona = Persona {
+    id: "release-crew",
+    name: Some("Release crew"),
+    avatar: Face::Cleared,
+    fallback: true,
+};
+const ROOM_WITH_ITS_OWN_PROFILE: &str = "!rust:demo.local";
+const ROOM_SENDING_AS_NIGHT_SHIFT: &str = "!design:demo.local";
 
 const BRIDGED: &[Said] = &[
     Said {
@@ -293,11 +307,34 @@ pub fn saved_book() -> ProfileBook {
     }
 }
 
+pub fn room_books() -> HashMap<String, ProfileBook> {
+    if !scenario().saved {
+        return HashMap::new();
+    }
+    HashMap::from([
+        (
+            ROOM_WITH_ITS_OWN_PROFILE.to_owned(),
+            ProfileBook {
+                default: DefaultProfile::Inherit,
+                profiles: vec![saved(RELEASE_CREW, &[("rc: ", "")])],
+            },
+        ),
+        (
+            ROOM_SENDING_AS_NIGHT_SHIFT.to_owned(),
+            ProfileBook {
+                default: DefaultProfile::Profile(NIGHT_SHIFT.id.to_owned()),
+                profiles: Vec::new(),
+            },
+        ),
+    ])
+}
+
 fn saved(persona: Persona, triggers: &[(&str, &str)]) -> SavedProfile {
     let MessageProfile {
         id, name, avatar, ..
     } = persona.profile();
     SavedProfile {
+        outgoing: outgoing(&id, name.as_deref(), &avatar),
         id,
         name,
         avatar,
@@ -305,6 +342,28 @@ fn saved(persona: Persona, triggers: &[(&str, &str)]) -> SavedProfile {
             .iter()
             .filter_map(|(prefix, suffix)| Trigger::new(prefix, suffix, false))
             .collect(),
+    }
+}
+
+fn outgoing(id: &str, name: Option<&str>, avatar: &ProfileAvatar) -> ProfileObject {
+    let mut object = json!({ "id": id, "displayname": name });
+    let avatar_url = match avatar {
+        ProfileAvatar::Image(AvatarImage::Mxc(mxc)) => Some(mxc.as_str()),
+        ProfileAvatar::Cleared => Some(""),
+        ProfileAvatar::Image(AvatarImage::Encrypted(_)) | ProfileAvatar::Member => None,
+    };
+    if let (Some(avatar_url), Some(fields)) = (avatar_url, object.as_object_mut()) {
+        fields.insert("avatar_url".to_owned(), json!(avatar_url));
+    }
+    ProfileObject::new(object.to_string())
+}
+
+pub fn sent_as(profile: &SavedProfile) -> MessageProfile {
+    MessageProfile {
+        id: profile.id.clone(),
+        name: profile.name.clone(),
+        avatar: profile.avatar.clone(),
+        fallback: profile.name.is_some(),
     }
 }
 

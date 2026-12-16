@@ -28,7 +28,7 @@ use crate::adapters::ui::router::{DraftVerdict, EditedRow, EditedText, ProfileFo
 use crate::adapters::ui::schema::simple_callbacks;
 use crate::adapters::ui::video::{self, millis_to_duration};
 use crate::adapters::ui::{
-    audio, drafts, emote, list_keys, mention, notices, router, settings_search, tray,
+    audio, drafts, emote, list_keys, mention, notices, router, sending, settings_search, tray,
 };
 use crate::app::input::CommandSender;
 use crate::commands::ui::{ComposerActivity, TimelineVisibility, ViewportChanged, WindowAttention};
@@ -441,6 +441,13 @@ impl SlintUiAdapter {
 
         bind_action(&self.instance, callback::PROFILE_COLOR, |args| {
             num(profile_color_index(
+                &string_arg(args, 0),
+                &string_arg(args, 1),
+            ))
+        })?;
+
+        bind_action(&self.instance, callback::SENDING_AS, |args| {
+            num(sending::sending_as(
                 &string_arg(args, 0),
                 &string_arg(args, 1),
             ))

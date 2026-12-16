@@ -79,6 +79,7 @@ macro_rules! string_props {
         UpgradeSuccessorId UpgradeView "UpgradeView" "successor-id" set_successor_id get_successor_id;
         UpgradePredecessorId UpgradeView "UpgradeView" "predecessor-id" set_predecessor_id get_predecessor_id;
         TypingRoomId TypingView "TypingView" "room-id" set_room_id get_room_id;
+        SendAsRoomId SendAsView "SendAsView" "room-id" set_room_id get_room_id;
         TypingFirst TypingView "TypingView" "first" set_first get_first;
         TypingSecond TypingView "TypingView" "second" set_second get_second;
         PresenceRoomId PresenceView "PresenceView" "room-id" set_room_id get_room_id;
@@ -262,6 +263,11 @@ macro_rules! simple_callbacks {
             ProfileCommand::PickAvatar;
         on_drop_profile_avatar "drop-profile-avatar" drop_profile_avatar plain
             ProfileCommand::DropPickedAvatar;
+        on_send_as_profile "send-as-profile" send_as_profile
+            request(room_id "room-id" text, profile_id "profile-id" text) SendAs;
+        on_send_as_yourself "send-as-yourself" send_as_yourself
+            request(room_id "room-id" text) SendAs;
+        on_send_as_default "send-as-default" send_as_default request(room_id "room-id" text) SendAs;
         on_show_settings_page "show-settings-page" show_settings_page
             request(page "page" variant) SettingsCommand::ShowPage;
         on_show_settings_list "show-settings-list" show_settings_list plain
@@ -557,6 +563,8 @@ macro_rules! bool_props {
         SettingsRulesFailed SettingsView "SettingsView" "rules-failed" set_rules_failed get_rules_failed;
         SettingsIgnoredKnown SettingsView "SettingsView" "ignored-known" set_ignored_known get_ignored_known;
         SettingsProfilesKnown SettingsView "SettingsView" "profiles-known" set_profiles_known get_profiles_known;
+        SendAsYourself SendAsView "SendAsView" "yourself" set_yourself get_yourself;
+        SendAsOverrides SendAsView "SendAsView" "overrides" set_overrides get_overrides;
         SettingsPickingProfileAvatar SettingsView "SettingsView" "picking-profile-avatar" set_picking_profile_avatar get_picking_profile_avatar;
         SettingsUnsaved SettingsView "SettingsView" "unsaved" set_unsaved get_unsaved;
         SettingsMediaClearFailed SettingsView "SettingsView" "media-clear-failed" set_media_clear_failed get_media_clear_failed;
@@ -709,6 +717,7 @@ macro_rules! int_props {
         UnsentSubmission UnsentView "UnsentView" "submission" set_submission get_submission;
         UnsentShortenBy UnsentView "UnsentView" "shorten-by" set_shorten_by get_shorten_by;
         TypingCount TypingView "TypingView" "count" set_count get_count;
+        SendAsRevision SendAsView "SendAsView" "revision" set_revision get_revision;
         RingColorIndex CallView "CallView" "ring-color-index" set_ring_color_index get_ring_color_index;
         RingSerial CallView "CallView" "ring-serial" set_ring_serial get_ring_serial;
         SheetSerial CallView "CallView" "sheet-serial" set_sheet_serial get_sheet_serial;
@@ -1036,6 +1045,7 @@ macro_rules! model_props {
         keywords Keyword VecModel SettingsView "SettingsView" "keywords" set_keywords;
         ignored_people IgnoredPerson VecModel SettingsView "SettingsView" "ignored-people" set_ignored_people;
         saved_profiles SavedProfile VecModel SettingsView "SettingsView" "saved-profiles" set_saved_profiles;
+        send_as_profiles SavedProfile VecModel SendAsView "SendAsView" "profiles" set_profiles;
     } };
 }
 pub(crate) use model_props;
@@ -1473,6 +1483,7 @@ macro_rules! user_message_kinds {
         NotificationRulesNotChanged NotificationRulesNotChanged "notification-rules-not-changed";
         ProfileNotSaved           ProfileNotSaved         "profile-not-saved";
         ProfileNotRemoved         ProfileNotRemoved       "profile-not-removed";
+        RoomProfileNotChanged     RoomProfileNotChanged   "room-profile-not-changed";
         BackgroundNotAllowed      BackgroundNotAllowed    "background-not-allowed";
         StartAtLoginNoPortal      StartAtLoginNoPortal    "start-at-login-no-portal";
         StartAtLoginNotInstalled  StartAtLoginNotInstalled "start-at-login-not-installed";
@@ -2970,6 +2981,7 @@ macro_rules! saved_profile_fields {
         triggers set_triggers "triggers" structs(ProfileTrigger);
         by_default set_by_default "by-default" flag;
         busy set_busy "busy" flag;
+        room_only set_room_only "room-only" flag;
     } };
 }
 pub(crate) use saved_profile_fields;

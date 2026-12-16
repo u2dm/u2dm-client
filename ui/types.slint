@@ -351,6 +351,12 @@ export struct SavedProfileEntry {
     triggers: [ProfileTriggerEntry],
     by-default: bool,
     busy: bool,
+    room-only: bool,
+}
+
+export struct SendAsRequest {
+    room-id: string,
+    profile-id: string,
 }
 
 export struct ProfileSaveRequest {

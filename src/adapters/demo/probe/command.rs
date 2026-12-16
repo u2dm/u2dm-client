@@ -385,6 +385,14 @@ pub enum ProbeCommand {
     RemoveProfile {
         id: String,
     },
+    SendAs {
+        #[serde(default)]
+        room_id: Option<String>,
+        #[serde(default)]
+        profile: Option<String>,
+        #[serde(default)]
+        yourself: bool,
+    },
     PickProfileAvatar,
     DropProfileAvatar,
     ShowSettingsPage {

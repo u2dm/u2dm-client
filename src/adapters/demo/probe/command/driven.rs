@@ -5,7 +5,7 @@ use super::drafts::{CreateRoomOp, EmoteDto, message_edit, poll_draft, room_draft
 use super::targets::{
     ProfileOp, Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
     one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_default,
-    room_notify, setting_change, settings_page, shortcut_change, target,
+    room_notify, send_as, setting_change, settings_page, shortcut_change, target,
 };
 use super::{ProbeCommand, Rejected};
 use crate::adapters::demo::attachments;
@@ -364,6 +364,11 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             });
         }
         ProbeCommand::RemoveProfile { id } => ProfileCommand::Remove(id).into(),
+        ProbeCommand::SendAs {
+            room_id,
+            profile,
+            yourself,
+        } => return in_room(room_id, selected, send_as(profile, yourself)),
         ProbeCommand::PickProfileAvatar => ProfileCommand::PickAvatar.into(),
         ProbeCommand::DropProfileAvatar => ProfileCommand::DropPickedAvatar.into(),
         ProbeCommand::ShowSettingsPage { page } => return settings_page(&page),

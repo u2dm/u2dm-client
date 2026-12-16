@@ -19,6 +19,7 @@ use tokio::sync::mpsc;
 use tokio_util::task::TaskTracker;
 
 use super::edits::{DiscardedEdits, replaced_text};
+use super::local_profiles::LocalProfiles;
 use super::poll_ends::{EndingPolls, send_end};
 use crate::domain::message::MessageEdit;
 use crate::domain::poll::PollAction;
@@ -55,6 +56,7 @@ pub(super) struct RowlessSendGuard {
     updates: Option<Receiver<RoomSendQueueUpdate>>,
     ending: Arc<EndingPolls>,
     discarded: Arc<DiscardedEdits>,
+    local_profiles: Arc<LocalProfiles>,
     ends: TaskTracker,
     unsent_end_tx: mpsc::UnboundedSender<OwnedEventId>,
     unsent_end_rx: mpsc::UnboundedReceiver<OwnedEventId>,
@@ -65,10 +67,12 @@ impl RowlessSendGuard {
         room: Room,
         ending: Arc<EndingPolls>,
         discarded: Arc<DiscardedEdits>,
+        local_profiles: Arc<LocalProfiles>,
         timeline_tx: &mpsc::Sender<TimelineUpdate>,
     ) -> Self {
         let updates = match room.send_queue().subscribe().await {
             Ok((echoes, updates)) => {
+                local_profiles.learn_echoes(&echoes);
                 reap(&room, &echoes, &discarded, timeline_tx).await;
                 Some(updates)
             }
@@ -83,6 +87,7 @@ impl RowlessSendGuard {
             updates,
             ending,
             discarded,
+            local_profiles,
             ends: TaskTracker::new(),
             unsent_end_tx,
             unsent_end_rx,
@@ -133,7 +138,7 @@ impl RowlessSendGuard {
                 | Err(RecvError::Lagged(_)),
             ) => self.rescan(timeline_tx).await,
             RowlessSendEvent::Queue(Err(RecvError::Closed)) => self.updates = None,
-            RowlessSendEvent::Queue(Ok(_)) => {}
+            RowlessSendEvent::Queue(Ok(update)) => self.local_profiles.learn_update(&update),
             RowlessSendEvent::EndNotSent(poll) => {
                 self.ending.abandon(&poll);
                 report(PollAction::End, timeline_tx).await;
@@ -146,6 +151,7 @@ impl RowlessSendGuard {
     async fn rescan(&self, timeline_tx: &mpsc::Sender<TimelineUpdate>) {
         match self.room.send_queue().subscribe().await {
             Ok((echoes, _updates)) => {
+                self.local_profiles.learn_echoes(&echoes);
                 reap(&self.room, &echoes, &self.discarded, timeline_tx).await;
             }
             Err(e) => {

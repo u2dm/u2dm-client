@@ -35,7 +35,7 @@ use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessageEdit, PinChange, PinnedMessage};
 use crate::domain::poll::PollDraft;
 use crate::domain::presence::{Availability, BeaconResult, LookupResult};
-use crate::domain::profile_book::{ProfileBook, ProfileWrite};
+use crate::domain::profile_book::{DefaultProfile, ProfileBook, ProfileWrite, SavedProfile};
 use crate::domain::push::PushNotice;
 use crate::domain::room::{NotifyMode, RoomId};
 use crate::domain::room_creation::{CreateResult, RoomBlueprint};
@@ -409,13 +409,20 @@ pub trait TimelinePort: Send + Sync {
         cmd_rx: mpsc::UnboundedReceiver<TimelineCommand>,
         close: CancellationToken,
     ) -> Result<()>;
-    async fn send_text(&self, room_id: &RoomId, body: &str, emotes: &[Emote]) -> Result<()>;
+    async fn send_text(
+        &self,
+        room_id: &RoomId,
+        body: &str,
+        emotes: &[Emote],
+        profile: Option<&SavedProfile>,
+    ) -> Result<()>;
     async fn send_reply(
         &self,
         room_id: &RoomId,
         body: &str,
         emotes: &[Emote],
         in_reply_to: &str,
+        profile: Option<&SavedProfile>,
     ) -> Result<()>;
     async fn edit_message(&self, room_id: &RoomId, edit: &MessageEdit) -> Result<()>;
     async fn send_poll(&self, room_id: &RoomId, draft: &PollDraft) -> Result<()>;
@@ -472,6 +479,13 @@ pub trait ServerRulesPort: Send + Sync {
 #[async_trait]
 pub trait ProfilePort: Send + Sync {
     async fn follow_profiles(&self, book_tx: mpsc::Sender<ProfileBook>) -> Result<()>;
+    async fn follow_room_profiles(
+        &self,
+        room_id: &RoomId,
+        book_tx: mpsc::Sender<ProfileBook>,
+    ) -> Result<()>;
+    async fn room_profiles(&self, room_id: &RoomId) -> Result<ProfileBook>;
+    async fn set_room_default(&self, room_id: &RoomId, default: &DefaultProfile) -> Result<()>;
     async fn save_profile(&self, write: &ProfileWrite) -> Result<()>;
     async fn remove_profile(&self, id: &str) -> Result<()>;
     async fn upload_avatar(&self, picked: &PickedAttachment) -> Result<String>;
@@ -494,6 +508,7 @@ pub trait ImagePackPort: Send + Sync {
         pack: &PackId,
         shortcode: &str,
         in_reply_to: Option<&str>,
+        profile: Option<&SavedProfile>,
     ) -> Result<()>;
     async fn set_global(&self, pack: &PackId, global: bool) -> Result<()>;
 }

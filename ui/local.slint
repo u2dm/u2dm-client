@@ -389,6 +389,7 @@ export global Shell {
     in-out property <bool> nav-open: false;
     in-out property <bool> picker-open: false;
     in-out property <bool> attach-open: false;
+    in-out property <bool> send-as-open: false;
     in-out property <bool> poll-open: false;
     in-out property <bool> room-info-pane-open: false;
 
@@ -459,6 +460,7 @@ export global Shell {
         root.nav-open = false;
         root.picker-open = false;
         root.attach-open = false;
+        root.send-as-open = false;
         root.poll-open = false;
         CallPanel.menu-open = false;
         CallPanel.devices-open = false;
@@ -1011,6 +1013,7 @@ export global Overlays {
     out property <bool> logged-in: LoginView.step == LoginPhase.logged-in;
     out property <bool> popup-open: Shell.picker-open
         || Shell.attach-open
+        || Shell.send-as-open
         || Reactions.open
         || MessageMenu.visible
         || RoomMenu.visible
@@ -1138,6 +1141,7 @@ export global LocalState {
         MetaTip.clear();
         Shell.picker-open = false;
         Shell.attach-open = false;
+        Shell.send-as-open = false;
         CallPanel.menu-open = false;
         CallPanel.devices-open = false;
         CallPanel.reactions-open = false;

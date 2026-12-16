@@ -5,14 +5,21 @@ use tokio::sync::mpsc;
 
 use crate::adapters::demo::matrix::timeline_tasks::spawn_seen;
 use crate::adapters::demo::matrix::{ActiveRoom, DemoAuthed, unavailable, unavailable_if};
-use crate::adapters::demo::{attachments, data, receipts, timeline};
+use crate::adapters::demo::{attachments, data, profiles, receipts, timeline};
 use crate::domain::emote::Emote;
 use crate::domain::image_pack::PackImage;
 use crate::domain::media::OutgoingAttachment;
 use crate::domain::message::{ReplyInfo, SendState, TimelineMessage};
+use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
 use crate::domain::timeline::{TimelinePatch, TimelineUpdate};
 use crate::error::{AppError, Result};
+
+pub(super) struct OwnText<'a> {
+    pub(super) body: &'a str,
+    pub(super) emotes: &'a [Emote],
+    pub(super) profile: Option<&'a SavedProfile>,
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Settle {
@@ -128,23 +135,25 @@ impl DemoAuthed {
     pub(super) async fn append_own_message(
         &self,
         room_id: &RoomId,
-        body: &str,
-        emotes: &[Emote],
+        text: OwnText<'_>,
         in_reply_to: Option<&str>,
     ) {
         if self.timeline_sender(room_id).is_none() {
-            self.send_to_closed_room(room_id, body, emotes);
+            self.send_to_closed_room(room_id, &text);
             return;
         }
         let Some((timeline_tx, _, message)) = self.append_own(room_id, |active| {
             let reply = in_reply_to.and_then(|event_id| self.reply_in_room(active, event_id));
-            data::own_message(
-                self.sent.fetch_add(1, Ordering::Relaxed),
-                body,
-                emotes,
-                reply,
-                outgoing_send_state(),
-            )
+            TimelineMessage {
+                profile: text.profile.map(profiles::sent_as),
+                ..data::own_message(
+                    self.sent.fetch_add(1, Ordering::Relaxed),
+                    text.body,
+                    text.emotes,
+                    reply,
+                    outgoing_send_state(),
+                )
+            }
         }) else {
             return;
         };
@@ -157,14 +166,17 @@ impl DemoAuthed {
         }
     }
 
-    fn send_to_closed_room(&self, room_id: &RoomId, body: &str, emotes: &[Emote]) {
-        let message = data::own_message(
-            self.sent.fetch_add(1, Ordering::Relaxed),
-            body,
-            emotes,
-            None,
-            SendState::Sent,
-        );
+    fn send_to_closed_room(&self, room_id: &RoomId, text: &OwnText<'_>) {
+        let message = TimelineMessage {
+            profile: text.profile.map(profiles::sent_as),
+            ..data::own_message(
+                self.sent.fetch_add(1, Ordering::Relaxed),
+                text.body,
+                text.emotes,
+                None,
+                SendState::Sent,
+            )
+        };
         self.keep_own_send(room_id, &message);
         let arrived = data::Arrived::yours_now(
             message.body.preview_kind(),
@@ -186,10 +198,14 @@ impl DemoAuthed {
         room_id: &RoomId,
         image: &PackImage,
         in_reply_to: Option<&str>,
+        profile: Option<&SavedProfile>,
     ) {
         let Some((timeline_tx, _, message)) = self.append_own(room_id, |active| {
             let reply = in_reply_to.and_then(|event_id| self.reply_in_room(active, event_id));
-            data::own_sticker(self.sent.fetch_add(1, Ordering::Relaxed), image, reply)
+            TimelineMessage {
+                profile: profile.map(profiles::sent_as),
+                ..data::own_sticker(self.sent.fetch_add(1, Ordering::Relaxed), image, reply)
+            }
         }) else {
             return;
         };

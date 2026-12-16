@@ -15,7 +15,7 @@ use std::sync::Arc;
 use futures_util::StreamExt;
 use matrix_sdk::ruma::{EventId, OwnedEventId};
 use matrix_sdk_ui::eyeball_im::VectorDiff;
-use matrix_sdk_ui::timeline::{Timeline, TimelineItem};
+use matrix_sdk_ui::timeline::{EventTimelineItem, Timeline, TimelineItem};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tracing::Instrument;
@@ -35,6 +35,7 @@ use super::diff::{apply_diff, stamp_editable_polls, stamp_read_marks};
 use super::edits::DiscardedEdits;
 use super::emoji_files::EmojiFiles;
 use super::filter::TimelineItems;
+use super::local_profiles::LocalProfiles;
 use super::members::Members;
 use super::missing_keys::MissingKeys;
 use super::poll_ends::EndingPolls;
@@ -175,6 +176,18 @@ async fn settle_rowless_send(
 ) {
     if let Some(poll) = sends.settle(event, ctx.timeline_tx).await {
         refresh_row(items, &poll, ctx).await;
+    }
+    let changed = ctx.local_profiles.take_changed();
+    if changed.is_empty() {
+        return;
+    }
+    let patches = reconvert_rows(items, ctx, |item, _| {
+        item.as_event()
+            .and_then(EventTimelineItem::transaction_id)
+            .is_some_and(|transaction_id| changed.contains(transaction_id.as_str()))
+    });
+    if let Some(patch) = bundled(patches) {
+        drop(ctx.timeline_tx.send(TimelineUpdate::patch(patch)).await);
     }
 }
 
@@ -358,11 +371,13 @@ pub(crate) async fn subscribe_timeline(
     let room = known_room(&client, room_id)?;
     let ending = Arc::new(EndingPolls::default());
     let discarded = Arc::new(DiscardedEdits::default());
+    let local_profiles = Arc::new(LocalProfiles::default());
     let opening = async {
         let sends = RowlessSendGuard::watch(
             room.clone(),
             Arc::clone(&ending),
             Arc::clone(&discarded),
+            Arc::clone(&local_profiles),
             &timeline_tx,
         )
         .await;
@@ -415,6 +430,7 @@ pub(crate) async fn subscribe_timeline(
         discarded: &discarded,
         row_ids: &row_ids,
         quotes: &quotes,
+        local_profiles: &local_profiles,
         own_user_id: own_user_id.as_deref(),
         focused: !focus.is_live(),
         first_unread: first_unread.as_deref(),

@@ -177,6 +177,7 @@ impl AppService {
         self.follow_pinned(room_id.clone());
         self.follow_identity_alerts(room_id.clone());
         self.follow_typing(room_id.clone());
+        self.sending_profiles.follow(room_id.clone());
         self.open_room(room_id, focus).await;
         self.follow_presence();
         self.follow_calls();
@@ -378,6 +379,7 @@ impl AppService {
         self.pinned.clear();
         self.identity_alerts.clear();
         self.typing.clear();
+        self.sending_profiles.clear();
         self.follow_presence();
         self.follow_calls();
         self.refresh_upgrades();

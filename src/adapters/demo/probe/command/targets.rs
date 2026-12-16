@@ -8,7 +8,7 @@ use crate::commands::ui::{
 };
 use crate::domain::call::devices::DeviceKind;
 use crate::domain::departure::membership_reason;
-use crate::domain::profile_book::{AvatarChoice, ProfileEdit, Trigger};
+use crate::domain::profile_book::{AvatarChoice, DefaultProfile, ProfileEdit, Trigger};
 use crate::domain::room::RoomId;
 use crate::domain::server_rules::Keyword;
 use crate::domain::settings::quick_reactions::{QuickReaction, QuickReactionChange, ReactionSlot};
@@ -205,6 +205,15 @@ pub(super) fn leave_space(with_rooms: bool) -> impl FnOnce(RoomId) -> DepartureC
         space_id,
         with_rooms,
     }
+}
+
+pub(super) fn send_as(profile: Option<String>, yourself: bool) -> impl FnOnce(RoomId) -> UiCommand {
+    let default = match profile {
+        Some(id) => DefaultProfile::Profile(id),
+        None if yourself => DefaultProfile::Nobody,
+        None => DefaultProfile::Inherit,
+    };
+    move |room_id| UiCommand::SendAs { room_id, default }
 }
 
 pub(super) fn moderation(

@@ -162,6 +162,15 @@ impl AppService {
             }
             SettingsEvent::ProfilesFollowed { generation, book } => {
                 self.settings.profiles_followed(generation, *book);
+                if let Some(book) = self.settings.profile_book() {
+                    self.sending_profiles.global_followed(book);
+                }
+            }
+            SettingsEvent::RoomProfilesFollowed { watch, book } => {
+                self.sending_profiles.room_followed(watch, *book);
+            }
+            SettingsEvent::RoomDefaultWritten { request, outcome } => {
+                self.sending_profiles.default_written(request, outcome);
             }
             SettingsEvent::ProfileWritten {
                 generation,
@@ -176,7 +185,9 @@ impl AppService {
             }
             SettingsEvent::ProfileAvatarsLanded { generation } => {
                 self.settings.profile_avatars_landed(generation);
+                self.sending_profiles.avatars_landed();
             }
+            SettingsEvent::RoomProfileAvatarsLanded => self.sending_profiles.avatars_landed(),
             SettingsEvent::MediaCleared(outcome) => {
                 let media = self.port(|session| &session.media);
                 self.settings.media_cleared(outcome, media);

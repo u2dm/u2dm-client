@@ -43,6 +43,7 @@ use crate::domain::image_pack::ImagePacks;
 use crate::domain::media::AudioMeta;
 use crate::domain::message::{PinnedMessage, TimelineMessage};
 use crate::domain::presence::PresenceLine;
+use crate::domain::profile_book::ProfileShelf;
 use crate::domain::push::{NoticeOffer, PushNotice};
 use crate::domain::room::RoomId;
 use crate::domain::room_info::{Reader, RosterMember};
@@ -79,6 +80,7 @@ pub struct AppViewState {
     pub identity_alert: IdentityAlertView,
     pub upgrade: UpgradeView,
     pub typing: TypingView,
+    pub sending_profiles: SendingProfilesView,
     pub presence: PresenceView,
     pub call: CallView,
     pub notifications: NotificationsView,
@@ -265,6 +267,13 @@ pub struct UpgradeView {
 pub struct TypingView {
     pub room_id: Option<RoomId>,
     pub typists: Typists,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct SendingProfilesView {
+    pub room_id: Option<RoomId>,
+    pub shelf: Option<ProfileShelf>,
+    pub avatars_landed: u64,
 }
 
 #[derive(Clone, PartialEq, Eq)]

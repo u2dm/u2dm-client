@@ -317,6 +317,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::CancelLogout
         | UiCommand::SendMessage { .. }
         | UiCommand::ReplyFromNotification { .. }
+        | UiCommand::SendAs { .. }
         | UiCommand::EditMessage { .. }
         | UiCommand::SuggestMentions { .. }
         | UiCommand::EndMentions

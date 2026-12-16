@@ -3,12 +3,13 @@ use serde::Serialize;
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
     DownloadedMedia, IgnoredPerson, IgnoredUsersView, KeywordRow, NotificationRulesView,
-    SavedProfileRow, SavedProfilesView, SettingsView, StandbyView, WithoutWindow,
+    SavedProfileRow, SavedProfilesView, SendingProfilesView, SettingsView, StandbyView,
+    WithoutWindow,
 };
 use crate::domain::call::devices::{ByKind, DeviceChoice};
 use crate::domain::media::AvatarImage;
 use crate::domain::message_profile::ProfileAvatar;
-use crate::domain::profile_book::Trigger;
+use crate::domain::profile_book::{ProfileShelf, SavedProfile, Trigger};
 use crate::domain::settings::quick_reactions::QuickReaction;
 use crate::domain::settings::{
     Alerts, Appearance, BackgroundPreferences, CallPreferences, MediaPreferences, Messaging,
@@ -44,6 +45,16 @@ struct ProfileRowDto {
     triggers: Vec<TriggerDto>,
     by_default: bool,
     busy: bool,
+    room_only: bool,
+}
+
+#[derive(Serialize)]
+pub(super) struct SendingProfilesDto {
+    room_id: Option<String>,
+    known: bool,
+    default: Option<String>,
+    overrides: bool,
+    rows: Vec<ProfileRowDto>,
 }
 
 #[derive(Serialize)]
@@ -75,13 +86,45 @@ fn avatar_words(avatar: &ProfileAvatar) -> String {
 impl From<&SavedProfileRow> for ProfileRowDto {
     fn from(row: &SavedProfileRow) -> Self {
         Self {
-            id: row.profile.id.clone(),
-            name: row.profile.name.clone(),
-            avatar: avatar_words(&row.profile.avatar),
-            triggers: row.profile.triggers.iter().map(TriggerDto::from).collect(),
-            by_default: row.by_default,
             busy: row.busy,
+            room_only: row.room_only,
+            ..profile_row(&row.profile, row.by_default)
         }
+    }
+}
+
+fn profile_row(profile: &SavedProfile, by_default: bool) -> ProfileRowDto {
+    ProfileRowDto {
+        id: profile.id.clone(),
+        name: profile.name.clone(),
+        avatar: avatar_words(&profile.avatar),
+        triggers: profile.triggers.iter().map(TriggerDto::from).collect(),
+        by_default,
+        busy: false,
+        room_only: false,
+    }
+}
+
+pub(super) fn sending_profiles(source: &SendingProfilesView) -> SendingProfilesDto {
+    let shelf = source.shelf.as_ref();
+    let chosen = shelf.and_then(|shelf| shelf.default_profile());
+    SendingProfilesDto {
+        room_id: source.room_id.as_ref().map(ToString::to_string),
+        known: shelf.is_some(),
+        default: chosen.map(|profile| profile.id.clone()),
+        overrides: shelf.is_some_and(ProfileShelf::overrides_default),
+        rows: shelf
+            .into_iter()
+            .flat_map(|shelf| {
+                shelf.profiles().map(|profile| ProfileRowDto {
+                    room_only: shelf.room_only(profile),
+                    ..profile_row(
+                        profile,
+                        chosen.is_some_and(|chosen| chosen.id == profile.id),
+                    )
+                })
+            })
+            .collect(),
     }
 }
 

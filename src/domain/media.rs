@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::domain::emote::Emote;
+use crate::domain::profile_book::SavedProfile;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MediaKind {
@@ -105,6 +106,7 @@ pub struct OutgoingAttachment {
     pub caption_emotes: Vec<Emote>,
     pub as_document: bool,
     pub reply_to: Option<String>,
+    pub profile: Option<SavedProfile>,
 }
 
 const FILE_EXTENSION_MAX_LEN: usize = 5;

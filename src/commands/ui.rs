@@ -22,6 +22,7 @@ use crate::domain::matrix_link::{AddressEntry, MatrixLink, RoomAddress, RoomLink
 use crate::domain::media::AttachmentPick;
 use crate::domain::message::MessageEdit;
 use crate::domain::poll::PollDraft;
+use crate::domain::profile_book::DefaultProfile;
 use crate::domain::room::{NotifyMode, RoomId};
 use crate::domain::room_creation::RoomDraft;
 use crate::domain::user_info::UserId;
@@ -190,6 +191,11 @@ pub enum UiCommand {
     ReplyFromNotification {
         room_id: RoomId,
         body: String,
+    },
+    #[strum(to_string = "SendAs({room_id})")]
+    SendAs {
+        room_id: RoomId,
+        default: DefaultProfile,
     },
     #[strum(to_string = "EditMessage({room_id})")]
     EditMessage {
@@ -414,6 +420,7 @@ impl UiCommand {
             | Self::SetRoomNotify { room_id, .. }
             | Self::SendMessage { room_id, .. }
             | Self::ReplyFromNotification { room_id, .. }
+            | Self::SendAs { room_id, .. }
             | Self::EditMessage { room_id, .. }
             | Self::PickAttachment { room_id, .. }
             | Self::SendAttachment { room_id, .. }

@@ -2,10 +2,11 @@ import { Palette } from "std-widgets.slint";
 import { Icon, IconDisplay, IconSet } from "@lucide";
 
 import { AttachmentKind, UserMessageKind } from "../../../../enums.slint";
-import { AttachmentView, DirectoryView } from "../../../../views.slint";
+import { AttachmentView, DirectoryView, SendAsView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { Composer, Overlays, Reactions, Shell } from "../../../../local.slint";
-import { ReplyDraft } from "../../../../types.slint";
+import { ReplyDraft, SavedProfileEntry } from "../../../../types.slint";
+import { ProfileWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Radius, Space, Stroke, Weight } from "../../../../theme.slint";
 import { ErrorBanner } from "../../../../components/banner.slint";
 import { CheckRow } from "../../../../components/check-row.slint";
@@ -16,6 +17,7 @@ import { EmotePopup } from "./emote-popup.slint";
 import { MentionPopup } from "./mention-popup.slint";
 import { PickerPanel } from "./picker-panel.slint";
 import { ReplyBar } from "./reply-bar.slint";
+import { SendAsMenu } from "./send-as-menu.slint";
 import { DurationChip } from "./messages/media-frame.slint";
 
 component FileChip inherits Rectangle {
@@ -96,12 +98,14 @@ component MediaPreview inherits Rectangle {
 export component AttachmentDialog inherits ModalHost {
     dim-opacity: AppStyle.dialog-scrim;
     label: root.heading();
-    defers: root.emoji-picker-open;
+    defers: root.emoji-picker-open || root.send-as-open;
     dismissed => {
         if mentions.shown && !root.dismissing-by-pointer {
             mentions.dismiss();
         } else if emotes.shown && !root.dismissing-by-pointer {
             emotes.dismiss();
+        } else if root.send-as-open {
+            root.close-send-as();
         } else if root.emoji-picker-open {
             root.close-picker();
         } else {
@@ -110,6 +114,7 @@ export component AttachmentDialog inherits ModalHost {
     }
     opened => {
         Shell.picker-open = false;
+        Shell.send-as-open = false;
         Reactions.close();
         field.focus-input();
     }
@@ -121,6 +126,19 @@ export component AttachmentDialog inherits ModalHost {
     property <ReplyDraft> reply: root.holds-reply ? root.held-reply : Composer.reply;
     property <bool> is-replying: root.reply.event-id != "";
     property <bool> emoji-picker-open: false;
+    property <bool> profiles-offered: SendAsView.room-id == DirectoryView.selected-room-id
+        && SendAsView.profiles.length > 0;
+    property <int> sending-index: Actions.sending-as(
+        DirectoryView.selected-room-id,
+        root.caption,
+        SendAsView.revision,
+    );
+    property <bool> sends-as-profile: root.profiles-offered && root.sending-index >= 0;
+    property <SavedProfileEntry> sending-entry: root.sends-as-profile
+        ? SendAsView.profiles[root.sending-index]
+        : { };
+    property <bool> send-as-open: false;
+    property <bool> send-as-by-keys;
 
     property <bool> shows-preview: (AttachmentView.kind == AttachmentKind.image
         || AttachmentView.kind == AttachmentKind.video)
@@ -175,6 +193,11 @@ export component AttachmentDialog inherits ModalHost {
 
     function close-picker() {
         root.emoji-picker-open = false;
+        field.focus-input();
+    }
+
+    function close-send-as() {
+        root.send-as-open = false;
         field.focus-input();
     }
 
@@ -248,8 +271,20 @@ export component AttachmentDialog inherits ModalHost {
             lead-destructive: true;
             emoji-label: @tr("Emoji and emotes");
             emoji-active: root.emoji-picker-open;
+            profile-shown: root.profiles-offered;
+            profile-enabled: !AttachmentView.sending;
+            profile-active: root.send-as-open;
+            profile-label: @tr("Choose who to send as");
+            profile-words: ProfileWords.sending-as(root.sending-entry.label);
+            profile-yourself: !root.sends-as-profile;
+            profile-entry: root.sending-entry;
             text-optional: true;
             busy: AttachmentView.sending;
+            profile-clicked(by-keys) => {
+                root.emoji-picker-open = false;
+                root.send-as-by-keys = by-keys;
+                root.send-as-open = !root.send-as-open;
+            }
             lead-clicked => {
                 root.cancel();
             }
@@ -313,6 +348,39 @@ export component AttachmentDialog inherits ModalHost {
         above-modal: true;
         complete(pack-id, shortcode) => {
             field.place-emote(pack-id, shortcode, true);
+        }
+    }
+
+    if root.send-as-open: ModalHost {
+        layer: Overlays.attachment;
+        dim: false;
+        label: @tr("Send as");
+        accessible-delegate-focus: send-as-menu.spoken-index;
+        dismissed => {
+            root.close-send-as();
+        }
+        opened => {
+            send-as-menu.open(root.send-as-by-keys);
+        }
+
+        send-as-menu := SendAsMenu {
+            x: root.field-x + field.row-inset;
+            y: root.field-y - self.height - Space.md;
+            room: root.picker-headroom;
+            manages: false;
+            above-modal: true;
+            yourself => {
+                Actions.send-as-yourself({ room-id: DirectoryView.selected-room-id });
+                root.close-send-as();
+            }
+            profile(id) => {
+                Actions.send-as-profile({ room-id: DirectoryView.selected-room-id, profile-id: id });
+                root.close-send-as();
+            }
+            use-default => {
+                Actions.send-as-default({ room-id: DirectoryView.selected-room-id });
+                root.close-send-as();
+            }
         }
     }
 
