@@ -1,11 +1,23 @@
 use std::ops::Range;
 
+use ruma::events::room::message::{
+    AudioMessageEventContent, EmoteMessageEventContent, FileMessageEventContent, FormattedBody,
+    ImageMessageEventContent, MessageFormat, MessageType, NoticeMessageEventContent,
+    TextMessageEventContent, VideoMessageEventContent,
+};
 use ruma::html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html};
 
 use super::markdown;
 use crate::domain::message::{Markup, MessageBody, RichText};
 
+pub const PROFILE_FIELD: &str = "m.per_message_profile";
+pub const UNSTABLE_PROFILE_FIELD: &str = "com.beeper.per_message_profile";
+pub const PROFILE_ID_FIELD: &str = "id";
+pub const PROFILE_NAME_FIELD: &str = "displayname";
+pub const HAS_FALLBACK_FIELD: &str = "has_fallback";
+
 const SEPARATOR: &str = ": ";
+const PARAGRAPH_OPEN: &str = "<p>";
 const TAG_OPEN: char = '<';
 const TAG_CLOSE: char = '>';
 const MARKED_OPEN: &str = "<strong";
@@ -72,6 +84,128 @@ pub fn without_fallback(body: MessageBody, name: &str) -> MessageBody {
         other @ (MessageBody::Poll(_)
         | MessageBody::Service(_)
         | MessageBody::UnableToDecrypt(_)) => other,
+    }
+}
+
+pub fn with_plain(body: &str, name: &str) -> String {
+    format!("{name}{SEPARATOR}{body}")
+}
+
+pub fn with_html(html: &str, name: &str) -> String {
+    let fallback = sent_fallback(name);
+    match html.strip_prefix(PARAGRAPH_OPEN) {
+        Some(paragraph) => format!("{PARAGRAPH_OPEN}{fallback}{paragraph}"),
+        None => format!("{fallback}{html}"),
+    }
+}
+
+pub fn msgtype_with(mut msgtype: MessageType, name: &str) -> MessageType {
+    match &mut msgtype {
+        MessageType::Text(TextMessageEventContent {
+            body, formatted, ..
+        })
+        | MessageType::Notice(NoticeMessageEventContent {
+            body, formatted, ..
+        })
+        | MessageType::Emote(EmoteMessageEventContent {
+            body, formatted, ..
+        }) => mark(body, formatted, name),
+        MessageType::Image(ImageMessageEventContent {
+            body,
+            filename,
+            formatted,
+            ..
+        })
+        | MessageType::Video(VideoMessageEventContent {
+            body,
+            filename,
+            formatted,
+            ..
+        })
+        | MessageType::Audio(AudioMessageEventContent {
+            body,
+            filename,
+            formatted,
+            ..
+        })
+        | MessageType::File(FileMessageEventContent {
+            body,
+            filename,
+            formatted,
+            ..
+        }) => {
+            filename.get_or_insert_with(|| body.clone());
+            mark(body, formatted, name);
+        }
+        _ => {}
+    }
+    msgtype
+}
+
+pub fn msgtype_without(mut msgtype: MessageType, name: &str) -> MessageType {
+    match &mut msgtype {
+        MessageType::Text(TextMessageEventContent {
+            body, formatted, ..
+        })
+        | MessageType::Notice(NoticeMessageEventContent {
+            body, formatted, ..
+        })
+        | MessageType::Emote(EmoteMessageEventContent {
+            body, formatted, ..
+        }) => unmark(body, formatted, name),
+        MessageType::Image(ImageMessageEventContent {
+            body,
+            filename,
+            formatted,
+            ..
+        })
+        | MessageType::Video(VideoMessageEventContent {
+            body,
+            filename,
+            formatted,
+            ..
+        })
+        | MessageType::Audio(AudioMessageEventContent {
+            body,
+            filename,
+            formatted,
+            ..
+        })
+        | MessageType::File(FileMessageEventContent {
+            body,
+            filename,
+            formatted,
+            ..
+        }) if has_caption(body, filename.as_deref()) => unmark(body, formatted, name),
+        _ => {}
+    }
+    msgtype
+}
+
+fn has_caption(body: &str, filename: Option<&str>) -> bool {
+    filename.is_some_and(|file| file != body)
+}
+
+fn mark(body: &mut String, formatted: &mut Option<FormattedBody>, name: &str) {
+    *body = with_plain(body, name);
+    if let Some(html) = formatted
+        .as_mut()
+        .filter(|html| html.format == MessageFormat::Html)
+    {
+        html.body = with_html(&html.body, name);
+    }
+}
+
+fn unmark(body: &mut String, formatted: &mut Option<FormattedBody>, name: &str) {
+    if let Some(unmarked) = without_plain(body, name) {
+        *body = unmarked;
+    }
+    if let Some(html) = formatted
+        .as_mut()
+        .filter(|html| html.format == MessageFormat::Html)
+        && let Some(unmarked) = without_html(&html.body, name)
+    {
+        html.body = unmarked;
     }
 }
 

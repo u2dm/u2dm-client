@@ -268,11 +268,17 @@ async fn composed(room: &Room, text: &str, emotes: &[Emote]) -> Composed {
 }
 
 async fn queue(room: &Room, content: AnyMessageLikeEventContent) -> Result<()> {
-    refuse_unpermitted(room, content.event_type()).await?;
+    let event_type = content.event_type();
+    queue_raw(room, &serde_json::to_value(&content)?, event_type).await
+}
+
+async fn queue_raw(room: &Room, content: &Value, event_type: MessageLikeEventType) -> Result<()> {
+    let wire_type = event_type.to_string();
+    refuse_unpermitted(room, event_type).await?;
     refuse_held(room).await?;
-    refuse_oversized(room, &content, &content.event_type().to_string()).await?;
+    refuse_oversized(room, content, &wire_type).await?;
     room.send_queue()
-        .send(content)
+        .send_raw(Raw::new(content)?.cast_unchecked(), wire_type)
         .await
         .map(|_handle| ())
         .map_err(AppError::other)

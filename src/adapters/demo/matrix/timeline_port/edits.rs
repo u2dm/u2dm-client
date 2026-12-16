@@ -12,6 +12,7 @@ use crate::domain::emote::Emote;
 use crate::domain::message::{
     CustomEmoji, EditTarget, MessageBody, MessageEdit, RichText, TimelineMessage,
 };
+use crate::domain::message_profile::MessageProfile;
 use crate::domain::room::RoomId;
 use crate::domain::timeline::{TimelinePatch, TimelineUpdate};
 
@@ -87,6 +88,21 @@ impl DemoAuthed {
         sent.body_emoji = revised.body_emoji.clone();
         sent.mentions_room = revised.mentions_room;
         sent.edited = revised.edited;
+    }
+
+    pub(super) fn edited_profile(
+        &self,
+        room_id: &RoomId,
+        target: &EditTarget,
+    ) -> Option<MessageProfile> {
+        self.with_active(room_id, |active| {
+            active
+                .messages
+                .iter()
+                .find(|message| edit_names(target, message))?
+                .profile
+                .clone()
+        })
     }
 
     pub(super) fn revise_own_text(

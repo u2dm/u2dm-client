@@ -419,6 +419,10 @@ impl TimelineMessage {
         self.profile.as_ref()?.name.as_deref()
     }
 
+    pub fn profile_fallback(&self) -> Option<&str> {
+        self.profile.as_ref()?.fallback_name()
+    }
+
     pub fn shown_avatar(&self) -> Option<AvatarImage> {
         match self.profile.as_ref().map(|profile| &profile.avatar) {
             None | Some(ProfileAvatar::Member) => {

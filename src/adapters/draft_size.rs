@@ -21,6 +21,9 @@ use serde_json::{Map, Value, json};
 
 use super::markdown::{self, RoomMentions};
 use super::poll_content;
+use super::profile_fallback::{
+    self, HAS_FALLBACK_FIELD, PROFILE_ID_FIELD, PROFILE_NAME_FIELD, UNSTABLE_PROFILE_FIELD,
+};
 use crate::domain::emote::Emote;
 use crate::domain::event_size::{
     AES_BLOCK_BYTES, AES_KEY_BYTES, AUTH_EVENTS_MAX, ED25519_SIGNATURE_BYTES, Encryption, EventIds,
@@ -36,6 +39,7 @@ pub const POLL_START_TYPE: &str = "org.matrix.msc3381.poll.start";
 pub const RELATION_FIELD: &str = "m.relates_to";
 
 const ENCRYPTED_TYPE: &str = "m.room.encrypted";
+const NEW_CONTENT_FIELD: &str = "m.new_content";
 const MEGOLM_ALGORITHM: &str = "m.megolm.v1.aes-sha2";
 const ATTACHMENT_KEY_TYPE: &str = "oct";
 const ATTACHMENT_KEY_OPERATIONS: [&str; 2] = ["encrypt", "decrypt"];
@@ -60,6 +64,24 @@ pub struct RoomFacts<'a> {
     pub room_mentions: RoomMentions,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct EditedProfile<'a> {
+    pub id: &'a str,
+    pub fallback: Option<&'a str>,
+}
+
+impl EditedProfile<'_> {
+    fn object(self) -> Value {
+        let mut object = Map::new();
+        object.insert(PROFILE_ID_FIELD.to_owned(), Value::from(self.id));
+        if let Some(name) = self.fallback {
+            object.insert(PROFILE_NAME_FIELD.to_owned(), Value::from(name));
+            object.insert(HAS_FALLBACK_FIELD.to_owned(), Value::Bool(true));
+        }
+        Value::Object(object)
+    }
+}
+
 pub fn json_len(value: &impl Serialize) -> usize {
     serde_json::to_vec(value).map_or(usize::MAX, |json| json.len())
 }
@@ -73,7 +95,7 @@ pub fn event_size(content: &Value, event_type: &str, facts: &RoomFacts<'_>) -> E
 
 pub fn message(text: &str, emotes: &[Emote], facts: &RoomFacts<'_>) -> EventSize {
     sized(
-        &RoomMessageEventContent::from(text_content(text, emotes, facts)),
+        &RoomMessageEventContent::from(text_content(text, emotes, None, facts)),
         MESSAGE_TYPE,
         facts,
     )
@@ -81,24 +103,53 @@ pub fn message(text: &str, emotes: &[Emote], facts: &RoomFacts<'_>) -> EventSize
 
 pub fn reply(text: &str, emotes: &[Emote], replied_to: &str, facts: &RoomFacts<'_>) -> EventSize {
     measured(
-        replying(text_content(text, emotes, facts), replied_to, facts),
+        replying(text_content(text, emotes, None, facts), replied_to, facts),
         MESSAGE_TYPE,
         facts,
     )
 }
 
-pub fn edit(edit: &MessageEdit, facts: &RoomFacts<'_>) -> EventSize {
-    match edit.kind {
-        EditKind::Message => measured(revised(edit, facts), MESSAGE_TYPE, facts),
-        EditKind::Caption => measured(recaptioned(edit, facts), MESSAGE_TYPE, facts),
-    }
+pub fn edit(
+    edit: &MessageEdit,
+    profile: Option<EditedProfile<'_>>,
+    facts: &RoomFacts<'_>,
+) -> EventSize {
+    let content = match edit.kind {
+        EditKind::Message => revised(edit, profile, facts),
+        EditKind::Caption => recaptioned(edit, profile, facts),
+    };
+    measured(
+        content.and_then(|content| carrying(content, profile)),
+        MESSAGE_TYPE,
+        facts,
+    )
 }
 
-fn recaptioned(edit: &MessageEdit, facts: &RoomFacts<'_>) -> Option<RoomMessageEventContent> {
+fn carrying(content: RoomMessageEventContent, profile: Option<EditedProfile<'_>>) -> Option<Value> {
+    let mut content = serde_json::to_value(content).ok()?;
+    if let Some(profile) = profile {
+        let shown = if content.get(NEW_CONTENT_FIELD).is_some() {
+            content.get_mut(NEW_CONTENT_FIELD)?
+        } else {
+            &mut content
+        };
+        shown
+            .as_object_mut()?
+            .insert(UNSTABLE_PROFILE_FIELD.to_owned(), profile.object());
+    }
+    Some(content)
+}
+
+fn recaptioned(
+    edit: &MessageEdit,
+    profile: Option<EditedProfile<'_>>,
+    facts: &RoomFacts<'_>,
+) -> Option<RoomMessageEventContent> {
     if edit.body.is_empty() {
         return None;
     }
-    let caption = text_content(&edit.body, &edit.emotes, facts);
+    let fallback = profile.and_then(|profile| profile.fallback);
+    let caption = text_content(&edit.body, &edit.emotes, fallback, facts);
     Some(match &edit.target {
         EditTarget::Sent(target) => caption.make_replacement(ReplacementMetadata::new(
             event_id_or_longest(target, facts.event_ids)?,
@@ -108,8 +159,13 @@ fn recaptioned(edit: &MessageEdit, facts: &RoomFacts<'_>) -> Option<RoomMessageE
     })
 }
 
-fn revised(edit: &MessageEdit, facts: &RoomFacts<'_>) -> Option<RoomMessageEventContent> {
-    let mut revised = text_content(&edit.body, &edit.emotes, facts);
+fn revised(
+    edit: &MessageEdit,
+    profile: Option<EditedProfile<'_>>,
+    facts: &RoomFacts<'_>,
+) -> Option<RoomMessageEventContent> {
+    let fallback = profile.and_then(|profile| profile.fallback);
+    let mut revised = text_content(&edit.body, &edit.emotes, fallback, facts);
     revised
         .mentions
         .get_or_insert_with(Mentions::new)
@@ -381,11 +437,16 @@ fn thumbnail_info() -> ThumbnailInfo {
 fn text_content(
     text: &str,
     emotes: &[Emote],
+    fallback: Option<&str>,
     facts: &RoomFacts<'_>,
 ) -> RoomMessageEventContentWithoutRelation {
     let composed = markdown::compose(text, facts.sender, facts.room_mentions, emotes);
-    RoomMessageEventContentWithoutRelation::new(MessageType::Text(composed.content()))
-        .add_mentions(composed.mentions)
+    let msgtype = MessageType::Text(composed.content());
+    let msgtype = match fallback {
+        Some(name) => profile_fallback::msgtype_with(msgtype, name),
+        None => msgtype,
+    };
+    RoomMessageEventContentWithoutRelation::new(msgtype).add_mentions(composed.mentions)
 }
 
 fn replying(

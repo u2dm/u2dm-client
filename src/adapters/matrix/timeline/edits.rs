@@ -17,17 +17,19 @@ use matrix_sdk::ruma::events::{
 use matrix_sdk::ruma::html::{HtmlSanitizerMode, RemoveReplyFallback};
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedUserId, UserId};
-use matrix_sdk::send_queue::{LocalEcho, LocalEchoContent, SendHandle};
+use matrix_sdk::send_queue::{LocalEcho, LocalEchoContent, RoomSendQueueStorageError, SendHandle};
 use matrix_sdk_ui::timeline::EventTimelineItem;
+use serde_json::Value;
 use tokio::time::timeout;
 
 use super::{
-    PRE_QUEUE_LOOKUP_WAIT, composed, local_transaction, queue, refuse_held, refuse_oversized,
+    PRE_QUEUE_LOOKUP_WAIT, composed, local_transaction, queue_raw, refuse_held, refuse_oversized,
     refuse_unpermitted,
 };
 use crate::adapters::body_emoji;
 use crate::adapters::draft_size::MESSAGE_TYPE;
 use crate::adapters::markdown::{self, Composed};
+use crate::adapters::matrix::message_profile::CarriedProfile;
 use crate::adapters::matrix::requests::in_time;
 use crate::domain::emote::Emote;
 use crate::domain::message::{EditKind, EditTarget, MessageEdit};
@@ -35,22 +37,29 @@ use crate::error::{AppError, Result};
 
 const SANITIZER_MODE: HtmlSanitizerMode = HtmlSanitizerMode::Compat;
 
+struct Version {
+    content: RoomMessageEventContentWithoutRelation,
+    profile: CarriedProfile,
+}
+
+struct Queued<'a> {
+    content: RoomMessageEventContent,
+    handle: &'a SendHandle,
+    profile: CarriedProfile,
+}
+
 pub(super) async fn edit(room: &Room, edit: &MessageEdit) -> Result<()> {
     match &edit.target {
         EditTarget::Sent(event_id) => {
             let target = OwnedEventId::try_from(event_id.as_str()).map_err(AppError::other)?;
             let content = replacement(room, &target, edit).await?;
-            queue(room, content).await
+            queue_raw(room, &content, MessageLikeEventType::RoomMessage).await
         }
         EditTarget::Queued(local_id) => edit_queued(room, local_id, edit).await,
     }
 }
 
-async fn replacement(
-    room: &Room,
-    target: &EventId,
-    edit: &MessageEdit,
-) -> Result<AnyMessageLikeEventContent> {
+async fn replacement(room: &Room, target: &EventId, edit: &MessageEdit) -> Result<Value> {
     let queued = queued_version(room, target).await;
     let (event, related) = match cached_with_replacements(room, target).await {
         Some(cached) => cached,
@@ -59,39 +68,44 @@ async fn replacement(
     let original = original_message(event.raw())
         .filter(|original| original.sender == room.own_user_id())
         .ok_or_else(|| AppError::Other(format!("{target} is not a message of yours")))?;
-    let shown = queued.unwrap_or_else(|| {
-        latest_version(&original, &own_replacements(&related, room.own_user_id()))
-    });
-    let emotes = with_target_emotes(&edit.emotes, version_html(&shown.msgtype));
+    let shown =
+        queued.unwrap_or_else(|| latest_version(&original, &event, &related, room.own_user_id()));
+    let emotes = with_target_emotes(&edit.emotes, version_html(&shown.content.msgtype));
     let composed = composed(room, &edit.body, &emotes).await;
-    let msgtype = revised(original.content.msgtype, &edit.body, &composed)
+    let unmarked = CarriedProfile::of_event(event.raw()).without_fallback(original.content.msgtype);
+    let msgtype = revised(unmarked, &edit.body, &composed)
         .ok_or_else(|| AppError::Other(format!("{target} has no plain text or caption to edit")))?;
     let mentions = resolved_mentions(
         room,
         replied_to(original.content.relates_to.as_ref()),
-        shown.mentions.as_ref(),
+        shown.content.mentions.as_ref(),
         &composed.mentions,
     )
     .await;
-    let mut revised = RoomMessageEventContentWithoutRelation::new(msgtype);
+    let mut revised =
+        RoomMessageEventContentWithoutRelation::new(shown.profile.with_fallback(msgtype));
     revised.mentions = Some(mentions);
-    Ok(revised
-        .make_replacement(ReplacementMetadata::new(target.to_owned(), shown.mentions))
-        .into())
+    let replacement = revised.make_replacement(ReplacementMetadata::new(
+        target.to_owned(),
+        shown.content.mentions,
+    ));
+    let mut content = serde_json::to_value(replacement)?;
+    shown.profile.carried_into(&mut content);
+    Ok(content)
 }
 
-async fn queued_version(
-    room: &Room,
-    target: &EventId,
-) -> Option<RoomMessageEventContentWithoutRelation> {
+async fn queued_version(room: &Room, target: &EventId) -> Option<Version> {
     let (echoes, _updates) = room.send_queue().subscribe().await.ok()?;
     echoes
         .iter()
         .rev()
         .filter_map(queued_message)
-        .find_map(|(content, _handle)| match content.relates_to {
+        .find_map(|queued| match queued.content.relates_to {
             Some(Relation::Replacement(replacement)) if replacement.event_id == target => {
-                Some(replacement.new_content)
+                Some(Version {
+                    content: replacement.new_content,
+                    profile: queued.profile,
+                })
             }
             _ => None,
         })
@@ -283,16 +297,6 @@ fn recaption(
     }
 }
 
-fn queued_caption(composed: &Composed) -> (Option<String>, Option<FormattedBody>) {
-    if composed.markdown.is_empty() {
-        return (None, None);
-    }
-    (
-        Some(composed.markdown.clone()),
-        composed.html.clone().map(FormattedBody::html),
-    )
-}
-
 fn original_message(raw: &Raw<AnySyncTimelineEvent>) -> Option<OriginalSyncRoomMessageEvent> {
     match raw.deserialize().ok()? {
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(
@@ -311,7 +315,7 @@ async fn edit_queued(room: &Room, local_id: &str, edit: &MessageEdit) -> Result<
         .subscribe()
         .await
         .map_err(AppError::other)?;
-    let (queued, handle) = echoes
+    let queued = echoes
         .iter()
         .filter(|echo| echo.transaction_id.as_str() == transaction)
         .find_map(queued_message)
@@ -320,31 +324,36 @@ async fn edit_queued(room: &Room, local_id: &str, edit: &MessageEdit) -> Result<
                 "{local_id} is no longer a message waiting in the send queue"
             ))
         })?;
-    let emotes = with_target_emotes(&edit.emotes, version_html(&queued.msgtype));
+    let emotes = with_target_emotes(&edit.emotes, version_html(&queued.content.msgtype));
     let composed = &composed(room, &edit.body, &emotes).await;
-    let msgtype = revised(queued.msgtype, &edit.body, composed).ok_or_else(|| {
+    let unmarked = queued.profile.without_fallback(queued.content.msgtype);
+    let msgtype = revised(unmarked, &edit.body, composed).ok_or_else(|| {
         AppError::Other(format!("{local_id} has no plain text or caption to edit"))
     })?;
     let mentions = resolved_mentions(
         room,
-        replied_to(queued.relates_to.as_ref()),
-        queued.mentions.as_ref(),
+        replied_to(queued.content.relates_to.as_ref()),
+        queued.content.mentions.as_ref(),
         &composed.mentions,
     )
     .await;
-    let mut revised = RoomMessageEventContentWithoutRelation::new(msgtype);
+    let mut revised =
+        RoomMessageEventContentWithoutRelation::new(queued.profile.with_fallback(msgtype));
     revised.mentions = Some(mentions);
-    let revised = revised.with_relation(queued.relates_to);
-    refuse_oversized(room, &revised, MESSAGE_TYPE).await?;
+    let revised = revised.with_relation(queued.content.relates_to);
+    let mut content = serde_json::to_value(&revised)?;
+    queued.profile.carried_into(&mut content);
+    refuse_oversized(room, &content, MESSAGE_TYPE).await?;
+    let content = Raw::new(&content)?.cast_unchecked();
     let replaced = if matches!(revised.msgtype, MessageType::Text(_)) {
-        handle.edit(revised.into()).await
-    } else {
-        let (caption, formatted) = queued_caption(composed);
-        handle
-            .edit_media_caption(caption, formatted, revised.mentions)
+        queued
+            .handle
+            .edit_raw(content, MESSAGE_TYPE.to_owned())
             .await
-    }
-    .map_err(AppError::other)?;
+            .map_err(AppError::other)?
+    } else {
+        replace_queued_media(queued.handle, content, revised).await?
+    };
     if replaced {
         Ok(())
     } else {
@@ -354,32 +363,58 @@ async fn edit_queued(room: &Room, local_id: &str, edit: &MessageEdit) -> Result<
     }
 }
 
-fn own_replacements(
-    related: &[TimelineEvent],
-    own_user: &UserId,
-) -> Vec<OriginalSyncRoomMessageEvent> {
-    related
-        .iter()
-        .filter_map(|event| original_message(event.raw()))
-        .filter(|event| {
-            event.sender == own_user
-                && matches!(event.content.relates_to, Some(Relation::Replacement(_)))
-        })
-        .collect()
+async fn replace_queued_media(
+    handle: &SendHandle,
+    content: Raw<AnyMessageLikeEventContent>,
+    revised: RoomMessageEventContent,
+) -> Result<bool> {
+    match handle.edit_raw(content, MESSAGE_TYPE.to_owned()).await {
+        Err(RoomSendQueueStorageError::OperationNotImplementedYet) => {
+            let (caption, formatted) = caption_of(&revised.msgtype).unwrap_or_default();
+            handle
+                .edit_media_caption(
+                    caption.map(str::to_owned),
+                    formatted.cloned(),
+                    revised.mentions,
+                )
+                .await
+                .map_err(AppError::other)
+        }
+        replaced => replaced.map_err(AppError::other),
+    }
 }
 
 fn latest_version(
     original: &OriginalSyncRoomMessageEvent,
-    replacements: &[OriginalSyncRoomMessageEvent],
-) -> RoomMessageEventContentWithoutRelation {
-    replacements
+    event: &TimelineEvent,
+    related: &[TimelineEvent],
+    own_user: &UserId,
+) -> Version {
+    related
         .iter()
-        .max_by_key(|replacement| replacement.origin_server_ts)
-        .and_then(|replacement| match &replacement.content.relates_to {
-            Some(Relation::Replacement(edit)) => Some(edit.new_content.clone()),
+        .filter_map(|edit| Some((own_replacement(edit, own_user)?, edit)))
+        .max_by_key(|(replacement, _)| replacement.origin_server_ts)
+        .and_then(|(replacement, edit)| match replacement.content.relates_to {
+            Some(Relation::Replacement(replaced)) => Some(Version {
+                content: replaced.new_content,
+                profile: CarriedProfile::of_event(edit.raw()),
+            }),
             _ => None,
         })
-        .unwrap_or_else(|| original.content.clone().into())
+        .unwrap_or_else(|| Version {
+            content: original.content.clone().into(),
+            profile: CarriedProfile::of_event(event.raw()),
+        })
+}
+
+fn own_replacement(
+    event: &TimelineEvent,
+    own_user: &UserId,
+) -> Option<OriginalSyncRoomMessageEvent> {
+    original_message(event.raw()).filter(|event| {
+        event.sender == own_user
+            && matches!(event.content.relates_to, Some(Relation::Replacement(_)))
+    })
 }
 
 fn version_html(msgtype: &MessageType) -> Option<&str> {
@@ -412,7 +447,7 @@ fn with_target_emotes(picked: &[Emote], target_html: Option<&str>) -> Vec<Emote>
     emotes
 }
 
-fn queued_message(echo: &LocalEcho) -> Option<(RoomMessageEventContent, &SendHandle)> {
+fn queued_message(echo: &LocalEcho) -> Option<Queued<'_>> {
     let LocalEchoContent::Event {
         serialized_event,
         send_handle,
@@ -425,20 +460,27 @@ fn queued_message(echo: &LocalEcho) -> Option<(RoomMessageEventContent, &SendHan
     else {
         return None;
     };
-    Some((content, send_handle))
+    let (raw, _event_type) = serialized_event.raw();
+    Some(Queued {
+        content,
+        handle: send_handle,
+        profile: CarriedProfile::of_content(raw),
+    })
 }
 
 pub(super) fn replaced_text(content: &Raw<AnyMessageLikeEventContent>) -> Option<MessageEdit> {
+    let profile = CarriedProfile::of_content(content);
     let content = content
         .deserialize_as_unchecked::<RoomMessageEventContent>()
         .ok()?;
     let Some(Relation::Replacement(replacement)) = content.relates_to else {
         return None;
     };
-    let emotes = version_html(&replacement.new_content.msgtype)
+    let msgtype = profile.without_fallback(replacement.new_content.msgtype);
+    let emotes = version_html(&msgtype)
         .map(|html| body_emoji::emotes_in(&markdown::sanitized(html)))
         .unwrap_or_default();
-    let (kind, body) = match &replacement.new_content.msgtype {
+    let (kind, body) = match &msgtype {
         MessageType::Text(text) => (
             EditKind::Message,
             composer_form(&text.body, text.formatted.as_ref()),

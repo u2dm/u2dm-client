@@ -885,9 +885,8 @@ impl SlintUiAdapter {
         actions(win).on_edit_message(move |req| {
             let row =
                 current_edited_row::<CompiledBackend>(&weak, &req.unique_id, req.timeline_token)
-                    .unwrap_or_else(|| EditedRow {
-                        event_id: req.event_id.to_string(),
-                        local_id: req.local_id.to_string(),
+                    .unwrap_or_else(|| {
+                        EditedRow::by_ids(req.event_id.to_string(), req.local_id.to_string())
                     });
             draft_verdict(&router::edit_message(
                 &tx,

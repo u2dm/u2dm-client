@@ -23,7 +23,7 @@ use super::{ActiveRoom, DemoAuthed, unavailable, unavailable_if, with_room_facts
 use crate::adapters::demo::{
     attachments, data, media, message_menu, powers, reactions, receipts, settings, source, timeline,
 };
-use crate::adapters::draft_size::{self, MediaDraft};
+use crate::adapters::draft_size::{self, EditedProfile, MediaDraft};
 use crate::domain::emote::Emote;
 use crate::domain::media::{ContentKey, OutgoingAttachment, ThumbnailOutcome};
 use crate::domain::message::{MessageEdit, SendState, TimelineMessage};
@@ -424,7 +424,12 @@ impl TimelinePort for DemoAuthed {
         powers::refuse_unless(powers::messages().send_messages, "editing messages")?;
         self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().edits_are_refused, "editing messages")?;
-        with_room_facts(room_id, |facts| draft_size::edit(edit, facts)).checked()?;
+        let profile = self.edited_profile(room_id, &edit.target);
+        let kept = profile.as_ref().map(|profile| EditedProfile {
+            id: &profile.id,
+            fallback: profile.fallback_name(),
+        });
+        with_room_facts(room_id, |facts| draft_size::edit(edit, kept, facts)).checked()?;
         let RevisedText {
             timeline_tx,
             row,

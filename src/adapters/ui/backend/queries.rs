@@ -8,7 +8,7 @@ use crate::adapters::ui::fields::MessageFields;
 use crate::adapters::ui::present::{MessageKind, room_log_text};
 use crate::adapters::ui::props::{IntProp, StringProp, UiProps};
 use crate::adapters::ui::reduce::is_latest_adoption;
-use crate::adapters::ui::router::EditedRow;
+use crate::adapters::ui::router::{EditedRow, RowProfile};
 use crate::adapters::ui::rows::row_index;
 use crate::adapters::ui::session::from_snapshot;
 use crate::domain::room::RoomId;
@@ -120,6 +120,10 @@ pub fn current_edited_row<B: UiBackend>(
         Some(EditedRow {
             event_id: entry.event_id().to_owned(),
             local_id: entry.local_id().to_owned(),
+            profile: RowProfile {
+                id: entry.profile_id().to_owned(),
+                fallback: entry.profile_fallback().to_owned(),
+            },
         })
     })
 }

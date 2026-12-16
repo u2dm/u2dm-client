@@ -1,5 +1,5 @@
 use super::Tx;
-use crate::adapters::draft_size;
+use crate::adapters::draft_size::{self, EditedProfile};
 use crate::adapters::ui::emote;
 use crate::adapters::ui::props::send_command;
 use crate::adapters::ui::schema::{define_ui_enum, draft_outcomes};
@@ -103,6 +103,32 @@ pub fn send_message(
 pub struct EditedRow {
     pub event_id: String,
     pub local_id: String,
+    pub profile: RowProfile,
+}
+
+impl EditedRow {
+    pub fn by_ids(event_id: String, local_id: String) -> Self {
+        Self {
+            event_id,
+            local_id,
+            profile: RowProfile::default(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct RowProfile {
+    pub id: String,
+    pub fallback: String,
+}
+
+impl RowProfile {
+    fn edited(&self) -> Option<EditedProfile<'_>> {
+        (!self.id.is_empty()).then(|| EditedProfile {
+            id: &self.id,
+            fallback: Some(self.fallback.as_str()).filter(|name| !name.is_empty()),
+        })
+    }
 }
 
 pub struct EditedText {
@@ -140,7 +166,7 @@ pub fn edit_message(tx: &Tx, room_id: String, row: EditedRow, text: EditedText) 
                 body,
                 original,
             };
-            let size = draft_size::edit(&edit, &context.facts());
+            let size = draft_size::edit(&edit, row.profile.edited(), &context.facts());
             sent_if_it_fits(size, || {
                 send_command(
                     tx,

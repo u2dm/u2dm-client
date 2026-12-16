@@ -218,10 +218,7 @@ impl SlintUiAdapter {
                 &field(req, "unique-id"),
                 number(req, "timeline-token"),
             )
-            .unwrap_or_else(|| EditedRow {
-                event_id: field(req, "event-id"),
-                local_id: field(req, "local-id"),
-            });
+            .unwrap_or_else(|| EditedRow::by_ids(field(req, "event-id"), field(req, "local-id")));
             draft_verdict_value(&router::edit_message(
                 &tx,
                 field(req, "room-id"),

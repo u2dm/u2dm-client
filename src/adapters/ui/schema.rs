@@ -2568,6 +2568,7 @@ macro_rules! message_fields {
         sender_id set_sender_id "sender-id" text;
         profile_name set_profile_name "profile-name" text;
         profile_id set_profile_id "profile-id" text;
+        profile_fallback set_profile_fallback "profile-fallback" text;
         pronouns set_pronouns "pronouns" list;
         body set_body "body" text;
         styled set_styled "styled" styled;
