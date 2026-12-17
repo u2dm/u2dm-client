@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 use super::deletions::stamp_deleted_reply;
 use super::sends::send_patch;
@@ -127,6 +128,7 @@ impl DemoAuthed {
         rows: RowFilter,
         scenario: timeline::Scenario,
         timeline_tx: &mpsc::Sender<TimelineUpdate>,
+        close: &CancellationToken,
     ) -> Result<Option<OpenedWindow>> {
         let Ok(reset_slot) = timeline_tx.reserve().await else {
             return Ok(None);
@@ -134,6 +136,10 @@ impl DemoAuthed {
         let Ok(mut active) = self.active.lock() else {
             return Err(unavailable("the demo timeline"));
         };
+        if close.is_cancelled() {
+            tracing::debug!(%room_id, "demo: a closed timeline opens no window");
+            return Ok(None);
+        }
         let all = shown_rows(self.room_history(room_id), rows);
         let window = opening_window(&all, focus, scenario)?;
         let newer = window.end;

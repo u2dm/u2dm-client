@@ -301,6 +301,7 @@ impl DemoAuthed {
         rows: RowFilter,
         timeline_tx: mpsc::Sender<TimelineUpdate>,
         mut cmd_rx: mpsc::UnboundedReceiver<TimelineCommand>,
+        close: &CancellationToken,
     ) -> Result<()> {
         let scenario = timeline::scenario();
         if focus == TimelineFocus::ReadPosition {
@@ -316,7 +317,7 @@ impl DemoAuthed {
             messages,
             reset_messages,
         }) = self
-            .open_window(room_id, &focus, rows, scenario, &timeline_tx)
+            .open_window(room_id, &focus, rows, scenario, &timeline_tx, close)
             .await?
         else {
             return Ok(());
@@ -386,7 +387,7 @@ impl TimelinePort for DemoAuthed {
         cmd_rx: mpsc::UnboundedReceiver<TimelineCommand>,
         close: CancellationToken,
     ) -> Result<()> {
-        let subscription = self.run_timeline(room_id, focus, rows, timeline_tx, cmd_rx);
+        let subscription = self.run_timeline(room_id, focus, rows, timeline_tx, cmd_rx, &close);
         close
             .run_until_cancelled(subscription)
             .await
