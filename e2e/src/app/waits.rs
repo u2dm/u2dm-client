@@ -16,6 +16,14 @@ const WAIT: Duration = Duration::from_secs(20);
 const LONGEST_POLL: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(50);
 const LOG: &str = "app.log";
+const HANDLED_COMMAND: &str = "handling command";
+
+fn names_command(fields: &Value, command: &str) -> bool {
+    fields
+        .get("command")
+        .and_then(Value::as_str)
+        .is_some_and(|handled| handled.starts_with(command))
+}
 
 impl App {
     pub fn until<T>(
@@ -237,6 +245,25 @@ impl App {
                 launch::log_message(line)
                     .unwrap_or_else(|| (*line).to_owned())
                     .contains(needle)
+            })
+            .count()
+    }
+
+    pub fn until_handled(&self, what: &str, command: &str) -> Result<(), Failure> {
+        self.until_logged_where(what, HANDLED_COMMAND, |fields| {
+            names_command(fields, command)
+        })
+        .map(drop)
+    }
+
+    pub fn handled_times(&self, command: &str) -> usize {
+        fs::read_to_string(self.dir.join(LOG))
+            .unwrap_or_default()
+            .lines()
+            .map(launch::log_fields)
+            .filter(|fields| {
+                fields.get("message").and_then(Value::as_str) == Some(HANDLED_COMMAND)
+                    && names_command(fields, command)
             })
             .count()
     }

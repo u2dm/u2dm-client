@@ -452,8 +452,8 @@ macro_rules! simple_callbacks {
         on_withdraw_verification "withdraw-verification" withdraw_verification user WithdrawVerification;
         on_acknowledge_identity_reset "acknowledge-identity-reset" acknowledge_identity_reset plain
             AcknowledgeIdentityReset;
-        on_paginate_backwards "paginate-backwards" paginate_backwards room_key PaginateBackwards;
-        on_paginate_forwards "paginate-forwards" paginate_forwards room_key PaginateForwards;
+        on_paginate_backwards "paginate-backwards" paginate_backwards adopted_key PaginateBackwards;
+        on_paginate_forwards "paginate-forwards" paginate_forwards adopted_key PaginateForwards;
         on_jump_to_latest "jump-to-latest" jump_to_latest room_key JumpToLatest;
         on_send_message "send-message" send_message
             verdict(room_id "room-id" text, body "body" text, reply_to "reply-to" text,

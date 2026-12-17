@@ -299,8 +299,8 @@ export global Actions {
     callback composer-changed(string, bool, int);
     callback keep-draft(ComposerDraft);
     callback take-draft(string) -> ComposerDraft;
-    callback paginate-backwards();
-    callback paginate-forwards();
+    callback paginate-backwards(int);
+    callback paginate-forwards(int);
     callback jump-to-latest();
     callback jump-to-event(string);
     callback open-next-mention();

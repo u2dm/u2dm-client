@@ -106,6 +106,18 @@ macro_rules! bind_interpreted_callbacks {
         let weak = $main.as_weak();
         bind_void($inst, $lit, move |_args| router::$fn(&tx, selected_room_key::<InterpretedBackend>(&weak)))
     }};
+    (@one $inst:expr, $main:expr, $tx:ident, $lit:literal, $fn:ident, adopted_key) => {{
+        let tx = $tx.clone();
+        let weak = $main.as_weak();
+        bind_void($inst, $lit, move |args| {
+            router::$fn(
+                &tx,
+                int_arg(args, 0).and_then(|seen_timeline_token| {
+                    adopted_room_key::<InterpretedBackend>(&weak, seen_timeline_token)
+                }),
+            );
+        })
+    }};
     (@one $inst:expr, $main:expr, $tx:ident, $lit:literal, $fn:ident,
         request($($field:ident $name:literal $field_kind:ident),*)) => {{
         let tx = $tx.clone();

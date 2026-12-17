@@ -277,6 +277,13 @@ macro_rules! bind_compiled_callbacks {
         let weak = $main.as_weak();
         $actions.$on(move || router::$fn(&tx, selected_room_key::<CompiledBackend>(&weak)));
     }};
+    (@one $actions:expr, $main:ident, $tx:ident, $on:ident $fn:ident adopted_key) => {{
+        let tx = $tx.clone();
+        let weak = $main.as_weak();
+        $actions.$on(move |seen_timeline_token| {
+            router::$fn(&tx, adopted_room_key::<CompiledBackend>(&weak, seen_timeline_token));
+        });
+    }};
     (@one $actions:expr, $main:ident, $tx:ident, $on:ident $fn:ident
         request($($field:ident $name:literal $field_kind:ident),*)) => {{
         let tx = $tx.clone();

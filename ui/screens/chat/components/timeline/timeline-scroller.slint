@@ -168,7 +168,7 @@ export component TimelineScroller inherits Rectangle {
         running: flickable.needs-older-rows;
         triggered => {
             if flickable.needs-older-rows {
-                Actions.paginate-backwards();
+                Actions.paginate-backwards(flickable.seen-timeline-token);
             }
         }
     }
@@ -230,7 +230,7 @@ export component TimelineScroller inherits Rectangle {
 
         function request-newer-page() {
             if !root.forwards-loading {
-                Actions.paginate-forwards();
+                Actions.paginate-forwards(self.seen-timeline-token);
             }
         }
 
@@ -343,9 +343,10 @@ export component TimelineScroller inherits Rectangle {
                 self.settling = false;
                 if self.scrollable && self.at-top && !self.was-at-top
                     && !root.backwards-loading {
-                    Actions.paginate-backwards();
+                    Actions.paginate-backwards(self.seen-timeline-token);
                 }
-                if self.scrollable && self.at-bottom && !self.was-at-bottom {
+                if self.scrollable && self.at-bottom && !self.was-at-bottom
+                    && !self.moved-by-layout() {
                     self.request-newer-page();
                 }
                 if self.scrollable {

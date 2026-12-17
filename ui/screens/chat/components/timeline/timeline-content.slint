@@ -258,7 +258,7 @@ export component TimelineContent inherits Rectangle {
                 if Interaction.unmodified(event) && (event.text == Key.UpArrow || event.text == Key.PageUp)
                     && root.cursor-row() <= 0 {
                     if RoomView.older-history-available && !RoomView.backwards-loading {
-                        Actions.paginate-backwards();
+                        Actions.paginate-backwards(scroller.seen-timeline-token);
                     }
                     return accept;
                 }

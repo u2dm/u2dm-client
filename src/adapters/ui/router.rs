@@ -116,6 +116,9 @@ macro_rules! gen_router_fns {
             }
         }
     };
+    (@one $fn:ident adopted_key $cmd:tt) => {
+        gen_router_fns!(@one $fn room_key $cmd);
+    };
     (@one $fn:ident manual $cmd:tt) => {};
     (@one $fn:ident manual_string $cmd:tt) => {};
     (@one $fn:ident request $cmd:tt) => {};
