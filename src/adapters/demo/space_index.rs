@@ -16,7 +16,7 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "slow",
             effect: "each page and each join waits ~1.5s, and an unjoined room's avatar exists only once its fetch batch lands",
-            note: "the loading, loading-more and joining states are only reachable with `slow`",
+            note: "the loading and loading-more states are only reachable with `slow`",
         },
         Flag {
             value: "fail",
@@ -31,6 +31,11 @@ pub const CATALOG: Scenarios = Scenarios {
         Flag {
             value: "join-fails",
             effect: "every join fails, so the failure toast is reachable",
+            note: "",
+        },
+        Flag {
+            value: "no-echo",
+            effect: "a joined room never lists, so its row stays on Joining until the index closes",
             note: "",
         },
     ],
@@ -51,6 +56,7 @@ pub struct Scenario {
     pub first_page_fails: bool,
     pub next_page_fails: bool,
     pub join_fails: bool,
+    pub echo_lost: bool,
 }
 
 pub fn scenario() -> Scenario {
@@ -64,6 +70,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "fail" => scenario.first_page_fails = true,
         "more-fails" => scenario.next_page_fails = true,
         "join-fails" => scenario.join_fails = true,
+        "no-echo" => scenario.echo_lost = true,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
     }
 }

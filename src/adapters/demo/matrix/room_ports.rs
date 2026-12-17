@@ -105,6 +105,9 @@ impl SpaceIndexPort for DemoAuthed {
         space_index::pause().await;
         unavailable_if(space_index::scenario().join_fails, "joining rooms")?;
         tracing::debug!(%room_id, ?via, "demo: joining a room from the space index");
+        if space_index::scenario().echo_lost {
+            return Ok(());
+        }
         self.remember_join(room_id);
         self.echo_join();
         Ok(())
