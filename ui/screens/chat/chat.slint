@@ -397,7 +397,7 @@ export component ChatScreen inherits FocusScope {
         running: false;
         triggered => {
             self.running = false;
-            if root.has-focus {
+            if root.has-focus && Overlays.top == 0 {
                 FocusHome.ask-anew(root.has-room ? FocusRegion.composer : FocusRegion.rooms);
             }
         }

@@ -54,7 +54,7 @@ component SidebarSearch inherits FocusScope {
     }
 
     changed focus-asks => {
-        if FocusHome.asked == FocusRegion.rooms && root.visible
+        if FocusHome.asked == FocusRegion.rooms && root.reachable
             && (FocusHome.asked-place == "search"
                 || (FocusHome.asked-place == "" && DirectoryView.selected-room-id == "")) {
             field.focus();
