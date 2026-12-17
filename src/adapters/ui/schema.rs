@@ -2254,6 +2254,7 @@ macro_rules! call_mics {
         On       On       "on";
         Off      Off      "off";
         Starting Starting "starting";
+        Stopping Stopping "stopping";
         Failed   Failed   "failed";
     } };
 }
@@ -2264,6 +2265,7 @@ macro_rules! call_cameras {
         Off      Off      "off";
         Starting Starting "starting";
         On       On       "on";
+        Stopping Stopping "stopping";
         Failed   Failed   "failed";
     } };
 }

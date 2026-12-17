@@ -19,7 +19,7 @@ use self::hands::HandRequest;
 use self::heard::Heard;
 use self::reactions::ReactionRequest;
 use super::devices::Devices;
-use super::media::MediaCommand;
+use super::media::{MediaCommand, Switch};
 use super::stage::Stage;
 use crate::commands::view::{CallFailure, HandNews, PeopleNews, ReactionNews};
 use crate::domain::call::devices::DeviceChoices;
@@ -68,6 +68,7 @@ enum OwnMicrophone {
     Off,
     Starting,
     On,
+    Stopping(u64),
     Failed,
 }
 
@@ -76,12 +77,13 @@ impl OwnMicrophone {
         matches!(self, Self::Starting | Self::On)
     }
 
-    const fn switched(self, on: bool, published: bool) -> Option<Self> {
-        match (self, on) {
-            (Self::Starting | Self::On, true) | (Self::Off, false) => None,
-            (_, true) if published => Some(Self::On),
-            (_, true) => Some(Self::Starting),
-            (_, false) => Some(Self::Off),
+    const fn switched(self, switch: Switch, published: bool) -> Option<Self> {
+        match (self, switch) {
+            (Self::Starting | Self::On, Switch::On)
+            | (Self::Off | Self::Stopping(_), Switch::Off { .. }) => None,
+            (_, Switch::On) if published => Some(Self::On),
+            (_, Switch::On) => Some(Self::Starting),
+            (_, Switch::Off { serial }) => Some(Self::Stopping(serial)),
         }
     }
 
@@ -92,6 +94,13 @@ impl OwnMicrophone {
             _ => self,
         }
     }
+
+    const fn stopped(self, serial: u64) -> Self {
+        match self {
+            Self::Stopping(stopping) if stopping == serial => Self::Off,
+            _ => self,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,7 +108,18 @@ enum OwnCamera {
     Off,
     Starting,
     On(FeedId),
+    Stopping(u64),
     Failed,
+}
+
+impl OwnCamera {
+    const fn sends(&self) -> bool {
+        matches!(self, Self::Starting | Self::On(_))
+    }
+
+    const fn is_off(&self) -> bool {
+        matches!(self, Self::Off | Self::Stopping(_))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,6 +221,7 @@ pub(super) struct Joined {
     microphone: OwnMicrophone,
     microphone_published: bool,
     camera: OwnCamera,
+    stops: u64,
     screen: OwnScreen,
     shares_missed: u8,
     changes_cancelled: u64,
@@ -278,6 +299,7 @@ impl Joined {
             },
             microphone_published: false,
             camera: OwnCamera::Off,
+            stops: 0,
             screen: OwnScreen::Off,
             shares_missed: 0,
             changes_cancelled: 0,
@@ -298,7 +320,8 @@ impl Joined {
             join_leave_sounds: joining.join_leave_sounds,
             people_news: None,
         };
-        joined.command(MediaCommand::Microphone(media.microphone));
+        let microphone = joined.switch_to(media.microphone);
+        joined.command(MediaCommand::Microphone(microphone));
         if media.camera {
             joined.set_camera(true);
         }
@@ -327,7 +350,7 @@ impl Joined {
     pub(super) fn media_sent(&self) -> MediaChoice {
         MediaChoice {
             microphone: self.microphone.sends(),
-            camera: matches!(self.camera, OwnCamera::Starting | OwnCamera::On(_)),
+            camera: self.camera.sends(),
         }
     }
 
@@ -387,6 +410,14 @@ impl Joined {
 
     pub(super) fn wake_at(&self, offset: Duration) -> Instant {
         self.started + offset
+    }
+
+    fn switch_to(&mut self, on: bool) -> Switch {
+        if on {
+            return Switch::On;
+        }
+        self.stops = self.stops.wrapping_add(1);
+        Switch::Off { serial: self.stops }
     }
 
     fn command(&self, command: MediaCommand) {

@@ -1,3 +1,4 @@
+mod capture;
 mod painted;
 mod session;
 
@@ -185,8 +186,8 @@ impl CallMediaPort for DemoCallMedia {
             events_tx,
             dialling: HashMap::new(),
             connected: HashMap::new(),
+            capture: Arc::default(),
             microphone_published: false,
-            microphone_on: false,
             microphone_samples: 0,
             camera_sends: None,
             connection_samples: 0,

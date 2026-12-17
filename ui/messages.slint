@@ -1685,6 +1685,9 @@ export global CallWords {
         if mic == CallMic.starting {
             return @tr("Your microphone is starting");
         }
+        if mic == CallMic.stopping {
+            return @tr("Your microphone is stopping");
+        }
         if mic == CallMic.failed {
             return @tr("Your microphone did not start");
         }
@@ -1707,6 +1710,9 @@ export global CallWords {
         }
         if camera == CallCamera.starting {
             return @tr("Your camera is starting");
+        }
+        if camera == CallCamera.stopping {
+            return @tr("Your camera is stopping");
         }
         if camera == CallCamera.failed {
             return @tr("Your camera did not start");

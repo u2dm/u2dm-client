@@ -12,7 +12,7 @@ use tokio::task::spawn_blocking;
 
 use super::devices::listed_cameras;
 use super::feeds::Feeds;
-use crate::adapters::video::camera::{CameraDevice, Capture, Planes};
+use crate::adapters::video::camera::{CameraDevice, Capture, CaptureGate, Planes};
 use crate::domain::call::devices::{DeviceChoice, DeviceKind};
 use crate::domain::call::media::MediaEvent;
 use crate::domain::call::video::{Camera, FeedId, PreviewFailure};
@@ -38,30 +38,33 @@ pub(super) struct OwnCamera {
     device: CameraDevice,
 }
 
+pub(super) struct OpenedCamera {
+    capture: Capture,
+    track: LocalVideoTrack,
+    source: NativeVideoSource,
+    started: Instant,
+    device: CameraDevice,
+}
+
 pub(super) fn own_feed() -> FeedId {
     FeedId::new(OWN_FEED)
 }
 
-pub(super) async fn start(
-    room: &Room,
+pub(super) async fn open(
     device: CameraDevice,
+    gate: CaptureGate,
     feeds: &Arc<Feeds>,
     events_tx: &mpsc::UnboundedSender<MediaEvent>,
-) -> Result<OwnCamera, String> {
+) -> Result<OpenedCamera, String> {
     tracing::info!(device = %device.path.display(), name = device.name, "starting the camera");
     let source = NativeVideoSource::new(CAPTURED, false);
     let started = Instant::now();
     let pump = frame_pump(source.clone(), Arc::clone(feeds), micros_since(started));
-    let capture = capture(&device, pump, events_tx).await?;
+    let capture = capture(&device, gate, pump, events_tx).await?;
     let track =
         LocalVideoTrack::create_video_track(TRACK_NAME, RtcVideoSource::Native(source.clone()));
-    room.local_participant()
-        .publish_track(LocalTrack::Video(track.clone()), publish_options())
-        .await
-        .map_err(|e| format!("the camera could not be published: {e}"))?;
-    tracing::info!("published the camera");
-    Ok(OwnCamera {
-        capture: Some(capture),
+    Ok(OpenedCamera {
+        capture,
         track,
         source,
         started,
@@ -69,8 +72,39 @@ pub(super) async fn start(
     })
 }
 
+impl OpenedCamera {
+    pub(super) fn track(&self) -> LocalVideoTrack {
+        self.track.clone()
+    }
+
+    pub(super) async fn publish(self, room: &Room) -> Result<OwnCamera, String> {
+        let published = room
+            .local_participant()
+            .publish_track(LocalTrack::Video(self.track.clone()), publish_options())
+            .await;
+        if let Err(e) = published {
+            release(self.capture).await;
+            return Err(format!("the camera could not be published: {e}"));
+        }
+        tracing::info!("published the camera");
+        Ok(OwnCamera {
+            capture: Some(self.capture),
+            track: self.track,
+            source: self.source,
+            started: self.started,
+            device: self.device,
+        })
+    }
+
+    pub(super) async fn release(self) {
+        release(self.capture).await;
+        tracing::info!("stopped the camera before it was published");
+    }
+}
+
 async fn capture(
     device: &CameraDevice,
+    gate: CaptureGate,
     pump: impl FnMut(&Planes<'_>) + Send + 'static,
     events_tx: &mpsc::UnboundedSender<MediaEvent>,
 ) -> Result<Capture, String> {
@@ -85,7 +119,7 @@ async fn capture(
         }
     };
     let device = device.clone();
-    spawn_blocking(move || Capture::start(&device, pump, lost))
+    spawn_blocking(move || Capture::start(&device, gate, pump, lost))
         .await
         .map_err(|e| format!("the camera did not start: {e}"))?
 }
@@ -99,17 +133,22 @@ impl OwnCamera {
         &self.device.key
     }
 
+    pub(super) async fn release(&mut self) {
+        if let Some(capture) = self.capture.take() {
+            release(capture).await;
+        }
+    }
+
     pub(super) async fn switch_to(
         &mut self,
         device: CameraDevice,
+        gate: CaptureGate,
         feeds: &Arc<Feeds>,
         events_tx: &mpsc::UnboundedSender<MediaEvent>,
     ) -> Result<(), String> {
         tracing::info!(device = %device.path.display(), name = device.name, "switching the camera");
-        if let Some(previous) = self.capture.take() {
-            release(previous).await;
-        }
-        let switched = capture(&device, self.pump(feeds), events_tx).await;
+        self.release().await;
+        let switched = capture(&device, gate.clone(), self.pump(feeds), events_tx).await;
         match switched {
             Ok(started) => {
                 self.capture = Some(started);
@@ -118,7 +157,7 @@ impl OwnCamera {
             }
             Err(why) => {
                 let previous = self.device.clone();
-                match capture(&previous, self.pump(feeds), events_tx).await {
+                match capture(&previous, gate, self.pump(feeds), events_tx).await {
                     Ok(restarted) => self.capture = Some(restarted),
                     Err(again) => {
                         tracing::warn!("the previous camera did not start again: {again}");
@@ -138,9 +177,7 @@ impl OwnCamera {
     }
 
     pub(super) async fn stop(mut self, room: Option<&Room>) {
-        if let Some(capture) = self.capture.take() {
-            release(capture).await;
-        }
+        self.release().await;
         if let Some(room) = room {
             self.unpublish(room).await;
         }
@@ -175,7 +212,8 @@ pub(super) async fn preview(
                 tracing::debug!("the camera preview had already closed");
             }
         };
-        Capture::start(&device, preview_pump(feeds), lost).map_err(PreviewFailure::NotStarted)
+        Capture::start(&device, CaptureGate::open(), preview_pump(feeds), lost)
+            .map_err(PreviewFailure::NotStarted)
     })
     .await
     .map_err(|e| PreviewFailure::NotStarted(format!("the camera did not start: {e}")))?;

@@ -90,6 +90,7 @@ impl Joined {
                 OwnMicrophone::Off => MicrophoneView::Off,
                 OwnMicrophone::Starting => MicrophoneView::Starting,
                 OwnMicrophone::On => MicrophoneView::On,
+                OwnMicrophone::Stopping(_) => MicrophoneView::Stopping,
                 OwnMicrophone::Failed => MicrophoneView::Failed,
             },
             microphone_level: match self.microphone_meter {
@@ -100,6 +101,7 @@ impl Joined {
                 OwnCamera::Off => CameraView::Off,
                 OwnCamera::Starting => CameraView::Starting,
                 OwnCamera::On(_) => CameraView::On,
+                OwnCamera::Stopping(_) => CameraView::Stopping,
                 OwnCamera::Failed => CameraView::Failed,
             },
             screen: match self.screen {
@@ -201,7 +203,9 @@ impl Joined {
         };
         let video = match &self.camera {
             OwnCamera::On(feed) => Some(feed.clone()),
-            OwnCamera::Off | OwnCamera::Starting | OwnCamera::Failed => None,
+            OwnCamera::Off | OwnCamera::Starting | OwnCamera::Stopping(_) | OwnCamera::Failed => {
+                None
+            }
         };
         CallTile {
             member: self.me.clone(),

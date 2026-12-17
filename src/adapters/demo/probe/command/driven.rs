@@ -57,6 +57,7 @@ pub enum Driven {
     },
     HandOff(Handoff),
     Invite(Cue),
+    Publication,
 }
 
 impl fmt::Display for Driven {
@@ -89,6 +90,7 @@ impl fmt::Display for Driven {
             Self::TrayClick { action, .. } => write!(f, "ClickTray({action:?})"),
             Self::Invite(Cue::Arrival(room_id)) => write!(f, "InviteArrived({room_id})"),
             Self::Invite(Cue::Withdrawal(room_id)) => write!(f, "InviteWithdrawn({room_id})"),
+            Self::Publication => f.write_str("ReleasePublication"),
         }
     }
 }
@@ -196,6 +198,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::AnnounceCallAgain => CallCommand::AnnounceCallAgain.into(),
         ProbeCommand::SetMicrophone { on } => CallCommand::SetMicrophone(on).into(),
         ProbeCommand::SetCamera { on } => CallCommand::SetCamera(on).into(),
+        ProbeCommand::ReleasePublication => return Ok(Driven::Publication),
         ProbeCommand::ShareScreen { on } => CallCommand::ShareScreen(on).into(),
         ProbeCommand::ChangeScreenShare => CallCommand::ChangeScreenShare.into(),
         ProbeCommand::UseCallDevice { kind, key } => CallCommand::UseCallDevice {

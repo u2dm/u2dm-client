@@ -93,6 +93,7 @@ pub enum ProbeCommand {
     SetCamera {
         on: bool,
     },
+    ReleasePublication,
     ShareScreen {
         on: bool,
     },

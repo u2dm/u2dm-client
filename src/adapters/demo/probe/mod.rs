@@ -25,7 +25,7 @@ use u2dm_probe::reply::{Accepted, FixtureCounts, Health, Refusal, SelectedRoom, 
 use self::command::Driven;
 use self::journal::{Journal, Selected};
 use self::output::ProbeOutput;
-use super::{catalog, data, handoff, invites, notifications, tray};
+use super::{calls, catalog, data, handoff, invites, notifications, tray};
 use crate::adapters::ui::dump;
 use crate::app::input::CommandSender;
 use crate::commands::view::AppViewState;
@@ -286,6 +286,10 @@ async fn run_command(State(server): State<Server>, Json(request): Json<ProbeComm
                     "no sync follows invite changes yet".to_owned(),
                 );
             }
+            Ok(())
+        }
+        Driven::Publication => {
+            calls::release_publication();
             Ok(())
         }
     };

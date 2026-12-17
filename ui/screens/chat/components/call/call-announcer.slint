@@ -126,7 +126,7 @@ export component CallAnnouncer {
     }
 
     changed mic => {
-        if !root.mic-keyed || root.mic == CallMic.starting {
+        if !root.mic-keyed || root.mic == CallMic.starting || root.mic == CallMic.stopping {
             return;
         }
         root.mic-keyed = false;
@@ -136,7 +136,7 @@ export component CallAnnouncer {
     }
 
     changed camera => {
-        if !root.camera-keyed || root.camera == CallCamera.starting {
+        if !root.camera-keyed || root.camera == CallCamera.starting || root.camera == CallCamera.stopping {
             return;
         }
         root.camera-keyed = false;

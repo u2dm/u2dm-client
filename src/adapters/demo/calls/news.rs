@@ -1,4 +1,6 @@
-use tokio::sync::mpsc;
+use std::sync::OnceLock;
+
+use tokio::sync::{Semaphore, mpsc};
 
 use super::call_book::{CallBook, Joiner, Watcher, sfu_id};
 use super::scripted::{end_screen_share_later, share_screen_later, toggle_camera_later};
@@ -159,4 +161,29 @@ pub async fn pause() {
     if scenario().slow {
         sleep(SLOW_ANSWER).await;
     }
+}
+
+pub async fn publication() {
+    pause().await;
+    if scenario().held_publish {
+        held_publication().await;
+    }
+}
+
+async fn held_publication() {
+    tracing::info!("demo: a publication waits for the probe to let it through");
+    match held_publications().acquire().await {
+        Ok(permit) => permit.forget(),
+        Err(e) => tracing::debug!("demo: the held publications closed: {e}"),
+    }
+    tracing::info!("demo: the probe let a publication through");
+}
+
+pub fn release_publication() {
+    held_publications().add_permits(1);
+}
+
+fn held_publications() -> &'static Semaphore {
+    static HELD: OnceLock<Semaphore> = OnceLock::new();
+    HELD.get_or_init(|| Semaphore::new(0))
 }

@@ -1,4 +1,5 @@
 use std::future::poll_fn;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use livekit::webrtc::stats::RtcStats;
@@ -12,12 +13,16 @@ use crate::domain::call::device_test::{amplitude_loudness, loudness_percent};
 use crate::domain::call::devices::{DeviceChoice, DeviceKind};
 use crate::domain::call::identity::MediaIdentity;
 use crate::domain::call::keys::{KeyIndex, MediaKey};
-use crate::domain::call::media::{MediaEvent, SfuState};
+use crate::domain::call::media::{MediaEvent, OwnMedia, SfuState};
 use crate::domain::call::sfu::{SfuGrant, SfuId};
-use crate::ports::call::{ConnectedSfu, MediaSession};
+use crate::ports::call::{CaptureSwitch, ConnectedSfu, MediaSession};
 
 #[async_trait]
 impl MediaSession for LiveKitSession {
+    fn capture(&self) -> Arc<dyn CaptureSwitch> {
+        Arc::clone(&self.capture) as Arc<dyn CaptureSwitch>
+    }
+
     fn dial(&mut self, grant: SfuGrant) {
         let sfu = grant.sfu.clone();
         if self.connections.contains_key(&sfu) || self.dialling.contains_key(&sfu) {
@@ -62,17 +67,22 @@ impl MediaSession for LiveKitSession {
     }
 
     async fn set_microphone(&mut self, on: bool) {
-        self.wants_microphone = on;
-        if self.microphone.is_some() {
-            self.switch_microphone(on).await;
-        } else if on {
+        if on != self.capture.wants(OwnMedia::Microphone) {
+            tracing::debug!(on, "a later microphone switch replaces this one");
+        } else if !on {
+            self.capture.stop_microphone();
+            tracing::debug!("switched the microphone off");
+        } else if self.microphone.is_some() {
+            self.switch_microphone_on().await;
+        } else {
             self.publish_microphone().await;
         }
     }
 
     async fn set_camera(&mut self, on: bool) {
-        self.wants_camera = on;
-        if on {
+        if on != self.capture.wants(OwnMedia::Camera) {
+            tracing::debug!(on, "a later camera switch replaces this one");
+        } else if on {
             self.failed.camera = None;
             self.start_camera().await;
         } else {
@@ -144,7 +154,11 @@ impl MediaSession for LiveKitSession {
     }
 
     async fn sample_microphone(&mut self) {
-        let Some(track) = self.microphone.as_ref().filter(|_| self.wants_microphone) else {
+        let Some(track) = self
+            .microphone
+            .as_ref()
+            .filter(|_| self.capture.wants(OwnMedia::Microphone))
+        else {
             return;
         };
         let stats = match track.get_stats().await {
@@ -191,11 +205,8 @@ impl MediaSession for LiveKitSession {
         for (_, abandoned) in &dialling {
             abandoned.handle.abort();
         }
-        if let Some(track) = self.microphone.take() {
-            track.mute();
-        }
-        if let Err(e) = self.audio.stop_recording() {
-            tracing::debug!("the microphone did not stop: {e}");
+        for media in OwnMedia::ALL {
+            self.capture.switch(media, false);
         }
         if let Some(screen) = self.screen.take() {
             screen.stop().await;
@@ -209,6 +220,9 @@ impl MediaSession for LiveKitSession {
         let connections: Vec<(SfuId, Connection)> = self.connections.drain().collect();
         for (sfu, connection) in connections {
             connection.close(&sfu).await;
+        }
+        if let Err(e) = self.audio.stop_recording() {
+            tracing::debug!("the microphone did not stop after the call closed: {e}");
         }
         self.feeds.clear();
     }

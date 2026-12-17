@@ -95,6 +95,7 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
             MicrophoneView::On => "on",
             MicrophoneView::Off => "off",
             MicrophoneView::Starting => "starting",
+            MicrophoneView::Stopping => "stopping",
             MicrophoneView::Failed => "failed",
         }
         .to_owned(),
@@ -103,6 +104,7 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
             CameraView::Off => "off",
             CameraView::Starting => "starting",
             CameraView::On => "on",
+            CameraView::Stopping => "stopping",
             CameraView::Failed => "failed",
         }
         .to_owned(),

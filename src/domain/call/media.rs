@@ -64,8 +64,6 @@ pub enum ConnectionQuality {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Microphone {
-    #[cfg_attr(not(any(feature = "calls", feature = "demo")), allow(dead_code))]
-    Off,
     On,
     #[cfg_attr(not(any(feature = "calls", feature = "demo")), allow(dead_code))]
     Failed(String),
@@ -74,10 +72,28 @@ pub enum Microphone {
 impl fmt::Display for Microphone {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Off => f.write_str("off"),
             Self::On => f.write_str("on"),
             Self::Failed(why) => write!(f, "failed: {why}"),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnMedia {
+    Microphone,
+    Camera,
+}
+
+impl OwnMedia {
+    pub const ALL: [Self; 2] = [Self::Microphone, Self::Camera];
+}
+
+impl fmt::Display for OwnMedia {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Microphone => "microphone",
+            Self::Camera => "camera",
+        })
     }
 }
 
@@ -131,6 +147,10 @@ pub enum MediaEvent {
         trouble: EncryptionTrouble,
     },
     Microphone(Microphone),
+    Stopped {
+        media: OwnMedia,
+        serial: u64,
+    },
     MicrophoneLevel(u8),
     Connections(Vec<ConnectionReading>),
     Camera(Camera),

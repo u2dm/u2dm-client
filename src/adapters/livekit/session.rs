@@ -1,3 +1,4 @@
+mod capture;
 mod media_session;
 
 use std::collections::HashMap;
@@ -8,12 +9,16 @@ use std::task::{Context, Poll};
 
 use livekit::e2ee::key_provider::KeyProvider;
 use livekit::options::TrackPublishOptions;
-use livekit::prelude::{LocalAudioTrack, LocalTrack, PlatformAudio, TrackSource};
+use livekit::prelude::{
+    LocalAudioTrack, LocalTrack, LocalTrackPublication, PlatformAudio, Room, RoomResult, TrackSid,
+    TrackSource,
+};
 use tokio::sync::mpsc;
 use tokio::task::spawn_blocking;
 use tokio_util::task::AbortOnDropHandle;
 
-use super::camera::{self, OwnCamera};
+use self::capture::OwnCapture;
+use super::camera::{self, OpenedCamera, OwnCamera};
 use super::connection::{Connection, Dialled, OwnIndex, Unheard, Wiring, use_own_index};
 use super::devices::{Listing, select_microphone, select_speaker};
 use super::e2ee;
@@ -25,7 +30,7 @@ use crate::domain::call::devices::{
 };
 use crate::domain::call::identity::MediaIdentity;
 use crate::domain::call::keys::{KeyIndex, MediaKey};
-use crate::domain::call::media::{MediaEvent, Microphone, SfuState};
+use crate::domain::call::media::{MediaEvent, Microphone, OwnMedia, SfuState};
 use crate::domain::call::sfu::{SfuId, SfuRole};
 use crate::domain::call::video::{Camera, ScreenShare};
 use crate::ports::call::ConnectedSfu;
@@ -53,10 +58,9 @@ pub(super) struct LiveKitSession {
     unheard: Unheard,
     dialling: HashMap<SfuId, Dialling>,
     connections: HashMap<SfuId, Connection>,
+    capture: Arc<OwnCapture>,
     microphone: Option<LocalAudioTrack>,
-    wants_microphone: bool,
     camera: Option<OwnCamera>,
-    wants_camera: bool,
     screen: Option<OwnScreen>,
     choices: DeviceChoices,
     failed: ByKind<Option<DeviceKey>>,
@@ -76,6 +80,7 @@ impl LiveKitSession {
         events_tx: mpsc::UnboundedSender<MediaEvent>,
     ) -> Self {
         Self {
+            capture: Arc::new(OwnCapture::new(audio.clone())),
             audio,
             encrypted,
             own_keys: Vec::new(),
@@ -85,9 +90,7 @@ impl LiveKitSession {
             dialling: HashMap::new(),
             connections: HashMap::new(),
             microphone: None,
-            wants_microphone: false,
             camera: None,
-            wants_camera: false,
             screen: None,
             choices,
             failed: ByKind::default(),
@@ -187,35 +190,65 @@ impl LiveKitSession {
         }
         self.read_devices().await;
         self.route(DeviceKind::Microphone).await;
-        let Some(connection) = self.publishing() else {
+        let Some(room) = self.room_to_publish(OwnMedia::Microphone) else {
             return;
         };
-        let room = Arc::clone(&connection.room);
         let track = LocalAudioTrack::create_audio_track(MICROPHONE_TRACK, self.audio.rtc_source());
-        let options = TrackPublishOptions {
-            source: TrackSource::Microphone,
-            dtx: true,
-            red: false,
-            ..TrackPublishOptions::default()
-        };
-        match room
+        let publishing = self.capture.starting(OwnMedia::Microphone);
+        let published = room
             .local_participant()
-            .publish_track(LocalTrack::Audio(track.clone()), options)
-            .await
-        {
-            Ok(_) => {
-                tracing::info!("published the microphone");
-                if let Some(index) = self.own_index.lock().ok().and_then(|index| *index) {
-                    use_own_index(&room, index);
-                }
-                self.microphone = Some(track);
-                self.emit(MediaEvent::Microphone(Microphone::On));
-            }
-            Err(e) => {
-                tracing::warn!("the microphone could not be published: {e}");
-                self.emit(MediaEvent::Microphone(Microphone::Failed(e.to_string())));
-            }
+            .publish_track(LocalTrack::Audio(track.clone()), microphone_options())
+            .await;
+        self.microphone_landed(&room, track, published).await;
+        drop(publishing);
+    }
+
+    fn room_to_publish(&self, media: OwnMedia) -> Option<Arc<Room>> {
+        if !self.capture.wants(media) {
+            tracing::debug!(%media, "switched off before it was published");
+            return None;
         }
+        self.publishing()
+            .map(|connection| Arc::clone(&connection.room))
+    }
+
+    async fn microphone_landed(
+        &mut self,
+        room: &Room,
+        track: LocalAudioTrack,
+        published: RoomResult<LocalTrackPublication>,
+    ) {
+        let wanted = self.capture.wants(OwnMedia::Microphone);
+        match published {
+            Ok(publication) if !wanted => {
+                take_back(room, &publication.sid()).await;
+                self.capture.stop_microphone();
+                tracing::info!(
+                    "the microphone was published after you muted it, so it was taken back"
+                );
+            }
+            Ok(_) => self.adopt_microphone(room, track),
+            Err(e) => self.microphone_not_published(wanted, e.to_string()),
+        }
+    }
+
+    fn microphone_not_published(&self, wanted: bool, why: String) {
+        if !wanted {
+            tracing::debug!("a microphone you muted could not be published: {why}");
+            return;
+        }
+        tracing::warn!("the microphone could not be published: {why}");
+        self.emit(MediaEvent::Microphone(Microphone::Failed(why)));
+    }
+
+    fn adopt_microphone(&mut self, room: &Room, track: LocalAudioTrack) {
+        tracing::info!("published the microphone");
+        if let Some(index) = self.own_index.lock().ok().and_then(|index| *index) {
+            use_own_index(room, index);
+        }
+        self.capture.microphone_published(track.clone());
+        self.microphone = Some(track);
+        self.emit(MediaEvent::Microphone(Microphone::On));
     }
 
     async fn start_camera(&mut self) {
@@ -223,35 +256,87 @@ impl LiveKitSession {
             return;
         }
         self.stop_camera().await;
-        let Some(room) = self
-            .publishing()
-            .map(|connection| Arc::clone(&connection.room))
-        else {
+        if self.publishing().is_none() {
+            return;
+        }
+        self.read_devices().await;
+        let Some((chosen, opened)) = self.open_camera().await else {
             return;
         };
-        self.read_devices().await;
+        let Some(room) = self.room_to_publish(OwnMedia::Camera) else {
+            opened.release().await;
+            return;
+        };
+        self.capture.camera_shown(Some(opened.track()));
+        let published = opened.publish(&room).await;
+        self.camera_landed(&room, &chosen, published).await;
+    }
+
+    async fn open_camera(&mut self) -> Option<(MediaDevice, OpenedCamera)> {
+        let Some(gate) = self.capture.camera_gate() else {
+            tracing::debug!("the camera was switched off before it started");
+            return None;
+        };
         let Some((chosen, device)) = self.camera_to_start() else {
             tracing::warn!("the camera did not start: no camera was found");
-            self.wants_camera = false;
             self.emit(MediaEvent::Camera(Camera::Failed(
                 "no camera was found".into(),
             )));
-            return;
+            return None;
         };
-        match camera::start(&room, device, &self.feeds, &self.events_tx).await {
-            Ok(own) => {
+        let opening = self.capture.starting(OwnMedia::Camera);
+        let opened = match camera::open(device, gate, &self.feeds, &self.events_tx).await {
+            Ok(opened) => opened,
+            Err(why) => {
+                drop(opening);
+                self.camera_not_started(&chosen, why);
+                return None;
+            }
+        };
+        if !self.capture.wants(OwnMedia::Camera) {
+            opened.release().await;
+            tracing::info!("the camera opened after you switched it off, so it was closed again");
+            return None;
+        }
+        drop(opening);
+        Some((chosen, opened))
+    }
+
+    async fn camera_landed(
+        &mut self,
+        room: &Room,
+        chosen: &MediaDevice,
+        published: Result<OwnCamera, String>,
+    ) {
+        match published {
+            Ok(own) if self.capture.wants(OwnMedia::Camera) => {
                 self.camera = Some(own);
                 self.emit(MediaEvent::Camera(Camera::On(camera::own_feed())));
             }
+            Ok(own) => {
+                tracing::info!(
+                    "the camera was published after you switched it off, so it was taken back"
+                );
+                self.capture.camera_shown(None);
+                own.stop(Some(room)).await;
+            }
             Err(why) => {
-                tracing::warn!("the camera did not start: {why}");
-                self.wants_camera = false;
-                if self.choices.camera.key() == Some(&chosen.key) {
-                    self.device_failed(DeviceKind::Camera, chosen.key, why.clone());
-                }
-                self.emit(MediaEvent::Camera(Camera::Failed(why)));
+                self.capture.camera_shown(None);
+                self.camera_not_started(chosen, why);
             }
         }
+    }
+
+    fn camera_not_started(&mut self, chosen: &MediaDevice, why: String) {
+        if !self.capture.wants(OwnMedia::Camera) {
+            tracing::debug!("a camera you switched off did not start: {why}");
+            return;
+        }
+        tracing::warn!("the camera did not start: {why}");
+        if self.choices.camera.key() == Some(&chosen.key) {
+            self.device_failed(DeviceKind::Camera, chosen.key.clone(), why.clone());
+        }
+        self.emit(MediaEvent::Camera(Camera::Failed(why)));
     }
 
     fn camera_to_start(&self) -> Option<(MediaDevice, CameraDevice)> {
@@ -278,13 +363,25 @@ impl LiveKitSession {
         let Some(device) = self.listing.camera(&chosen) else {
             return;
         };
+        let Some(gate) = self.capture.camera_gate() else {
+            return;
+        };
         let Some(own) = self.camera.as_mut().filter(|own| own.is_capturing()) else {
             return;
         };
         if own.device_key() == device.key {
             return;
         }
-        let switched = own.switch_to(device, &self.feeds, &self.events_tx).await;
+        let switching = self.capture.starting(OwnMedia::Camera);
+        let switched = own
+            .switch_to(device, gate, &self.feeds, &self.events_tx)
+            .await;
+        if !self.capture.wants(OwnMedia::Camera) {
+            own.release().await;
+            tracing::info!("the camera switched after you switched it off, so it was closed again");
+            return;
+        }
+        drop(switching);
         let capturing = own.is_capturing();
         let Err(why) = switched else {
             tracing::info!(device = chosen.name, "the camera uses the one you chose");
@@ -353,15 +450,16 @@ impl LiveKitSession {
             if *self.routed.of(kind) == Some(index) {
                 return;
             }
-            let live = kind == DeviceKind::Microphone && self.microphone_live();
             let audio = self.audio.clone();
             let selected = spawn_blocking(move || match kind {
-                DeviceKind::Microphone => select_microphone(&audio, index, live),
+                DeviceKind::Microphone => select_microphone(&audio, index),
                 DeviceKind::Speaker => select_speaker(&audio, index),
                 DeviceKind::Camera => Ok(()),
             })
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
+            let live = kind == DeviceKind::Microphone && self.microphone_live();
+            let selected = selected.and_then(|()| self.record_again(live));
             *self.routed.of_mut(kind) = Some(index);
             let name = chosen.as_ref().map(|device| device.name.as_str());
             let Err(why) = selected else {
@@ -381,11 +479,18 @@ impl LiveKitSession {
     }
 
     fn microphone_live(&self) -> bool {
-        self.wants_microphone && self.microphone.is_some()
+        self.capture.wants(OwnMedia::Microphone) && self.microphone.is_some()
+    }
+
+    fn record_again(&self, live: bool) -> Result<(), String> {
+        if !live {
+            return Ok(());
+        }
+        self.audio.start_recording().map_err(|e| e.to_string())
     }
 
     async fn close_muted_microphone(&self) {
-        if self.wants_microphone || self.microphone.is_none() {
+        if self.capture.wants(OwnMedia::Microphone) || self.microphone.is_none() {
             return;
         }
         let audio = self.audio.clone();
@@ -399,9 +504,11 @@ impl LiveKitSession {
         match closed {
             Ok(Ok(true)) => {
                 tracing::info!("closed the muted microphone, which had started recording again");
+                self.capture.recording_stopped();
             }
+            Ok(Ok(false)) => self.capture.recording_stopped(),
             Ok(Err(e)) => tracing::debug!("the muted microphone did not close: {e}"),
-            Ok(Ok(false)) | Err(_) => {}
+            Err(_) => {}
         }
     }
 
@@ -411,6 +518,7 @@ impl LiveKitSession {
     }
 
     async fn stop_camera(&mut self) {
+        self.capture.camera_shown(None);
         if let Some(own) = self.camera.take() {
             let room = self
                 .publishing()
@@ -446,34 +554,42 @@ impl LiveKitSession {
         }
     }
 
-    async fn switch_microphone(&mut self, on: bool) {
-        if on {
-            self.read_devices().await;
-            self.route(DeviceKind::Microphone).await;
-        }
+    async fn switch_microphone_on(&mut self) {
+        self.read_devices().await;
+        self.route(DeviceKind::Microphone).await;
         let Some(track) = &self.microphone else {
             return;
         };
-        let switched = if on {
-            self.audio.start_recording().map(|()| track.unmute())
-        } else {
-            track.mute();
-            self.audio.stop_recording()
-        };
-        match switched {
+        if !self.capture.wants(OwnMedia::Microphone) {
+            tracing::debug!("the microphone was muted again before it was switched on");
+            return;
+        }
+        match self.audio.start_recording() {
             Ok(()) => {
-                tracing::debug!(on, "switched the microphone");
-                self.emit(MediaEvent::Microphone(if on {
-                    Microphone::On
-                } else {
-                    Microphone::Off
-                }));
+                track.unmute();
+                tracing::debug!("switched the microphone on");
+                self.emit(MediaEvent::Microphone(Microphone::On));
             }
             Err(e) => {
-                tracing::warn!(on, "the microphone did not switch: {e}");
+                tracing::warn!("the microphone did not switch on: {e}");
                 self.emit(MediaEvent::Microphone(Microphone::Failed(e.to_string())));
             }
         }
+    }
+}
+
+fn microphone_options() -> TrackPublishOptions {
+    TrackPublishOptions {
+        source: TrackSource::Microphone,
+        dtx: true,
+        red: false,
+        ..TrackPublishOptions::default()
+    }
+}
+
+async fn take_back(room: &Room, sid: &TrackSid) {
+    if let Err(e) = room.local_participant().unpublish_track(sid).await {
+        tracing::debug!("a track published too late did not unpublish: {e}");
     }
 }
 

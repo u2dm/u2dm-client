@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{Joined, OwnCamera, OwnScreen, Pick};
-use crate::app::calls::media::MediaCommand;
+use crate::app::calls::media::{MediaCommand, Switch};
 use crate::commands::view::{TileKey, TileKind};
 use crate::domain::call::devices::{DeviceChoice, DeviceKey, DeviceKind, DeviceLists};
 use crate::domain::call::identity::{MediaIdentity, member_spellings};
@@ -11,33 +11,29 @@ use crate::domain::call::{CallIntent, MemberKey};
 
 impl Joined {
     pub(in crate::app::calls) fn set_microphone(&mut self, on: bool) {
-        let Some(switched) = self.microphone.switched(on, self.microphone_published) else {
+        let switch = self.switch_to(on);
+        let Some(switched) = self.microphone.switched(switch, self.microphone_published) else {
             return;
         };
         tracing::info!(call = self.call, on, "switching the microphone");
         self.microphone = switched;
-        self.command(MediaCommand::Microphone(on));
+        self.command(MediaCommand::Microphone(switch));
     }
 
     pub(in crate::app::calls) fn set_camera(&mut self, on: bool) {
-        let wanted = if on {
-            OwnCamera::Starting
-        } else {
-            OwnCamera::Off
-        };
-        if matches!(
-            (&self.camera, &wanted),
-            (OwnCamera::Off, OwnCamera::Off)
-                | (OwnCamera::Starting | OwnCamera::On(_), OwnCamera::Starting)
-        ) {
+        if (on && self.camera.sends()) || (!on && self.camera.is_off()) {
             return;
         }
         tracing::info!(call = self.call, on, "switching the camera");
         if on {
             self.devices.retry(DeviceKind::Camera);
         }
-        self.camera = wanted;
-        self.command(MediaCommand::Camera(on));
+        let switch = self.switch_to(on);
+        self.camera = match switch {
+            Switch::On => OwnCamera::Starting,
+            Switch::Off { serial } => OwnCamera::Stopping(serial),
+        };
+        self.command(MediaCommand::Camera(switch));
         self.tell_intent();
     }
 

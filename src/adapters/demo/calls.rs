@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 pub(super) use self::call_book::{book, own_device, own_transport, shaped};
-pub(super) use self::news::{is_portrait, pause};
+pub(super) use self::news::{is_portrait, pause, publication, release_publication};
 pub(super) use self::scripted::{Step, answer_in, partner_of, script};
 pub(super) use self::trouble::{
     Trouble, announcement_fails, cuts_off, fails_to_encrypt, loses_camera,
@@ -82,8 +82,13 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "slow",
-            effect: "declining, joining and token requests take ~1.5s",
+            effect: "declining, joining, token requests, connecting and publishing your microphone and camera take ~1.5s",
             note: "",
+        },
+        Flag {
+            value: "held-publish",
+            effect: "publishing your microphone or camera waits until the probe's release_publication lets it through, one each",
+            note: "a release sent before a publication waits is kept for the next one",
         },
         Flag {
             value: "no-sfu",
@@ -434,6 +439,7 @@ pub struct Scenario {
     no_permission: bool,
     pub decline_fails: bool,
     pub slow: bool,
+    pub held_publish: bool,
     pub no_sfu: bool,
     pub delayed_unsupported: bool,
     pub grant_fails: bool,
@@ -507,6 +513,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "no-permission" => scenario.no_permission = true,
         "decline-fails" => scenario.decline_fails = true,
         "slow" => scenario.slow = true,
+        "held-publish" => scenario.held_publish = true,
         "no-sfu" => scenario.no_sfu = true,
         "delayed-unsupported" => scenario.delayed_unsupported = true,
         "grant-fails" => scenario.grant_fails = true,

@@ -3,6 +3,7 @@ use std::f64::consts::TAU;
 use std::future::{Future, poll_fn};
 use std::pin::Pin;
 use std::result;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use tokio::time::Instant;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 
+use super::capture::DemoCapture;
 use super::painted::{PORTRAIT_SOURCE, SENT_SCREEN_SOURCE, SOURCE};
 use crate::adapters::demo::call_devices::DemoDevices;
 use crate::adapters::demo::calls::{
@@ -25,12 +27,14 @@ use crate::domain::call::device_test::loudness_percent;
 use crate::domain::call::devices::{DeviceChoice, DeviceKind};
 use crate::domain::call::identity::{MediaIdentity, spellings};
 use crate::domain::call::keys::{KeyIndex, MediaKey};
-use crate::domain::call::media::{Decryption, EncryptionTrouble, MediaEvent, Microphone, SfuState};
+use crate::domain::call::media::{
+    Decryption, EncryptionTrouble, MediaEvent, Microphone, OwnMedia, SfuState,
+};
 use crate::domain::call::sfu::{SfuGrant, SfuId, SfuRole};
 use crate::domain::call::stats::{ConnectionReading, ReceivedVideo, SentVideo};
 use crate::domain::call::video::{Camera, FeedId, FrameSize, ScreenShare, VideoKind};
 use crate::domain::room::RoomId;
-use crate::ports::call::{ConnectedSfu, MediaSession};
+use crate::ports::call::{CaptureSwitch, ConnectedSfu, MediaSession};
 
 pub(super) const DEMO_LEVEL_EVERY: Duration = Duration::from_millis(100);
 
@@ -54,8 +58,8 @@ pub(super) struct DemoMediaSession {
     pub(super) events_tx: mpsc::UnboundedSender<MediaEvent>,
     pub(super) dialling: HashMap<SfuId, DemoDial>,
     pub(super) connected: HashMap<SfuId, SfuRole>,
+    pub(super) capture: Arc<DemoCapture>,
     pub(super) microphone_published: bool,
-    pub(super) microphone_on: bool,
     pub(super) microphone_samples: u32,
     pub(super) camera_sends: Option<FrameSize>,
     pub(super) connection_samples: u64,
@@ -75,7 +79,10 @@ impl DemoMediaSession {
     }
 
     fn sent_videos(&self) -> Vec<SentVideo> {
-        let camera = self.camera_sends.map(|size| SentVideo {
+        let sends = self
+            .camera_sends
+            .filter(|_| self.capture.wants(OwnMedia::Camera));
+        let camera = sends.map(|size| SentVideo {
             kind: VideoKind::Camera,
             size,
         });
@@ -91,6 +98,21 @@ impl DemoMediaSession {
         let device = calls::own_device();
         let [legacy, _, _] = spellings(user, device, &format!("{user}:{device}"));
         legacy
+    }
+
+    async fn publish_microphone(&mut self) {
+        let publishing = self.capture.starting(OwnMedia::Microphone);
+        calls::publication().await;
+        if !self.capture.wants(OwnMedia::Microphone) {
+            tracing::info!(
+                "demo: the microphone was published after you muted it, so it is taken back"
+            );
+            return;
+        }
+        drop(publishing);
+        self.microphone_published = true;
+        tracing::info!("demo: published the microphone");
+        self.emit(MediaEvent::Microphone(Microphone::On));
     }
 
     fn start_screen_share(&mut self) {
@@ -339,6 +361,10 @@ impl DemoMediaSession {
 
 #[async_trait]
 impl MediaSession for DemoMediaSession {
+    fn capture(&self) -> Arc<dyn CaptureSwitch> {
+        Arc::clone(&self.capture) as Arc<dyn CaptureSwitch>
+    }
+
     fn dial(&mut self, grant: SfuGrant) {
         let sfu = grant.sfu.clone();
         if self.connected.contains_key(&sfu) || self.dialling.contains_key(&sfu) {
@@ -382,31 +408,32 @@ impl MediaSession for DemoMediaSession {
     }
 
     async fn set_microphone(&mut self, on: bool) {
-        self.microphone_on = on;
-        if self.microphone_published {
+        if on != self.capture.wants(OwnMedia::Microphone) {
+            tracing::info!(on, "demo: a later microphone switch replaces this one");
+        } else if self.microphone_published {
             tracing::info!(on, "demo: the microphone switches");
-            self.emit(MediaEvent::Microphone(if on {
-                Microphone::On
-            } else {
-                Microphone::Off
-            }));
+            if on {
+                self.emit(MediaEvent::Microphone(Microphone::On));
+            }
         } else if on && self.publishes() && calls::scenario().microphone_fails {
             tracing::info!("demo: the microphone is busy");
             self.emit(MediaEvent::Microphone(Microphone::Failed(
                 "demo: the microphone is busy".into(),
             )));
         } else if on && self.publishes() {
-            self.microphone_published = true;
-            tracing::info!("demo: published the microphone");
-            self.emit(MediaEvent::Microphone(Microphone::On));
+            self.publish_microphone().await;
         } else if on {
             tracing::info!("demo: the microphone waits for the call to connect");
         }
     }
 
     async fn set_camera(&mut self, on: bool) {
-        calls::pause().await;
+        if on != self.capture.wants(OwnMedia::Camera) {
+            tracing::info!(on, "demo: a later camera switch replaces this one");
+            return;
+        }
         if !on {
+            calls::pause().await;
             tracing::info!(camera = "off", "demo: the camera switches");
             self.devices.stop_camera();
             self.camera_sends = None;
@@ -427,8 +454,18 @@ impl MediaSession for DemoMediaSession {
                 Camera::On(FeedId::new(calls::OWN_CAMERA_FEED))
             }
         };
-        tracing::info!(%camera, "demo: the camera switches");
         let started = matches!(camera, Camera::On(_));
+        if started {
+            calls::publication().await;
+        }
+        if started && !self.capture.wants(OwnMedia::Camera) {
+            tracing::info!(
+                "demo: the camera was published after you switched it off, so it is taken back"
+            );
+            self.devices.stop_camera();
+            return;
+        }
+        tracing::info!(%camera, "demo: the camera switches");
         self.camera_sends = started.then_some(SOURCE);
         self.emit(MediaEvent::Camera(camera));
         if started && calls::loses_camera() {
@@ -486,7 +523,7 @@ impl MediaSession for DemoMediaSession {
 
     #[allow(clippy::cast_possible_truncation)]
     async fn sample_microphone(&mut self) {
-        if !self.microphone_published || !self.microphone_on {
+        if !self.microphone_published || !self.capture.wants(OwnMedia::Microphone) {
             return;
         }
         let step = f64::from(self.microphone_samples);

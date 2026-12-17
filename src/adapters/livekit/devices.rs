@@ -132,21 +132,8 @@ fn default_name(listed: &str) -> Option<String> {
     (!name.is_empty() && name != UNNAMED_DEFAULT).then(|| name.to_owned())
 }
 
-pub(super) fn select_microphone(
-    audio: &PlatformAudio,
-    index: u16,
-    live: bool,
-) -> Result<(), String> {
+pub(super) fn select_microphone(audio: &PlatformAudio, index: u16) -> Result<(), String> {
     let device = RecordingDeviceId::from_index(usize::from(index));
-    if live {
-        audio
-            .switch_recording_device(&device)
-            .map_err(|e| e.to_string())?;
-        if audio.is_recording_initialized() {
-            return Ok(());
-        }
-        return audio.start_recording().map_err(|e| e.to_string());
-    }
     if audio.is_recording_initialized() {
         audio.stop_recording().map_err(|e| e.to_string())?;
     }

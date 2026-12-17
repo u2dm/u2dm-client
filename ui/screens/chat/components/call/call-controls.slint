@@ -10,9 +10,9 @@ import { Actions } from "../../../../actions.slint";
 import { CallMenuOpener, CallPanel, TipScope } from "../../../../local.slint";
 import { CallView } from "../../../../views.slint";
 import { Shortcuts } from "../../../../shortcuts.slint";
-import { AppStyle, IconSize, Metrics, Space } from "../../../../theme.slint";
+import { AppStyle, IconSize, Metrics, Motion, Space } from "../../../../theme.slint";
 
-export enum CallToggleState { off, on, pending, failed, unavailable }
+export enum CallToggleState { off, on, pending, stopping, failed, unavailable }
 
 export enum CallKey { none, microphone, camera, chat }
 
@@ -98,6 +98,8 @@ export component CallToggle inherits ShadedClickArea {
     in property <bool> tip-below;
 
     property <bool> checked: root.state == CallToggleState.on || root.state == CallToggleState.pending;
+    property <bool> stop-settled;
+    property <bool> dotted: root.state == CallToggleState.pending || root.stop-settled;
     property <bool> failed: root.state == CallToggleState.failed;
     property <bool> unavailable: root.state == CallToggleState.unavailable;
     property <string> binding: CallKeys.binding(root.key);
@@ -117,7 +119,19 @@ export component CallToggle inherits ShadedClickArea {
     accessible-checked: root.checked;
     accessible-description: root.binding == "" ? root.state-text : @tr("{}. Shortcut: {}", root.state-text, root.binding);
 
-    if root.state == CallToggleState.pending: HorizontalLayout {
+    changed state => {
+        root.stop-settled = false;
+    }
+
+    Timer {
+        interval: Motion.stop-settle;
+        running: root.state == CallToggleState.stopping && !root.stop-settled;
+        triggered => {
+            root.stop-settled = true;
+        }
+    }
+
+    if root.dotted: HorizontalLayout {
         alignment: center;
 
         DotPulse {
@@ -126,7 +140,7 @@ export component CallToggle inherits ShadedClickArea {
         }
     }
 
-    if root.state != CallToggleState.pending: IconDisplay {
+    if !root.dotted: IconDisplay {
         icon: root.unavailable ? root.unavailable-icon : root.checked ? root.on-icon : root.off-icon;
         size: IconSize.lg;
         stroke: root.tint;
@@ -155,6 +169,7 @@ export component CallToggle inherits ShadedClickArea {
 export component CallMicButton inherits CallToggle {
     state: CallView.mic == CallMic.failed ? CallToggleState.failed
         : CallView.mic == CallMic.starting ? CallToggleState.pending
+        : CallView.mic == CallMic.stopping ? CallToggleState.stopping
         : CallView.mic == CallMic.on ? CallToggleState.on
         : CallToggleState.off;
     on-icon: IconSet.Mic;
@@ -170,6 +185,7 @@ export component CallMicButton inherits CallToggle {
 export component CallCameraButton inherits CallToggle {
     state: CallView.camera == CallCamera.failed ? CallToggleState.failed
         : CallView.camera == CallCamera.starting ? CallToggleState.pending
+        : CallView.camera == CallCamera.stopping ? CallToggleState.stopping
         : CallView.camera == CallCamera.on ? CallToggleState.on
         : CallToggleState.off;
     on-icon: IconSet.Video;

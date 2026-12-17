@@ -8,7 +8,7 @@ use crate::domain::call::device_test::{DeviceTest, TestNews};
 use crate::domain::call::devices::{DeviceChoice, DeviceKind, DeviceLists};
 use crate::domain::call::identity::MediaIdentity;
 use crate::domain::call::keys::{KeyIndex, MediaKey};
-use crate::domain::call::media::{MediaEvent, MediaSetup};
+use crate::domain::call::media::{MediaEvent, MediaSetup, OwnMedia};
 use crate::domain::call::sfu::{SfuGrant, SfuId, SfuRole};
 use crate::domain::call::video::{FeedId, FrameSize, Framing, PreviewFailure};
 use crate::error::Result;
@@ -51,8 +51,14 @@ pub struct ConnectedSfu {
     pub role: SfuRole,
 }
 
+pub trait CaptureSwitch: Send + Sync {
+    fn switch(&self, media: OwnMedia, on: bool);
+    fn settled(&self, media: OwnMedia) -> bool;
+}
+
 #[async_trait]
 pub trait MediaSession: Send {
+    fn capture(&self) -> Arc<dyn CaptureSwitch>;
     fn dial(&mut self, grant: SfuGrant);
     async fn next_connected(&mut self) -> ConnectedSfu;
     async fn disconnect(&mut self, sfu: &SfuId);

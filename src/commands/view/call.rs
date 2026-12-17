@@ -381,6 +381,7 @@ pub enum MicrophoneView {
     On,
     Off,
     Starting,
+    Stopping,
     Failed,
 }
 
@@ -389,6 +390,7 @@ pub enum CameraView {
     Off,
     Starting,
     On,
+    Stopping,
     Failed,
 }
 

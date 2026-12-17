@@ -101,6 +101,34 @@ pub struct Planes<'a> {
     pub timestamp_us: i64,
 }
 
+#[derive(Clone)]
+pub struct CaptureGate(Arc<AtomicBool>);
+
+impl CaptureGate {
+    pub fn open() -> Self {
+        Self(Arc::new(AtomicBool::new(true)))
+    }
+
+    pub fn close(&self) {
+        self.0.store(false, Ordering::Release);
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+struct Running {
+    own: Arc<AtomicBool>,
+    gate: CaptureGate,
+}
+
+impl Running {
+    fn goes_on(&self) -> bool {
+        self.own.load(Ordering::Acquire) && self.gate.is_open()
+    }
+}
+
 pub struct Capture {
     running: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -109,15 +137,22 @@ pub struct Capture {
 impl Capture {
     pub fn start(
         device: &CameraDevice,
+        gate: CaptureGate,
         on_frame: impl FnMut(&Planes<'_>) + Send + 'static,
         on_lost: impl FnOnce(String) + Send + 'static,
     ) -> Result<Self, String> {
         if !super::ffmpeg_ready() {
             return Err("FFmpeg did not start".into());
         }
+        if !gate.is_open() {
+            return Err("the camera was switched off before it opened".into());
+        }
         let running = Arc::new(AtomicBool::new(true));
         let (opened_tx, opened_rx) = mpsc::channel();
-        let flag = Arc::clone(&running);
+        let flag = Running {
+            own: Arc::clone(&running),
+            gate,
+        };
         let path = device.path.clone();
         let thread = thread::Builder::new()
             .name("u2dm-camera".into())
@@ -230,23 +265,25 @@ impl Source {
 
     fn run(
         mut self,
-        running: &AtomicBool,
+        running: &Running,
         on_frame: impl FnMut(&Planes<'_>),
         on_lost: impl FnOnce(String),
     ) {
-        self.pump(running, on_frame);
+        if running.goes_on() {
+            self.pump(running, on_frame);
+        }
         self.release_buffers_then_close();
-        if running.load(Ordering::Acquire) {
+        if running.goes_on() {
             on_lost("the camera stopped sending pictures".into());
         }
     }
 
-    fn pump(&mut self, running: &AtomicBool, mut on_frame: impl FnMut(&Planes<'_>)) {
+    fn pump(&mut self, running: &Running, mut on_frame: impl FnMut(&Planes<'_>)) {
         let started = Instant::now();
         let mut decoded = VideoFrame::empty();
         let mut i420 = VideoFrame::empty();
         for (stream, packet) in self.input.packets() {
-            if !running.load(Ordering::Acquire) {
+            if !running.goes_on() {
                 break;
             }
             if stream.index() != self.stream || self.decoder.send_packet(&packet).is_err() {

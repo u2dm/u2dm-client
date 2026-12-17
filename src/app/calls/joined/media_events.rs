@@ -6,7 +6,7 @@ use crate::domain::call::device_test::{PERCENT, level_percent};
 use crate::domain::call::identity::MediaIdentity;
 use crate::domain::call::keys::ReceivedKey;
 use crate::domain::call::media::{
-    ConnectionQuality, MediaEvent, MediaSource, Microphone, SfuState,
+    ConnectionQuality, MediaEvent, MediaSource, Microphone, OwnMedia, SfuState,
 };
 use crate::domain::call::sfu::{SfuId, SfuRole};
 use crate::domain::call::video::{Camera, ScreenShare};
@@ -75,6 +75,7 @@ impl Joined {
                 return Err(CallFailure::NotEncrypted);
             }
             MediaEvent::Microphone(microphone) => self.microphone_reported(&microphone),
+            MediaEvent::Stopped { media, serial } => self.stopped(media, serial),
             MediaEvent::Connections(readings) => self.connections_read(readings),
             MediaEvent::MicrophoneLevel(percent) => {
                 if self.microphone_meter != Meter::Off {
@@ -145,19 +146,30 @@ impl Joined {
         self.microphone = self.microphone.reported(report);
     }
 
+    fn stopped(&mut self, media: OwnMedia, serial: u64) {
+        match media {
+            OwnMedia::Microphone => self.microphone = self.microphone.stopped(serial),
+            OwnMedia::Camera if self.camera == OwnCamera::Stopping(serial) => {
+                self.camera = OwnCamera::Off;
+            }
+            OwnMedia::Camera => {}
+        }
+    }
+
     fn camera_reported(&mut self, camera: Camera) {
         match camera {
             Camera::On(feed) if self.camera == OwnCamera::Starting => {
                 self.camera = OwnCamera::On(feed);
             }
             Camera::On(_) => {}
-            Camera::Failed(why) if self.camera == OwnCamera::Off => {
+            Camera::Failed(why) if self.camera.is_off() => {
                 tracing::debug!(call = self.call, why, "the camera you switched off failed");
             }
             Camera::Failed(why) => {
                 tracing::warn!(call = self.call, why, "the camera did not start");
                 self.camera = OwnCamera::Failed;
-                self.command(MediaCommand::Camera(false));
+                let release = self.switch_to(false);
+                self.command(MediaCommand::Camera(release));
                 self.tell_intent();
             }
         }
