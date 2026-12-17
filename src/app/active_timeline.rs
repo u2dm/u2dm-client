@@ -169,7 +169,14 @@ impl ActiveTimeline {
                     tracing::debug!("timeline subscription cancelled");
                     forwarder.report_failures_until(subscribe, &mut tl_rx).await;
                 }
-                result = &mut subscribe => forwarder.subscription_ended(result).await,
+                result = &mut subscribe => {
+                    if token.is_cancelled() {
+                        tracing::debug!(?result, "timeline subscription ended after its close");
+                        forwarder.report_queued_failures(&mut tl_rx);
+                    } else {
+                        forwarder.subscription_ended(result).await;
+                    }
+                }
                 () = forwarder.run(&mut tl_rx) => {
                     tracing::debug!("timeline forwarder stopped");
                 }

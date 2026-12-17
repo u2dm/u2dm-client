@@ -2,12 +2,13 @@ use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, TIMELINE};
 use u2dm_e2e::failure::Outcome;
 use u2dm_e2e::fixture::RUST;
-use u2dm_e2e::lookup::{anchor_row, listed, recorded, row};
+use u2dm_e2e::lookup::{anchor_row, listed, recorded, row, since};
 use u2dm_probe::command::{OpenRoomLink, ProbeCommand as Op, TimelineTarget};
 
 const SHORT_LIVE_WINDOW: usize = 8;
 const OLDER_MESSAGE: &str = "demo-rust-12-copy5";
 const NEAR_THE_END: &str = "demo-rust-19";
+const MISSING_MESSAGE: &str = "demo-rust-404";
 const ROWS_BELOW_IT: [&str; 7] = [
     "demo-rust-27",
     "demo-rust-20",
@@ -100,5 +101,33 @@ fn rows_removed_below_a_focused_window_pull_it_onto_its_end_without_asking_for_n
     let later = app.timeline()?;
     assert_eq!(later.generation, focused.generation);
     assert_eq!(later.focus_event_id, NEAR_THE_END);
+    Ok(())
+}
+
+#[test]
+fn a_link_to_a_message_the_room_lacks_says_so_and_opens_the_room_live() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    app.until("the room list", |view| listed(view, RUST).then_some(()))?;
+    app.op(Op::OpenRoomLink(OpenRoomLink {
+        room_id: Some(RUST.to_owned()),
+        event_id: Some(MISSING_MESSAGE.to_owned()),
+        ..OpenRoomLink::default()
+    }))?;
+    app.until("the message reported missing", |view| {
+        (view.toast.kind == "message-not-found").then_some(())
+    })?;
+    let live = app.until_timeline("the room open live", |timeline| {
+        (timeline.selected_room_id == RUST && !timeline.rows.is_empty()).then(|| timeline.clone())
+    })?;
+    assert!(live.focus_event_id.is_empty());
+    let journal = app.journal()?;
+    assert!(recorded(
+        since(&journal, "timeline-status", "LoadingFocus"),
+        "timeline-status",
+        "Loading"
+    ));
+    app.until_scroll("the live window", |scroll| {
+        (!scroll.is("detached")).then_some(())
+    })?;
     Ok(())
 }

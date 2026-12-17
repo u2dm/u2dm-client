@@ -57,6 +57,10 @@ impl Forwarder {
             _ = subscription => {}
             () = self.report_failures(rx) => {}
         }
+        self.report_queued_failures(rx);
+    }
+
+    pub(super) fn report_queued_failures(&self, rx: &mut mpsc::Receiver<TimelineUpdate>) {
         while let Ok(update) = rx.try_recv() {
             self.report_failure(update);
         }
