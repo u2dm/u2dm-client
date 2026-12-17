@@ -1,3 +1,4 @@
+use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::calls::{LIVE, call_dump, call_in, call_where, join, staged, tile_says};
 use u2dm_e2e::demo::{CALLS, Demo};
@@ -21,6 +22,7 @@ const TILE: &str = "CallTileView";
 const UNAVAILABLE: &str = "unavailable";
 const SAME_PLACE: f64 = 0.5;
 const SMALLEST_GALLERY_TILE: f64 = 120.0;
+const CHIME_PLAYS: &str = "a call chime plays";
 
 fn call_app(flags: &str, width: u32, height: u32) -> Result<App, Failure> {
     App::launch(Demo::new().with(CALLS, flags).window(width, height))
@@ -141,11 +143,19 @@ fn settled(app: &App) -> Outcome {
     .map(drop)
 }
 
-fn chime(app: &App, sound: &str) -> Outcome {
-    call_dump(app, &format!("the {sound} chime"), |call| {
-        call.sounds.chime.as_deref() == Some(sound)
+fn chimed(app: &App, sound: &str) -> Outcome {
+    app.until_logged_where(&format!("the {sound} chime"), CHIME_PLAYS, |fields| {
+        fields.get("chime").and_then(Value::as_str) == Some(sound)
     })
     .map(drop)
+}
+
+fn chimes(app: &App) -> Vec<String> {
+    app.logged_fields(CHIME_PLAYS)
+        .iter()
+        .filter_map(|fields| fields.get("chime").and_then(Value::as_str))
+        .map(ToOwned::to_owned)
+        .collect()
 }
 
 #[test]
@@ -715,21 +725,31 @@ fn a_pinned_member_who_leaves_hands_the_stage_back_to_the_rule() -> Outcome {
 }
 
 #[test]
-fn someone_leaving_and_joining_again_chimes_and_is_announced_by_name() -> Outcome {
-    let app = call_app("active,member-leaves,member-returns", 900, 760)?;
+fn someone_leaving_the_call_chimes_and_is_announced_by_name() -> Outcome {
+    let app = call_app("active,member-leaves", 900, 760)?;
     join(&app, DESIGN)?;
     let left = call_where(&app, "Jordan gone", |call| {
         call.people_news
             .as_ref()
             .is_some_and(|news| news.change == "left")
     })?;
-    let news = left
-        .people_news
-        .as_ref()
-        .map(|news| (news.serial, news.sounds));
-    assert_eq!(news, Some((1, true)));
-    chime(&app, "Left")?;
+    let news = left.people_news.as_ref().map(|news| {
+        (
+            news.serial,
+            news.left.iter().map(|who| plain(who)).collect::<Vec<_>>(),
+            news.sounds,
+        )
+    });
+    assert_eq!(news, Some((1, vec!["Jordan".to_owned()], true)));
+    chimed(&app, "Left")?;
     announced(&app, "Jordan left the call")?;
+    Ok(())
+}
+
+#[test]
+fn someone_leaving_and_joining_again_chimes_and_is_announced_by_name() -> Outcome {
+    let app = call_app("active,member-leaves,member-returns", 900, 760)?;
+    join(&app, DESIGN)?;
     let back = call_where(&app, "Jordan back", |call| {
         call.people_news
             .as_ref()
@@ -742,7 +762,8 @@ fn someone_leaving_and_joining_again_chimes_and_is_announced_by_name() -> Outcom
         )
     });
     assert_eq!(joined, Some((2, vec!["Jordan".to_owned()])));
-    chime(&app, "Joined")?;
+    chimed(&app, "Joined")?;
+    assert_eq!(chimes(&app), ["Left", "Joined"]);
     announced(&app, "Jordan joined the call")?;
     Ok(())
 }
