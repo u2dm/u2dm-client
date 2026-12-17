@@ -56,6 +56,7 @@ pub fn support() -> SyncSupport {
 pub async fn refuse_forever(on_sync: &SyncSink, cancel: &CancellationToken) -> SyncOutcome {
     tracing::info!("demo mode: the homeserver offers no sliding sync, so every sync is refused");
     loop {
+        tracing::debug!("demo: the homeserver refuses sliding sync");
         on_sync(SyncEvent::SlidingSyncUnsupported);
         tokio::select! {
             () = cancel.cancelled() => return SyncOutcome::Cancelled,

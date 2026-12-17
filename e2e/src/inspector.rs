@@ -12,6 +12,7 @@ use crate::probe;
 
 const BODY_LIMIT: u64 = 256 * 1024 * 1024;
 const DEFAULT_ACTION: &str = "Default_";
+const DESTROYED: &str = "refers to element that was destroyed";
 
 pub(crate) struct Inspector {
     http: Agent,
@@ -148,11 +149,14 @@ impl Inspector {
     }
 
     pub(crate) fn element(&self, handle: &Handle) -> Result<Option<Element>, String> {
-        let wire: WireElement = self.payload(
+        match self.payload::<WireElement>(
             "get_element_properties",
             &json!({ "elementHandle": handle }),
-        )?;
-        Ok(wire.into_element(Some(handle.clone())))
+        ) {
+            Ok(wire) => Ok(wire.into_element(Some(handle.clone()))),
+            Err(error) if error.contains(DESTROYED) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) fn elements(&self, root: &Handle, filter: &Value) -> Result<Vec<Element>, String> {

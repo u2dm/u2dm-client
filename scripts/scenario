@@ -10,17 +10,6 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 
 scenario_env() {
   case $1 in
-    login-oauth)     echo 'U2DM_DEMO_LOGIN=oauth-ok' ;;
-    login-confirm-identity) echo 'U2DM_DEMO_LOGIN=oauth-ok U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
-    login-confirm-recovery-key) echo 'U2DM_DEMO_LOGIN=oauth-ok U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
-    login-confirm-skip) echo 'U2DM_DEMO_LOGIN=oauth-ok U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
-    logout-left-behind) echo 'U2DM_DEMO_LOGOUT=slow,fails' ;;
-    identity-diverged) echo 'U2DM_DEMO_LOGIN=diverged U2DM_DEMO_LOGOUT=fails' ;;
-    login-no-sliding-sync) echo 'U2DM_DEMO_LOGIN=password U2DM_DEMO_SYNC=no-sliding-sync' ;;
-    sync-unsupported) echo 'U2DM_DEMO_SYNC=no-sliding-sync' ;;
-    verify-self)     echo 'U2DM_DEMO_VERIFY=self' ;;
-    verify-refused)  echo 'U2DM_DEMO_VERIFY=other U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
-    verify-session-only) echo 'U2DM_DEMO_VERIFY=session-only U2DM_DEMO_WINDOW=900x760' ;;
     settings-appearance) echo 'U2DM_DEMO_WINDOW=900x760' ;;
     settings-narrow) echo 'U2DM_DEMO_WINDOW=600x760' ;;
     settings-reactions) echo 'U2DM_DEMO_WINDOW=900x760' ;;
@@ -36,26 +25,6 @@ scenario_env() {
     settings-cache) echo 'U2DM_DEMO_SETTINGS=cache-slow,media-slow U2DM_DEMO_WINDOW=900x760' ;;
     settings-rules) echo 'U2DM_DEMO_SETTINGS=rules-slow,keywords U2DM_DEMO_WINDOW=900x760' ;;
     settings-ignored) echo 'U2DM_DEMO_USER_INFO=ignored,slow U2DM_DEMO_WINDOW=900x760' ;;
-    message-shields) echo 'U2DM_DEMO_SHIELDS=all U2DM_DEMO_WINDOW=900x1400' ;;
-    identity-alerts) echo 'U2DM_DEMO_IDENTITY=reset,own-reset U2DM_DEMO_WINDOW=900x760' ;;
-    identity-held-sends) echo 'U2DM_DEMO_IDENTITY=verified-reset U2DM_DEMO_WINDOW=900x760' ;;
-    encryption-unverified) echo 'U2DM_DEMO_ENCRYPTION=unverified U2DM_DEMO_WINDOW=900x760' ;;
-    encryption-recovery-key) echo 'U2DM_DEMO_ENCRYPTION=unverified,no-sessions,slow U2DM_DEMO_WINDOW=900x760' ;;
-    encryption-new-account) echo 'U2DM_DEMO_ENCRYPTION=new-account,key-storage-off U2DM_DEMO_WINDOW=900x760' ;;
-    encryption-setup-refused) echo 'U2DM_DEMO_ENCRYPTION=setup-refused U2DM_DEMO_WINDOW=900x760' ;;
-    encryption-recovery-cue) echo 'U2DM_DEMO_ENCRYPTION=recovery-incomplete U2DM_DEMO_WINDOW=900x760' ;;
-    identity-reset)  echo 'U2DM_DEMO_ENCRYPTION=unverified,no-sessions,no-recovery U2DM_DEMO_WINDOW=900x760' ;;
-    identity-reset-oauth) echo 'U2DM_DEMO_ENCRYPTION=unverified,no-sessions,no-recovery U2DM_DEMO_ACCOUNT=oauth U2DM_DEMO_WINDOW=900x760' ;;
-    room-keys)       echo 'U2DM_DEMO_ENCRYPTION=slow U2DM_DEMO_WINDOW=900x760' ;;
-    account-sessions) echo 'U2DM_DEMO_ACCOUNT=slow U2DM_DEMO_WINDOW=900x760' ;;
-    account-keyless-session) echo 'U2DM_DEMO_ACCOUNT=keyless-session,last-session U2DM_DEMO_ENCRYPTION=no-recovery U2DM_DEMO_WINDOW=900x760' ;;
-    account-verify-session) echo 'U2DM_DEMO_WINDOW=900x760' ;;
-    account-password) echo 'U2DM_DEMO_ACCOUNT=two-stages U2DM_DEMO_WINDOW=900x760' ;;
-    account-sso)     echo 'U2DM_DEMO_ACCOUNT=sso-unfinished U2DM_DEMO_WINDOW=900x760' ;;
-    account-oauth)   echo 'U2DM_DEMO_ACCOUNT=oauth,forgets-rooms U2DM_DEMO_WINDOW=900x760' ;;
-    account-limits)  echo 'U2DM_DEMO_ACCOUNT=no-password-change,profile-managed,unsupported U2DM_DEMO_WINDOW=900x760' ;;
-    account-deactivate) echo 'U2DM_DEMO_ACCOUNT=dummy U2DM_DEMO_WINDOW=900x760' ;;
-    logout-warning)  echo 'U2DM_DEMO_ACCOUNT=last-session,unsent U2DM_DEMO_ENCRYPTION=no-recovery U2DM_DEMO_WINDOW=900x760' ;;
     calls-active)    echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=900x760' ;;
     call-ring)       echo 'U2DM_DEMO_CALLS=ring U2DM_DEMO_AUDIO=silent U2DM_DEMO_WINDOW=900x760' ;;
     call-ring-ends)  echo 'U2DM_DEMO_CALLS=ring,ring-ends U2DM_DEMO_AUDIO=silent U2DM_DEMO_WINDOW=900x760' ;;
@@ -131,19 +100,6 @@ scenario_env() {
 
 scenario_steps() {
   case $1 in
-    message-shields)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"show_refused","event_id":"demo-shields-hidden-changed"}'
-      echo '{"op":"show_refused","event_id":"demo-shields-own-hidden"}'
-      echo 'sleep 1' ;;
-    identity-alerts)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"acknowledge_identity_reset"}'
-      echo 'sleep 1'
-      echo '{"op":"accept_identity","user_id":"@jordan:matrix.org"}'
-      echo 'sleep 1' ;;
     calls-active)
       echo '{"op":"select_room","room_id":"!design:demo.local"}'
       echo 'sleep 2' ;;
@@ -426,163 +382,6 @@ scenario_steps() {
       echo 'sleep 8'
       echo '{"op":"click_notification","room_id":"!matrixhq:demo.local","action":"join_call"}'
       echo 'sleep 2' ;;
-    identity-held-sends)
-      echo '{"op":"select_room","room_id":"!sarah:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"send_message","body":"held until you withdraw"}'
-      echo 'sleep 1'
-      echo '{"op":"open_user_info","user_id":"@sarah:matrix.org"}'
-      echo 'sleep 1'
-      echo '{"op":"close_user_info"}' ;;
-    encryption-unverified)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"send_message","body":"held until this session is verified"}'
-      echo 'sleep 1'
-      echo '{"op":"open_encryption"}'
-      echo '{"op":"verify_with_other_session"}'
-      echo 'sleep 3'
-      echo '{"op":"confirm_verification"}'
-      echo 'sleep 3'
-      echo '{"op":"dismiss_verification"}' ;;
-    encryption-recovery-key)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"open_encryption"}'
-      echo '{"op":"enter_recovery_key"}'
-      echo '{"op":"use_recovery_key","key":"not my key"}'
-      echo 'sleep 3'
-      echo '{"op":"use_recovery_key","key":"EsTk 7qXb 4Hsd N2Pw Lw3a mQ8R yZfJ 6uTe cHnV kB9o Xr5G wPq2"}'
-      echo 'sleep 3' ;;
-    encryption-recovery-cue)
-      echo 'sleep 2'
-      echo '{"op":"open_settings"}'
-      echo 'sleep 1' ;;
-    encryption-new-account)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"open_encryption"}'
-      echo '{"op":"set_up_recovery"}'
-      echo 'sleep 1' ;;
-    encryption-setup-refused)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 3'
-      echo '{"op":"open_encryption"}'
-      echo '{"op":"retry_encryption_setup"}'
-      echo 'sleep 3'
-      echo '{"op":"answer_auth_password","password":"not it"}'
-      echo 'sleep 3'
-      echo '{"op":"answer_auth_password","password":"demo password"}'
-      echo 'sleep 4' ;;
-    identity-reset)
-      echo 'sleep 2'
-      echo '{"op":"open_encryption"}'
-      echo '{"op":"start_identity_reset"}'
-      echo '{"op":"reset_identity"}'
-      echo 'sleep 1'
-      echo '{"op":"answer_auth_password","password":"demo password"}'
-      echo 'sleep 2' ;;
-    identity-reset-oauth)
-      echo 'sleep 2'
-      echo '{"op":"open_encryption"}'
-      echo '{"op":"start_identity_reset"}'
-      echo '{"op":"reset_identity"}'
-      echo 'sleep 1'
-      echo '{"op":"continue_auth"}'
-      echo 'sleep 2' ;;
-    room-keys)
-      echo 'sleep 2'
-      echo '{"op":"open_encryption"}'
-      echo '{"op":"start_key_export"}'
-      echo 'sleep 1'
-      echo '{"op":"export_room_keys","passphrase":"correct horse"}'
-      echo 'sleep 2'
-      echo '{"op":"show_encryption_overview"}'
-      echo '{"op":"start_key_import"}'
-      echo 'sleep 1'
-      echo '{"op":"import_room_keys","passphrase":"wrong horse"}'
-      echo 'sleep 2'
-      echo '{"op":"import_room_keys","passphrase":"correct horse"}'
-      echo 'sleep 2' ;;
-    account-sessions)
-      echo 'sleep 2'
-      echo '{"op":"open_account"}'
-      echo 'sleep 2'
-      echo '{"op":"rename_session","device_id":"OLDTABLET","name":"Tablet in the drawer"}'
-      echo 'sleep 2'
-      echo '{"op":"sign_out_session","device_id":"OLDTABLET"}'
-      echo 'sleep 2'
-      echo '{"op":"answer_auth_password","password":"not it"}'
-      echo 'sleep 2'
-      echo '{"op":"answer_auth_password","password":"demo password"}'
-      echo 'sleep 3' ;;
-    account-keyless-session)
-      echo 'sleep 2'
-      echo '{"op":"open_account"}'
-      echo 'sleep 2'
-      echo '{"op":"logout"}'
-      echo 'sleep 2' ;;
-    account-verify-session)
-      echo 'sleep 2'
-      echo '{"op":"open_account"}'
-      echo 'sleep 1'
-      echo '{"op":"verify_own_session","device_id":"OLDTABLET"}'
-      echo 'sleep 3'
-      echo '{"op":"confirm_verification"}'
-      echo 'sleep 3'
-      echo '{"op":"dismiss_verification"}'
-      echo 'sleep 1' ;;
-    account-password)
-      echo 'sleep 2'
-      echo '{"op":"open_account"}'
-      echo 'sleep 1'
-      echo '{"op":"start_password_change"}'
-      echo '{"op":"change_password","password":"short"}'
-      echo 'sleep 1'
-      echo '{"op":"change_password","password":"Longer and 2 better!"}'
-      echo 'sleep 1'
-      echo '{"op":"answer_auth_password","password":"demo password"}'
-      echo 'sleep 1'
-      echo '{"op":"continue_auth"}'
-      echo 'sleep 2' ;;
-    account-sso)
-      echo 'sleep 2'
-      echo '{"op":"open_account"}'
-      echo 'sleep 1'
-      echo '{"op":"sign_out_session","device_id":"WEBFIREFOX"}'
-      echo 'sleep 1'
-      echo '{"op":"continue_auth"}'
-      echo 'sleep 1'
-      echo '{"op":"reopen_auth_page"}'
-      echo '{"op":"continue_auth"}'
-      echo 'sleep 2' ;;
-    account-oauth)
-      echo 'sleep 2'
-      echo '{"op":"open_account"}'
-      echo 'sleep 1'
-      echo '{"op":"sign_out_session","device_id":"WEBFIREFOX"}'
-      echo 'sleep 3'
-      echo '{"op":"open_account_page"}'
-      echo 'sleep 1' ;;
-    account-limits)
-      echo 'sleep 2'
-      echo '{"op":"open_account"}'
-      echo 'sleep 1'
-      echo '{"op":"start_password_change"}'
-      echo 'sleep 1'
-      echo '{"op":"sign_out_session","device_id":"WEBFIREFOX"}'
-      echo 'sleep 2' ;;
-    account-deactivate)
-      echo 'sleep 2'
-      echo '{"op":"open_account"}'
-      echo 'sleep 1'
-      echo '{"op":"start_deactivation"}'
-      echo '{"op":"deactivate_account","erase":true}'
-      echo 'sleep 3' ;;
-    logout-warning)
-      echo 'sleep 2'
-      echo '{"op":"logout"}'
-      echo 'sleep 1' ;;
     settings-rules)
       echo '{"op":"open_settings"}'
       echo '{"op":"show_settings_page","page":"notifications"}'
@@ -750,64 +549,11 @@ scenario_steps() {
       echo 'sleep 1'
       echo '{"op":"set_setting","name":"motion","value":"reduced"}'
       echo 'sleep 1' ;;
-    logout-left-behind)
-      echo 'sleep 2'
-      echo '{"op":"logout"}'
-      echo 'sleep 5' ;;
-    login-no-sliding-sync)
-      echo '{"op":"check_server","homeserver":"demo.local"}'
-      echo 'sleep 2' ;;
-    sync-unsupported)
-      echo 'sleep 2'
-      echo '{"op":"dismiss_toast"}' ;;
-    verify-refused)
-      echo 'sleep 5' ;;
-    verify-session-only)
-      echo 'sleep 5'
-      echo '{"op":"accept_verification"}'
-      echo 'sleep 2'
-      echo '{"op":"confirm_verification"}'
-      echo 'sleep 3' ;;
-    login-confirm-identity)
-      echo '{"op":"check_server","homeserver":"demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"login_oauth"}' ;;
-    login-confirm-recovery-key)
-      echo '{"op":"check_server","homeserver":"demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"login_oauth"}'
-      echo 'sleep 5'
-      echo '{"op":"open_encryption"}'
-      echo '{"op":"enter_recovery_key"}'
-      echo '{"op":"use_recovery_key","key":"EsTk 7qXb 4Hsd N2Pw Lw3a mQ8R yZfJ 6uTe cHnV kB9o Xr5G wPq2"}'
-      echo 'sleep 2' ;;
-    login-confirm-skip)
-      echo '{"op":"check_server","homeserver":"demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"login_oauth"}'
-      echo 'sleep 5'
-      echo '{"op":"skip_identity_confirmation"}'
-      echo 'sleep 1'
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 1' ;;
-    login-oauth|verify-self|identity-diverged)
-      : ;;
   esac
 }
 
 scenario_note() {
   case $1 in
-    login-oauth)     echo 'starts logged out on an OAuth flow that succeeds slowly; the new session reads verified at once, so the third step closes by itself' ;;
-    login-confirm-identity) echo 'a fresh OAuth login whose session is unverified stops on the third step, Confirm your identity: Use another session, Use your recovery key, Reset your identity and Not now (step=confirm-identity; the shot)' ;;
-    login-confirm-recovery-key) echo 'the third step'"'"'s recovery key verifies the session, so the step gives way to the chat under the encryption dialog (step=logged-in, encryption verified, dialog=unlocked)' ;;
-    login-confirm-skip) echo 'Not now leaves the third step for the chat with the session still unverified: the banner asks for verification and sends stay held (step=logged-in, identity alert session-unverified)' ;;
-    logout-left-behind) echo 'Log out shows signing-out for 3s, then the homeserver never confirms, so the login form names the device (device-left-behind)' ;;
-    identity-diverged) echo 'the restore finds another signing key published for the device and cannot sign it out: identity-diverged and device-left-behind on the login form' ;;
-    login-no-sliding-sync) echo 'the homeserver offers no sliding sync, so the server check stays on the homeserver step with sliding-sync-unsupported' ;;
-    sync-unsupported) echo 'a restored session whose homeserver refuses sliding sync every 4s: the drawer status stays sliding-sync-unsupported, and the toast, dismissed, does not come back' ;;
-    verify-self)     echo 'a scripted SAS verification arriving 3s after the chat opens' ;;
-    verify-refused)  echo 'another person asks to verify while this session is unverified: declined with no dialog, toast verification-refused-cannot-sign' ;;
-    verify-session-only) echo 'a person answers from a session that does not trust their identity: the dialog ends on Only their session was checked (shot.png)' ;;
     settings-ignored) echo 'Marcus is ignored from his sheet, then the Privacy and safety page lists him under Ignored users beside Leo, Vera and @sprinkles:spam.example (settings.ignored.people), names arriving after the IDs; Stop ignoring keeps Leo busy until the homeserver echoes the list without him (the demo logs each change)' ;;
     settings-rules) echo 'the Notifications page'"'"'s account section shows each change at once (settings.rules: account, group, keywords) and holds it until the homeserver echoes it, a new keyword busy until then; a change that fails is taken back with a toast (the demo logs each write)' ;;
     settings-cache) echo 'the Media page measures the downloaded media (settings.dialog.storage measuring, then measured), Clear shows the busy button (clearing) and the size falls; the open room keeps its pictures (media_state ready) while its files come back (media_cleared counts each clear)' ;;
@@ -823,26 +569,6 @@ scenario_note() {
     settings-timeline) echo 'Messages: with Show joins and leaves off, Marcus and Kai joining leave the Rust timeline, and with Show name and avatar changes off so does Kai'"'"'s rename; Appearance turns the clock to 24-hour and every timestamp follows in the open room (/timeline rows and timestamp; settings.values.joins_and_leaves, profile_changes and clock)' ;;
     settings-reactions) echo 'Reactions: 🔥 goes into the first slot and takes the star, then into the fourth, which swaps it with 😭; the star stays with the first slot, so 😭 is the one-click reaction (settings.values.quick_reactions and one_click), and the skin tone is medium (skin_tone 3)' ;;
     settings-narrow) echo 'At 600 px Settings opens on its list of pages; Notifications shows with a back arrow and follows the homeserver'"'"'s rules while it shows, and back on the list the follow stops (settings.dialog.listing and layout, settings.rules.known)' ;;
-    message-shields) echo 'in !design, every shield a decrypted row can carry (photo chip and sticker included), refused messages beside an unexplained one, one undecryptable message per key-missing cause, and your own warned and refused sends; Show message reveals Priya'"'"'s reply and your refused send, each with its warning (shield, shield_reason, decryption_failure)' ;;
-    identity-alerts) echo 'your own identity reset shows first; acknowledged, !design shows Jordan'"'"'s reset, and accepting it brings up Nadia'"'"'s (identity_alert)' ;;
-    identity-held-sends) echo 'in !sarah a send is refused before the queue while Sarah'"'"'s lost verification stands (unsent holds the body) and her sheet reads no longer verified (identity_alert, unsent)' ;;
-    encryption-recovery-cue) echo 'a verified session that lacks secrets its account'"'"'s recovery holds: Settings'"'"' Encryption link and the drawer'"'"'s Encryption row ask for the recovery key (encryption.attention enter-recovery-key)' ;;
-    encryption-unverified) echo 'an unverified session: in !design a send is refused before the queue (unsent holds the body) and the banner reads session-unverified; another session verifies it through the encryption dialog, so the banner goes (encryption, identity_alert)' ;;
-    encryption-recovery-key) echo 'an unverified session with no other session: a wrong recovery key is refused inline, the right one verifies it, slowly (encryption.step, encryption.error)' ;;
-    encryption-new-account) echo 'an account without cross-signing: the session creates its identity, then sets up recovery with key storage turned off and shows the new key (encryption.recovery_key)' ;;
-    encryption-setup-refused) echo 'the homeserver refuses the first cross-signing upload without a password: Continue asks for it, a wrong one is refused in place, the right one creates the identity (encryption.standing verified)' ;;
-    identity-reset)  echo 'nothing can vouch for this session: Reset your identity asks for the password, then the session reads verified with recovery off (encryption.step identity-reset)' ;;
-    identity-reset-oauth) echo 'the same reset on an OAuth homeserver: the approval page opens in the browser, Continue publishes the identity' ;;
-    room-keys)       echo 'export 42 keys to a file, then import with a wrong and the right passphrase (encryption.step keys-imported, 12 of 15)' ;;
-    account-verify-session) echo 'Verify on the old tablet: the request names it, the SAS ends Session verified, and account.sessions reads OLDTABLET verified' ;;
-    account-keyless-session) echo 'a bot session that never uploaded keys reads Does not use encryption (account.sessions trust no-keys); it keeps no room keys, so Log out still warns (logout.keys_at_risk)' ;;
-    account-sessions) echo 'the account dialog: rename the old tablet, sign it out with a wrong then the right password (account.sessions loses OLDTABLET, notice session-signed-out)' ;;
-    account-password) echo 'a weak new password is refused before any request, a complex one asks for the password, then a browser step (account.notice password-changed-others-signed-out, sessions empty)' ;;
-    account-sso)     echo 'signing out asks for single sign-on on the fallback page: the first Continue is not finished yet, the second signs the session out' ;;
-    account-oauth)   echo 'an OAuth homeserver: Sign out opens the device_delete page and the session leaves the list 2s later; the account page opens; the homeserver section says leaving forgets rooms' ;;
-    account-limits)  echo 'm.change_password and m.profile_fields off: the dialog says so; signing out asks for a stage U2DM cannot complete (account.error auth-unsupported)' ;;
-    account-deactivate) echo 'deactivation with an m.login.dummy confirmation answered silently: the session ends on the login screen with account-deactivated' ;;
-    logout-warning)  echo 'the last session without key backup and two unsent messages: Log out shows the warning instead of logging out (logout.keys_at_risk, logout.unsent)' ;;
     calls-active)    echo 'a video call in Design Team and a voice call in Rust Programming: both rows marked, and Design Team'"'"'s header pill counts two (calls, call-ui)' ;;
     call-ring)       echo 'Sarah rings 3 s in: the card and the ringtone, then, unfocused, the desktop ring (calls, call-ui)' ;;
     call-ring-ends)  echo 'Sarah hangs up 8 s after ringing: the ring stops, the caller left (calls)' ;;
@@ -928,10 +654,6 @@ check_window() {
 
 names() {
   printf '%s\n' \
-    login-oauth login-confirm-identity login-confirm-recovery-key \
-    login-confirm-skip logout-left-behind identity-diverged \
-    login-no-sliding-sync sync-unsupported verify-self verify-refused verify-session-only \
-    message-shields identity-alerts identity-held-sends \
     calls-active call-ring call-ring-ends call-ring-elsewhere call-ring-unconfirmed call-expiry \
     call-join call-start-dm call-start-dm-declined call-keys-late call-undecryptable call-no-sfu \
     call-no-permission call-unverified-session call-reconnect call-remote-sfu call-switch-rooms \
@@ -945,13 +667,7 @@ names() {
     notifications notifications-focused notifications-burst notification-actions \
     notification-reply notification-reply-refused notification-join notification-join-ended \
     background-close background-call background-not-installed background-not-allowed background-tray \
-    encryption-unverified encryption-recovery-key encryption-new-account encryption-setup-refused \
-    encryption-recovery-cue \
-    identity-reset identity-reset-oauth room-keys \
-    account-sessions account-keyless-session account-verify-session account-password account-sso \
-    account-oauth account-limits \
-    account-deactivate \
-    logout-warning settings-appearance settings-messages settings-profiles settings-presence settings-notifications \
+    settings-appearance settings-messages settings-profiles settings-presence settings-notifications \
     settings-calls settings-media settings-cache settings-rules settings-ignored settings-narrow \
     settings-reactions settings-timeline settings-about settings-search
 }

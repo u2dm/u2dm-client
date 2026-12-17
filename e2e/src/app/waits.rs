@@ -193,15 +193,38 @@ impl App {
         }
     }
 
+    pub fn until_logged_times(
+        &self,
+        what: &str,
+        needle: &str,
+        times: usize,
+    ) -> Result<(), Failure> {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            if self.logged_times(needle) >= times {
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                return Err(self.timed_out(what, WAIT));
+            }
+            thread::sleep(POLL);
+        }
+    }
+
     pub fn logged(&self, needle: &str) -> bool {
+        self.logged_times(needle) > 0
+    }
+
+    pub fn logged_times(&self, needle: &str) -> usize {
         fs::read_to_string(self.dir.join(LOG))
             .unwrap_or_default()
             .lines()
-            .any(|line| {
+            .filter(|line| {
                 launch::log_message(line)
-                    .unwrap_or_else(|| line.to_owned())
+                    .unwrap_or_else(|| (*line).to_owned())
                     .contains(needle)
             })
+            .count()
     }
 
     fn timed_out(&self, what: &str, budget: Duration) -> Failure {

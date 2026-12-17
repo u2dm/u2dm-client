@@ -205,31 +205,33 @@ impl App {
     }
 
     fn control(&self, label: &str) -> Result<Element, Failure> {
-        let shown: Vec<Element> = self
-            .labelled(label)?
-            .into_iter()
-            .filter(Element::shown)
-            .collect();
-        let controls: Vec<&Element> = shown
-            .iter()
-            .filter(|element| !element.is_plain(TEXT))
-            .collect();
-        let chosen: Vec<&Element> = if controls.is_empty() {
-            shown.iter().collect()
-        } else {
-            controls
-        };
-        match chosen.as_slice() {
-            [one] => Ok((*one).clone()),
-            [] => Err(self.failure(format!("nothing labelled {label:?} is shown"))),
-            many => Err(self.failure(format!(
-                "{} shown elements are labelled {label:?}: {}",
-                many.len(),
-                many.iter()
-                    .map(|element| element.types.join("/"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ))),
-        }
+        self.until_inspected(&format!("something labelled {label:?} shown"), |app| {
+            let shown: Vec<Element> = app
+                .labelled(label)?
+                .into_iter()
+                .filter(Element::shown)
+                .collect();
+            let controls: Vec<&Element> = shown
+                .iter()
+                .filter(|element| !element.is_plain(TEXT))
+                .collect();
+            let chosen: Vec<&Element> = if controls.is_empty() {
+                shown.iter().collect()
+            } else {
+                controls
+            };
+            match chosen.as_slice() {
+                [one] => Ok(Some((*one).clone())),
+                [] => Ok(None),
+                many => Err(app.failure(format!(
+                    "{} shown elements are labelled {label:?}: {}",
+                    many.len(),
+                    many.iter()
+                        .map(|element| element.types.join("/"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))),
+            }
+        })
     }
 }
