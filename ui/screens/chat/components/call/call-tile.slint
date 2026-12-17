@@ -489,7 +489,7 @@ export component CallTileView inherits Rectangle {
         border-radius: root.border-radius;
         clip: true;
 
-        if root.shows-video && !root.zooms: Image {
+        if root.shows-video && !root.zooms: video := Image {
             x: 0;
             y: 0;
             width: parent.width;
@@ -507,7 +507,7 @@ export component CallTileView inherits Rectangle {
             height: root.picture-height;
             clip: true;
 
-            Image {
+            zoomed-video := Image {
                 x: root.picture-x;
                 y: root.picture-y;
                 width: root.picture-w;

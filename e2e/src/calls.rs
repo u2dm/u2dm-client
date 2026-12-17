@@ -1,4 +1,5 @@
 use u2dm_probe::command::{JoinCall, ProbeCommand};
+use u2dm_probe::timeline::call::CallDump;
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::calls::{ActiveCallDto, DeviceOptionDto};
 
@@ -20,6 +21,20 @@ pub fn call_where(
     app.until(what, |view| {
         active(view).filter(|call| holds(call)).cloned()
     })
+}
+
+pub fn call_dump(
+    app: &App,
+    what: &str,
+    mut holds: impl FnMut(&CallDump) -> bool,
+) -> Result<CallDump, Failure> {
+    app.until_timeline(what, |timeline| {
+        holds(&timeline.call).then(|| timeline.call.clone())
+    })
+}
+
+pub fn staged(call: &ActiveCallDto) -> Option<&str> {
+    call.stage.as_ref().map(|tile| tile.key.as_str())
 }
 
 pub fn call_in(app: &App, room_id: &str, phase: &str) -> Result<ActiveCallDto, Failure> {

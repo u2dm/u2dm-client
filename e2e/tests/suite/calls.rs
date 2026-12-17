@@ -3,7 +3,8 @@ use std::time::Duration;
 use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::calls::{
-    LIVE, active, call_in, call_where, join, notice_kind, people, tile_says, tile_state, tiles,
+    LIVE, active, call_dump, call_in, call_where, join, notice_kind, people, tile_says, tile_state,
+    tiles,
 };
 use u2dm_e2e::demo::{CALLS, Demo, ENCRYPTION};
 use u2dm_e2e::failure::{Failure, Outcome};
@@ -12,7 +13,6 @@ use u2dm_e2e::fixture::{
 };
 use u2dm_e2e::lookup::{plain, room};
 use u2dm_probe::command::{AnswerCall, JoinCall, OpenCallSheet, ProbeCommand as Op, StartCall};
-use u2dm_probe::timeline::call::CallDump;
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::calls::sheet::{CallOfferDto, CallSheetDto};
 use u2dm_probe::view::calls::{CallHereDto, RingDto};
@@ -134,16 +134,6 @@ fn open_sheet(app: &App, room_id: &str) -> Result<CallSheetDto, Failure> {
         &format!("the call sheet for {room_id}"),
         |_| true,
     )
-}
-
-fn call_dump(
-    app: &App,
-    what: &str,
-    mut holds: impl FnMut(&CallDump) -> bool,
-) -> Result<CallDump, Failure> {
-    app.until_timeline(what, |timeline| {
-        holds(&timeline.call).then(|| timeline.call.clone())
-    })
 }
 
 fn refused_with(sheet: &CallSheetDto) -> (&str, Option<&str>) {

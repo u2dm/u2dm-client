@@ -3,6 +3,12 @@ use crate::element::Element;
 pub(crate) const TEXT: &str = "Text";
 pub(crate) const TYPES: &[&str] = &["Spinner", "DotPulse", "DatePill", "MicrophoneMeter"];
 pub(crate) const TEXT_INPUT: &str = "TextInput";
+pub(crate) const IMAGE: &str = "Image";
+const IDS: &[&str] = &[
+    "CallTileView::video",
+    "CallTileView::zoomed-video",
+    "CameraPreview::video",
+];
 
 const CALENDAR_WORDS: &[&str] = &[
     "mon",
@@ -46,6 +52,9 @@ const CALENDAR_WORDS: &[&str] = &[
 
 pub(crate) fn changes_by_itself(element: &Element) -> bool {
     if TYPES.iter().any(|kind| element.is(kind)) {
+        return true;
+    }
+    if element.ids.iter().any(|id| IDS.contains(&id.as_str())) {
         return true;
     }
     if element.is(TEXT_INPUT) {

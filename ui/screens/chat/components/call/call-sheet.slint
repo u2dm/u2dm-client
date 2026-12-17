@@ -473,7 +473,7 @@ component CameraPreview inherits Rectangle {
                 root.report();
             }
 
-            if root.pictured: Image {
+            if root.pictured: video := Image {
                 width: parent.width;
                 height: parent.height;
                 source: CallView.sheet-preview-frame;

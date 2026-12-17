@@ -1,6 +1,7 @@
 mod account;
 mod audio;
 mod call_media;
+mod call_ui;
 mod calls;
 mod departures;
 mod display_names;

@@ -25,33 +25,6 @@ scenario_env() {
     settings-cache) echo 'U2DM_DEMO_SETTINGS=cache-slow,media-slow U2DM_DEMO_WINDOW=900x760' ;;
     settings-rules) echo 'U2DM_DEMO_SETTINGS=rules-slow,keywords U2DM_DEMO_WINDOW=900x760' ;;
     settings-ignored) echo 'U2DM_DEMO_USER_INFO=ignored,slow U2DM_DEMO_WINDOW=900x760' ;;
-    call-switch-rooms) echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=900x760' ;;
-    call-compact)    echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=420x760' ;;
-    call-dock-nav)   echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=420x760' ;;
-    call-dock-index) echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=900x760' ;;
-    call-minimum)    echo 'U2DM_DEMO_CALLS=active,cameras U2DM_DEMO_WINDOW=360x420' ;;
-    call-split)      echo 'U2DM_DEMO_CALLS=active,cameras U2DM_DEMO_WINDOW=1440x900' ;;
-    call-people)     echo 'U2DM_DEMO_CALLS=active,cameras,second-device,screen-share U2DM_DEMO_WINDOW=900x760' ;;
-    call-crowd)      echo 'U2DM_DEMO_CALLS=active,crowd U2DM_DEMO_WINDOW=900x760' ;;
-    call-video)      echo 'U2DM_DEMO_CALLS=active,cameras U2DM_DEMO_WINDOW=900x760' ;;
-    call-camera)     echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=900x760' ;;
-    call-screen-share) echo 'U2DM_DEMO_CALLS=active,cameras,screen-share U2DM_DEMO_WINDOW=900x760' ;;
-    call-share-screen) echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=900x760' ;;
-    call-join-sheet) echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=900x760' ;;
-    call-start-sheet-dm) echo 'U2DM_DEMO_CALLS=answers U2DM_DEMO_AUDIO=silent U2DM_DEMO_WINDOW=900x760' ;;
-    call-video-sheet) echo 'U2DM_DEMO_CALLS=active U2DM_DEMO_WINDOW=900x760' ;;
-    call-answer-video) echo 'U2DM_DEMO_CALLS=ring,ring-video U2DM_DEMO_AUDIO=silent U2DM_DEMO_WINDOW=900x760' ;;
-    call-camera-lost) echo 'U2DM_DEMO_CALLS=active,camera-lost U2DM_DEMO_WINDOW=900x760' ;;
-    call-share-cancelled) echo 'U2DM_DEMO_CALLS=active,share-cancelled U2DM_DEMO_WINDOW=900x760' ;;
-    call-voice-panel) echo 'U2DM_DEMO_CALLS=active,speaking U2DM_DEMO_WINDOW=900x760' ;;
-    call-one-to-one) echo 'U2DM_DEMO_CALLS=ring,ring-video,cameras U2DM_DEMO_AUDIO=silent U2DM_DEMO_WINDOW=900x760' ;;
-    call-two-shares) echo 'U2DM_DEMO_CALLS=active,cameras,screen-share,second-share U2DM_DEMO_WINDOW=900x760' ;;
-    call-share-restarts) echo 'U2DM_DEMO_CALLS=active,cameras,screen-share,screen-share-ends,screen-share-restarts U2DM_DEMO_WINDOW=900x760' ;;
-    call-pinned-leaves) echo 'U2DM_DEMO_CALLS=active,cameras,member-leaves U2DM_DEMO_WINDOW=900x760' ;;
-    call-join-leave) echo 'U2DM_DEMO_CALLS=active,member-leaves,member-returns U2DM_DEMO_WINDOW=900x760' ;;
-    call-portrait) echo 'U2DM_DEMO_CALLS=active,cameras,portrait U2DM_DEMO_WINDOW=900x760' ;;
-    call-camera-toggles) echo 'U2DM_DEMO_CALLS=active,cameras,camera-toggles U2DM_DEMO_WINDOW=900x760' ;;
-    call-reactions)  echo 'U2DM_DEMO_CALLS=active,cameras,reactions U2DM_DEMO_WINDOW=1024x768' ;;
     notifications)   echo 'U2DM_DEMO_NOTIFY=all U2DM_DEMO_WINDOW=900x760' ;;
     notifications-focused) echo 'U2DM_DEMO_NOTIFY=group,dm,mention U2DM_DEMO_WINDOW=900x760' ;;
     notifications-burst) echo 'U2DM_DEMO_NOTIFY=burst U2DM_DEMO_WINDOW=900x760' ;;
@@ -71,142 +44,6 @@ scenario_env() {
 
 scenario_steps() {
   case $1 in
-    call-crowd|call-screen-share)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 3' ;;
-    call-video)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call","camera":true}'
-      echo 'sleep 3' ;;
-    call-join-sheet)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"open_call_sheet"}'
-      echo 'sleep 1' ;;
-    call-start-sheet-dm)
-      echo '{"op":"select_room","room_id":"!sarah:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"open_call_sheet"}'
-      echo 'sleep 1' ;;
-    call-video-sheet)
-      echo '{"op":"select_room","room_id":"!linux:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"open_call_sheet","video":true}'
-      echo 'sleep 1' ;;
-    call-answer-video)
-      echo 'sleep 4' ;;
-    call-camera)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 2'
-      echo '{"op":"set_camera","on":true}'
-      echo 'sleep 2' ;;
-    call-share-screen)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 2'
-      echo '{"op":"share_screen","on":true}'
-      echo 'sleep 2' ;;
-    call-camera-lost)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 2'
-      echo '{"op":"set_camera","on":true}'
-      echo 'sleep 5' ;;
-    call-share-cancelled)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 2'
-      echo '{"op":"share_screen","on":true}'
-      echo 'sleep 2'
-      echo '{"op":"share_screen","on":true}'
-      echo 'sleep 2' ;;
-    call-switch-rooms)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 2'
-      echo '{"op":"select_room","room_id":"!sarah:demo.local"}'
-      echo 'sleep 2' ;;
-    call-compact)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 3' ;;
-    call-dock-nav)
-      echo '{"op":"join_call","room_id":"!design:demo.local"}'
-      echo 'sleep 3' ;;
-    call-dock-index)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 2'
-      echo '{"op":"select_space","space_id":"!space-rust:demo.local"}'
-      echo '{"op":"open_space_index"}'
-      echo 'sleep 2' ;;
-    call-minimum|call-split|call-people)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 3' ;;
-    call-reactions)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 4' ;;
-    call-voice-panel)
-      echo '{"op":"select_room","room_id":"!rust:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 3' ;;
-    call-one-to-one)
-      echo 'sleep 4'
-      echo '{"op":"select_room","room_id":"!sarah:demo.local"}'
-      echo '{"op":"answer_call","room_id":"!sarah:demo.local","camera":true}'
-      echo 'sleep 3' ;;
-    call-two-shares)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 6' ;;
-    call-share-restarts)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 8' ;;
-    call-pinned-leaves)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 3'
-      echo '{"op":"focus_call_tile","key":"@jordan:matrix.org (DEMOCALLDEVICE) person"}'
-      echo 'sleep 12' ;;
-    call-join-leave)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 20' ;;
-    call-portrait)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 2'
-      echo '{"op":"focus_call_tile","key":"@jordan:matrix.org (DEMOCALLDEVICE) person"}'
-      echo 'sleep 2' ;;
-    call-camera-toggles)
-      echo '{"op":"select_room","room_id":"!design:demo.local"}'
-      echo 'sleep 2'
-      echo '{"op":"join_call"}'
-      echo 'sleep 2'
-      echo '{"op":"focus_call_tile","key":"@nadia:matrix.org (DEMOCALLDEVICE) person"}'
-      echo 'sleep 6' ;;
     notifications)
       echo '{"op":"window_focus","focused":false}'
       echo 'sleep 15'
@@ -431,33 +268,6 @@ scenario_note() {
     settings-timeline) echo 'Messages: with Show joins and leaves off, Marcus and Kai joining leave the Rust timeline, and with Show name and avatar changes off so does Kai'"'"'s rename; Appearance turns the clock to 24-hour and every timestamp follows in the open room (/timeline rows and timestamp; settings.values.joins_and_leaves, profile_changes and clock)' ;;
     settings-reactions) echo 'Reactions: 🔥 goes into the first slot and takes the star, then into the fourth, which swaps it with 😭; the star stays with the first slot, so 😭 is the one-click reaction (settings.values.quick_reactions and one_click), and the skin tone is medium (skin_tone 3)' ;;
     settings-narrow) echo 'At 600 px Settings opens on its list of pages; Notifications shows with a back arrow and follows the homeserver'"'"'s rules while it shows, and back on the list the follow stops (settings.dialog.listing and layout, settings.rules.known)' ;;
-    call-switch-rooms) echo 'join Design Team, then open Sarah'"'"'s chat: the call dock at the bottom leads back (call-ui)' ;;
-    call-compact)    echo 'a 420 px window in the call: tiles wrap in the band (call-ui)' ;;
-    call-dock-nav)   echo 'a 420 px window in the Design Team call with no room open: the dock sits under the room list, which ends above it (call-ui)' ;;
-    call-dock-index) echo 'in the Rust Programming call, open the Rust space index: the dock sits under the index, which ends above it (call-ui, space-index)' ;;
-    call-minimum)    echo 'the Design Team video call in a 360x420 window: no room for both a stage and the chat, so the call takes the column, the composer hidden, with Show the chat (call-ui)' ;;
-    call-split)      echo 'the Design Team video call in a 1440x900 window: a 1100 px column puts the stage beside the chat, with a divider that sets its width (call-ui)' ;;
-    call-people)     echo 'the Design Team video call with Nadia on two devices, sharing her screen: the header'"'"'s 3 in the call and the dock'"'"'s line open the people in it, one row each (call-ui, calls)' ;;
-    call-crowd)      echo 'nine people in the Design Team call: the tile grid scrolls (call-ui)' ;;
-    call-video)      echo 'the Design Team video call with everyone'"'"'s camera on: painted demo videos fill the tiles, yours mirrored (call-ui, call-media)' ;;
-    call-camera)     echo 'join the Rust Programming voice call, then switch your camera on: the stage stays hidden, and Show the call shows your tile with video (call-ui)' ;;
-    call-screen-share) echo 'Nadia shares her screen in the Design Team call: it takes the stage, fitted and named under the picture, and the cameras line up in the rail beside it (call-ui)' ;;
-    call-share-screen) echo 'join the Rust Programming call and share your screen: the dock says you are sharing, its share toggle stops it, and your tile is still You (call-ui, call-media)' ;;
-    call-join-sheet) echo 'Join in Design Team opens the call sheet: the video call, two in it, the microphone and camera proposed off (call-ui, calls)' ;;
-    call-start-sheet-dm) echo 'Start in Sarah'"'"'s chat opens the call sheet: a voice call, the microphone proposed on, the camera off (call-ui, calls)' ;;
-    call-video-sheet) echo 'the room menu'"'"'s Video call in linux ricing: the sheet starts a video call with the camera still off (call-ui, room-menu)' ;;
-    call-answer-video) echo 'Sarah rings with video: the card offers Answer without camera and Answer with camera (call-ui)' ;;
-    call-camera-lost) echo 'in the Rust Programming call your camera stops 3 s after starting: the camera button turns red and the status row offers Try again (call-ui, call-media)' ;;
-    call-share-cancelled) echo 'the picker for your screen share closes twice without a choice: the second time the status row says sharing did not start and offers the room logs (call-ui)' ;;
-    call-voice-panel) echo 'join the Rust Programming voice call: no stage; the dock names Marcus and Kai beside the clock, with Show the call and the controls (call-ui)' ;;
-    call-one-to-one) echo 'answer Sarah'"'"'s video ring with your camera: her camera takes the stage and yours sits small in the rail (call-ui)' ;;
-    call-two-shares) echo 'Nadia'"'"'s screen takes the Design Team stage; 4 s later Jordan shares too: his screen waits in the rail and the header offers View Jordan'"'"'s screen (call-ui)' ;;
-    call-share-restarts) echo 'Nadia stops sharing 6 s after you join: the stage goes back to the gallery and the status row says she stopped; 4 s later her share takes the stage again (call-ui)' ;;
-    call-pinned-leaves) echo 'focus Jordan in the Design Team call; he leaves 15 s after sync and the stage falls back to the rule, which in a call of two focuses Nadia (calls, call-ui)' ;;
-    call-join-leave) echo 'join the Design Team call; Jordan leaves 15 s after sync and joins again 5 s later: the leave sound, then the join sound, each in /state people_news with his name, which the call announcer says to a screen reader (call-ui, calls)' ;;
-    call-portrait) echo 'focus Jordan, whose camera is portrait: it fills the stage cropped until the layout menu'"'"'s Fit whole videos (call-ui)' ;;
-    call-camera-toggles) echo 'focus Nadia, whose camera goes off and on every 5 s: the stage keeps her, on her avatar while it is off (call-ui)' ;;
-    call-reactions)  echo 'the Design Team video call with Element Call reactions: Nadia'"'"'s thumbs up on her tile 3 s after you join, Jordan'"'"'s party (sent as 🎊) at 4 s; the dock'"'"'s Send a reaction opens the reactions menu (calls, call-ui)' ;;
     notifications)   echo 'with the window unfocused, every scripted arrival notifies except the muted room; !rust is read elsewhere and withdrawn, Leo'"'"'s invite notifies, and a click on Priya'"'"'s opens her chat (notifications, directory.attention, title)' ;;
     notifications-focused) echo 'the window keeps focus: arrivals light their rooms and the title count, but nothing notifies (notifications, directory.attention)' ;;
     notifications-burst) echo 'three messages in !rust a second apart: one notification, replaced twice (notifications)' ;;
@@ -487,14 +297,6 @@ check_window() {
 
 names() {
   printf '%s\n' \
-    call-switch-rooms \
-    call-compact call-dock-nav call-dock-index call-minimum call-split call-people call-crowd call-video call-camera \
-    call-screen-share call-share-screen call-join-sheet call-start-sheet-dm call-video-sheet \
-    call-answer-video \
-    call-camera-lost call-share-cancelled \
-    call-voice-panel call-one-to-one call-two-shares call-share-restarts call-pinned-leaves call-join-leave \
-    call-portrait call-camera-toggles \
-    call-reactions \
     notifications notifications-focused notifications-burst notification-actions \
     notification-reply notification-reply-refused notification-join notification-join-ended \
     background-close background-call background-not-installed background-not-allowed background-tray \

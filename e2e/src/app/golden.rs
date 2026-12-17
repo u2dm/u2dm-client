@@ -11,7 +11,7 @@ use crate::element::{Element, Handle};
 use crate::failure::{Failure, Outcome};
 use crate::image::{Picture, Rect};
 use crate::run_dir;
-use crate::volatile::{self, TEXT, TEXT_INPUT, TYPES};
+use crate::volatile::{self, IMAGE, TEXT, TEXT_INPUT, TYPES};
 
 pub(crate) const BLESS_VAR: &str = "U2DM_E2E_BLESS";
 const GOLDENS: &str = "e2e/goldens";
@@ -219,7 +219,7 @@ impl App {
             elements
         } else {
             let mut elements = Vec::new();
-            for type_name in TYPES.iter().chain(&[TEXT, TEXT_INPUT]) {
+            for type_name in TYPES.iter().chain(&[TEXT, TEXT_INPUT, IMAGE]) {
                 let found = self
                     .inspector
                     .elements(root, &json!({ "matchElementTypeNameOrBase": type_name }))
