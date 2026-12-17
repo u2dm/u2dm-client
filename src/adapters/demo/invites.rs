@@ -1,5 +1,7 @@
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
+
+use tokio::sync::mpsc;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::pace::sleep;
@@ -38,6 +40,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "the stock fixture's !invite-leo:demo.local",
         },
         Flag {
+            value: "held",
+            effect: "Leo's chat invite is held back until the probe's invite_arrived sends it",
+            note: "the stock fixture's !invite-leo:demo.local",
+        },
+        Flag {
             value: "revoked",
             effect: "the Climbing Crew invite is withdrawn ~4s after sync starts, closing its open sheet",
             note: "the stock fixture's !invite-climbing:demo.local",
@@ -46,6 +53,7 @@ pub const CATALOG: Scenarios = Scenarios {
     notes: &[
         "an answer reaches the room list ~0.8s after it returns, as a real sync echo does",
         "Async Rust is a child of the Rust space, so the Rust tile lights too",
+        "the probe's invite_withdrawn withdraws any invite at once, with or without a value",
     ],
 };
 pub const LATE_INVITE: &str = "!invite-leo:demo.local";
@@ -62,8 +70,17 @@ pub struct Scenario {
     pub decline_fails: bool,
     pub echo_lost: bool,
     pub arrives_late: bool,
+    pub arrives_on_cue: bool,
     pub gets_revoked: bool,
 }
+
+#[derive(Debug)]
+pub enum Cue {
+    Arrival(String),
+    Withdrawal(String),
+}
+
+static CUES: Mutex<Option<mpsc::UnboundedSender<Cue>>> = Mutex::new(None);
 
 pub fn scenario() -> Scenario {
     static SCENARIO: OnceLock<Scenario> = OnceLock::new();
@@ -77,6 +94,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "decline-fails" => scenario.decline_fails = true,
         "no-echo" => scenario.echo_lost = true,
         "late" => scenario.arrives_late = true,
+        "held" => scenario.arrives_on_cue = true,
         "revoked" => scenario.gets_revoked = true,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
     }
@@ -86,4 +104,17 @@ pub async fn pause() {
     if scenario().is_slow {
         sleep(SLOW_DELAY).await;
     }
+}
+
+pub fn follow_cues() -> mpsc::UnboundedReceiver<Cue> {
+    let (cues_tx, cues_rx) = mpsc::unbounded_channel();
+    if let Ok(mut follower) = CUES.lock() {
+        *follower = Some(cues_tx);
+    }
+    cues_rx
+}
+
+pub fn cue(given: Cue) -> bool {
+    let follower = CUES.lock().ok().and_then(|follower| follower.clone());
+    follower.is_some_and(|cues_tx| cues_tx.send(given).is_ok())
 }

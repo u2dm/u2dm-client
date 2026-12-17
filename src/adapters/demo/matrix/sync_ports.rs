@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 use tokio::time;
 use tokio_util::sync::CancellationToken;
 
+use crate::adapters::demo::invites::Cue;
 use crate::adapters::demo::matrix::{
     DemoAuthed, EVERY_LIST, ListKind, RoomLists, announce_lists, current_lists,
 };
@@ -38,6 +39,7 @@ impl SyncPort for DemoAuthed {
         }
         on_sync(SyncEvent::Connected);
         self.spawn_invite_changes();
+        self.follow_invite_cues(&on_sync, &cancel);
         self.spawn_live_removal();
         self.spawn_call_script();
         if !timeline::scenario().room_list_keeps_updating {
@@ -161,7 +163,8 @@ impl DemoAuthed {
     }
 
     fn hold_back_late_invites(&self) {
-        if invites::scenario().arrives_late {
+        let demo = invites::scenario();
+        if demo.arrives_late || demo.arrives_on_cue {
             self.change_lists(|lists| {
                 lists
                     .overrides
@@ -312,6 +315,22 @@ impl DemoAuthed {
         }
     }
 
+    fn follow_invite_cues(&self, sink: &SyncSink, cancel: &CancellationToken) {
+        let mut cues = invites::follow_cues();
+        let lists = Arc::clone(&self.lists);
+        let sink = Arc::clone(sink);
+        let cancel = cancel.clone();
+        tokio::spawn(async move {
+            while let Some(Some(cue)) = cancel.run_until_cancelled(cues.recv()).await {
+                if let Ok(mut lists) = lists.lock() {
+                    apply_cue(&mut lists.overrides, &cue);
+                }
+                tracing::debug!(?cue, "demo: an invite changes on cue");
+                announce_lists(&sink, &lists, &[ListKind::Invites]);
+            }
+        });
+    }
+
     fn spawn_invite_change(
         &self,
         after: Duration,
@@ -369,5 +388,17 @@ impl DemoAuthed {
             tracing::debug!(%parent, %child, "demo: the parent space lists its new child");
             announce_lists(sink, lists, &[ListKind::Spaces]);
         });
+    }
+}
+
+fn apply_cue(overrides: &mut data::RoomOverrides, cue: &Cue) {
+    match cue {
+        Cue::Arrival(room_id) => {
+            overrides.held_back.remove(room_id);
+            overrides.withdrawn.remove(room_id);
+        }
+        Cue::Withdrawal(room_id) => {
+            overrides.withdrawn.insert(room_id.clone());
+        }
     }
 }

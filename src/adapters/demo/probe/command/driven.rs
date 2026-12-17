@@ -15,6 +15,7 @@ use super::targets::{
     room_notify, send_as, setting_change, settings_page, shortcut_change, target,
 };
 use crate::adapters::demo::attachments;
+use crate::adapters::demo::invites::Cue;
 use crate::adapters::ui::dump::Poke;
 use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
 use crate::commands::ui::{
@@ -55,6 +56,7 @@ pub enum Driven {
         token: Option<String>,
     },
     HandOff(Handoff),
+    Invite(Cue),
 }
 
 impl fmt::Display for Driven {
@@ -85,6 +87,8 @@ impl fmt::Display for Driven {
             Self::Poke(Poke::CloseCallWindow) => f.write_str("CloseCallWindow"),
             Self::NotificationClick { room_id, .. } => write!(f, "ClickNotification({room_id})"),
             Self::TrayClick { action, .. } => write!(f, "ClickTray({action:?})"),
+            Self::Invite(Cue::Arrival(room_id)) => write!(f, "InviteArrived({room_id})"),
+            Self::Invite(Cue::Withdrawal(room_id)) => write!(f, "InviteWithdrawn({room_id})"),
         }
     }
 }
@@ -685,6 +689,12 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             return Ok(Driven::SessionLoss(SessionLoss::Suspended(
                 ReauthReason::Refused,
             )));
+        }
+        ProbeCommand::InviteArrived { room_id } => {
+            return Ok(Driven::Invite(Cue::Arrival(room_id)));
+        }
+        ProbeCommand::InviteWithdrawn { room_id } => {
+            return Ok(Driven::Invite(Cue::Withdrawal(room_id)));
         }
         ProbeCommand::DismissToast => UiCommand::DismissToast,
         ProbeCommand::Logout => UiCommand::Logout,

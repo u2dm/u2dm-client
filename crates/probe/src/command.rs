@@ -506,6 +506,12 @@ pub enum ProbeCommand {
     SessionExpired,
     SoftLogout,
     SessionRefused,
+    InviteArrived {
+        room_id: String,
+    },
+    InviteWithdrawn {
+        room_id: String,
+    },
     DismissToast,
     Logout,
     Quit,

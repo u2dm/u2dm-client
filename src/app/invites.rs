@@ -171,17 +171,7 @@ impl Invites {
         let shown = self.shows(room_id);
         match (answer, outcome) {
             (Answer::Accept, ActionOutcome::Done) if shown => {
-                let arrival = self
-                    .open
-                    .as_ref()
-                    .and_then(|open| arrival_of(&open.invite, membership));
-                if arrival.is_some() {
-                    self.open = None;
-                } else {
-                    self.answering.insert(room_id.clone(), Stage::AwaitingList);
-                }
-                self.publish();
-                arrival
+                self.open_now_or_await_listing(room_id, membership)
             }
             (Answer::Accept, ActionOutcome::Done) => {
                 tracing::debug!(%room_id, "accepted an invite whose sheet has closed");
@@ -243,6 +233,25 @@ impl Invites {
 
     pub(super) async fn shutdown(&mut self) {
         self.actions.shutdown().await;
+    }
+
+    fn open_now_or_await_listing(
+        &mut self,
+        room_id: &RoomId,
+        membership: &Membership<'_>,
+    ) -> Option<Arrival> {
+        let arrival = self
+            .open
+            .as_ref()
+            .and_then(|open| arrival_of(&open.invite, membership));
+        if arrival.is_some() {
+            self.open = None;
+        } else {
+            tracing::debug!(%room_id, "accepted, waiting for sync to list the room");
+            self.answering.insert(room_id.clone(), Stage::AwaitingList);
+        }
+        self.publish();
+        arrival
     }
 
     fn shows(&self, room_id: &RoomId) -> bool {

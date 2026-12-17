@@ -25,7 +25,7 @@ use u2dm_probe::reply::{Accepted, FixtureCounts, Health, Refusal, SelectedRoom, 
 use self::command::Driven;
 use self::journal::{Journal, Selected};
 use self::output::ProbeOutput;
-use super::{catalog, data, handoff, notifications, tray};
+use super::{catalog, data, handoff, invites, notifications, tray};
 use crate::adapters::ui::dump;
 use crate::app::input::CommandSender;
 use crate::commands::view::AppViewState;
@@ -275,6 +275,15 @@ async fn run_command(State(server): State<Server>, Json(request): Json<ProbeComm
                 return failure(
                     StatusCode::CONFLICT,
                     "the tray icon is not shown".to_owned(),
+                );
+            }
+            Ok(())
+        }
+        Driven::Invite(cue) => {
+            if !invites::cue(cue) {
+                return failure(
+                    StatusCode::CONFLICT,
+                    "no sync follows invite changes yet".to_owned(),
                 );
             }
             Ok(())
