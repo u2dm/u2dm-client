@@ -278,16 +278,12 @@ impl AuthPort for MatrixAdapter {
 
         let opened = match auth::open_session(&adopted.paths, session, passphrase, &|_| {}).await {
             Ok(opened) => opened,
-            Err(e) => {
-                self.layout.abandon_adoption(adopted).await;
-                return Err(e);
-            }
+            Err(e) => return Err(self.layout.abandon_adoption(adopted, e).await),
         };
         if let Err(e) = identity::ensure_identity_matches_server(&opened.client).await {
             server_logout::logout(&opened.client).await;
             drop(opened);
-            self.layout.abandon_adoption(adopted).await;
-            return Err(e);
+            return Err(self.layout.abandon_adoption(adopted, e).await);
         }
 
         Ok(Box::new(UncommittedAdoption {

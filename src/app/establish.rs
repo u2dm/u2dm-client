@@ -23,11 +23,18 @@ pub(super) enum LoginFailure {
 
 impl From<AppError> for LoginFailure {
     fn from(error: AppError) -> Self {
-        Self::Rejected {
-            error,
-            left_behind: None,
+        match error {
+            AppError::LoginUnresolved(detail) => Self::Unresolved(unresolved_login(&detail)),
+            error => Self::Rejected {
+                error,
+                left_behind: None,
+            },
         }
     }
+}
+
+fn unresolved_login(detail: &str) -> UserMessage {
+    UserMessage::about(UserMessageKind::InterruptedLoginUnresolved, &detail)
 }
 
 pub(super) enum Rollback {
@@ -40,10 +47,7 @@ pub(super) enum Rollback {
 
 impl Rollback {
     fn unresolved(detail: &str) -> Self {
-        Self::Unresolved(UserMessage::about(
-            UserMessageKind::InterruptedLoginUnresolved,
-            &detail,
-        ))
+        Self::Unresolved(unresolved_login(detail))
     }
 
     fn into_failure(self, cause: AppError) -> LoginFailure {

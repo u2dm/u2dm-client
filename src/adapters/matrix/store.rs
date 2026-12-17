@@ -1,5 +1,6 @@
 use std::collections::HashSet;
-use std::io::ErrorKind;
+use std::fs::Metadata;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -17,6 +18,7 @@ const STORES_DIR: &str = "stores";
 const LAYOUT_VERSION: &str = "v1";
 const PENDING_PREFIX: &str = "pending-";
 const QUARANTINE_PREFIX: &str = "quarantine-";
+const ADOPTION_MARKER: &str = "adopted-by";
 const ABANDONED_STORE_AGE: Duration = Duration::from_hours(24);
 
 #[derive(Clone, Debug)]
@@ -29,6 +31,12 @@ pub(super) struct StorePaths {
 struct Roots {
     data: PathBuf,
     cache: PathBuf,
+}
+
+enum Occupant {
+    Vacant,
+    Installed,
+    Foreign,
 }
 
 pub(super) struct AdoptedStore {
@@ -90,8 +98,7 @@ impl StoreLayout {
         let target = self.account(account);
 
         if let Err(e) = self.install_journaled(&mut journal, pending, &target).await {
-            self.abandon(journal).await;
-            return Err(e);
+            return Err(self.abandon(journal, e).await);
         }
 
         tracing::info!(store = %target.data.display(), "adopted login store for account");
@@ -120,8 +127,12 @@ impl StoreLayout {
         self.unwind(&mut journal).await
     }
 
-    pub(super) async fn abandon_adoption(&self, adopted: AdoptedStore) {
-        self.abandon(adopted.journal.into_inner()).await;
+    pub(super) async fn abandon_adoption(
+        &self,
+        adopted: AdoptedStore,
+        cause: AppError,
+    ) -> AppError {
+        self.abandon(adopted.journal.into_inner(), cause).await
     }
 
     pub(super) async fn interrupted_logins(&self) -> Result<Vec<InterruptedLogin>> {
@@ -193,21 +204,41 @@ impl StoreLayout {
         pending: &StorePaths,
         target: &StorePaths,
     ) -> Result<()> {
+        mark_installing(pending, journal.txn()).await?;
         hold_aside(target, &self.child(&journal.displaced())).await?;
         journal.advance(LoginStage::OldStoreHeldAside).await?;
-        install(pending, target).await?;
+        self.install(pending, target, journal.txn()).await?;
         journal.advance(LoginStage::NewStoreInstalled).await
     }
 
-    async fn abandon(&self, mut journal: LoginJournal) {
+    async fn install(&self, pending: &StorePaths, target: &StorePaths, txn: &str) -> Result<()> {
+        move_dir(&pending.data, &target.data).await?;
+        let Err(e) = move_dir(&pending.cache, &target.cache).await else {
+            return Ok(());
+        };
+        tracing::warn!(
+            from = %pending.cache.display(),
+            "could not move the login cache store, starting with an empty one: {e}"
+        );
+        discard_unmoved(&pending.cache).await;
+        let empty = self.pending().cache;
+        private_fs::create_dir(&empty).await?;
+        mark(&empty, txn).await?;
+        move_dir(&empty, &target.cache).await
+    }
+
+    async fn abandon(&self, mut journal: LoginJournal, cause: AppError) -> AppError {
         let report = self.unwind(&mut journal).await;
         if report.has_failures() {
-            tracing::warn!(
+            tracing::error!(
                 txn = journal.txn(),
-                "previous store not restored after a failed adoption, the login is left for the next start: {}",
-                report.summary()
+                "the adoption that could not be undone had failed with: {cause}"
             );
-            return;
+            return AppError::LoginUnresolved(format!(
+                "login {} could not be undone, so its journal is kept for the next start ({})",
+                journal.txn(),
+                report.summary()
+            ));
         }
         if !report.is_clean() {
             tracing::warn!(
@@ -216,6 +247,7 @@ impl StoreLayout {
             );
         }
         journal.close_rolled_back().await;
+        cause
     }
 
     async fn unwind(&self, journal: &mut LoginJournal) -> CleanupReport {
@@ -224,7 +256,10 @@ impl StoreLayout {
         let mut report = CleanupReport::default();
 
         if journal.installed_store_is_ours() {
-            report.merge(self.purge(&target).await);
+            report.merge(self.evict_installed(&target, journal.txn()).await);
+            if report.has_failures() {
+                return report;
+            }
             if let Err(e) = journal.advance(LoginStage::Prepared).await {
                 report.fail(format!(
                     "the login transaction could not be marked as unwound, so the previous store is left at {} ({e})",
@@ -243,6 +278,34 @@ impl StoreLayout {
         }
 
         report.merge(self.purge(&self.child(journal.installing())).await);
+        report
+    }
+
+    async fn evict_installed(&self, target: &StorePaths, txn: &str) -> CleanupReport {
+        let roots = self.roots();
+        let mut report = CleanupReport::default();
+        let mut installed = Vec::new();
+        for (root, dir) in [(&roots.data, &target.data), (&roots.cache, &target.cache)] {
+            match occupant(dir, txn).await {
+                Ok(Occupant::Vacant) => {}
+                Ok(Occupant::Installed) => installed.push((root, dir)),
+                Ok(Occupant::Foreign) => report.fail(format!(
+                    "{} is not the store login {txn} installed, so it is left in place",
+                    dir.display()
+                )),
+                Err(e) => report.fail(format!(
+                    "{} could not be identified as the store login {txn} installed ({e}), so it \
+                     is left in place",
+                    dir.display()
+                )),
+            }
+        }
+        if report.has_failures() {
+            return report;
+        }
+        for (root, dir) in installed {
+            quarantine_dir(root, dir, &mut report).await;
+        }
         report
     }
 
@@ -292,10 +355,30 @@ fn unreadable_journal(txn: &str, error: &AppError) -> CleanupReport {
     report
 }
 
-async fn install(pending: &StorePaths, target: &StorePaths) -> Result<()> {
-    move_dir(&pending.data, &target.data).await?;
-    move_cache_or_start_empty(&pending.cache, &target.cache).await;
+async fn mark_installing(pending: &StorePaths, txn: &str) -> Result<()> {
+    mark(&pending.data, txn).await?;
+    private_fs::create_dir(&pending.cache).await?;
+    mark(&pending.cache, txn).await
+}
+
+async fn mark(dir: &Path, txn: &str) -> Result<()> {
+    private_fs::write_durably(&dir.join(ADOPTION_MARKER), txn.as_bytes()).await?;
     Ok(())
+}
+
+async fn occupant(dir: &Path, txn: &str) -> io::Result<Occupant> {
+    let Some(entry) = entry_at(dir).await? else {
+        return Ok(Occupant::Vacant);
+    };
+    if !entry.is_dir() {
+        return Ok(Occupant::Foreign);
+    }
+    match fs::read(dir.join(ADOPTION_MARKER)).await {
+        Ok(owner) if owner == txn.as_bytes() => Ok(Occupant::Installed),
+        Ok(_) => Ok(Occupant::Foreign),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Occupant::Foreign),
+        Err(e) => Err(e),
+    }
 }
 
 async fn hold_aside(target: &StorePaths, aside: &StorePaths) -> Result<()> {
@@ -310,27 +393,16 @@ async fn put_back(aside: &StorePaths, target: &StorePaths) -> Result<()> {
     Ok(())
 }
 
-async fn move_existing(from: &Path, to: &Path) -> Result<bool> {
-    if !dir_exists(from).await {
-        return Ok(false);
+async fn move_existing(from: &Path, to: &Path) -> Result<()> {
+    if entry_at(from).await?.is_none() {
+        return Ok(());
     }
-    move_dir(from, to).await?;
-    Ok(true)
+    move_dir(from, to).await
 }
 
-async fn move_cache_or_start_empty(from: &Path, to: &Path) {
-    if !dir_exists(from).await {
-        return;
-    }
-    let Err(e) = move_dir(from, to).await else {
-        return;
-    };
-    tracing::warn!(
-        from = %from.display(),
-        "could not move the login cache store, starting with an empty one: {e}"
-    );
-    if let Err(e) = remove_dir(from).await {
-        tracing::warn!(path = %from.display(), "could not remove directory: {e}");
+async fn discard_unmoved(dir: &Path) {
+    if let Err(e) = remove_dir(dir).await {
+        tracing::warn!(path = %dir.display(), "could not remove directory: {e}");
     }
 }
 
@@ -388,8 +460,12 @@ async fn remove_dir(dir: &Path) -> Result<()> {
     }
 }
 
-async fn dir_exists(path: &Path) -> bool {
-    fs::metadata(path).await.is_ok()
+async fn entry_at(path: &Path) -> io::Result<Option<Metadata>> {
+    match fs::symlink_metadata(path).await {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 async fn sweep_root(root: &Path, protected: &HashSet<String>) {

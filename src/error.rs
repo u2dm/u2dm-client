@@ -61,6 +61,9 @@ pub enum AppError {
     WeakPassword(String),
 
     #[error("{0}")]
+    LoginUnresolved(String),
+
+    #[error("{0}")]
     Other(String),
 }
 
