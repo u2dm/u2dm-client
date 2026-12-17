@@ -648,6 +648,12 @@ fn the_media_page_measures_and_clears_downloads_while_the_open_room_keeps_its_pi
             .window(900, 760),
     )?;
     app.select_room(SARAH_DM)?;
+    app.until_timeline("Sarah's desk in the window", |timeline| {
+        row(timeline, DESK).map(drop)
+    })?;
+    app.op(Op::JumpToEvent {
+        event_id: DESK.to_owned(),
+    })?;
     let shown = app.until_timeline("Sarah's desk shown", |timeline| {
         (media_state(timeline, DESK) == Some(READY)).then(|| ready_rows(timeline))
     })?;
@@ -790,22 +796,20 @@ fn a_rule_change_that_fails_is_taken_back_and_said_on_the_page_or_in_a_toast() -
         "a notification rule was not changed",
         2,
     )?;
-    let view = app.view()?;
-    assert_eq!(
-        keywords(&view.settings.rules),
-        [("standup", false), ("deploy", false)]
-    );
-    assert_eq!(view.toast.kind, "none");
+    rules_where(&app, "the keyword taken back", |rules| {
+        keywords(rules) == [("standup", false), ("deploy", false)]
+    })?;
+    assert_eq!(app.view()?.toast.kind, "none");
 
     app.op(Op::CloseSettings)?;
     app.until("Settings closed", |view| {
         view.settings.dialog.is_none().then_some(())
     })?;
     app.op(Op::SetAccountNotifications { on: false })?;
-    let view = app.until("the refusal in a toast", |view| {
-        (view.toast.kind == "notification-rules-not-changed").then(|| view.clone())
+    app.until("the refusal in a toast and the switch back on", |view| {
+        (view.toast.kind == "notification-rules-not-changed" && view.settings.rules.account == "on")
+            .then_some(())
     })?;
-    assert_eq!(view.settings.rules.account, "on");
     Ok(())
 }
 

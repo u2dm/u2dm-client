@@ -526,14 +526,18 @@ export component TimelineScroller inherits Rectangle {
             return self.reported-row == root.anchor-index;
         }
 
+        pure function holds-adopted-rows() -> bool {
+            return root.timeline-token == self.seen-timeline-token && self.item-count > 0;
+        }
+
         public function step-anchor() {
-            if self.anchor-held {
+            if self.anchor-held && self.holds-adopted-rows() {
                 self.place-anchor();
             }
         }
 
         public function settle-anchor() {
-            if self.anchor-held && self.place-anchor() {
+            if self.anchor-held && self.holds-adopted-rows() && self.place-anchor() {
                 self.finish-anchor();
             }
         }

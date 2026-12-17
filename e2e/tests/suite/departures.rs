@@ -79,13 +79,18 @@ fn stored_removals_list_from_the_start_a_forget_drops_one_and_a_kick_closes_the_
     })?;
 
     app.select_room(DESIGN)?;
-    let kicked = app.until("Design Team's removal sheet", |view| {
-        view.removal
-            .removal
-            .as_ref()
-            .filter(|removal| view.removal.open && removal.id == DESIGN)
-            .map(|_| view.clone())
-    })?;
+    let kicked = app.until(
+        "Design Team's removal sheet, its removal row and the room gone from the list",
+        |view| {
+            let sheet = view
+                .removal
+                .removal
+                .as_ref()
+                .is_some_and(|removal| view.removal.open && removal.id == DESIGN);
+            (sheet && removals(view).contains(&DESIGN) && !listed(view, DESIGN))
+                .then(|| view.clone())
+        },
+    )?;
     let design = removal_of(&kicked, DESIGN)?;
     assert_eq!(design.kind, "kicked");
     assert_eq!(plain(&design.by_name), "Jordan");
@@ -93,7 +98,6 @@ fn stored_removals_list_from_the_start_a_forget_drops_one_and_a_kick_closes_the_
         design.reason.as_deref(),
         Some("Making room for the new team")
     );
-    assert!(!listed(&kicked, DESIGN));
     app.until_timeline("Design Team's timeline closed", |timeline| {
         timeline.selected_room_id.is_empty().then_some(())
     })?;
@@ -172,12 +176,17 @@ fn leaving_a_space_with_its_rooms_keeps_a_room_another_space_lists_and_warns_its
     app.until("the leave under way", |view| {
         view.leave_space.leaving.then_some(())
     })?;
-    let left = app.until("the Design space left", |view| {
-        (!view.leave_space.open && !spaces(view).contains(&SPACE_DESIGN)).then(|| view.clone())
-    })?;
-    assert_eq!(left.directory.scope, "all");
-    assert!(!listed(&left, BOOK));
-    assert!(listed(&left, DESIGN));
+    let left = app.until(
+        "the Design space left with Book Club, Design Team kept and all rooms shown",
+        |view| {
+            (!view.leave_space.open
+                && !spaces(view).contains(&SPACE_DESIGN)
+                && view.directory.scope == "all"
+                && !listed(view, BOOK)
+                && listed(view, DESIGN))
+            .then(|| view.clone())
+        },
+    )?;
     assert_eq!(left.toast.kind, "none");
     Ok(())
 }
