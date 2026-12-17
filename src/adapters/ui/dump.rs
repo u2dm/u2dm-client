@@ -16,6 +16,7 @@ use u2dm_probe::timeline::{
 use self::call::call_view;
 use self::timeline::timeline_row;
 use super::backend::{UiBackend, in_event_loop};
+use super::decode::playing_animations;
 use super::fields::LogLineFields;
 use super::props::{BoolProp, EnumProp, IntProp, StringProp, UiProps};
 use super::tray::shown_tray;
@@ -177,6 +178,7 @@ fn collect<B: UiBackend>(window: &B::Window) -> TimelineDump {
         unseen_mentions: window.get_int(IntProp::UnseenMentions),
         pinned: pinned_view(window),
         rows,
+        playing_animations: playing_animations(),
         audio: audio_view(window),
         room_menu: room_menu_view(window),
         room_log: room_log_view::<B>(window),

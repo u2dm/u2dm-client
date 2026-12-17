@@ -63,7 +63,7 @@ pub(crate) struct WireElement {
     absolute_position: Point,
     #[serde(default)]
     size: Extent,
-    #[serde(default = "opaque")]
+    #[serde(default)]
     computed_opacity: f64,
 }
 
@@ -90,10 +90,6 @@ struct Extent {
     width: f64,
     #[serde(default)]
     height: f64,
-}
-
-const fn opaque() -> f64 {
-    1.0
 }
 
 impl WireElement {

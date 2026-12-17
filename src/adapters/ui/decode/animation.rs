@@ -400,6 +400,17 @@ pub fn hold_animations(held: bool) {
     reschedule();
 }
 
+#[cfg(feature = "demo")]
+pub fn playing_animations() -> usize {
+    with_animations(|state| {
+        state
+            .playbacks
+            .values()
+            .filter(|playback| playback.plays_on())
+            .count()
+    })
+}
+
 fn animation_limits() -> image::Limits {
     let mut limits = image::Limits::no_limits();
     limits.max_image_width = Some(ANIM_MAX_DIMENSION);

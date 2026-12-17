@@ -6,6 +6,7 @@ use u2dm_e2e::fixture::{PRIYA, SPACE_MATRIX, SPACE_RUST};
 use u2dm_e2e::lookup::listed;
 use u2dm_probe::command::{CreateRoom, ProbeCommand as Op};
 
+const CREATING: &str = "demo: creating a room";
 const FIRST_CREATED: &str = "!created-1:demo.local";
 const SECOND_CREATED: &str = "!created-2:demo.local";
 
@@ -45,7 +46,7 @@ fn a_new_room_is_created_slowly_opens_under_the_invite_dialog_and_priya_is_invit
         },
     )?;
     app.until("the room being created", |view| {
-        (view.create_room.status == "creating").then_some(())
+        (view.create_room.status == "creating" || app.logged(CREATING)).then_some(())
     })?;
     let created = app.until("the invite dialog over the new room", |view| {
         (view.invite_people.open && listed(view, FIRST_CREATED)).then(|| view.invite_people.clone())

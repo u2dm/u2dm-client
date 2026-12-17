@@ -8,6 +8,8 @@ mod workers;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use animation::AnimationState;
+#[cfg(feature = "demo")]
+pub use animation::playing_animations;
 pub use animation::{
     advance_animations, hold_animations, is_animatable, load_thumbnail, set_animation_tick,
     set_animations_paused,

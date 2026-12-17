@@ -211,6 +211,20 @@ impl App {
         }
     }
 
+    pub fn logged_fields(&self, needle: &str) -> Vec<Value> {
+        fs::read_to_string(self.dir.join(LOG))
+            .unwrap_or_default()
+            .lines()
+            .map(launch::log_fields)
+            .filter(|fields| {
+                fields
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .is_some_and(|message| message.contains(needle))
+            })
+            .collect()
+    }
+
     pub fn logged(&self, needle: &str) -> bool {
         self.logged_times(needle) > 0
     }

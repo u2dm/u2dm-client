@@ -96,6 +96,7 @@ pub struct TimelineDump {
     pub unseen_mentions: i32,
     pub pinned: PinnedDump,
     pub rows: Vec<TimelineRowDump>,
+    pub playing_animations: usize,
     pub audio: AudioDump,
     pub room_menu: RoomMenuDump,
     pub room_log: RoomLogDump,
