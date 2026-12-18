@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use livekit::prelude::{LocalAudioTrack, LocalVideoTrack, PlatformAudio};
+use tokio::sync::Notify;
 
 use crate::adapters::video::camera::CaptureGate;
 use crate::domain::call::media::OwnMedia;
@@ -8,27 +9,30 @@ use crate::ports::call::CaptureSwitch;
 
 pub(super) struct OwnCapture {
     local: Mutex<Local>,
+    settles: Arc<Notify>,
 }
 
 struct Local {
     audio: PlatformAudio,
     microphone: Wish,
     camera: Wish,
+    screen: Wish,
     microphone_track: Option<LocalAudioTrack>,
     camera_track: Option<LocalVideoTrack>,
-    gate: CaptureGate,
+    camera_gate: CaptureGate,
+    screen_gate: CaptureGate,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Wish {
     wanted: bool,
-    starting: bool,
+    starting: u32,
     unstopped: bool,
 }
 
 impl Wish {
     const fn settled(self) -> bool {
-        !self.wanted && !self.starting && !self.unstopped
+        !self.wanted && self.starting == 0 && !self.unstopped
     }
 }
 
@@ -37,6 +41,7 @@ impl Local {
         match media {
             OwnMedia::Microphone => self.microphone,
             OwnMedia::Camera => self.camera,
+            OwnMedia::Screen => self.screen,
         }
     }
 
@@ -44,6 +49,7 @@ impl Local {
         match media {
             OwnMedia::Microphone => &mut self.microphone,
             OwnMedia::Camera => &mut self.camera,
+            OwnMedia::Screen => &mut self.screen,
         }
     }
 
@@ -61,10 +67,16 @@ impl Local {
     }
 
     fn stop_camera(&mut self) {
-        self.gate.close();
+        self.camera_gate.close();
         if let Some(track) = &self.camera_track {
             track.mute();
         }
+    }
+}
+
+fn open_again(gate: &mut CaptureGate) {
+    if !gate.is_open() {
+        *gate = CaptureGate::open();
     }
 }
 
@@ -75,10 +87,13 @@ impl OwnCapture {
                 audio,
                 microphone: Wish::default(),
                 camera: Wish::default(),
+                screen: Wish::default(),
                 microphone_track: None,
                 camera_track: None,
-                gate: CaptureGate::open(),
+                camera_gate: CaptureGate::open(),
+                screen_gate: CaptureGate::open(),
             }),
+            settles: Arc::new(Notify::new()),
         }
     }
 
@@ -91,7 +106,9 @@ impl OwnCapture {
     }
 
     pub(super) fn starting(self: &Arc<Self>, media: OwnMedia) -> Starting {
-        self.lock().wish_mut(media).starting = true;
+        let mut local = self.lock();
+        let wish = local.wish_mut(media);
+        wish.starting = wish.starting.saturating_add(1);
         Starting {
             capture: Arc::clone(self),
             media,
@@ -100,7 +117,12 @@ impl OwnCapture {
 
     pub(super) fn camera_gate(&self) -> Option<CaptureGate> {
         let local = self.lock();
-        local.camera.wanted.then(|| local.gate.clone())
+        local.camera.wanted.then(|| local.camera_gate.clone())
+    }
+
+    pub(super) fn screen_gate(&self) -> Option<CaptureGate> {
+        let local = self.lock();
+        local.screen.wanted.then(|| local.screen_gate.clone())
     }
 
     pub(super) fn microphone_published(&self, track: LocalAudioTrack) {
@@ -128,8 +150,10 @@ impl CaptureSwitch for OwnCapture {
         match (media, on) {
             (OwnMedia::Microphone, false) => local.stop_microphone(),
             (OwnMedia::Camera, false) => local.stop_camera(),
-            (OwnMedia::Camera, true) if !local.gate.is_open() => local.gate = CaptureGate::open(),
-            (OwnMedia::Microphone | OwnMedia::Camera, true) => {}
+            (OwnMedia::Screen, false) => local.screen_gate.close(),
+            (OwnMedia::Camera, true) => open_again(&mut local.camera_gate),
+            (OwnMedia::Screen, true) => open_again(&mut local.screen_gate),
+            (OwnMedia::Microphone, true) => {}
         }
         if was && !on {
             tracing::info!(%media, "stopped capturing at once");
@@ -138,6 +162,10 @@ impl CaptureSwitch for OwnCapture {
 
     fn settled(&self, media: OwnMedia) -> bool {
         self.lock().wish(media).settled()
+    }
+
+    fn settles(&self) -> Arc<Notify> {
+        Arc::clone(&self.settles)
     }
 }
 
@@ -148,6 +176,11 @@ pub(super) struct Starting {
 
 impl Drop for Starting {
     fn drop(&mut self) {
-        self.capture.lock().wish_mut(self.media).starting = false;
+        {
+            let mut local = self.capture.lock();
+            let wish = local.wish_mut(self.media);
+            wish.starting = wish.starting.saturating_sub(1);
+        }
+        self.capture.settles.notify_one();
     }
 }

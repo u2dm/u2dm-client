@@ -82,12 +82,12 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "slow",
-            effect: "declining, joining, token requests, connecting and publishing your microphone and camera take ~1.5s",
+            effect: "declining, joining, token requests, connecting and publishing your microphone, camera and screen share take ~1.5s",
             note: "",
         },
         Flag {
             value: "held-publish",
-            effect: "publishing your microphone or camera waits until the probe's release_publication lets it through, one each",
+            effect: "publishing your microphone, camera or screen share waits until the probe's release_publication lets it through, one each",
             note: "a release sent before a publication waits is kept for the next one",
         },
         Flag {

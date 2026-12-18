@@ -4,7 +4,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 
 use crate::app::event::{AppEvent, CallEvent};
@@ -21,13 +21,14 @@ const MICROPHONE_SAMPLE: Duration = Duration::from_millis(100);
 const CONNECTION_SAMPLE: Duration = Duration::from_secs(1);
 pub(super) const MEDIA_TURN_SHARES: u32 = 2;
 const MEDIA_HANDOVER_WAIT: Duration = Duration::from_secs(10);
+const QUEUED_WHEN_CONNECTED: [OwnMedia; 2] = [OwnMedia::Microphone, OwnMedia::Camera];
 
 pub(super) enum MediaCommand {
     Connect(Box<SfuGrant>),
     Disconnect(SfuId),
     Microphone(Switch),
     Camera(Switch),
-    ScreenShare(bool),
+    ScreenShare(Switch),
     Device(DeviceKind, DeviceChoice),
     RefreshDevices,
     OwnKey(KeyIndex, MediaKey),
@@ -54,6 +55,7 @@ impl Switch {
 struct MediaWants {
     microphone: bool,
     camera: bool,
+    screen: bool,
     watched: Watched,
 }
 
@@ -68,6 +70,7 @@ impl MediaWants {
         match media {
             OwnMedia::Microphone => self.microphone,
             OwnMedia::Camera => self.camera,
+            OwnMedia::Screen => self.screen,
         }
     }
 
@@ -75,6 +78,7 @@ impl MediaWants {
         match media {
             OwnMedia::Microphone => self.microphone = on,
             OwnMedia::Camera => self.camera = on,
+            OwnMedia::Screen => self.screen = on,
         }
     }
 }
@@ -83,6 +87,7 @@ impl MediaWants {
 struct Unconfirmed {
     microphone: Option<u64>,
     camera: Option<u64>,
+    screen: Option<u64>,
 }
 
 impl Unconfirmed {
@@ -90,6 +95,7 @@ impl Unconfirmed {
         match media {
             OwnMedia::Microphone => &mut self.microphone,
             OwnMedia::Camera => &mut self.camera,
+            OwnMedia::Screen => &mut self.screen,
         }
     }
 }
@@ -106,13 +112,15 @@ impl Work {
         Self::Command(match media {
             OwnMedia::Microphone => MediaCommand::Microphone(switch),
             OwnMedia::Camera => MediaCommand::Camera(switch),
+            OwnMedia::Screen => MediaCommand::ScreenShare(switch),
         })
     }
 
     const fn switch_of(&mut self, media: OwnMedia) -> Option<&mut Switch> {
         match (self, media) {
             (Self::Command(MediaCommand::Microphone(switch)), OwnMedia::Microphone)
-            | (Self::Command(MediaCommand::Camera(switch)), OwnMedia::Camera) => Some(switch),
+            | (Self::Command(MediaCommand::Camera(switch)), OwnMedia::Camera)
+            | (Self::Command(MediaCommand::ScreenShare(switch)), OwnMedia::Screen) => Some(switch),
             _ => None,
         }
     }
@@ -120,7 +128,11 @@ impl Work {
     const fn starts(&self) -> bool {
         matches!(
             self,
-            Self::Command(MediaCommand::Microphone(Switch::On) | MediaCommand::Camera(Switch::On))
+            Self::Command(
+                MediaCommand::Microphone(Switch::On)
+                    | MediaCommand::Camera(Switch::On)
+                    | MediaCommand::ScreenShare(Switch::On)
+            )
         )
     }
 }
@@ -133,6 +145,7 @@ enum Ended {
 
 struct Driving {
     capture: Arc<dyn CaptureSwitch>,
+    settles: Arc<Notify>,
     media_tx: mpsc::UnboundedSender<MediaEvent>,
     wants: MediaWants,
     unconfirmed: Unconfirmed,
@@ -142,6 +155,7 @@ struct Driving {
 impl Driving {
     fn new(capture: Arc<dyn CaptureSwitch>, media_tx: mpsc::UnboundedSender<MediaEvent>) -> Self {
         Self {
+            settles: capture.settles(),
             capture,
             media_tx,
             wants: MediaWants::default(),
@@ -154,6 +168,7 @@ impl Driving {
         match command {
             MediaCommand::Microphone(switch) => self.switch(OwnMedia::Microphone, switch),
             MediaCommand::Camera(switch) => self.switch(OwnMedia::Camera, switch),
+            MediaCommand::ScreenShare(switch) => self.switch(OwnMedia::Screen, switch),
             MediaCommand::WatchMicrophone(on) => self.wants.watched.microphone = on,
             MediaCommand::WatchConnections(on) => self.wants.watched.connections = on,
             command => self.backlog.push_back(Work::Command(command)),
@@ -193,7 +208,7 @@ impl Driving {
             camera = self.wants.camera,
             "sending what the call wants now that it is connected"
         );
-        for media in OwnMedia::ALL {
+        for media in QUEUED_WHEN_CONNECTED {
             if self.wants.of(media) {
                 self.queue(media, Switch::On);
             }
@@ -238,6 +253,7 @@ impl Driving {
         commands: &mut mpsc::UnboundedReceiver<MediaCommand>,
     ) -> Ended {
         let mut work = pin!(work);
+        let settles = Arc::clone(&self.settles);
         loop {
             tokio::select! {
                 biased;
@@ -251,6 +267,7 @@ impl Driving {
                         return Ended::Left;
                     }
                 },
+                () = settles.notified() => self.confirm_all(),
                 () = &mut work => return Ended::Done,
             }
         }
@@ -352,6 +369,7 @@ async fn drive(
     media_tx: mpsc::UnboundedSender<MediaEvent>,
 ) {
     let mut driving = Driving::new(session.capture(), media_tx);
+    let settles = Arc::clone(&driving.settles);
     let mut devices = interval_at(Instant::now() + DEVICE_POLL, DEVICE_POLL);
     devices.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut microphone = interval_at(Instant::now(), MICROPHONE_SAMPLE);
@@ -376,6 +394,10 @@ async fn drive(
                 },
                 connected = session.next_connected() => {
                     driving.connected(&connected);
+                    continue;
+                }
+                () = settles.notified() => {
+                    driving.confirm_all();
                     continue;
                 }
                 _ = devices.tick() => Work::Refresh,
@@ -424,7 +446,7 @@ async fn apply(session: &mut dyn MediaSession, command: MediaCommand) {
         MediaCommand::Disconnect(sfu) => session.disconnect(&sfu).await,
         MediaCommand::Microphone(switch) => session.set_microphone(switch.is_on()).await,
         MediaCommand::Camera(switch) => session.set_camera(switch.is_on()).await,
-        MediaCommand::ScreenShare(on) => session.set_screen_share(on).await,
+        MediaCommand::ScreenShare(switch) => session.set_screen_share(switch.is_on()).await,
         MediaCommand::Device(kind, choice) => session.use_device(kind, choice).await,
         MediaCommand::RefreshDevices => session.refresh_devices().await,
         MediaCommand::OwnKey(index, key) => session.set_own_key(index, &key).await,

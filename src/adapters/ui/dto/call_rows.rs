@@ -277,6 +277,7 @@ pub const fn call_screen_mark(screen: ScreenView) -> CallScreenMark {
         ScreenView::Off => CallScreenMark::Off,
         ScreenView::Choosing => CallScreenMark::Choosing,
         ScreenView::On => CallScreenMark::On,
+        ScreenView::Stopping => CallScreenMark::Stopping,
         ScreenView::Failed => CallScreenMark::Failed,
         ScreenView::Unavailable(_) => CallScreenMark::Unavailable,
     }

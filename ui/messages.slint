@@ -1319,6 +1319,9 @@ export global CallWords {
         if screen == CallScreen.on {
             return @tr("You are sharing your screen");
         }
+        if screen == CallScreen.stopping {
+            return @tr("Your screen share is stopping");
+        }
         if waits {
             return @tr("You can share your screen once the call connects");
         }

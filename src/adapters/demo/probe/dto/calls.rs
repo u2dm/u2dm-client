@@ -108,14 +108,7 @@ fn active_call(active: &ActiveCall) -> ActiveCallDto {
             CameraView::Failed => "failed",
         }
         .to_owned(),
-        screen: match active.screen {
-            ScreenView::Off => "off",
-            ScreenView::Choosing => "choosing",
-            ScreenView::On => "on",
-            ScreenView::Failed => "failed",
-            ScreenView::Unavailable(_) => "unavailable",
-        }
-        .to_owned(),
+        screen: screen_word(active.screen).to_owned(),
         screen_refusal: match active.screen {
             ScreenView::Unavailable(ScreenRefusal::NotWayland) => Some("not-wayland".to_owned()),
             ScreenView::Unavailable(ScreenRefusal::NoPortal) => Some("no-portal".to_owned()),
@@ -340,6 +333,17 @@ fn call_person(person: &CallPerson) -> CallPersonDto {
         exposes_e2ee: person.exposes_e2ee,
         state: tile_state_word(person.state).to_owned(),
         tile: person.tile.as_ref().map(ToString::to_string),
+    }
+}
+
+const fn screen_word(screen: ScreenView) -> &'static str {
+    match screen {
+        ScreenView::Off => "off",
+        ScreenView::Choosing => "choosing",
+        ScreenView::On => "on",
+        ScreenView::Stopping => "stopping",
+        ScreenView::Failed => "failed",
+        ScreenView::Unavailable(_) => "unavailable",
     }
 }
 

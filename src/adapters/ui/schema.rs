@@ -2276,6 +2276,7 @@ macro_rules! call_screens {
         Off         Off         "off";
         Choosing    Choosing    "choosing";
         On          On          "on";
+        Stopping    Stopping    "stopping";
         Failed      Failed      "failed";
         Unavailable Unavailable "unavailable";
     } };

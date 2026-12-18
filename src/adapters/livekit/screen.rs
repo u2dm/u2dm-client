@@ -22,6 +22,7 @@ use tokio::time::timeout;
 use tracing::{Instrument, Span};
 
 use super::feeds::{Feeds, signed};
+use crate::adapters::video::camera::CaptureGate;
 use crate::domain::call::media::MediaEvent;
 use crate::domain::call::video::{FeedId, FrameSize, Framing, ScreenRefusal, ScreenShare};
 
@@ -67,26 +68,33 @@ async fn source_types() -> ashpd::Result<BitFlags<SourceType>> {
 }
 
 pub(super) struct OwnScreen {
+    gate: CaptureGate,
     stop_tx: Option<oneshot::Sender<()>>,
     task: JoinHandle<()>,
 }
 
-pub(super) fn start(
-    room: Arc<Room>,
-    feeds: Arc<Feeds>,
-    events_tx: mpsc::UnboundedSender<MediaEvent>,
-) -> OwnScreen {
+pub(super) struct Start<L> {
+    pub(super) room: Arc<Room>,
+    pub(super) feeds: Arc<Feeds>,
+    pub(super) events_tx: mpsc::UnboundedSender<MediaEvent>,
+    pub(super) gate: CaptureGate,
+    pub(super) capturing: L,
+}
+
+pub(super) fn start(start: Start<impl Send + 'static>) -> OwnScreen {
     let (stop_tx, stop_rx) = oneshot::channel();
-    let task = tokio::spawn(share(room, feeds, events_tx, stop_rx).in_current_span());
+    let gate = start.gate.clone();
+    let task = tokio::spawn(share(start, stop_rx).in_current_span());
     OwnScreen {
+        gate,
         stop_tx: Some(stop_tx),
         task,
     }
 }
 
 impl OwnScreen {
-    pub(super) fn is_running(&self) -> bool {
-        !self.task.is_finished()
+    pub(super) fn is_live(&self) -> bool {
+        self.gate.is_open() && !self.task.is_finished()
     }
 
     pub(super) async fn stop(mut self) {
@@ -129,17 +137,21 @@ struct Share {
     events_tx: mpsc::UnboundedSender<MediaEvent>,
     stop_rx: oneshot::Receiver<()>,
     ended_rx: oneshot::Receiver<Ended>,
+    gate: CaptureGate,
     capture: Capture,
 }
 
-async fn share(
-    room: Arc<Room>,
-    feeds: Arc<Feeds>,
-    events_tx: mpsc::UnboundedSender<MediaEvent>,
-    stop_rx: oneshot::Receiver<()>,
-) {
+async fn share(start: Start<impl Send + 'static>, stop_rx: oneshot::Receiver<()>) {
+    let Start {
+        room,
+        feeds,
+        events_tx,
+        gate,
+        capturing,
+    } = start;
     let outlet = Arc::new(Outlet::new(feeds));
-    let Some((mut share, first_rx)) = Share::open(&outlet, events_tx, stop_rx) else {
+    let Some((mut share, first_rx)) = Share::open(&outlet, events_tx, stop_rx, gate, capturing)
+    else {
         return;
     };
     let size = match share.first_frame(first_rx).await {
@@ -149,13 +161,19 @@ async fn share(
             return;
         }
     };
-    let track = match publish(&room, &outlet, size).await {
+    let published = publish(&room, &outlet, size).await;
+    let track = match share.landed(&room, published).await {
         Ok(track) => track,
-        Err(why) => {
-            share.end(Some(ScreenShare::Failed(why))).await;
+        Err(screen) => {
+            share.end(screen).await;
             return;
         }
     };
+    tracing::info!(
+        width = size.width,
+        height = size.height,
+        "sharing your screen"
+    );
     report(&share.events_tx, ScreenShare::On(outlet.preview.clone()));
     let stop = share.until_stopped().await;
     unpublish(&room, &track).await;
@@ -175,15 +193,7 @@ async fn publish(room: &Room, outlet: &Outlet, size: FrameSize) -> Result<LocalV
     room.local_participant()
         .publish_track(LocalTrack::Video(track.clone()), publish_options())
         .await
-        .map_err(|e| {
-            tracing::warn!("the screen share could not be published: {e}");
-            e.to_string()
-        })?;
-    tracing::info!(
-        width = size.width,
-        height = size.height,
-        "sharing your screen"
-    );
+        .map_err(|e| e.to_string())?;
     Ok(track)
 }
 
@@ -192,16 +202,24 @@ impl Share {
         outlet: &Arc<Outlet>,
         events_tx: mpsc::UnboundedSender<MediaEvent>,
         stop_rx: oneshot::Receiver<()>,
+        gate: CaptureGate,
+        capturing: impl Send + 'static,
     ) -> Option<(Self, oneshot::Receiver<FrameSize>)> {
+        if !gate.is_open() {
+            tracing::debug!("the screen share was stopped before it asked the desktop");
+            return None;
+        }
         let (first_tx, first_rx) = oneshot::channel();
         let (ended_tx, ended_rx) = oneshot::channel();
-        match Capture::start(Arc::clone(outlet), first_tx, ended_tx) {
+        let going = Arc::new(Going::new(gate.clone()));
+        match Capture::start(Arc::clone(outlet), going, capturing, first_tx, ended_tx) {
             Ok(capture) => {
                 tracing::info!("asking the desktop what to share");
                 let share = Self {
                     events_tx,
                     stop_rx,
                     ended_rx,
+                    gate,
                     capture,
                 };
                 Some((share, first_rx))
@@ -223,17 +241,28 @@ impl Share {
                 tracing::info!("you stopped the screen share before choosing what to share");
                 return Err(Stop::Asked);
             }
-            ended = &mut self.ended_rx => {
-                log_unstarted(ended.ok());
-                return Err(Stop::ByItself);
-            }
+            ended = &mut self.ended_rx => return Err(unstarted(ended.ok())),
             size = first_rx => size,
         };
         if let Ok(size) = first {
             return Ok(size);
         }
-        log_unstarted((&mut self.ended_rx).await.ok());
-        Err(Stop::ByItself)
+        Err(unstarted((&mut self.ended_rx).await.ok()))
+    }
+
+    async fn landed(
+        &self,
+        room: &Room,
+        published: Result<LocalVideoTrack, String>,
+    ) -> Result<LocalVideoTrack, Option<ScreenShare>> {
+        if self.gate.is_open() {
+            return published.map_err(|why| {
+                tracing::warn!("the screen share could not be published: {why}");
+                Some(ScreenShare::Failed(why))
+            });
+        }
+        take_back(room, published).await;
+        Err(None)
     }
 
     async fn until_stopped(&mut self) -> Stop {
@@ -241,12 +270,16 @@ impl Share {
             _ = &mut self.stop_rx => None,
             ended = &mut self.ended_rx => Some(ended.ok()),
         };
-        let Some(ended) = ended else {
-            tracing::info!("stopping the screen share");
-            return Stop::Asked;
-        };
-        log_ended(ended);
-        Stop::ByItself
+        match ended {
+            None | Some(Some(Ended::Stopped { .. })) => {
+                tracing::info!("stopping the screen share");
+                Stop::Asked
+            }
+            Some(ended) => {
+                log_ended(ended);
+                Stop::ByItself
+            }
+        }
     }
 
     async fn end(mut self, screen: Option<ScreenShare>) {
@@ -266,6 +299,27 @@ fn log_ended(ended: Option<Ended>) {
     } else {
         tracing::info!(?ended, "the screen share ended");
     }
+}
+
+async fn take_back(room: &Room, published: Result<LocalVideoTrack, String>) {
+    match published {
+        Ok(track) => {
+            unpublish(room, &track).await;
+            tracing::info!(
+                "the screen share was published after you stopped it, so it was taken back"
+            );
+        }
+        Err(why) => tracing::debug!("a screen share you stopped could not be published: {why}"),
+    }
+}
+
+fn unstarted(ended: Option<Ended>) -> Stop {
+    if matches!(ended, Some(Ended::Stopped { .. })) {
+        tracing::info!("you stopped the screen share before choosing what to share");
+        return Stop::Asked;
+    }
+    log_unstarted(ended);
+    Stop::ByItself
 }
 
 fn log_unstarted(ended: Option<Ended>) {
@@ -337,26 +391,50 @@ impl Outlet {
     }
 }
 
+struct Going {
+    own: AtomicBool,
+    gate: CaptureGate,
+}
+
+impl Going {
+    const fn new(gate: CaptureGate) -> Self {
+        Self {
+            own: AtomicBool::new(true),
+            gate,
+        }
+    }
+
+    fn goes_on(&self) -> bool {
+        self.own.load(Ordering::Acquire) && self.gate.is_open()
+    }
+
+    fn stop(&self) {
+        self.own.store(false, Ordering::Release);
+    }
+}
+
 struct Capture {
-    running: Arc<AtomicBool>,
+    going: Arc<Going>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
 impl Capture {
     fn start(
         outlet: Arc<Outlet>,
+        going: Arc<Going>,
+        capturing: impl Send + 'static,
         first_tx: oneshot::Sender<FrameSize>,
         ended_tx: oneshot::Sender<Ended>,
     ) -> Result<Self, String> {
-        let running = Arc::new(AtomicBool::new(true));
         let span = Span::current();
         let thread = thread::Builder::new()
             .name("u2dm-screen".into())
             .spawn({
-                let running = Arc::clone(&running);
+                let going = Arc::clone(&going);
                 move || {
                     let _in_call = span.enter();
-                    let ended = capture_on_own_context(&running, outlet, first_tx);
+                    let ended = capture_on_own_context(&going, outlet, first_tx);
+                    drop(capturing);
                     if ended_tx.send(ended).is_err() {
                         tracing::debug!("nobody waits for the screen capture any more");
                     }
@@ -364,13 +442,13 @@ impl Capture {
             })
             .map_err(|e| format!("no thread for the screen share: {e}"))?;
         Ok(Self {
-            running,
+            going,
             thread: Some(thread),
         })
     }
 
     async fn stop(mut self) {
-        self.running.store(false, Ordering::Release);
+        self.going.stop();
         let Some(thread) = self.thread.take() else {
             return;
         };
@@ -383,17 +461,17 @@ impl Capture {
 
 impl Drop for Capture {
     fn drop(&mut self) {
-        self.running.store(false, Ordering::Release);
+        self.going.stop();
     }
 }
 
 fn capture_on_own_context(
-    running: &AtomicBool,
+    going: &Going,
     outlet: Arc<Outlet>,
     first_tx: oneshot::Sender<FrameSize>,
 ) -> Ended {
     let context = MainContext::new();
-    match context.with_thread_default(|| capture(&context, running, outlet, first_tx)) {
+    match context.with_thread_default(|| capture(&context, going, outlet, first_tx)) {
         Ok(ended) => ended,
         Err(e) => {
             tracing::warn!("the screen share has no GLib main context of its own: {e}");
@@ -404,10 +482,13 @@ fn capture_on_own_context(
 
 fn capture(
     context: &MainContext,
-    running: &AtomicBool,
+    going: &Going,
     outlet: Arc<Outlet>,
     first_tx: oneshot::Sender<FrameSize>,
 ) -> Ended {
+    if !going.goes_on() {
+        return Ended::Stopped { frames: 0 };
+    }
     let mut options = DesktopCapturerOptions::new(DesktopCaptureSourceType::Generic);
     options.set_include_cursor(true);
     let Some(mut capturer) = DesktopCapturer::new(options) else {
@@ -423,14 +504,14 @@ fn capture(
         let pump = Arc::clone(&pump);
         move |result| pump.take(result)
     });
-    while running.load(Ordering::Acquire) && !pump.ended.load(Ordering::Acquire) {
+    while going.goes_on() && !pump.ended.load(Ordering::Acquire) {
         while context.iteration(false) {}
         capturer.capture_frame();
         thread::sleep(TICK);
     }
     drop(capturer);
     while context.iteration(false) {}
-    pump.outcome(running)
+    pump.outcome(going)
 }
 
 struct Pump {
@@ -473,9 +554,9 @@ impl Pump {
         }
     }
 
-    fn outcome(&self, running: &AtomicBool) -> Ended {
+    fn outcome(&self, going: &Going) -> Ended {
         let frames = self.frames.load(Ordering::Acquire);
-        match (running.load(Ordering::Acquire), frames) {
+        match (going.goes_on(), frames) {
             (false, _) => Ended::Stopped { frames },
             (true, 0) => Ended::Refused,
             (true, _) => Ended::Closed { frames },

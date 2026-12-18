@@ -62,7 +62,10 @@ impl Joined {
                 Some(CallNotice::SharingNeverStarted)
             }
             OwnScreen::Failed => Some(CallNotice::ScreenFailed),
-            OwnScreen::Off | OwnScreen::On(_) | OwnScreen::Unavailable(_) => None,
+            OwnScreen::Off
+            | OwnScreen::On(_)
+            | OwnScreen::Stopping(_)
+            | OwnScreen::Unavailable(_) => None,
         }
     }
 
@@ -108,6 +111,7 @@ impl Joined {
                 OwnScreen::Off => ScreenView::Off,
                 OwnScreen::Choosing(_) => ScreenView::Choosing,
                 OwnScreen::On(_) => ScreenView::On,
+                OwnScreen::Stopping(_) => ScreenView::Stopping,
                 OwnScreen::Failed => ScreenView::Failed,
                 OwnScreen::Unavailable(refusal) => ScreenView::Unavailable(refusal),
             },

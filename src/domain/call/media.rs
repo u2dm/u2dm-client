@@ -82,10 +82,11 @@ impl fmt::Display for Microphone {
 pub enum OwnMedia {
     Microphone,
     Camera,
+    Screen,
 }
 
 impl OwnMedia {
-    pub const ALL: [Self; 2] = [Self::Microphone, Self::Camera];
+    pub const ALL: [Self; 3] = [Self::Microphone, Self::Camera, Self::Screen];
 }
 
 impl fmt::Display for OwnMedia {
@@ -93,6 +94,7 @@ impl fmt::Display for OwnMedia {
         f.write_str(match self {
             Self::Microphone => "microphone",
             Self::Camera => "camera",
+            Self::Screen => "screen share",
         })
     }
 }

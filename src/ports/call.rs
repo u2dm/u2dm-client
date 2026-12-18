@@ -2,7 +2,7 @@ use std::result;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use crate::domain::call::device_test::{DeviceTest, TestNews};
 use crate::domain::call::devices::{DeviceChoice, DeviceKind, DeviceLists};
@@ -54,6 +54,7 @@ pub struct ConnectedSfu {
 pub trait CaptureSwitch: Send + Sync {
     fn switch(&self, media: OwnMedia, on: bool);
     fn settled(&self, media: OwnMedia) -> bool;
+    fn settles(&self) -> Arc<Notify>;
 }
 
 #[async_trait]

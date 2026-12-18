@@ -133,6 +133,7 @@ enum OwnScreen {
     Off,
     Choosing(Pick),
     On(FeedId),
+    Stopping(u64),
     Failed,
     Unavailable(ScreenRefusal),
 }

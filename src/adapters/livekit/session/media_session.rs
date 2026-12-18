@@ -109,10 +109,12 @@ impl MediaSession for LiveKitSession {
     }
 
     async fn set_screen_share(&mut self, on: bool) {
-        if on {
-            self.start_screen();
+        if on != self.capture.wants(OwnMedia::Screen) {
+            tracing::debug!(on, "a later screen share switch replaces this one");
+        } else if on {
+            self.start_screen().await;
         } else {
-            self.stop_screen().await;
+            tracing::debug!("the screen share stopped capturing when you switched it off");
         }
     }
 

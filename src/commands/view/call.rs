@@ -399,6 +399,7 @@ pub enum ScreenView {
     Off,
     Choosing,
     On,
+    Stopping,
     Failed,
     Unavailable(ScreenRefusal),
 }

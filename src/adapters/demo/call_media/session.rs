@@ -14,7 +14,7 @@ use tokio::time::Instant;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 
-use super::capture::DemoCapture;
+use super::capture::{DemoCapture, DemoGate};
 use super::painted::{PORTRAIT_SOURCE, SENT_SCREEN_SOURCE, SOURCE};
 use crate::adapters::demo::call_devices::DemoDevices;
 use crate::adapters::demo::calls::{
@@ -66,9 +66,79 @@ pub(super) struct DemoMediaSession {
     pub(super) keyed: HashSet<MediaIdentity>,
     pub(super) unheard: HashSet<MediaIdentity>,
     pub(super) tasks: Vec<JoinHandle<()>>,
-    pub(super) screen: Option<JoinHandle<()>>,
+    pub(super) screen: Option<DemoShare>,
     pub(super) pickers: u32,
     pub(super) devices: DemoDevices,
+}
+
+pub(super) struct DemoShare {
+    gate: DemoGate,
+    task: JoinHandle<()>,
+}
+
+impl DemoShare {
+    fn is_live(&self) -> bool {
+        self.gate.is_open() && !self.task.is_finished()
+    }
+}
+
+struct DemoShareRun {
+    gate: DemoGate,
+    events_tx: mpsc::UnboundedSender<MediaEvent>,
+    cancelled: bool,
+    ends: bool,
+}
+
+impl DemoShareRun {
+    async fn run(self) {
+        if !self.picked().await || !self.published().await {
+            return;
+        }
+        tracing::info!("demo: you share your screen");
+        let own = FeedId::new(calls::OWN_SCREEN_FEED);
+        self.report(ScreenShare::On(own));
+        if self.ends {
+            self.ended_by_the_desktop().await;
+        }
+    }
+
+    async fn picked(&self) -> bool {
+        tracing::info!("demo: the picker for your screen share opens");
+        sleep(PICKER_TIME).await;
+        if !self.gate.is_open() {
+            tracing::info!("demo: the picker closes, as you stopped the screen share");
+            return false;
+        }
+        if self.cancelled {
+            tracing::info!("demo: the picker is closed without a choice");
+            self.report(ScreenShare::Off);
+            return false;
+        }
+        true
+    }
+
+    async fn published(&self) -> bool {
+        calls::publication().await;
+        if self.gate.is_open() {
+            return true;
+        }
+        tracing::info!(
+            "demo: the screen share was published after you stopped it, so it is taken back"
+        );
+        false
+    }
+
+    async fn ended_by_the_desktop(&self) {
+        sleep(SHARE_ENDS_AFTER).await;
+        if self.gate.is_open() {
+            tracing::info!("demo: the desktop ends your screen share");
+            self.report(ScreenShare::Off);
+        }
+    }
+
+    fn report(&self, screen: ScreenShare) {
+        drop(self.events_tx.send(MediaEvent::Screen(screen)));
+    }
 }
 
 impl DemoMediaSession {
@@ -86,10 +156,14 @@ impl DemoMediaSession {
             kind: VideoKind::Camera,
             size,
         });
-        let screen = self.screen.is_some().then_some(SentVideo {
-            kind: VideoKind::Screen,
-            size: SENT_SCREEN_SOURCE,
-        });
+        let screen = self
+            .screen
+            .as_ref()
+            .is_some_and(DemoShare::is_live)
+            .then_some(SentVideo {
+                kind: VideoKind::Screen,
+                size: SENT_SCREEN_SOURCE,
+            });
         camera.into_iter().chain(screen).collect()
     }
 
@@ -116,41 +190,27 @@ impl DemoMediaSession {
     }
 
     fn start_screen_share(&mut self) {
-        if self
-            .screen
-            .as_ref()
-            .is_some_and(|screen| !screen.is_finished())
-        {
+        if self.screen.as_ref().is_some_and(DemoShare::is_live) {
             return;
         }
-        let events_tx = self.events_tx.clone();
+        if let Some(ended) = self.screen.take() {
+            self.tasks.push(ended.task);
+        }
+        let Some(gate) = self.capture.screen_gate() else {
+            tracing::info!("demo: the screen share was stopped before it started");
+            return;
+        };
         let shaped = calls::scenario();
         self.pickers = self.pickers.saturating_add(1);
         let cancelled = shaped.share_cancelled || (shaped.change_cancelled && self.pickers > 1);
-        self.screen = Some(tokio::spawn(async move {
-            tracing::info!("demo: the picker for your screen share opens");
-            sleep(PICKER_TIME).await;
-            if cancelled {
-                tracing::info!("demo: the picker is closed without a choice");
-                drop(events_tx.send(MediaEvent::Screen(ScreenShare::Off)));
-                return;
-            }
-            tracing::info!("demo: you share your screen");
-            let own = FeedId::new(calls::OWN_SCREEN_FEED);
-            drop(events_tx.send(MediaEvent::Screen(ScreenShare::On(own))));
-            if shaped.share_ends {
-                sleep(SHARE_ENDS_AFTER).await;
-                tracing::info!("demo: the desktop ends your screen share");
-                drop(events_tx.send(MediaEvent::Screen(ScreenShare::Off)));
-            }
-        }));
-    }
-
-    fn stop_screen_share(&mut self) {
-        if let Some(screen) = self.screen.take() {
-            screen.abort();
-        }
-        tracing::info!("demo: you stop sharing your screen");
+        let run = DemoShareRun {
+            gate: gate.clone(),
+            events_tx: self.events_tx.clone(),
+            cancelled,
+            ends: shaped.share_ends,
+        };
+        let task = tokio::spawn(run.run().in_current_span());
+        self.screen = Some(DemoShare { gate, task });
     }
 
     fn spawn_reconnect(&mut self, sfu: SfuId) {
@@ -475,10 +535,12 @@ impl MediaSession for DemoMediaSession {
 
     async fn set_screen_share(&mut self, on: bool) {
         calls::pause().await;
-        if on {
+        if on != self.capture.wants(OwnMedia::Screen) {
+            tracing::info!(on, "demo: a later screen share switch replaces this one");
+        } else if on {
             self.start_screen_share();
         } else {
-            self.stop_screen_share();
+            tracing::info!("demo: you stop sharing your screen");
         }
     }
 
@@ -594,7 +656,8 @@ impl MediaSession for DemoMediaSession {
 
     async fn close(self: Box<Self>) {
         tracing::info!(room_id = %self.room_id, "demo: the call media closes");
-        for task in self.tasks.iter().chain(&self.screen) {
+        let screen = self.screen.as_ref().map(|share| &share.task);
+        for task in self.tasks.iter().chain(screen) {
             task.abort();
         }
         self.devices.close();

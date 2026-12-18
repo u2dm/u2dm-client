@@ -23,6 +23,11 @@ const MICROPHONE_TAKEN_BACK: &str =
     "demo: the microphone was published after you muted it, so it is taken back";
 const CAMERA_TAKEN_BACK: &str =
     "demo: the camera was published after you switched it off, so it is taken back";
+const SCREEN_STOPS: &str = "demo: the screen share stops capturing at once";
+const SCREEN_SHARED: &str = "demo: you share your screen";
+const SCREEN_STOP_APPLIED: &str = "demo: you stop sharing your screen";
+const SCREEN_TAKEN_BACK: &str =
+    "demo: the screen share was published after you stopped it, so it is taken back";
 
 fn calls(flags: &str) -> Result<App, Failure> {
     App::launch(Demo::new().with(CALLS, flags).window(900, 760))
@@ -41,6 +46,22 @@ fn uses(app: &App, kind: &str, device: &str) -> Outcome {
         fields.get("kind").and_then(Value::as_str) == Some(kind)
             && fields.get("device").and_then(Value::as_str) == Some(device)
     })?;
+    Ok(())
+}
+
+fn joined_with_the_microphone_on(app: &App) -> Outcome {
+    app.select_room(DESIGN)?;
+    app.op(Op::JoinCall(JoinCall::default()))?;
+    app.until_logged("your microphone's publication held", HELD)?;
+    app.op(Op::ReleasePublication)?;
+    call_where(app, "your microphone on", |call| call.microphone == "on")?;
+    Ok(())
+}
+
+fn sharing_with_its_publication_held(app: &App) -> Outcome {
+    joined_with_the_microphone_on(app)?;
+    app.op(Op::ShareScreen { on: true })?;
+    app.until_logged_times("your screen share's publication held", HELD, 2)?;
     Ok(())
 }
 
@@ -292,5 +313,57 @@ fn your_camera_switched_off_while_being_published_stops_at_once_and_is_taken_bac
             .all(|fields| fields.get("camera").and_then(Value::as_str) == Some("off")),
         "{switched:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn stopping_your_screen_share_while_your_camera_is_being_published_stops_it_at_once() -> Outcome {
+    let app = calls("active,held-publish")?;
+    sharing_with_its_publication_held(&app)?;
+    app.op(Op::ReleasePublication)?;
+    call_where(&app, "your screen shared", |call| call.screen == "on")?;
+    app.op(Op::SetCamera { on: true })?;
+    app.until_logged_times("your camera's publication held", HELD, 3)?;
+    app.op(Op::ShareScreen { on: false })?;
+    let call = call_where(
+        &app,
+        "your screen share off while the camera's publication is held",
+        |call| call.screen == "off",
+    )?;
+    assert_eq!(call.camera, "starting");
+    assert!(app.logged(SCREEN_STOPS));
+    assert!(!app.logged(SCREEN_STOP_APPLIED));
+    app.op(Op::ReleasePublication)?;
+    call_where(
+        &app,
+        "your camera on and your screen share still off",
+        |call| call.camera == "on" && call.screen == "off",
+    )?;
+    app.until_logged("the stop applied after the camera", SCREEN_STOP_APPLIED)?;
+    Ok(())
+}
+
+#[test]
+fn stopping_your_screen_share_while_it_is_being_published_takes_it_back() -> Outcome {
+    let app = calls("active,held-publish")?;
+    sharing_with_its_publication_held(&app)?;
+    app.op(Op::ShareScreen { on: false })?;
+    app.until_logged("your screen share stopped at once", SCREEN_STOPS)?;
+    call_where(&app, "your screen share off", |call| call.screen == "off")?;
+    app.op(Op::ReleasePublication)?;
+    app.until_logged("the late screen share taken back", SCREEN_TAKEN_BACK)?;
+    assert!(!app.logged(SCREEN_SHARED));
+    Ok(())
+}
+
+#[test]
+fn leaving_while_your_screen_share_is_being_published_closes_the_media_and_never_shares_it()
+-> Outcome {
+    let app = calls("active,held-publish")?;
+    sharing_with_its_publication_held(&app)?;
+    app.op(Op::LeaveCall)?;
+    app.until_logged("the call media closed", MEDIA_CLOSES)?;
+    assert!(app.logged(SCREEN_STOPS));
+    assert!(!app.logged(SCREEN_SHARED));
     Ok(())
 }

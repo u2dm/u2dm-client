@@ -88,19 +88,19 @@ impl Joined {
     pub(in crate::app::calls) fn set_screen_share(&mut self, on: bool) {
         let unchanged = match self.screen {
             OwnScreen::Unavailable(_) => true,
-            OwnScreen::Off | OwnScreen::Failed => !on,
+            OwnScreen::Off | OwnScreen::Stopping(_) | OwnScreen::Failed => !on,
             OwnScreen::Choosing(_) | OwnScreen::On(_) => on,
         };
         if unchanged {
             return;
         }
         tracing::info!(call = self.call, on, "switching the screen share");
-        self.screen = if on {
-            OwnScreen::Choosing(Pick::First)
-        } else {
-            OwnScreen::Off
+        let switch = self.switch_to(on);
+        self.screen = match switch {
+            Switch::On => OwnScreen::Choosing(Pick::First),
+            Switch::Off { serial } => OwnScreen::Stopping(serial),
         };
-        self.command(MediaCommand::ScreenShare(on));
+        self.command(MediaCommand::ScreenShare(switch));
     }
 
     pub(in crate::app::calls) fn change_screen_share(&mut self) {
@@ -113,8 +113,10 @@ impl Joined {
             "changing the shared screen: stopping the share, then asking again"
         );
         self.screen = OwnScreen::Choosing(Pick::Replacement);
-        self.command(MediaCommand::ScreenShare(false));
-        self.command(MediaCommand::ScreenShare(true));
+        let stop = self.switch_to(false);
+        self.command(MediaCommand::ScreenShare(stop));
+        let start = self.switch_to(true);
+        self.command(MediaCommand::ScreenShare(start));
     }
 
     pub(in crate::app::calls) fn settle_stage(&mut self) -> Option<Duration> {

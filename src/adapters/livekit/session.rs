@@ -23,7 +23,7 @@ use super::connection::{Connection, Dialled, OwnIndex, Unheard, Wiring, use_own_
 use super::devices::{Listing, select_microphone, select_speaker};
 use super::e2ee;
 use super::feeds::Feeds;
-use super::screen::{self, OwnScreen};
+use super::screen::{self, OwnScreen, Start};
 use crate::adapters::video::camera::CameraDevice;
 use crate::domain::call::devices::{
     ByKind, DeviceChoice, DeviceChoices, DeviceKey, DeviceKind, DeviceLists, MediaDevice,
@@ -527,10 +527,16 @@ impl LiveKitSession {
         }
     }
 
-    fn start_screen(&mut self) {
-        if self.screen.as_ref().is_some_and(OwnScreen::is_running) {
+    async fn start_screen(&mut self) {
+        if self.screen.as_ref().is_some_and(OwnScreen::is_live) {
+            tracing::debug!("the screen share is already running");
             return;
         }
+        self.stop_screen().await;
+        let Some(gate) = self.capture.screen_gate() else {
+            tracing::debug!("the screen share was stopped before it started");
+            return;
+        };
         let Some(room) = self
             .publishing()
             .map(|connection| Arc::clone(&connection.room))
@@ -541,11 +547,13 @@ impl LiveKitSession {
             )));
             return;
         };
-        self.screen = Some(screen::start(
+        self.screen = Some(screen::start(Start {
             room,
-            Arc::clone(&self.feeds),
-            self.events_tx.clone(),
-        ));
+            feeds: Arc::clone(&self.feeds),
+            events_tx: self.events_tx.clone(),
+            gate,
+            capturing: self.capture.starting(OwnMedia::Screen),
+        }));
     }
 
     async fn stop_screen(&mut self) {

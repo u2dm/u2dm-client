@@ -152,7 +152,10 @@ impl Joined {
             OwnMedia::Camera if self.camera == OwnCamera::Stopping(serial) => {
                 self.camera = OwnCamera::Off;
             }
-            OwnMedia::Camera => {}
+            OwnMedia::Screen if self.screen == OwnScreen::Stopping(serial) => {
+                self.screen = OwnScreen::Off;
+            }
+            OwnMedia::Camera | OwnMedia::Screen => {}
         }
     }
 
@@ -184,11 +187,7 @@ impl Joined {
             }
             ScreenShare::Off if matches!(self.screen, OwnScreen::Unavailable(_)) => return,
             ScreenShare::Off => self.screen_ended(),
-            ScreenShare::Failed(why) => {
-                tracing::warn!(call = self.call, why, "the screen share did not start");
-                self.shares_missed = self.shares_missed.saturating_add(1);
-                OwnScreen::Failed
-            }
+            ScreenShare::Failed(why) => return self.screen_failed(&why),
             ScreenShare::Unavailable(refusal) => {
                 tracing::info!(
                     call = self.call,
@@ -198,6 +197,20 @@ impl Joined {
                 OwnScreen::Unavailable(refusal)
             }
         };
+    }
+
+    fn screen_failed(&mut self, why: &str) {
+        if matches!(self.screen, OwnScreen::Off | OwnScreen::Stopping(_)) {
+            tracing::debug!(
+                call = self.call,
+                why,
+                "a screen share you stopped did not start"
+            );
+            return;
+        }
+        tracing::warn!(call = self.call, why, "the screen share did not start");
+        self.shares_missed = self.shares_missed.saturating_add(1);
+        self.screen = OwnScreen::Failed;
     }
 
     fn screen_ended(&mut self) -> OwnScreen {
@@ -212,7 +225,11 @@ impl Joined {
             OwnScreen::Choosing(Pick::First) => {
                 self.shares_missed = self.shares_missed.saturating_add(1);
             }
-            OwnScreen::Off | OwnScreen::On(_) | OwnScreen::Failed | OwnScreen::Unavailable(_) => {}
+            OwnScreen::Off
+            | OwnScreen::On(_)
+            | OwnScreen::Stopping(_)
+            | OwnScreen::Failed
+            | OwnScreen::Unavailable(_) => {}
         }
         OwnScreen::Off
     }
