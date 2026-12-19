@@ -1,6 +1,5 @@
 import { Icon, IconDisplay, IconSet } from "@lucide";
 
-import { AppButton } from "../../../../components/button.slint";
 import { DotPulse } from "../../../../components/dot-pulse.slint";
 import { ShadedClickArea } from "../../../../components/state-layer.slint";
 import { TipSource } from "../../../../components/tip.slint";
@@ -288,13 +287,36 @@ export component CallShareButton inherits CallToggle {
     }
 }
 
-export component CallLeaveButton inherits AppButton {
+export component CallLeaveButton inherits ShadedClickArea {
+    in property <bool> round;
+
+    width: root.round ? Metrics.call-control : Metrics.call-leave-pill;
     height: Metrics.call-control;
-    text: @tr("Leave");
+    border-radius: Metrics.call-control / 2;
+    background: AppStyle.call-decline;
+    ink: AppStyle.on-call-decline;
+    ring-inset: -Metrics.ring-outset;
+    ring-radius: self.border-radius + Metrics.ring-outset;
     label: @tr("Leave the call");
-    icon: IconSet.PhoneOff;
-    tint: AppStyle.call-decline;
     clicked => {
         Actions.leave-call();
+    }
+
+    IconDisplay {
+        icon: IconSet.PhoneOff;
+        size: IconSize.lg;
+        stroke: AppStyle.on-call-decline;
+        accessible-role: none;
+    }
+
+    TipSource {
+        width: root.width;
+        height: root.height;
+        text: root.label;
+        hovered: root.has-hover;
+        pressed: root.pressed;
+        tabbed-to: root.tabbed-to;
+        above-modal: root.above-modal;
+        scope: TipScope.call;
     }
 }

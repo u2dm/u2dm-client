@@ -336,13 +336,14 @@ export component CallDock inherits Rectangle {
         : CallPanel.own-window ? Size.md + root.gap
         : 2 * Size.md + Space.xs + root.gap;
     property <length> extra-width: Metrics.call-control + root.gap;
-    property <length> base-controls: 4 * (Metrics.call-control + root.gap) + leave.preferred-width;
+    property <length> base-controls: 4 * (Metrics.call-control + root.gap) + Metrics.call-leave-pill;
+    property <length> stacked-controls: 4 * (Metrics.call-control + root.gap) + Metrics.call-control;
     property <length> controls-least: root.failed
         ? (CallView.failure-retry ? retry.preferred-width + root.gap : 0px) + dismiss.width
         : root.base-controls;
     property <length> beside-controls: 2 * root.pad + root.pair-width + root.line-least + root.gap;
     property <length> extra-room: root.failed ? 0px
-        : root.stacked ? root.width - 2 * root.pad - root.base-controls
+        : root.stacked ? root.width - 2 * root.pad - root.stacked-controls
         : root.width - root.beside-controls - root.base-controls;
     property <length> line-whole: line.whole-alone + (root.sharing && !root.share-apart ? line.share-width : 0px);
     property <length> spare-room: root.failed ? 0px
@@ -995,7 +996,7 @@ export component CallDock inherits Rectangle {
             place: "leave";
             x: root.width - root.pad - self.width;
             y: root.controls-y;
-            width: self.preferred-width;
+            round: root.stacked;
             visible: !root.failed;
             above-modal: root.above-modal;
         }

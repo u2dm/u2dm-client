@@ -31,6 +31,9 @@ const CALL_HEIGHT: &str = "Call height";
 const CALL_WIDTH: &str = "Call width";
 const SWIPE: f64 = 300.0;
 const LINE_DOT: &str = "CallLine::dot";
+const MUTE: &str = "Mute your microphone";
+const LEAVE_WORD: &str = "Leave";
+const CAMERA_ON: &str = "Turn your camera on";
 
 fn call_app(flags: &str, width: u32, height: u32) -> Result<App, Failure> {
     App::launch(Demo::new().with(CALLS, flags).window(width, height))
@@ -168,6 +171,22 @@ fn leave_button(app: &App) -> Result<Element, Failure> {
             .into_iter()
             .find(Element::shown))
     })
+}
+
+fn shown_control(app: &App, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("the bar's {label:?}"), |app| {
+        Ok(app
+            .labelled(label)?
+            .into_iter()
+            .find(|element| element.is("ClickArea") && element.shown()))
+    })
+}
+
+fn leave_worded(app: &App) -> Result<bool, Failure> {
+    Ok(app
+        .labelled(LEAVE_WORD)?
+        .iter()
+        .any(|element| element.is("Text") && element.shown()))
 }
 
 fn panel_where(
@@ -1011,6 +1030,36 @@ fn a_voice_call_starts_folded_into_its_bar_which_offers_the_call_first() -> Outc
     }
     settled(&app)?;
     app.golden_of("voice", "CallDock")?;
+    Ok(())
+}
+
+#[test]
+fn in_a_bar_of_two_rows_leave_is_a_circle_beside_the_controls() -> Outcome {
+    let app = call_app("active,speaking", 900, 760)?;
+    join(&app, RUST)?;
+    let chevron = shown_control(&app, SHOW_THE_CALL)?;
+    let mic = shown_control(&app, MUTE)?;
+    let leave = leave_button(&app)?;
+    assert!(bottom(&chevron) < mic.y);
+    assert!((leave.y - mic.y).abs() < SAME_PLACE);
+    assert!((leave.width - mic.width).abs() < SAME_PLACE);
+    assert!((leave.height - mic.height).abs() < SAME_PLACE);
+    assert!(!leave_worded(&app)?);
+    Ok(())
+}
+
+#[test]
+fn in_a_bar_of_one_row_leave_is_a_pill_two_controls_wide() -> Outcome {
+    let app = call_app("active,speaking", 1100, 800)?;
+    join(&app, RUST)?;
+    let mic = shown_control(&app, MUTE)?;
+    let camera = shown_control(&app, CAMERA_ON)?;
+    let leave = leave_button(&app)?;
+    let gap = camera.x - right(&mic);
+    assert!((leave.y - mic.y).abs() < SAME_PLACE);
+    assert!((leave.height - mic.height).abs() < SAME_PLACE);
+    assert!((leave.width - (2.0 * mic.width + gap)).abs() < SAME_PLACE);
+    assert!(!leave_worded(&app)?);
     Ok(())
 }
 
