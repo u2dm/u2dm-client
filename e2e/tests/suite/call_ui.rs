@@ -23,6 +23,12 @@ const UNAVAILABLE: &str = "unavailable";
 const SAME_PLACE: f64 = 0.5;
 const SMALLEST_GALLERY_TILE: f64 = 120.0;
 const CHIME_PLAYS: &str = "a call chime plays";
+const PANEL: &str = "CallDock";
+const COMPOSER: &str = "ComposerField";
+const HIDE_THE_CALL: &str = "Hide the call";
+const SHOW_THE_CALL: &str = "Show the call";
+const CALL_HEIGHT: &str = "Call height";
+const CALL_WIDTH: &str = "Call width";
 
 fn call_app(flags: &str, width: u32, height: u32) -> Result<App, Failure> {
     App::launch(Demo::new().with(CALLS, flags).window(width, height))
@@ -132,6 +138,35 @@ fn announced(app: &App, words: &str) -> Outcome {
     })
 }
 
+fn edge(app: &App, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("the call's {label} edge"), |app| {
+        Ok(app
+            .labelled(label)?
+            .into_iter()
+            .find(|element| element.is("ResizeHandle") && element.shown()))
+    })
+}
+
+fn leave_button(app: &App) -> Result<Element, Failure> {
+    app.until_inspected("the call's Leave", |app| {
+        Ok(app
+            .labelled("Leave the call")?
+            .into_iter()
+            .find(Element::shown))
+    })
+}
+
+fn panel_where(
+    app: &App,
+    what: &str,
+    check: impl Fn(&Element) -> bool,
+) -> Result<Element, Failure> {
+    app.until_inspected(what, |app| {
+        let panel = app.element(PANEL)?;
+        Ok(check(&panel).then_some(panel))
+    })
+}
+
 fn settled(app: &App) -> Outcome {
     call_where(app, "your hand and reactions ready", |call| {
         call.hand != UNAVAILABLE && call.reaction != UNAVAILABLE
@@ -159,14 +194,17 @@ fn chimes(app: &App) -> Vec<String> {
 }
 
 #[test]
-fn in_another_rooms_chat_the_stage_names_the_call_and_the_dock_leads_back_to_it() -> Outcome {
+fn in_another_rooms_chat_the_open_call_sits_under_it_and_its_bar_leads_back() -> Outcome {
     let app = call_app("active", 900, 760)?;
     join(&app, DESIGN)?;
     app.select_room(SARAH_DM)?;
-    says(&app, "Call in Design Team")?;
-    call_dump(&app, "the stage over Sarah's chat", |call| {
+    call_dump(&app, "the call open under Sarah's chat", |call| {
         call.media_shown && call.dock
     })?;
+    app.until_labelled(HIDE_THE_CALL)?;
+    let panel = app.element(PANEL)?;
+    let composer = app.element(COMPOSER)?;
+    assert!(bottom(&composer) <= panel.y + SAME_PLACE);
     app.focus_composer()?;
     settled(&app)?;
     app.golden("elsewhere")?;
@@ -178,7 +216,7 @@ fn in_another_rooms_chat_the_stage_names_the_call_and_the_dock_leads_back_to_it(
 }
 
 #[test]
-fn below_the_compact_breakpoint_the_band_stacks_its_tiles_above_the_chat() -> Outcome {
+fn below_the_compact_breakpoint_the_open_call_stacks_its_tiles_under_the_chat() -> Outcome {
     let app = call_app("active", 420, 760)?;
     join(&app, DESIGN)?;
     shown_tiles(&app, 2)?;
@@ -186,6 +224,8 @@ fn below_the_compact_breakpoint_the_band_stacks_its_tiles_above_the_chat() -> Ou
     let jordan = tile_labelled(&app, &focus_on("Jordan"))?;
     assert!((nadia.x - jordan.x).abs() < SAME_PLACE);
     assert!(jordan.y >= bottom(&nadia));
+    let composer = app.element(COMPOSER)?;
+    assert!(nadia.y >= bottom(&composer));
     app.focus_composer()?;
     settled(&app)?;
     app.golden("compact")?;
@@ -239,48 +279,192 @@ fn a_space_index_over_the_call_ends_above_the_dock_which_offers_the_call() -> Ou
 }
 
 #[test]
-fn on_a_window_too_short_for_both_the_call_takes_the_column_until_show_the_chat() -> Outcome {
+fn on_a_window_too_short_for_both_the_call_takes_the_column_until_it_is_hidden() -> Outcome {
     let app = call_app("active,cameras", 360, 420)?;
     app.select_room(DESIGN)?;
     app.focus_composer()?;
     app.op(Op::JoinCall(JoinCall::default()))?;
     call_in(&app, DESIGN, LIVE)?;
-    app.until_labelled("Show the chat")?;
+    app.until_labelled(HIDE_THE_CALL)?;
     composer_hidden(&app)?;
     call_dump(&app, "both cameras on the stage", |call| {
         call.media_shown && call.tiles.len() == 2 && call.tiles.iter().all(|tile| tile.has_frame)
     })?;
+    assert!(
+        app.labelled("Call only")?
+            .iter()
+            .all(|element| !element.shown())
+    );
     settled(&app)?;
     app.golden("call-only")?;
-    app.click("Show the chat")?;
-    app.until_shown("ComposerField")?;
-    app.until_labelled("Show the call")?;
+    app.click(HIDE_THE_CALL)?;
+    app.until_shown(COMPOSER)?;
+    app.until_labelled(SHOW_THE_CALL)?;
     call_dump(&app, "the stage hidden for the chat", |call| {
         !call.media_shown && call.attached.is_empty()
     })?;
+    app.click(SHOW_THE_CALL)?;
+    composer_hidden(&app)?;
+    app.key("\u{1b}")?;
+    app.until_shown(COMPOSER)?;
+    app.until_labelled(SHOW_THE_CALL)?;
     Ok(())
 }
 
 #[test]
-fn on_a_wide_column_the_stage_sits_beside_the_chat_with_a_divider_for_its_width() -> Outcome {
+fn on_a_wide_column_the_open_call_stands_beside_the_chat_with_its_bar_under_its_stage() -> Outcome {
     let app = call_app("active,cameras", 1440, 900)?;
     join(&app, DESIGN)?;
     call_dump(&app, "both cameras on the stage", |call| {
         call.media_shown && call.tiles.len() == 2 && call.tiles.iter().all(|tile| tile.has_frame)
     })?;
-    let band = app.element("CallBand")?;
+    let panel = app.element(PANEL)?;
     let chat = app.element("TimelineContent")?;
-    assert!(right(&band) <= chat.x + SAME_PLACE);
-    assert!(band.height >= chat.height - chat.y);
-    let divider = app
-        .until_labelled("Call width")?
-        .into_iter()
-        .find(|element| element.is("ResizeHandle"))
-        .ok_or_else(|| Failure::new("no Call width divider"))?;
-    assert!(divider.x >= band.x && right(&divider) <= right(&band) + SAME_PLACE);
+    let composer = app.element(COMPOSER)?;
+    assert!(right(&panel) <= chat.x + SAME_PLACE);
+    assert!(panel.y < SAME_PLACE && bottom(&panel) >= bottom(&chat) - SAME_PLACE);
+    assert!(composer.x >= right(&panel) - SAME_PLACE);
+    let leave = leave_button(&app)?;
+    assert!(right(&leave) <= right(&panel) && bottom(&leave) <= bottom(&panel) + SAME_PLACE);
+    let divider = edge(&app, CALL_WIDTH)?;
+    assert!(divider.x >= panel.x && right(&divider) <= right(&panel) + SAME_PLACE);
     app.focus_composer()?;
     settled(&app)?;
     app.golden("split")?;
+    Ok(())
+}
+
+#[test]
+fn the_chevron_folds_the_open_call_into_its_bar_and_opens_it_again() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    call_dump(&app, "the call open", |call| call.media_shown)?;
+    let open = app.element(PANEL)?;
+    let leave = leave_button(&app)?;
+    app.click(HIDE_THE_CALL)?;
+    call_dump(&app, "the call folded into its bar", |call| {
+        !call.media_shown && call.attached.is_empty()
+    })?;
+    let folded = panel_where(&app, "the panel down to its bar", |panel| {
+        panel.height < open.height
+    })?;
+    assert!((leave_button(&app)?.y - leave.y).abs() < SAME_PLACE);
+    assert!(bottom(&app.element(COMPOSER)?) <= folded.y + SAME_PLACE);
+    app.click(SHOW_THE_CALL)?;
+    call_dump(&app, "the call open again", |call| call.media_shown)?;
+    panel_where(&app, "the panel at its height again", |panel| {
+        (panel.y - open.y).abs() < SAME_PLACE
+    })?;
+    assert!((leave_button(&app)?.y - leave.y).abs() < SAME_PLACE);
+    Ok(())
+}
+
+#[test]
+fn the_fill_button_gives_the_call_the_whole_column_and_takes_it_back() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    let open = panel_where(&app, "the call open", |panel| panel.height > 0.0)?;
+    app.click("Call only")?;
+    composer_hidden(&app)?;
+    panel_where(&app, "the call over the whole column", |panel| {
+        panel.y < open.y && panel.height > open.height
+    })?;
+    app.click("Call and chat")?;
+    app.until_shown(COMPOSER)?;
+    panel_where(&app, "the call back at its height", |panel| {
+        (panel.y - open.y).abs() < SAME_PLACE
+    })?;
+    Ok(())
+}
+
+#[test]
+fn dragging_the_calls_top_edge_sets_its_height_and_folds_or_fills_past_its_ends() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    let open = panel_where(&app, "the call open", |panel| panel.height > 0.0)?;
+    app.drag(&edge(&app, CALL_HEIGHT)?, 0.0, -80.0)?;
+    let taller = panel_where(&app, "the call taller", |panel| panel.y < open.y - 40.0)?;
+    let composer = app.element(COMPOSER)?;
+    assert!(bottom(&composer) <= taller.y + SAME_PLACE);
+    app.drag(&edge(&app, CALL_HEIGHT)?, 0.0, 600.0)?;
+    call_dump(&app, "the call folded into its bar", |call| {
+        !call.media_shown
+    })?;
+    app.until_labelled(SHOW_THE_CALL)?;
+    app.drag(&edge(&app, CALL_HEIGHT)?, 0.0, -700.0)?;
+    composer_hidden(&app)?;
+    call_dump(&app, "the call over the whole column", |call| {
+        call.media_shown
+    })?;
+    app.drag(&edge(&app, CALL_HEIGHT)?, 0.0, 260.0)?;
+    app.until_shown(COMPOSER)?;
+    panel_where(
+        &app,
+        "the call open at the height it was dropped at",
+        |panel| panel.y > open.y - 300.0 && panel.height > 0.0,
+    )?;
+    Ok(())
+}
+
+#[test]
+fn the_call_height_edge_steps_by_keys_and_folds_past_its_floor() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    let open = panel_where(&app, "the call open", |panel| panel.height > 0.0)?;
+    app.increment(&edge(&app, CALL_HEIGHT)?)?;
+    panel_where(&app, "the call a step taller", |panel| {
+        panel.y < open.y - SAME_PLACE
+    })?;
+    for _ in 0..16 {
+        app.decrement(&edge(&app, CALL_HEIGHT)?)?;
+        if app.labelled(SHOW_THE_CALL)?.iter().any(Element::shown) {
+            break;
+        }
+    }
+    call_dump(&app, "the call folded into its bar", |call| {
+        !call.media_shown
+    })?;
+    Ok(())
+}
+
+#[test]
+fn on_a_wide_column_the_edges_fold_the_call_into_its_bar_and_open_it_beside_the_chat() -> Outcome {
+    let app = call_app("active", 1440, 900)?;
+    join(&app, DESIGN)?;
+    let beside = panel_where(&app, "the call beside the chat", |panel| {
+        panel.y < SAME_PLACE
+    })?;
+    app.drag(&edge(&app, CALL_WIDTH)?, -700.0, 0.0)?;
+    call_dump(&app, "the call folded into its bar", |call| {
+        !call.media_shown
+    })?;
+    let bar = panel_where(&app, "the bar across the column", |panel| {
+        panel.width > beside.width && panel.y > SAME_PLACE
+    })?;
+    assert!(bottom(&app.element(COMPOSER)?) <= bar.y + SAME_PLACE);
+    app.drag(&edge(&app, CALL_HEIGHT)?, 0.0, -300.0)?;
+    call_dump(&app, "the call open again", |call| call.media_shown)?;
+    panel_where(&app, "the call beside the chat again", |panel| {
+        panel.y < SAME_PLACE && (panel.width - beside.width).abs() < SAME_PLACE
+    })?;
+    Ok(())
+}
+
+#[test]
+fn the_separate_window_button_moves_the_call_into_its_own_window_and_back() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    let windows = app.window_count()?;
+    app.click("Open the call in a separate window")?;
+    app.until_labelled("Back to the main window")?;
+    app.until_labelled("Show the call window")?;
+    app.until_inspected("a second window", |app| {
+        Ok((app.window_count()? > windows).then_some(()))
+    })?;
+    app.until_shown(COMPOSER)?;
+    app.click("Back to the main window")?;
+    app.until_labelled(HIDE_THE_CALL)?;
+    app.until_labelled("Open the call in a separate window")?;
     Ok(())
 }
 
@@ -580,7 +764,7 @@ fn a_picker_closed_twice_says_sharing_did_not_start_and_offers_the_room_logs() -
 }
 
 #[test]
-fn a_voice_call_shows_no_stage_and_the_dock_offers_the_call_beside_its_controls() -> Outcome {
+fn a_voice_call_starts_folded_into_its_bar_which_offers_the_call_first() -> Outcome {
     let app = call_app("active,speaking", 900, 760)?;
     join(&app, RUST)?;
     app.until_labelled("Show the call")?;

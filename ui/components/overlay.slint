@@ -10,6 +10,10 @@ export global Placement {
     public pure function flip(at: length, size: length, extent: length, edge: length) -> length {
         return root.fit(at + size + edge > extent ? at - size : at, size, extent, edge);
     }
+
+    public pure function above(start: length, floor: length, edge: length) -> length {
+        return max(floor + edge, start);
+    }
 }
 
 export component PickerCard inherits Rectangle {

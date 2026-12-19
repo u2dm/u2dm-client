@@ -6,9 +6,12 @@ import { CallNotice, CallPhase, CallScreen } from "../../../../enums.slint";
 import { CallWords, UserMessages } from "../../../../messages.slint";
 import { Actions } from "../../../../actions.slint";
 import { CallMenuOpener, CallMode, CallPanel, FocusRegion, Shell, TipScope } from "../../../../local.slint";
+import { RegionScope } from "../../../../components/a11y.slint";
 import { CallView, DirectoryView, SpaceIndexView, WindowView } from "../../../../views.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Stroke, Weight } from "../../../../theme.slint";
-import { CallCameraButton, CallHandButton, CallKey, CallLeaveButton, CallMicButton, CallMoreButton, CallReactButton, CallShareButton } from "./call-controls.slint";
+import { CallCameraButton, CallHandButton, CallKey, CallKeys, CallLeaveButton, CallMicButton, CallMoreButton, CallReactButton, CallShareButton } from "./call-controls.slint";
+import { CallBand } from "./call-band.slint";
+import { ResizeEdge, ResizeHandle } from "../../../../components/resize-handle.slint";
 import { CallStatus, ShareStatus } from "./call-status.slint";
 import { SharingMark } from "./sharing-mark.slint";
 import { UnreadDot } from "../unread-dot.slint";
@@ -243,14 +246,30 @@ export struct DockAnchors {
     devices: DockAnchor,
     react: DockAnchor,
     more: DockAnchor,
+    view: DockAnchor,
 }
 
 export component CallDock inherits Rectangle {
     in property <bool> above-modal;
     in property <bool> stage-shown;
     in property <bool> chat-shown;
+    in property <length> band-height;
+    in property <bool> side;
+    in property <length> top-row;
+    in property <length> lead-inset;
+    in property <bool> titled;
+    in property <bool> offers-fill;
+    in property <bool> fills;
+    in property <bool> resizable;
+    in property <bool> edge-focusable;
+    in property <length> edge-value;
+    in property <length> edge-minimum;
+    in property <length> edge-maximum;
 
     callback returned();
+    callback edge-dragged(length);
+    callback edge-released();
+    callback edge-stepped(length);
 
     out property <DockAnchors> anchors: {
         devices: {
@@ -268,12 +287,20 @@ export component CallDock inherits Rectangle {
             y: more.absolute-position.y,
             size: more.height,
         },
+        view: {
+            x: band.menu-right - band.menu-size,
+            y: band.menu-bottom - band.menu-size,
+            size: band.menu-size,
+        },
     };
+    out property <length> bar-height: root.status-extra + root.share-extra + root.row-height;
 
     property <length> pad: Space.md;
     property <length> gap: Space.md;
     property <bool> failed: !CallView.active && CallView.failed;
-    property <bool> offers-stage: CallView.active && (!root.stage-shown || WindowView.call-windowed) && !root.failed;
+    property <bool> band-wanted: root.band-height > 0 && !root.failed;
+    property <bool> band-shown;
+    property <bool> windowed: CallPanel.own-window || WindowView.call-windowed;
     property <bool> explains-share;
     property <bool> tells-share-ended;
     property <bool> tells-change-cancelled;
@@ -293,27 +320,26 @@ export component CallDock inherits Rectangle {
     property <bool> shares-unseen: !root.failed && CallView.share-count > 0 && !root.stage-shown;
     property <bool> tells-shares: root.shares-unseen && !root.status-taken;
     property <bool> offers-share: root.shares-unseen && root.status-taken;
-    property <bool> offers-button: root.offers-stage || root.offers-share;
     property <bool> shows-shares;
-    property <bool> shows-button;
-    property <bool> button-views;
     property <length> status-extra: root.status-taken ? status.preferred-height + root.gap
         : root.tells-shares ? shares.preferred-height + root.gap
         : 0px;
-    property <length> show-width: root.offers-button ? show-call.preferred-width + root.gap : 0px;
+    property <length> pair-width: root.failed ? 0px
+        : CallPanel.own-window ? Size.md + root.gap
+        : 2 * Size.md + Space.xs + root.gap;
     property <length> extra-width: Metrics.call-control + root.gap;
     property <length> base-controls: 4 * (Metrics.call-control + root.gap) + leave.preferred-width;
     property <length> controls-least: root.failed
         ? (CallView.failure-retry ? retry.preferred-width + root.gap : 0px) + dismiss.width
         : root.base-controls;
-    property <length> beside-controls: 2 * root.pad + root.line-least + root.show-width + root.gap;
+    property <length> beside-controls: 2 * root.pad + root.pair-width + root.line-least + root.gap;
     property <length> extra-room: root.failed ? 0px
         : root.stacked ? root.width - 2 * root.pad - root.base-controls
         : root.width - root.beside-controls - root.base-controls;
     property <length> line-whole: line.whole-alone + (root.sharing && !root.share-apart ? line.share-width : 0px);
     property <length> spare-room: root.failed ? 0px
         : root.stacked ? root.extra-room
-        : root.width - 2 * root.pad - root.line-whole - root.show-width - root.gap - root.base-controls;
+        : root.width - 2 * root.pad - root.pair-width - root.line-whole - root.gap - root.base-controls;
     property <bool> react-fits: root.extra-room >= root.extra-width;
     property <bool> hand-fits: root.extra-room >= 2 * root.extra-width;
     property <bool> devices-fits: root.spare-room >= 3 * root.extra-width;
@@ -325,7 +351,7 @@ export component CallDock inherits Rectangle {
         : root.base-controls + root.extras * root.extra-width;
     property <bool> sharing: !root.failed && CallView.screen == CallScreen.on;
     property <length> line-with-share: line.least-alone + (root.sharing ? line.share-width : 0px);
-    property <bool> share-apart: root.sharing && root.width - 2 * root.pad - root.show-width < root.line-with-share;
+    property <bool> share-apart: root.sharing && root.width - 2 * root.pad - root.pair-width < root.line-with-share;
     property <length> share-extra: root.share-apart ? Size.sm + root.gap : 0px;
     property <length> line-least: root.failed ? min(failure.label-width, Metrics.call-dock-label-min)
         : root.share-apart ? line.least-alone
@@ -338,20 +364,15 @@ export component CallDock inherits Rectangle {
             || root.tells-device-news
             || root.tells-change-cancelled
             || root.tells-share-ended);
-    property <bool> share-apart-with-stage: root.sharing && root.width - 2 * root.pad < root.line-with-share;
-    property <length> line-least-with-stage: root.failed ? root.line-least
-        : root.share-apart-with-stage ? line.least-alone
-        : root.line-with-share;
-    property <bool> stacked-with-stage: root.width < 2 * root.pad + root.line-least-with-stage + root.gap + root.controls-least;
-    out property <length> height-with-stage: (root.status-taken-with-stage ? status.preferred-height + root.gap : 0px)
-        + (root.share-apart-with-stage ? Size.sm + root.gap : 0px)
-        + (root.stacked-with-stage ? Metrics.call-dock-stacked : Metrics.call-dock);
+    out property <length> bar-height-with-stage: (root.status-taken-with-stage ? status.preferred-height + root.gap : 0px)
+        + root.share-extra + root.row-height;
     property <length> label-span: max(0px, root.stacked
-        ? root.width - 2 * root.pad - root.show-width
-        : root.width - 2 * root.pad - root.show-width - root.gap - root.controls-width);
+        ? root.width - 2 * root.pad - root.pair-width
+        : root.width - 2 * root.pad - root.pair-width - root.gap - root.controls-width);
     property <length> label-y: root.status-extra + root.share-extra + root.pad;
     property <length> label-height: root.stacked ? Size.md : Metrics.call-control;
-    property <length> controls-y: root.height - root.pad - Metrics.call-control;
+    property <length> controls-y: root.bar-height - root.pad - Metrics.call-control;
+    property <color> surface: root.failed ? AppStyle.danger-background : AppStyle.call-band;
 
     public function focus-devices-opener(opener: CallMenuOpener) {
         if opener == CallMenuOpener.status && status.offers-details {
@@ -375,6 +396,14 @@ export component CallDock inherits Rectangle {
         more.take-focus();
     }
 
+    public function focus-view() {
+        if root.band-shown {
+            band.focus-menu();
+        } else {
+            root.focus-first();
+        }
+    }
+
     public function focus-first() {
         if !root.failed {
             mic.take-focus();
@@ -385,9 +414,23 @@ export component CallDock inherits Rectangle {
         }
     }
 
+    public function focus-chevron() {
+        if root.failed {
+            root.focus-first();
+        } else if CallPanel.own-window {
+            window-button.take-focus();
+        } else {
+            chevron.take-focus();
+        }
+    }
+
     public function focus-place(place: string) {
         if root.failed || place == "" {
             root.focus-first();
+        } else if place == "show-call" {
+            root.focus-chevron();
+        } else if place == "window" {
+            window-button.take-focus();
         } else if place == "room" {
             line.focus-room();
         } else if place == "people" {
@@ -396,8 +439,6 @@ export component CallDock inherits Rectangle {
             row-change.take-focus();
         } else if place == "change" && root.sharing {
             line.focus-change();
-        } else if place == "show-call" && root.shows-button {
-            show-call.take-focus();
         } else if place == "camera" {
             camera.take-focus();
         } else if place == "share" {
@@ -423,10 +464,6 @@ export component CallDock inherits Rectangle {
         return (key == CallKey.microphone && mic.has-focus) || (key == CallKey.camera && camera.has-focus);
     }
 
-    function focus-line() {
-        line.focus-room();
-    }
-
     function focus-control-for(notice: CallNotice) {
         if notice == CallNotice.microphone-failed {
             mic.take-focus();
@@ -447,15 +484,28 @@ export component CallDock inherits Rectangle {
         }
     }
 
-    function show-stage(by-keys: bool) {
+    function show-stage() {
         if WindowView.call-windowed {
             Actions.show-call-window();
             return;
         }
         root.uncover-call();
         CallPanel.show-call();
-        if by-keys {
-            CallPanel.band-takes-focus += 1;
+    }
+
+    function toggle-call() {
+        if root.band-wanted && !WindowView.call-windowed {
+            CallPanel.hide-call(root.fills);
+        } else {
+            root.show-stage();
+        }
+    }
+
+    function toggle-window() {
+        if root.windowed {
+            Actions.close-call-window();
+        } else {
+            Actions.show-call-window();
         }
     }
 
@@ -468,10 +518,13 @@ export component CallDock inherits Rectangle {
     }
 
     function view-shares(by-keys: bool) {
+        if by-keys {
+            root.focus-chevron();
+        }
         if !(CallView.stage.length > 0 && CallView.stage[0].screen) {
             Actions.view-call-share();
         }
-        root.show-stage(by-keys);
+        root.show-stage();
     }
 
     public function change-share(by-keys: bool) {
@@ -497,34 +550,23 @@ export component CallDock inherits Rectangle {
     }
 
     changed dock-takes-focus => {
-        show-call.take-focus();
+        root.focus-chevron();
+    }
+
+    function follow-band() {
+        if root.band-shown && !root.band-wanted && band.holds-focus() {
+            root.focus-chevron();
+        }
+        root.band-shown = root.band-wanted;
     }
 
     function follow-shares() {
-        let moving = !root.failed && !root.stage-shown;
-        let line-view-goes = moving && root.shows-shares && !root.tells-shares && shares.view-focused;
-        let button-view-goes = moving && root.button-views && !root.offers-share && show-call.has-focus;
-        let button-goes = !root.failed && root.shows-button && !root.offers-button && show-call.has-focus;
+        let view-goes = !root.failed && root.shows-shares && !root.tells-shares && shares.view-focused;
         root.shows-shares = root.shows-shares || root.tells-shares;
-        root.shows-button = root.shows-button || root.offers-button;
-        root.button-views = root.offers-share;
-        if line-view-goes {
-            if root.offers-share {
-                show-call.take-focus();
-            } else {
-                root.focus-line();
-            }
-        } else if button-view-goes {
-            if root.tells-shares {
-                shares.focus-view();
-            } else if !root.offers-stage {
-                root.focus-line();
-            }
-        } else if button-goes {
-            root.focus-line();
+        if view-goes {
+            root.focus-chevron();
         }
         root.shows-shares = root.tells-shares;
-        root.shows-button = root.offers-button;
     }
 
     function follow-extras() {
@@ -540,8 +582,13 @@ export component CallDock inherits Rectangle {
     }
 
     init => {
+        root.band-shown = root.band-wanted;
         root.follow-shares();
         root.follow-extras();
+    }
+
+    changed band-wanted => {
+        root.follow-band();
     }
 
     changed react-fits => {
@@ -557,14 +604,6 @@ export component CallDock inherits Rectangle {
     }
 
     changed tells-shares => {
-        root.follow-shares();
-    }
-
-    changed offers-share => {
-        root.follow-shares();
-    }
-
-    changed offers-button => {
         root.follow-shares();
     }
 
@@ -627,257 +666,378 @@ export component CallDock inherits Rectangle {
         }
     }
 
-    height: root.status-extra + root.share-extra + root.row-height;
-    background: root.failed ? AppStyle.danger-background : AppStyle.call-band;
+    height: root.band-height + root.bar-height;
+    background: root.lead-inset > 0 ? transparent : root.surface;
     accessible-role: region;
-    accessible-label: root.failed ? failure.text : @tr("Call controls");
+    accessible-label: root.failed ? failure.text : @tr("Call in {}", CallView.active-room-name);
 
-    status := CallStatus {
-        x: root.pad;
-        y: root.pad;
-        width: root.width - 2 * root.pad;
-        height: self.preferred-height;
-        visible: root.status-taken;
-        above-modal: root.above-modal;
-        explains-share: root.explains-share && share.refused;
-        tells-change-cancelled: root.tells-change-cancelled;
-        tells-device-news: root.tells-device-news;
-        tells-share-ended: root.tells-share-ended && root.stage-shown;
-        acted-by-keys(notice) => {
-            root.focus-control-for(notice);
+    if root.lead-inset > 0: Rectangle {
+        x: root.lead-inset;
+        width: parent.width - self.x;
+        height: root.top-row;
+        background: root.surface;
+    }
+
+    if root.lead-inset > 0: Rectangle {
+        y: root.top-row;
+        height: parent.height - self.y;
+        background: root.surface;
+    }
+
+    if root.resizable && !root.side: ResizeHandle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: Metrics.divider;
+        edge: ResizeEdge.top;
+        grip: true;
+        drag-threshold: Space.sm;
+        focusable: root.edge-focusable;
+        label: @tr("Call height");
+        grab-after: Space.md - Metrics.divider;
+        value: root.edge-value;
+        minimum: root.edge-minimum;
+        maximum: root.edge-maximum;
+        step: Metrics.resize-step;
+        dragged(grow) => {
+            root.edge-dragged(grow);
+        }
+        released => {
+            root.edge-released();
+        }
+        stepped(grow) => {
+            root.edge-stepped(grow);
         }
     }
 
-    shares := ShareStatus {
-        x: root.pad;
-        y: root.pad;
-        width: root.width - 2 * root.pad;
-        height: self.preferred-height;
-        visible: root.shows-shares;
-        above-modal: root.above-modal;
-        view(by-keys) => {
-            root.view-shares(by-keys);
+    if root.resizable && root.side: ResizeHandle {
+        x: root.width - self.width;
+        y: 0;
+        width: Metrics.divider;
+        height: root.height;
+        grip: true;
+        drag-threshold: Space.sm;
+        label: @tr("Call width");
+        grab-before: Space.md - Metrics.divider;
+        grab-after: Metrics.divider-grab;
+        value: root.edge-value;
+        minimum: root.edge-minimum;
+        maximum: root.edge-maximum;
+        step: Metrics.resize-step;
+        dragged(grow) => {
+            root.edge-dragged(grow);
+        }
+        released => {
+            root.edge-released();
+        }
+        stepped(grow) => {
+            root.edge-stepped(grow);
         }
     }
 
-    share-row := HorizontalLayout {
-        x: root.pad;
-        y: root.status-extra + root.pad;
-        width: root.width - 2 * root.pad;
-        height: Size.sm;
-        visible: root.share-apart;
-        padding-left: Space.sm;
-        spacing: Space.md;
+    RegionScope {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.band-height;
+        visible: root.band-shown;
+        region: FocusRegion.band;
 
-        SharingMark {
-            cross-axis-self-alignment: center;
+        band := CallBand {
+            top-row: root.top-row;
+            lead-inset: root.lead-inset;
+            titled: root.titled;
+            offers-fill: root.offers-fill;
+            fills: root.fills;
         }
+    }
 
-        Text {
-            horizontal-stretch: 1;
-            text: @tr("Sharing your screen");
-            font-family: Fonts.emoji;
-            font-size: Fonts.body-small;
-            font-weight: Weight.semibold;
-            color: AppStyle.call-sharing;
-            vertical-alignment: center;
-            overflow: elide;
-        }
+    RegionScope {
+        x: 0;
+        y: root.band-height;
+        width: root.width;
+        height: root.bar-height;
+        region: FocusRegion.dock;
 
-        row-change := LineTarget {
-            region: FocusRegion.dock;
-            place: "change";
-            width: self.text-width;
+        status := CallStatus {
+            x: root.pad;
+            y: root.pad;
+            width: root.width - 2 * root.pad;
+            height: self.preferred-height;
+            visible: root.status-taken;
             above-modal: root.above-modal;
-            text: @tr("Change...");
-            tint: AppStyle.call-sharing;
-            label: @tr("Change shared screen...");
+            explains-share: root.explains-share && share.refused;
+            tells-change-cancelled: root.tells-change-cancelled;
+            tells-device-news: root.tells-device-news;
+            tells-share-ended: root.tells-share-ended && root.stage-shown;
+            acted-by-keys(notice) => {
+                root.focus-control-for(notice);
+            }
+        }
+
+        shares := ShareStatus {
+            x: root.pad;
+            y: root.pad;
+            width: root.width - 2 * root.pad;
+            height: self.preferred-height;
+            visible: root.shows-shares;
+            above-modal: root.above-modal;
+            view(by-keys) => {
+                root.view-shares(by-keys);
+            }
+        }
+
+        share-row := HorizontalLayout {
+            x: root.pad;
+            y: root.status-extra + root.pad;
+            width: root.width - 2 * root.pad;
+            height: Size.sm;
+            visible: root.share-apart;
+            padding-left: Space.sm;
+            spacing: Space.md;
+
+            SharingMark {
+                cross-axis-self-alignment: center;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Sharing your screen");
+                font-family: Fonts.emoji;
+                font-size: Fonts.body-small;
+                font-weight: Weight.semibold;
+                color: AppStyle.call-sharing;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            row-change := LineTarget {
+                region: FocusRegion.dock;
+                place: "change";
+                width: self.text-width;
+                above-modal: root.above-modal;
+                text: @tr("Change...");
+                tint: AppStyle.call-sharing;
+                label: @tr("Change shared screen...");
+                clicked => {
+                    root.change-share(self.has-focus);
+                }
+            }
+        }
+
+        chevron := IconButton {
+            region: FocusRegion.dock;
+            place: "show-call";
+            x: root.pad;
+            y: root.label-y + (root.label-height - self.height) / 2;
+            size: Size.md;
+            visible: !root.failed && !CallPanel.own-window;
+            above-modal: root.above-modal;
+            tint: AppStyle.foreground-strong;
+            icon: root.band-wanted && !WindowView.call-windowed ? IconSet.ChevronDown : IconSet.ChevronUp;
+            label: WindowView.call-windowed ? @tr("Show the call window")
+                : root.band-wanted ? @tr("Hide the call")
+                : @tr("Show the call");
+            description: root.offers-share ? CallWords.unseen-shares(CallView.first-sharer, CallView.share-count)
+                : root.band-wanted && root.fills ? @tr("Shortcut: {}", CallKeys.binding(CallKey.chat))
+                : "";
+            expandable: !WindowView.call-windowed;
+            expanded: root.band-wanted;
+            tip: self.label;
+            tip-scope: TipScope.call;
             clicked => {
-                root.change-share(self.has-focus);
+                root.toggle-call();
             }
         }
-    }
 
-    line := CallLine {
-        x: root.pad;
-        y: root.label-y;
-        width: root.label-span;
-        height: root.label-height;
-        visible: !root.failed;
-        above-modal: root.above-modal;
-        tells-news: !root.chat-shown;
-        share-apart: root.share-apart;
-        open-chat => {
-            root.open-call-chat();
+        if root.offers-share && chevron.visible: Rectangle {
+            x: chevron.x + chevron.width - self.width;
+            y: chevron.y;
+            width: Metrics.presence-dot;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: AppStyle.call-sharing;
         }
-        open-people(by-keys) => {
-            CallPanel.open-people(by-keys, self.people-left, self.people-right, self.people-top, self.people-bottom);
-        }
-        change-share(by-keys) => {
-            root.change-share(by-keys);
-        }
-    }
 
-    failure := FailedCallLabel {
-        x: root.pad;
-        y: root.label-y;
-        width: root.label-span;
-        height: root.label-height;
-        visible: root.failed;
-    }
-
-    show-call := AppButton {
-        region: FocusRegion.dock;
-        place: "show-call";
-        x: root.pad + root.label-span + root.gap;
-        y: root.label-y + (root.label-height - self.height) / 2;
-        width: self.preferred-width;
-        height: Metrics.call-control;
-        visible: root.shows-button;
-        above-modal: root.above-modal;
-        filled: false;
-        tint: AppStyle.foreground-strong;
-        icon: root.offers-share ? IconSet.MonitorPlay
-            : CallView.active-video ? IconSet.Video
-            : IconSet.Phone;
-        text: root.offers-share ? @tr("View") : @tr("Call");
-        label: root.offers-share
-            ? CallWords.view-shares(CallView.first-sharer, CallView.share-count)
-            : WindowView.call-windowed ? @tr("Show the call window")
-            : @tr("Show the call");
-        clicked => {
-            if root.offers-share {
-                root.view-shares(self.has-focus);
-            } else {
-                root.show-stage(self.has-focus);
+        window-button := IconButton {
+            region: FocusRegion.dock;
+            place: "window";
+            x: CallPanel.own-window ? root.pad : chevron.x + chevron.width + Space.xs;
+            y: chevron.y;
+            size: Size.md;
+            visible: !root.failed;
+            above-modal: root.above-modal;
+            tint: AppStyle.foreground-strong;
+            icon: root.windowed ? IconSet.SquareArrowDownLeft : IconSet.SquareArrowOutUpRight;
+            label: root.windowed ? @tr("Back to the main window") : @tr("Open the call in a separate window");
+            tip: self.label;
+            tip-scope: TipScope.call;
+            clicked => {
+                root.toggle-window();
             }
         }
-    }
 
-    mic := CallMicButton {
-        region: FocusRegion.dock;
-        place: "mic";
-        x: camera.x - root.gap - self.width;
-        y: root.controls-y;
-        visible: !root.failed;
-        above-modal: root.above-modal;
-    }
-
-    camera := CallCameraButton {
-        region: FocusRegion.dock;
-        place: "camera";
-        x: share.x - root.gap - self.width;
-        y: root.controls-y;
-        visible: !root.failed;
-        above-modal: root.above-modal;
-    }
-
-    share := CallShareButton {
-        region: FocusRegion.dock;
-        place: "share";
-        x: (root.react-shown ? react.x : more.x) - root.gap - self.width;
-        y: root.controls-y;
-        visible: !root.failed;
-        above-modal: root.above-modal;
-        explain => {
-            root.explains-share = !root.explains-share;
+        line := CallLine {
+            x: root.pad + root.pair-width;
+            y: root.label-y;
+            width: root.label-span;
+            height: root.label-height;
+            visible: !root.failed;
+            above-modal: root.above-modal;
+            tells-news: !root.chat-shown;
+            share-apart: root.share-apart;
+            open-chat => {
+                root.open-call-chat();
+            }
+            open-people(by-keys) => {
+                CallPanel.open-people(by-keys, self.people-left, self.people-right, self.people-top, self.people-bottom);
+            }
+            change-share(by-keys) => {
+                root.change-share(by-keys);
+            }
         }
-    }
 
-    react := CallReactButton {
-        region: FocusRegion.dock;
-        place: "react";
-        x: (root.hand-shown ? hand.x : more.x) - root.gap - self.width;
-        y: root.controls-y;
-        visible: root.react-shown;
-        above-modal: root.above-modal;
-    }
-
-    hand := CallHandButton {
-        region: FocusRegion.dock;
-        place: "hand";
-        x: (root.devices-shown ? devices.x : more.x) - root.gap - self.width;
-        y: root.controls-y;
-        visible: root.hand-shown;
-        above-modal: root.above-modal;
-    }
-
-    devices := IconButton {
-        region: FocusRegion.dock;
-        place: "devices";
-        x: more.x - root.gap - self.width;
-        y: root.controls-y;
-        size: Metrics.call-control;
-        visible: root.devices-shown;
-        above-modal: root.above-modal;
-        fill: AppStyle.control;
-        tint: AppStyle.foreground-strong;
-        icon: IconSet.Settings;
-        label: @tr("Choose your microphone, speaker and camera");
-        tip: self.label;
-        tip-scope: TipScope.call;
-        clicked => {
-            CallPanel.open-devices(self.has-focus, CallMenuOpener.control);
+        failure := FailedCallLabel {
+            x: root.pad;
+            y: root.label-y;
+            width: root.label-span;
+            height: root.label-height;
+            visible: root.failed;
         }
-    }
 
-    more := CallMoreButton {
-        region: FocusRegion.dock;
-        place: "more";
-        x: leave.x - root.gap - self.width;
-        y: root.controls-y;
-        visible: !root.failed;
-        above-modal: root.above-modal;
-    }
-
-    leave := CallLeaveButton {
-        region: FocusRegion.dock;
-        place: "leave";
-        x: root.width - root.pad - self.width;
-        y: root.controls-y;
-        width: self.preferred-width;
-        visible: !root.failed;
-        above-modal: root.above-modal;
-    }
-
-    retry := AppButton {
-        region: FocusRegion.dock;
-        place: "retry";
-        x: dismiss.x - root.gap - self.width;
-        y: root.controls-y;
-        width: self.preferred-width;
-        height: Metrics.call-control;
-        visible: root.failed && CallView.failure-retry;
-        above-modal: root.above-modal;
-        text: @tr("Try again");
-        icon: IconSet.RotateCw;
-        tint: AppStyle.call-accept;
-        clicked => {
-            Actions.retry-failed-call();
+        mic := CallMicButton {
+            region: FocusRegion.dock;
+            place: "mic";
+            x: camera.x - root.gap - self.width;
+            y: root.controls-y;
+            visible: !root.failed;
+            above-modal: root.above-modal;
         }
-    }
 
-    dismiss := IconButton {
-        region: FocusRegion.dock;
-        place: "dismiss";
-        x: root.width - root.pad - self.width;
-        y: root.controls-y;
-        size: Metrics.call-control;
-        visible: root.failed;
-        above-modal: root.above-modal;
-        icon: IconSet.X;
-        tint: AppStyle.foreground-strong;
-        label: @tr("Dismiss");
-        tip: self.label;
-        tip-scope: TipScope.call;
-        clicked => {
-            Actions.dismiss-failed-call();
+        camera := CallCameraButton {
+            region: FocusRegion.dock;
+            place: "camera";
+            x: share.x - root.gap - self.width;
+            y: root.controls-y;
+            visible: !root.failed;
+            above-modal: root.above-modal;
+        }
+
+        share := CallShareButton {
+            region: FocusRegion.dock;
+            place: "share";
+            x: (root.react-shown ? react.x : more.x) - root.gap - self.width;
+            y: root.controls-y;
+            visible: !root.failed;
+            above-modal: root.above-modal;
+            explain => {
+                root.explains-share = !root.explains-share;
+            }
+        }
+
+        react := CallReactButton {
+            region: FocusRegion.dock;
+            place: "react";
+            x: (root.hand-shown ? hand.x : more.x) - root.gap - self.width;
+            y: root.controls-y;
+            visible: root.react-shown;
+            above-modal: root.above-modal;
+        }
+
+        hand := CallHandButton {
+            region: FocusRegion.dock;
+            place: "hand";
+            x: (root.devices-shown ? devices.x : more.x) - root.gap - self.width;
+            y: root.controls-y;
+            visible: root.hand-shown;
+            above-modal: root.above-modal;
+        }
+
+        devices := IconButton {
+            region: FocusRegion.dock;
+            place: "devices";
+            x: more.x - root.gap - self.width;
+            y: root.controls-y;
+            size: Metrics.call-control;
+            visible: root.devices-shown;
+            above-modal: root.above-modal;
+            fill: AppStyle.control;
+            tint: AppStyle.foreground-strong;
+            icon: IconSet.Settings;
+            label: @tr("Choose your microphone, speaker and camera");
+            tip: self.label;
+            tip-scope: TipScope.call;
+            clicked => {
+                CallPanel.open-devices(self.has-focus, CallMenuOpener.control);
+            }
+        }
+
+        more := CallMoreButton {
+            region: FocusRegion.dock;
+            place: "more";
+            x: leave.x - root.gap - self.width;
+            y: root.controls-y;
+            visible: !root.failed;
+            above-modal: root.above-modal;
+        }
+
+        leave := CallLeaveButton {
+            region: FocusRegion.dock;
+            place: "leave";
+            x: root.width - root.pad - self.width;
+            y: root.controls-y;
+            width: self.preferred-width;
+            visible: !root.failed;
+            above-modal: root.above-modal;
+        }
+
+        retry := AppButton {
+            region: FocusRegion.dock;
+            place: "retry";
+            x: dismiss.x - root.gap - self.width;
+            y: root.controls-y;
+            width: self.preferred-width;
+            height: Metrics.call-control;
+            visible: root.failed && CallView.failure-retry;
+            above-modal: root.above-modal;
+            text: @tr("Try again");
+            icon: IconSet.RotateCw;
+            tint: AppStyle.call-accept;
+            clicked => {
+                Actions.retry-failed-call();
+            }
+        }
+
+        dismiss := IconButton {
+            region: FocusRegion.dock;
+            place: "dismiss";
+            x: root.width - root.pad - self.width;
+            y: root.controls-y;
+            size: Metrics.call-control;
+            visible: root.failed;
+            above-modal: root.above-modal;
+            icon: IconSet.X;
+            tint: AppStyle.foreground-strong;
+            label: @tr("Dismiss");
+            tip: self.label;
+            tip-scope: TipScope.call;
+            clicked => {
+                Actions.dismiss-failed-call();
+            }
         }
     }
 
     Rectangle {
         y: 0;
         height: Stroke.hairline;
+        visible: !root.side && !CallPanel.own-window;
+        background: AppStyle.border;
+    }
+
+    Rectangle {
+        x: parent.width - self.width;
+        width: Stroke.hairline;
+        visible: root.side;
         background: AppStyle.border;
     }
 }

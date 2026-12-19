@@ -131,6 +131,8 @@ export component IconButton inherits Rectangle {
     in property <TipScope> tip-scope: TipScope.any;
     in property <FocusRegion> region: FocusRegion.none;
     in property <string> place;
+    in property <bool> expandable;
+    in property <bool> expanded;
     out property <bool> has-focus: touch.has-focus;
     out property <bool> has-hover: touch.has-hover;
 
@@ -164,6 +166,8 @@ export component IconButton inherits Rectangle {
         region: root.region;
         place: root.place;
         accessible-description: root.description;
+        accessible-expandable: root.expandable;
+        accessible-expanded: root.expanded;
         ring-inset: -root.ring-outset;
         ring-radius: root.radius + root.ring-outset;
         clicked => {

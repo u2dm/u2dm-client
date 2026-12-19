@@ -69,7 +69,7 @@ export component CallStage inherits Rectangle {
     property <bool> scrolls-on: films.visible && root.scrolled < root.scroll-span;
     property <int> cursor: -1;
     property <string> cursor-key;
-    property <bool> keys-focused: tile-keys.has-focus;
+    out property <bool> keys-focused: tile-keys.has-focus;
     property <length> tile-size: !root.focused ? root.tile-height
         : root.rail ? root.film-tile-height
         : root.film-width;

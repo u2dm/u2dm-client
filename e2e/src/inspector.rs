@@ -174,6 +174,22 @@ impl Inspector {
             .map(drop)
     }
 
+    pub(crate) fn drag(&self, element: &Handle, x: f64, y: f64) -> Result<(), String> {
+        self.call(
+            "drag_element",
+            &json!({ "elementHandle": element, "target": { "x": x, "y": y } }),
+        )
+        .map(drop)
+    }
+
+    pub(crate) fn act(&self, element: &Handle, action: &str) -> Result<(), String> {
+        self.call(
+            "invoke_accessibility_action",
+            &json!({ "elementHandle": element, "action": action }),
+        )
+        .map(drop)
+    }
+
     pub(crate) fn activate(&self, element: &Handle) -> Result<(), String> {
         self.call(
             "invoke_accessibility_action",

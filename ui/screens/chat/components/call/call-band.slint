@@ -6,11 +6,10 @@ import { TipSource } from "../../../../components/tip.slint";
 import { Actions } from "../../../../actions.slint";
 import { CallStates } from "../../../../call-states.slint";
 import { CallWords } from "../../../../messages.slint";
-import { CallPanel, CallSize, FocusRegion, TipScope } from "../../../../local.slint";
+import { CallMode, CallPanel, FocusRegion, TipScope } from "../../../../local.slint";
 import { CallTileEntry } from "../../../../types.slint";
-import { CallView, DirectoryView } from "../../../../views.slint";
-import { AppStyle, Fonts, Glyph, IconSize, Metrics, Size, Space, Stroke, Weight } from "../../../../theme.slint";
-import { CallKey, CallKeys } from "./call-controls.slint";
+import { CallView } from "../../../../views.slint";
+import { AppStyle, Fonts, Glyph, IconSize, Metrics, Size, Space, Weight } from "../../../../theme.slint";
 import { CallStage } from "./call-stage.slint";
 import { CallViewWords } from "./call-view-menu.slint";
 import { SharingMark } from "./sharing-mark.slint";
@@ -141,19 +140,19 @@ component SelfChip inherits Rectangle {
 }
 
 export component CallBand inherits Rectangle {
-    in property <CallSize> size;
-    in property <bool> beside-chat;
     in property <length> top-row;
     in property <length> lead-inset;
+    in property <bool> titled;
+    in property <bool> offers-fill;
+    in property <bool> fills;
 
     out property <length> menu-right: root.view-worded
         ? view-button.absolute-position.x + view-button.width
         : view-icon.absolute-position.x + view-icon.width;
     out property <length> menu-bottom: view-icon.absolute-position.y + view-icon.height;
+    out property <length> menu-size: view-icon.height;
 
-    property <bool> covers-chat: root.size == CallSize.full;
-    property <bool> over-chat: root.size == CallSize.stage && !root.beside-chat;
-    property <bool> shows-chat-button;
+    property <bool> fill-shown;
     property <bool> staged: CallView.stage.length > 0;
     property <string> staged-title: CallWords.tile-title(CallView.stage[0]);
     property <bool> follows-back: CallView.follows-speaker && CallView.view-chosen;
@@ -166,10 +165,9 @@ export component CallBand inherits Rectangle {
     property <bool> offers-return: root.staged || root.follows-back;
     property <bool> compact-self: CallView.compact-self.length > 0;
     property <length> lead: max(0px, root.lead-inset - Space.md);
-    property <bool> elsewhere: CallPanel.own-window || CallView.active-room-id != DirectoryView.selected-room-id;
     property <bool> offers-share: CallView.offered-share != "";
-    property <length> words-least: root.elsewhere || root.offers-share ? Metrics.call-header-label-min : 0px;
-    property <length> view-right: root.shows-chat-button ? chat-button.x - Space.sm : row.width;
+    property <length> words-least: root.titled || root.offers-share ? Metrics.call-header-label-min : 0px;
+    property <length> view-right: root.fill-shown ? fill-button.x - Space.sm : row.width;
     property <length> chip-room: root.compact-self ? Metrics.call-self-chip + Space.sm : 0px;
     property <bool> return-fits: root.view-right - Size.md - Space.sm - gallery-button.preferred-width
         - root.chip-room - Space.md - root.lead
@@ -186,14 +184,14 @@ export component CallBand inherits Rectangle {
     property <length> buttons-x: root.compact-self ? self-chip.x
         : root.offers-return ? root.return-x
         : root.view-x;
-    property <string> view-now: CallViewWords.now(CallPanel.mode);
+    property <string> view-now: CallViewWords.stage();
     property <int> band-takes-focus: CallPanel.band-takes-focus;
     property <int> gallery-takes-focus: CallPanel.gallery-takes-focus;
     property <length> name-room: max(0px, root.buttons-x - Space.md - root.lead);
-    property <length> name-width: !root.elsewhere ? 0px
+    property <length> name-width: !root.titled ? 0px
         : root.offers-share ? min(room-name.preferred-width, root.name-room / 2)
         : min(room-name.preferred-width, root.name-room);
-    property <length> rest-x: root.lead + (root.elsewhere ? root.name-width + Space.sm : 0px);
+    property <length> rest-x: root.lead + (root.titled ? root.name-width + Space.sm : 0px);
     property <length> rest-width: max(0px, root.buttons-x - Space.md - root.rest-x);
 
     public function focus-menu() {
@@ -204,19 +202,9 @@ export component CallBand inherits Rectangle {
         }
     }
 
-    public function focus-chat() {
-        if root.covers-chat {
-            chat-button.take-focus();
-        } else {
-            root.focus-menu();
-        }
-    }
-
-    function follow-cover() {
-        if root.shows-chat-button && !root.covers-chat && root.size != CallSize.hidden && chat-button.has-focus {
-            root.focus-menu();
-        }
-        root.shows-chat-button = root.covers-chat;
+    public function holds-focus() -> bool {
+        return view-button.has-focus || view-icon.has-focus || gallery-button.has-focus || gallery-icon.has-focus
+            || fill-button.has-focus || stage.keys-focused || CallPanel.viewer-focused;
     }
 
     function focus-return() {
@@ -240,19 +228,26 @@ export component CallBand inherits Rectangle {
         }
     }
 
+    function follow-fill() {
+        if root.fill-shown && !root.offers-fill && fill-button.has-focus {
+            root.focus-menu();
+        }
+        root.fill-shown = root.offers-fill;
+    }
+
     function open-menu(by-keys: bool) {
         CallPanel.menu-by-keys = by-keys;
         CallPanel.menu-open = true;
     }
 
     init => {
+        root.fill-shown = root.offers-fill;
         root.view-worded = root.view-fits;
         root.return-worded = root.return-fits;
-        root.follow-cover();
     }
 
-    changed covers-chat => {
-        root.follow-cover();
+    changed offers-fill => {
+        root.follow-fill();
     }
 
     changed view-fits => {
@@ -264,7 +259,7 @@ export component CallBand inherits Rectangle {
     }
 
     changed band-takes-focus => {
-        root.focus-chat();
+        root.focus-menu();
     }
 
     changed gallery-takes-focus => {
@@ -290,30 +285,6 @@ export component CallBand inherits Rectangle {
         }
     }
 
-    background: root.lead-inset > 0 ? transparent : AppStyle.call-band;
-    accessible-role: region;
-    accessible-label: @tr("Call in {}", CallView.active-room-name);
-
-    TouchArea {
-        enabled: root.over-chat;
-        scroll-event(event) => {
-            return accept;
-        }
-    }
-
-    if root.lead-inset > 0: Rectangle {
-        x: root.lead-inset;
-        width: parent.width - self.x;
-        height: root.top-row;
-        background: AppStyle.call-band;
-    }
-
-    if root.lead-inset > 0: Rectangle {
-        y: root.top-row;
-        height: parent.height - self.y;
-        background: AppStyle.call-band;
-    }
-
     VerticalLayout {
         padding: Space.md;
         padding-top: root.top-row > 0 ? (root.top-row - Size.md) / 2 : Space.md;
@@ -322,23 +293,21 @@ export component CallBand inherits Rectangle {
         row := Rectangle {
             height: Size.md;
 
-            chat-button := AppButton {
+            fill-button := IconButton {
                 x: parent.width - self.width;
                 y: (parent.height - self.height) / 2;
-                width: self.preferred-width;
-                height: Size.md;
-                visible: root.shows-chat-button;
-                filled: false;
-                tint: AppStyle.foreground-strong;
-                icon: IconSet.MessageSquare;
-                text: @tr("Chat");
-                label: @tr("Show the chat");
-                description: CallPanel.own-window ? "" : @tr("Shortcut: {}", CallKeys.binding(CallKey.chat));
+                size: Size.md;
+                visible: root.fill-shown;
+                icon: root.fills ? IconSet.Minimize2 : IconSet.Maximize2;
+                label: root.fills ? CallViewWords.mode(CallMode.call-and-chat) : CallViewWords.mode(CallMode.call-only);
+                tip: self.label;
+                tip-below: true;
+                tip-scope: TipScope.call;
                 clicked => {
-                    if CallPanel.own-window {
-                        Actions.show-call-chat();
+                    if root.fills {
+                        CallPanel.unfill(true);
                     } else {
-                        CallPanel.show-chat();
+                        CallPanel.fill(true);
                     }
                 }
             }
@@ -422,7 +391,7 @@ export component CallBand inherits Rectangle {
                 x: root.lead;
                 width: root.name-width;
                 height: parent.height;
-                visible: root.elsewhere;
+                visible: root.titled;
                 text: @tr("Call in {}", CallView.active-room-name);
                 font-family: Fonts.emoji;
                 font-size: Fonts.body-small;
@@ -442,18 +411,11 @@ export component CallBand inherits Rectangle {
             }
         }
 
-        CallStage {
+        stage := CallStage {
             vertical-stretch: 1;
             preferred-height: 0;
             fits-videos: CallPanel.fits-videos;
             hides-strip: CallPanel.hides-strip;
         }
-    }
-
-    Rectangle {
-        y: parent.height - self.height;
-        height: Stroke.hairline;
-        visible: root.over-chat;
-        background: AppStyle.border;
     }
 }

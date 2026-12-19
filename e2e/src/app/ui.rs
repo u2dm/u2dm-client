@@ -17,6 +17,8 @@ const COMPOSER_INPUT: &str = "ComposerField::text-input";
 const FOCUS_RING: &str = "FocusRing";
 const CLICK_AGAIN_AFTER: Duration = Duration::from_secs(1);
 const WINDOW_POLL: Duration = Duration::from_millis(100);
+const INCREMENT: &str = "Increment";
+const DECREMENT: &str = "Decrement";
 
 impl App {
     pub fn elements(&self, type_name: &str) -> Result<Vec<Element>, Failure> {
@@ -73,6 +75,32 @@ impl App {
     pub fn activate(&self, element: &Element) -> Outcome {
         self.inspector
             .activate(&element.handle)
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn drag(&self, element: &Element, dx: f64, dy: f64) -> Outcome {
+        let (x, y) = element.centre();
+        self.inspector
+            .drag(&element.handle, x + dx, y + dy)
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn increment(&self, element: &Element) -> Outcome {
+        self.inspector
+            .act(&element.handle, INCREMENT)
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn decrement(&self, element: &Element) -> Outcome {
+        self.inspector
+            .act(&element.handle, DECREMENT)
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn window_count(&self) -> Result<usize, Failure> {
+        self.inspector
+            .windows()
+            .map(|windows| windows.len())
             .map_err(|e| self.failure(e))
     }
 

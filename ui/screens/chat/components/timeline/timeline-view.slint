@@ -5,8 +5,6 @@ import { MessageInput } from "./message-input.slint";
 import { ReactionOverlay } from "./reaction-overlay.slint";
 import { MessageMenuOverlay } from "./message-menu.slint";
 import { CopyNotice } from "../../../../components/copy-notice.slint";
-import { ModalHost, Placement } from "../../../../components/overlay.slint";
-import { ResizeEdge, ResizeHandle } from "../../../../components/resize-handle.slint";
 import { AppStyle, Fonts, Glyph, Metrics, Size, Space, Stroke } from "../../../../theme.slint";
 import { HeaderIconButton } from "../../../../components/button.slint";
 import { CloseWatch } from "../../../../components/close-watch.slint";
@@ -16,15 +14,13 @@ import { CopyNotifier } from "../../../../components/copier.slint";
 import { AudioView, CallView, DirectoryView, PresenceView, RoomView, TypingView, WindowView } from "../../../../views.slint";
 import { PresenceWords, TypingLine } from "../../../../messages.slint";
 import { Actions } from "../../../../actions.slint";
-import { CallMode, CallPanel, CallSize, CallSurface, FocusHome, FocusKeeper, FocusRegion, LocalState, Overlays, ReplySwipe, RoomMenu, RoomMenuOrigin, RoomSearch, Shell } from "../../../../local.slint";
+import { CallDrag, CallMode, CallPanel, CallSize, CallSurface, FocusHome, FocusKeeper, FocusRegion, LocalState, ReplySwipe, RoomMenu, RoomMenuOrigin, RoomSearch, Shell } from "../../../../local.slint";
 import { StatusPill } from "../../../../components/status-pill.slint";
 import { NowPlayingBar } from "./now-playing-bar.slint";
 import { PinnedBar } from "./pinned-bar.slint";
 import { HeaderTitle } from "../header-title.slint";
 import { Avatar } from "../../../../components/avatar.slint";
 import { RoomInfoPane } from "../room-info.slint";
-import { CallBand } from "../call/call-band.slint";
-import { CallViewMenu } from "../call/call-view-menu.slint";
 import { CallOffer } from "../../../../enums.slint";
 import { CallWords } from "../../../../messages.slint";
 import { CallJoinButton } from "../call/call-join-button.slint";
@@ -39,7 +35,9 @@ export component TimelineView inherits Rectangle {
     in property <bool> compact: false;
     in property <length> overlay-width;
     in property <length> dock-height;
-    in property <length> dock-height-with-stage;
+    in property <length> bar-height;
+    in property <length> bar-height-with-stage;
+    in property <length> call-side-width;
     in property <bool> room-info-pane-fits: false;
     in property <bool> room-info-pane-shown: false;
     in property <length> room-info-pane-width;
@@ -55,24 +53,32 @@ export component TimelineView inherits Rectangle {
     property <length> now-playing-height: AudioView.visible ? Metrics.now-playing-bar : 0px;
     property <bool> in-call-room: CallView.active && CallView.active-room-id == root.room-id;
     out property <bool> call-split-fits: root.width >= Metrics.call-split-min;
-    property <bool> call-stage-fitted;
-    property <CallSize> call-size: !CallView.active || !root.has-room || WindowView.call-windowed ? CallSize.hidden
+    out property <bool> call-stage-fitted;
+    property <length> composer-height;
+    out property <length> call-stage-room: root.height - root.header-height - root.composer-height - root.bar-height
+        - root.pinned-height - root.now-playing-height;
+    out property <length> call-tallest-stage: max(Metrics.call-stage-min, root.call-stage-room - Metrics.call-chat-min);
+    out property <length> call-stage-height: min(
+        root.call-stage-room,
+        clamp(root.call-stage-room * CallPanel.stage-share, Metrics.call-stage-min, root.call-tallest-stage));
+    out property <CallSize> call-size: !CallView.active || !root.has-room || WindowView.call-windowed ? CallSize.hidden
         : CallPanel.mode == CallMode.chat-only ? CallSize.hidden
         : CallPanel.mode == CallMode.call-only ? CallSize.full
         : root.call-stage-fitted ? CallSize.stage
         : CallPanel.turn == CallSurface.call && !CallPanel.kept-chat ? CallSize.full
         : CallSize.hidden;
     property <bool> shows-band: CallView.active && root.call-size != CallSize.hidden;
-    property <bool> call-split: root.shows-band && root.call-size == CallSize.stage && root.call-split-fits;
-    property <length> widest-stage: max(Metrics.call-split-stage-min, root.width - Metrics.timeline-min);
-    property <length> split-width: clamp(
+    out property <bool> call-split: root.shows-band && root.call-size == CallSize.stage && root.call-split-fits;
+    out property <length> widest-stage: max(Metrics.call-split-stage-min, root.width - Metrics.timeline-min);
+    out property <length> split-width: clamp(
         root.width * CallPanel.split-share,
         Metrics.call-split-stage-min,
         root.widest-stage);
-    property <length> chat-x: root.call-split ? root.split-width : 0px;
-    out property <bool> call-covers-timeline: root.shows-band && root.call-size == CallSize.full;
+    property <length> chat-x: root.call-side-width;
+    out property <bool> call-covers-timeline: root.shows-band && root.call-size == CallSize.full
+        && CallPanel.drag == CallDrag.none;
     out property <bool> call-owns-header: root.call-covers-timeline && !root.in-call-room;
-    out property <bool> shows-call-media: root.shows-band;
+    out property <length> call-lead-inset: root.compact && root.call-owns-header ? root.nav-slot : 0px;
     property <int> composer-requests;
     property <bool> call-here: CallView.here-room-id == root.room-id && CallView.here-people > 0;
     property <bool> offers-call-here: CallView.offer-room-id == root.room-id;
@@ -127,6 +133,8 @@ export component TimelineView inherits Rectangle {
         }
         return "";
     }
+
+    callback composer-covered-by-call();
 
     public function focus-nav() {
         nav-button.take-focus();
@@ -360,25 +368,14 @@ export component TimelineView inherits Rectangle {
         property <bool> call-covered: root.call-covers-timeline;
         property <bool> composer-covered;
         property <int> composer-requests: root.composer-requests;
-        property <length> stage-room: self.height - root.header-height - input.height - root.dock-height
-            - root.pinned-height - root.now-playing-height;
-        property <length> stack-room: self.height - root.header-height - input.height - root.dock-height-with-stage
+        property <length> composer-height: input.height;
+        property <length> stack-room: self.height - root.header-height - input.height - root.bar-height-with-stage
             - root.pinned-height - root.now-playing-height;
         property <bool> stage-fits: self.stack-room >= Metrics.call-stage-min + Metrics.call-chat-min
             || root.call-split-fits;
-        property <length> tallest-stage: max(Metrics.call-stage-min, self.stage-room - Metrics.call-chat-min);
-        property <length> stage-height: min(
-            self.stage-room,
-            clamp(self.stage-room * CallPanel.stage-share, Metrics.call-stage-min, self.tallest-stage));
-        property <bool> call-on-top: root.call-split || root.call-owns-header;
-        property <length> call-top: self.call-on-top ? 0px : root.header-height;
-        property <length> call-height: !root.shows-band ? 0px
-            : root.call-size == CallSize.full || root.call-split ? self.height - self.call-top - root.dock-height
-            : self.stage-height;
-        property <length> call-width: root.call-split ? root.split-width : self.width;
-        property <length> call-above-chat: root.call-split ? 0px : self.call-height;
         property <length> chat-x: root.chat-x;
         property <length> chat-width: self.width - self.chat-x;
+        property <length> overlay-floor: self.chat-x > 0 ? root.x + self.chat-x : 0px;
 
         x: 0;
         y: 0;
@@ -387,6 +384,7 @@ export component TimelineView inherits Rectangle {
 
         init => {
             root.call-stage-fitted = self.stage-fits;
+            root.composer-height = self.composer-height;
             self.composer-covered = self.call-covered;
             if self.opened-from-search {
                 self.take-keyboard-from-search();
@@ -395,6 +393,10 @@ export component TimelineView inherits Rectangle {
 
         changed stage-fits => {
             self.follow-fit();
+        }
+
+        changed composer-height => {
+            root.composer-height = self.composer-height;
         }
 
         function follow-fit() {
@@ -433,27 +435,12 @@ export component TimelineView inherits Rectangle {
             if FocusHome.asked == FocusRegion.composer {
                 self.refocus-composer();
             }
-            if FocusHome.asked == FocusRegion.band && root.shows-band {
-                band.focus-menu();
-            }
         }
 
         function refocus-composer() {
             if Shell.background-reachable {
                 input.focus-input();
             }
-        }
-
-        function resize-stage(grow: length) {
-            if self.stage-room > 0px {
-                CallPanel.stage-share = clamp(self.stage-height + grow, Metrics.call-stage-min, self.tallest-stage)
-                    / self.stage-room;
-            }
-        }
-
-        function resize-split(grow: length) {
-            CallPanel.split-share = clamp(root.split-width + grow, Metrics.call-split-stage-min, root.widest-stage)
-                / self.width;
         }
 
         CloseWatch {
@@ -465,13 +452,13 @@ export component TimelineView inherits Rectangle {
 
         changed call-covered => {
             if self.call-covered && input.input-focused {
-                band.focus-chat();
+                root.composer-covered-by-call();
             }
             let uncovered = self.composer-covered && !self.call-covered;
             self.composer-covered = self.call-covered;
             if uncovered && CallPanel.space-uncovered {
                 CallPanel.space-uncovered = false;
-            } else if uncovered {
+            } else if uncovered && CallPanel.drag == CallDrag.none {
                 self.refocus-composer();
             }
         }
@@ -486,7 +473,7 @@ export component TimelineView inherits Rectangle {
 
             content := TimelineContent {
                 available-width: stage.chat-width;
-                top-inset: stage.call-above-chat + root.pinned-height + root.now-playing-height;
+                top-inset: root.pinned-height + root.now-playing-height;
                 bottom-inset: input.height + root.spacing + root.dock-height;
                 composer-top: stage.height - root.dock-height - input.height;
                 watched: root.watched;
@@ -516,65 +503,9 @@ export component TimelineView inherits Rectangle {
             }
         }
 
-        RegionScope {
-            x: 0;
-            y: stage.call-top;
-            width: stage.call-width;
-            height: stage.call-height;
-            visible: root.shows-band;
-            region: FocusRegion.band;
-
-            band := CallBand {
-                size: root.call-size;
-                beside-chat: root.call-split;
-                top-row: stage.call-on-top ? root.header-height : 0px;
-                lead-inset: root.compact && root.call-owns-header ? root.nav-slot : 0px;
-            }
-        }
-
-        if root.shows-band && root.call-size == CallSize.stage && !root.call-split: ResizeHandle {
-            x: 0;
-            y: root.header-height + stage.call-height - self.height;
-            width: stage.call-width;
-            height: Metrics.divider;
-            edge: ResizeEdge.bottom;
-            label: @tr("Call height");
-            grab-before: Space.md - Metrics.divider;
-            value: stage.call-height;
-            minimum: Metrics.call-stage-min;
-            maximum: stage.tallest-stage;
-            step: Metrics.resize-step;
-            dragged(grow) => {
-                stage.resize-stage(grow);
-            }
-            stepped(grow) => {
-                stage.resize-stage(grow);
-            }
-        }
-
-        if root.call-split: ResizeHandle {
-            x: stage.call-width - self.width;
-            y: stage.call-top;
-            width: Metrics.divider;
-            height: stage.call-height;
-            label: @tr("Call width");
-            grab-before: Space.md - Metrics.divider;
-            grab-after: Metrics.divider-grab;
-            value: stage.call-width;
-            minimum: Metrics.call-split-stage-min;
-            maximum: root.widest-stage;
-            step: Metrics.resize-step;
-            dragged(grow) => {
-                stage.resize-split(grow);
-            }
-            stepped(grow) => {
-                stage.resize-split(grow);
-            }
-        }
-
         if root.has-pins && !root.call-covers-timeline: RegionScope {
             x: stage.chat-x;
-            y: root.header-height + stage.call-above-chat;
+            y: root.header-height;
             width: stage.chat-width;
             height: root.pinned-height;
             region: FocusRegion.timeline;
@@ -594,7 +525,7 @@ export component TimelineView inherits Rectangle {
 
         header-separator := Rectangle {
             x: stage.chat-x;
-            y: root.header-height + stage.call-above-chat + root.pinned-height - self.height;
+            y: root.header-height + root.pinned-height - self.height;
             width: stage.chat-width;
             height: Stroke.hairline;
             visible: !root.call-covers-timeline;
@@ -603,7 +534,7 @@ export component TimelineView inherits Rectangle {
 
         if AudioView.visible && !root.call-covers-timeline: RegionScope {
             x: stage.chat-x;
-            y: root.header-height + stage.call-above-chat + root.pinned-height;
+            y: root.header-height + root.pinned-height;
             width: stage.chat-width;
             height: root.now-playing-height;
             region: FocusRegion.timeline;
@@ -683,7 +614,8 @@ export component TimelineView inherits Rectangle {
             y: 0;
             width: root.overlay-width;
             height: root.height - root.dock-height;
-            timeline-top: messages.y + stage.call-above-chat;
+            floor: stage.overlay-floor;
+            timeline-top: messages.y;
             timeline-bottom: messages.y + messages.height - root.dock-height - input.height;
         }
 
@@ -698,41 +630,9 @@ export component TimelineView inherits Rectangle {
             y: 0;
             width: root.overlay-width;
             height: root.height - root.dock-height;
+            floor: stage.overlay-floor;
             copy-requested(text) => {
                 notifier.copy(text, @tr("Text copied"));
-            }
-        }
-
-        if CallPanel.menu-open && root.shows-band: ModalHost {
-            layer: Overlays.popup;
-            x: -root.x;
-            y: 0;
-            width: root.overlay-width;
-            height: root.height;
-            dim: false;
-            label: @tr("View");
-            accessible-delegate-focus: view-menu.spoken-index;
-            dismissed => {
-                CallPanel.menu-open = false;
-                band.focus-menu();
-            }
-            opened => {
-                view-menu.open(CallPanel.menu-by-keys);
-            }
-
-            view-menu := CallViewMenu {
-                x: Placement.fit(band.menu-right - self.width, self.width, root.overlay-width, Space.md);
-                y: Placement.fit(band.menu-bottom + Space.xs, self.height, root.height - root.dock-height, Space.md);
-                room: root.height - root.dock-height - 2 * Space.md;
-                beside-chat: root.call-split-fits;
-                chose => {
-                    CallPanel.menu-open = false;
-                    if root.shows-band {
-                        band.focus-menu();
-                    } else {
-                        CallPanel.dock-takes-focus += 1;
-                    }
-                }
             }
         }
     }

@@ -1,17 +1,14 @@
 import { Actions } from "./actions.slint";
-import { ModalHost, Placement } from "./components/overlay.slint";
 import { ThemeFollower } from "./components/theme-follower.slint";
 import { TipLayer } from "./components/tip.slint";
-import { CallPanel, CallSize, Overlays, QuitKey, Shell } from "./local.slint";
-import { AppStyle, Metrics, Space } from "./theme.slint";
+import { CallPanel, QuitKey, Shell } from "./local.slint";
+import { AppStyle, Metrics } from "./theme.slint";
 import { CallView } from "./views.slint";
 import { CallAnnouncer } from "./screens/chat/components/call/call-announcer.slint";
-import { CallBand } from "./screens/chat/components/call/call-band.slint";
 import { CallKeys } from "./screens/chat/components/call/call-controls.slint";
 import { CallDetailsDialog } from "./screens/chat/components/call/call-details.slint";
 import { CallDock } from "./screens/chat/components/call/call-dock.slint";
 import { CallDockMenus } from "./screens/chat/components/call/call-dock-menus.slint";
-import { CallViewMenu } from "./screens/chat/components/call/call-view-menu.slint";
 
 component CallContent inherits FocusScope {
     in property <bool> minimized;
@@ -82,19 +79,14 @@ component CallContent inherits FocusScope {
         Actions.focus-call-tile(key);
     }
 
-    band := CallBand {
+    dock := CallDock {
         x: 0;
         y: 0;
         width: root.width;
-        height: root.height - dock.height;
-        size: CallSize.full;
+        band-height: max(0px, root.height - self.bar-height);
         top-row: Metrics.header-row;
-    }
-
-    dock := CallDock {
-        x: 0;
-        y: root.height - self.height;
-        width: root.width;
+        titled: true;
+        fills: true;
         stage-shown: true;
         chat-shown: false;
     }
@@ -105,6 +97,9 @@ component CallContent inherits FocusScope {
         width: root.width;
         height: root.height;
         anchors: dock.anchors;
+        view-closed => {
+            dock.focus-view();
+        }
         devices-closed => {
             dock.focus-devices-opener(CallPanel.devices-opener);
         }
@@ -121,34 +116,6 @@ component CallContent inherits FocusScope {
             dock.change-share(by-keys);
             if !by-keys {
                 dock.focus-more();
-            }
-        }
-    }
-
-    if CallPanel.menu-open: ModalHost {
-        layer: Overlays.popup;
-        x: 0;
-        y: 0;
-        width: root.width;
-        height: root.height;
-        dim: false;
-        label: @tr("View");
-        accessible-delegate-focus: view-menu.spoken-index;
-        dismissed => {
-            CallPanel.menu-open = false;
-            band.focus-menu();
-        }
-        opened => {
-            view-menu.open(CallPanel.menu-by-keys);
-        }
-
-        view-menu := CallViewMenu {
-            x: Placement.fit(band.menu-right - self.width, self.width, root.width, Space.md);
-            y: Placement.fit(band.menu-bottom + Space.xs, self.height, root.height - dock.height, Space.md);
-            room: root.height - dock.height - 2 * Space.md;
-            chose => {
-                CallPanel.menu-open = false;
-                band.focus-menu();
             }
         }
     }

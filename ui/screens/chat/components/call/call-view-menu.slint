@@ -10,10 +10,10 @@ import { Actions } from "../../../../actions.slint";
 import { CallScreen } from "../../../../enums.slint";
 import { CallWords } from "../../../../messages.slint";
 import { CallMode, CallPanel } from "../../../../local.slint";
-import { CallView, WindowView } from "../../../../views.slint";
+import { CallView } from "../../../../views.slint";
 import { Metrics, Space } from "../../../../theme.slint";
 
-enum CallViewChoice { call-and-chat, call-only, chat-only, window, back, automatic, gallery, follow, pinned, strip, self-view, share-preview, fit }
+enum CallViewChoice { automatic, gallery, follow, pinned, strip, self-view, share-preview, fit }
 
 export global CallViewWords {
     public pure function mode(mode: CallMode) -> string {
@@ -34,10 +34,6 @@ export global CallViewWords {
         return @tr("Back to the main window");
     }
 
-    public pure function placed(mode: CallMode) -> string {
-        return CallPanel.own-window || WindowView.call-windowed ? root.window() : root.mode(mode);
-    }
-
     public pure function stage() -> string {
         if CallView.stage-chosen && CallView.stage.length > 0 {
             return CallWords.pinned(CallWords.tile-title(CallView.stage[0]));
@@ -49,10 +45,6 @@ export global CallViewWords {
             return CallWords.follow-speaker();
         }
         return @tr("Automatic");
-    }
-
-    public pure function now(mode: CallMode) -> string {
-        return CallWords.listed(root.placed(mode), root.stage());
     }
 }
 
@@ -80,7 +72,6 @@ export component MenuGroup inherits VerticalLayout {
 }
 
 export component CallViewMenu inherits PickerCard {
-    in property <bool> beside-chat;
     in property <length> room;
 
     callback chose();
@@ -91,9 +82,6 @@ export component CallViewMenu inherits PickerCard {
     property <string> staged-title: root.focused
         ? CallWords.tile-title(CallView.stage[0])
         : "";
-    property <[CallViewChoice]> modes: CallPanel.own-window
-        ? [CallViewChoice.back]
-        : [CallViewChoice.call-and-chat, CallViewChoice.call-only, CallViewChoice.chat-only, CallViewChoice.window];
     property <[CallViewChoice]> stages: root.pinned
         ? [CallViewChoice.automatic, CallViewChoice.gallery, CallViewChoice.follow, CallViewChoice.pinned]
         : [CallViewChoice.automatic, CallViewChoice.gallery, CallViewChoice.follow];
@@ -107,8 +95,7 @@ export component CallViewMenu inherits PickerCard {
     property <int> cursor: -1;
     property <bool> keys-focused: keys.has-focus;
     out property <int> spoken-index: root.cursor < 0 ? -1
-        : root.cursor + 1 + (root.cursor >= root.modes.length ? 1 : 0)
-            + (root.cursor >= root.modes.length + root.stages.length ? 1 : 0);
+        : root.cursor + 1 + (root.cursor >= root.stages.length ? 1 : 0);
 
     public function open(by-keys: bool) {
         root.cursor = by-keys ? 0 : -1;
@@ -116,21 +103,6 @@ export component CallViewMenu inherits PickerCard {
     }
 
     pure function icon(choice: CallViewChoice) -> Icon {
-        if choice == CallViewChoice.call-and-chat {
-            return root.beside-chat ? IconSet.LayoutPanelLeft : IconSet.LayoutPanelTop;
-        }
-        if choice == CallViewChoice.call-only {
-            return CallView.active-video ? IconSet.Video : IconSet.Phone;
-        }
-        if choice == CallViewChoice.chat-only {
-            return IconSet.MessageSquare;
-        }
-        if choice == CallViewChoice.window {
-            return IconSet.SquareArrowOutUpRight;
-        }
-        if choice == CallViewChoice.back {
-            return IconSet.SquareArrowDownLeft;
-        }
         if choice == CallViewChoice.automatic {
             return IconSet.LayoutDashboard;
         }
@@ -156,21 +128,6 @@ export component CallViewMenu inherits PickerCard {
     }
 
     pure function label(choice: CallViewChoice) -> string {
-        if choice == CallViewChoice.call-and-chat {
-            return CallViewWords.mode(CallMode.call-and-chat);
-        }
-        if choice == CallViewChoice.call-only {
-            return CallViewWords.mode(CallMode.call-only);
-        }
-        if choice == CallViewChoice.chat-only {
-            return CallViewWords.mode(CallMode.chat-only);
-        }
-        if choice == CallViewChoice.window {
-            return CallViewWords.window();
-        }
-        if choice == CallViewChoice.back {
-            return CallViewWords.back();
-        }
         if choice == CallViewChoice.automatic {
             return @tr("Automatic");
         }
@@ -203,44 +160,26 @@ export component CallViewMenu inherits PickerCard {
     }
 
     pure function checkable(choice: CallViewChoice) -> bool {
-        return choice != CallViewChoice.back && choice != CallViewChoice.strip && choice != CallViewChoice.self-view
+        return choice != CallViewChoice.strip && choice != CallViewChoice.self-view
             && choice != CallViewChoice.share-preview && choice != CallViewChoice.fit;
     }
 
     pure function checked(choice: CallViewChoice) -> bool {
-        return (choice == CallViewChoice.call-and-chat && CallPanel.mode == CallMode.call-and-chat && !WindowView.call-windowed)
-            || (choice == CallViewChoice.call-only && CallPanel.mode == CallMode.call-only && !WindowView.call-windowed)
-            || (choice == CallViewChoice.chat-only && CallPanel.mode == CallMode.chat-only && !WindowView.call-windowed)
-            || (choice == CallViewChoice.window && WindowView.call-windowed)
-            || (choice == CallViewChoice.automatic && !CallView.view-chosen && !CallView.follows-speaker)
+        return (choice == CallViewChoice.automatic && !CallView.view-chosen && !CallView.follows-speaker)
             || (choice == CallViewChoice.gallery && CallView.view-chosen && !root.focused)
             || (choice == CallViewChoice.follow && CallView.follows-speaker && !CallView.view-chosen)
             || (choice == CallViewChoice.pinned && root.pinned);
     }
 
     pure function choice-at(index: int) -> CallViewChoice {
-        if index < root.modes.length {
-            return root.modes[index];
+        if index < root.stages.length {
+            return root.stages[index];
         }
-        if index < root.modes.length + root.stages.length {
-            return root.stages[index - root.modes.length];
-        }
-        return root.views[index - root.modes.length - root.stages.length];
+        return root.views[index - root.stages.length];
     }
 
     function choose(choice: CallViewChoice) {
-        if choice == CallViewChoice.call-and-chat {
-            CallPanel.choose(CallMode.call-and-chat);
-        } else if choice == CallViewChoice.call-only {
-            CallPanel.choose(CallMode.call-only);
-        } else if choice == CallViewChoice.chat-only {
-            CallPanel.choose(CallMode.chat-only);
-        } else if choice == CallViewChoice.window {
-            Actions.show-call-window();
-        } else if choice == CallViewChoice.back {
-            Actions.close-call-window();
-            return;
-        } else if choice == CallViewChoice.automatic {
+        if choice == CallViewChoice.automatic {
             Actions.follow-speaker({ on: false });
             Actions.unpin-call-tile();
         } else if choice == CallViewChoice.gallery {
@@ -267,7 +206,7 @@ export component CallViewMenu inherits PickerCard {
     TouchArea { }
 
     keys := RovingKeys {
-        count: root.modes.length + root.stages.length + root.views.length;
+        count: root.stages.length + root.views.length;
         cursor <=> root.cursor;
         intercept(event) => {
             if event.text == Key.Tab || event.text == Key.Backtab {
@@ -285,31 +224,8 @@ export component CallViewMenu inherits PickerCard {
         height: parent.height - 2 * Space.sm;
 
         MenuGroup {
-            heading: @tr("Layout");
-            first: true;
-        }
-
-        for choice[index] in root.modes: MenuRow {
-            height: Metrics.call-menu-row;
-            icon: root.icon(choice);
-            label: root.label(choice);
-            checkable: root.checkable(choice);
-            checked: root.checked(choice);
-            trailing: root.checked(choice) ? IconSet.Check : { };
-            focusable: false;
-            roving-focus: root.keys-focused && root.cursor == index;
-            changed roving-focus => {
-                if self.roving-focus {
-                    scroll.reveal(self.y, self.height);
-                }
-            }
-            clicked => {
-                root.choose(choice);
-            }
-        }
-
-        MenuGroup {
             heading: @tr("Stage");
+            first: true;
         }
 
         for choice[index] in root.stages: MenuRow {
@@ -321,7 +237,7 @@ export component CallViewMenu inherits PickerCard {
             checked: root.checked(choice);
             trailing: root.checked(choice) ? IconSet.Check : { };
             focusable: false;
-            roving-focus: root.keys-focused && root.cursor == root.modes.length + index;
+            roving-focus: root.keys-focused && root.cursor == index;
             changed roving-focus => {
                 if self.roving-focus {
                     scroll.reveal(self.y, self.height);
@@ -344,7 +260,7 @@ export component CallViewMenu inherits PickerCard {
             checked: root.checked(choice);
             trailing: root.checked(choice) ? IconSet.Check : { };
             focusable: false;
-            roving-focus: root.keys-focused && root.cursor == root.modes.length + root.stages.length + index;
+            roving-focus: root.keys-focused && root.cursor == root.stages.length + index;
             changed roving-focus => {
                 if self.roving-focus {
                     scroll.reveal(self.y, self.height);

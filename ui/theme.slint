@@ -407,6 +407,11 @@ export global Metrics {
     out property <float> call-split-share: 0.6;
     out property <length> call-split-stage-min: 640px;
     out property <length> call-split-min: root.call-split-stage-min + root.timeline-min;
+    out property <length> call-stage-fold: root.call-stage-min / 2;
+    out property <length> call-chat-fold: root.call-chat-min / 2;
+    out property <length> call-split-fold: root.call-split-stage-min / 2;
+    out property <length> call-split-chat-fold: root.timeline-min / 2;
+    out property <length> call-grip: Size.md;
     out property <length> call-control: Size.target;
     out property <length> call-badge: Size.xxs;
     out property <length> call-dock: root.call-control + 2 * Space.md;

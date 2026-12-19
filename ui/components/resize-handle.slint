@@ -1,8 +1,8 @@
 import { FocusRing, FocusTrail } from "./a11y.slint";
 import { Shell } from "../local.slint";
-import { AppStyle, Motion } from "../theme.slint";
+import { AppStyle, Metrics, Motion } from "../theme.slint";
 
-export enum ResizeEdge { right, left, bottom }
+export enum ResizeEdge { right, left, top }
 
 export component ResizeHandle inherits Rectangle {
     in property <ResizeEdge> edge: ResizeEdge.right;
@@ -13,14 +13,20 @@ export component ResizeHandle inherits Rectangle {
     in property <length> step;
     in property <length> grab-before;
     in property <length> grab-after;
+    in property <bool> grip;
+    in property <bool> focusable: true;
+    in property <length> drag-threshold;
 
     callback dragged(length);
     callback stepped(length);
+    callback released();
 
-    property <bool> vertical: root.edge == ResizeEdge.bottom;
-    property <float> outward: root.edge == ResizeEdge.left ? -1 : 1;
+    property <bool> vertical: root.edge == ResizeEdge.top;
+    property <float> outward: root.edge == ResizeEdge.left || root.edge == ResizeEdge.top ? -1 : 1;
     property <string> back-key: root.vertical ? Key.UpArrow : Key.LeftArrow;
     property <string> forward-key: root.vertical ? Key.DownArrow : Key.RightArrow;
+    property <bool> dragging;
+    property <bool> lit: touch.has-hover || touch.pressed;
 
     accessible-role: AccessibleRole.slider;
     accessible-orientation: root.vertical ? Orientation.vertical : Orientation.horizontal;
@@ -29,7 +35,7 @@ export component ResizeHandle inherits Rectangle {
     accessible-value-minimum: root.minimum / 1px;
     accessible-value-maximum: root.maximum / 1px;
     accessible-value-step: root.step / 1px;
-    accessible-enabled: Shell.background-reachable;
+    accessible-enabled: root.focusable && Shell.background-reachable;
     accessible-action-increment => {
         root.stepped(root.step);
     }
@@ -40,7 +46,8 @@ export component ResizeHandle inherits Rectangle {
 
     keys := FocusScope {
         width: 0;
-        focus-on-tab-navigation: Shell.background-reachable;
+        enabled: root.focusable;
+        focus-on-tab-navigation: root.focusable && Shell.background-reachable;
         focus-lost(reason) => {
             FocusTrail.leave();
         }
@@ -58,12 +65,21 @@ export component ResizeHandle inherits Rectangle {
     }
 
     Rectangle {
-        background: touch.has-hover || touch.pressed ? AppStyle.accent-divider : transparent;
+        background: root.lit ? AppStyle.accent-divider : transparent;
 
         animate background {
             duration: Motion.fast;
             easing: ease-out;
         }
+    }
+
+    if root.grip: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.vertical ? Metrics.call-grip : Metrics.divider;
+        height: root.vertical ? Metrics.divider : Metrics.call-grip;
+        border-radius: Metrics.divider / 2;
+        background: root.lit ? AppStyle.accent-divider : AppStyle.foreground-faint;
     }
 
     touch := TouchArea {
@@ -72,8 +88,22 @@ export component ResizeHandle inherits Rectangle {
         width: root.vertical ? root.width : root.width + root.grab-before + root.grab-after;
         height: root.vertical ? root.height + root.grab-before + root.grab-after : root.height;
         mouse-cursor: root.vertical ? MouseCursor.row-resize : MouseCursor.col-resize;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.dragging = false;
+            }
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && root.dragging {
+                root.dragging = false;
+                root.released();
+            }
+        }
         moved => {
-            root.dragged((root.vertical ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x) * root.outward);
+            let moved-by = root.vertical ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x;
+            if !root.dragging && abs(moved-by) < root.drag-threshold {
+                return;
+            }
+            root.dragging = true;
+            root.dragged(moved-by * root.outward);
         }
     }
 

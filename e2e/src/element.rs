@@ -35,6 +35,10 @@ impl Element {
         self.opacity > 0.0 && self.width > 0.0 && self.height > 0.0
     }
 
+    pub fn centre(&self) -> (f64, f64) {
+        (self.x + self.width / 2.0, self.y + self.height / 2.0)
+    }
+
     pub fn covers(&self, other: &Self) -> bool {
         let same = |mine: f64, theirs: f64| (mine - theirs).abs() < SAME_PLACE;
         same(self.x, other.x)

@@ -1,24 +1,24 @@
 {
   "width": 560,
-  "height": 328,
+  "height": 308,
   "rects": [
     {
       "x": 8,
-      "y": 63,
+      "y": 53,
       "width": 380,
       "height": 214
     },
     {
       "x": 392,
-      "y": 89,
+      "y": 80,
       "width": 160,
-      "height": 91
+      "height": 90
     },
     {
       "x": 392,
-      "y": 183,
+      "y": 174,
       "width": 160,
-      "height": 91
+      "height": 90
     }
   ]
 }

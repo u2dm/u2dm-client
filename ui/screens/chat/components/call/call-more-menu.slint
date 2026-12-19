@@ -71,7 +71,7 @@ export component CallMoreMenu inherits PickerCard {
             return IconSet.ScreenShare;
         }
         if choice == CallMoreChoice.call-and-chat {
-            return root.beside-chat ? IconSet.LayoutPanelLeft : IconSet.LayoutPanelTop;
+            return root.beside-chat ? IconSet.LayoutPanelLeft : IconSet.PanelBottom;
         }
         if choice == CallMoreChoice.call-only {
             return CallView.active-video ? IconSet.Video : IconSet.Phone;

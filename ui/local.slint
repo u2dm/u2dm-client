@@ -132,6 +132,8 @@ export enum CallSurface { call, chat }
 
 export enum CallMenuOpener { control, more, status }
 
+export enum CallDrag { none, height, width }
+
 export global CallPanel {
     in-out property <bool> own-window: false;
     in-out property <CallMode> mode: CallMode.chat-only;
@@ -174,6 +176,9 @@ export global CallPanel {
     in-out property <bool> details-open: false;
     in-out property <bool> details-by-keys: false;
     in-out property <CallMenuOpener> details-opener: CallMenuOpener.control;
+    in-out property <CallDrag> drag: CallDrag.none;
+    in-out property <length> drag-band;
+    in-out property <length> drag-width;
     in-out property <bool> ring-devices-open: false;
     in-out property <bool> ring-devices-by-keys: false;
     in-out property <length> ring-devices-right;
@@ -280,6 +285,30 @@ export global CallPanel {
         root.turn = CallSurface.chat;
     }
 
+    public function hide-call(covering: bool) {
+        if covering {
+            root.show-chat();
+        } else {
+            root.choose(CallMode.chat-only);
+        }
+    }
+
+    public function fill(fits: bool) {
+        if fits {
+            root.choose(CallMode.call-only);
+        } else {
+            root.show-call();
+        }
+    }
+
+    public function unfill(fits: bool) {
+        if fits {
+            root.choose(CallMode.call-and-chat);
+        } else {
+            root.show-chat();
+        }
+    }
+
     pure function starting-mode(video: bool) -> CallMode {
         if SettingsView.call-layout == CallLayout.call-and-chat {
             return CallMode.call-and-chat;
@@ -309,6 +338,7 @@ export global CallPanel {
         root.focus-stage = false;
         root.focus-tile = "";
         root.viewer-focused = false;
+        root.drag = CallDrag.none;
         root.fit-screen();
     }
 

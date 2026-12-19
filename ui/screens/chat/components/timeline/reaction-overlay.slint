@@ -12,6 +12,7 @@ import { Metrics, Motion, Space } from "../../../../theme.slint";
 component ReactionPopover inherits ModalHost {
     in property <length> card-max-width;
     in property <length> card-max-height;
+    in property <length> floor;
 
     property <length> edge: Space.md;
     property <length> gap: Space.md;
@@ -28,12 +29,15 @@ component ReactionPopover inherits ModalHost {
     }
 
     Rectangle {
-        x: Placement.fit(
-            Reactions.anchor.is-own
-                ? Reactions.anchor.x + Reactions.anchor.width - root.card-width
-                : Reactions.anchor.x,
-            root.card-width,
-            root.width,
+        x: Placement.above(
+            Placement.fit(
+                Reactions.anchor.is-own
+                    ? Reactions.anchor.x + Reactions.anchor.width - root.card-width
+                    : Reactions.anchor.x,
+                root.card-width,
+                root.width,
+                root.edge),
+            root.floor,
             root.edge);
         y: root.above-y >= root.edge
             ? root.above-y
@@ -48,6 +52,7 @@ component ReactionPopover inherits ModalHost {
 }
 
 export component ReactionOverlay inherits Rectangle {
+    in property <length> floor;
     in property <length> timeline-top;
     in property <length> timeline-bottom: root.height;
 
@@ -88,9 +93,12 @@ export component ReactionOverlay inherits Rectangle {
     }
 
     if Reactions.strip-visible && root.strip-in-view && root.may-react: ReactionStrip {
-        x: Reactions.strip-anchor.is-own
-            ? Reactions.strip-anchor.x - self.width + Metrics.reaction-strip-overlap
-            : Reactions.strip-anchor.x + Reactions.strip-anchor.width - Metrics.reaction-strip-overlap;
+        x: Placement.above(
+            Reactions.strip-anchor.is-own
+                ? Reactions.strip-anchor.x - self.width + Metrics.reaction-strip-overlap
+                : Reactions.strip-anchor.x + Reactions.strip-anchor.width - Metrics.reaction-strip-overlap,
+            root.floor,
+            0px);
         y: clamp(Reactions.strip-anchor.y + Reactions.strip-anchor.height - self.height,
                  root.timeline-top,
                  max(root.timeline-top, root.timeline-bottom - self.height));
@@ -109,6 +117,7 @@ export component ReactionOverlay inherits Rectangle {
     }
 
     if Reactions.popup == ReactionPopup.picker: ReactionPopover {
+        floor: root.floor;
         label: @tr("React to a message");
         card-max-width: Metrics.picker-width;
         card-max-height: Metrics.picker-height;
@@ -136,6 +145,7 @@ export component ReactionOverlay inherits Rectangle {
     }
 
     if Reactions.detail-visible: ReactionPopover {
+        floor: root.floor;
         label: @tr("Everyone who reacted");
         card-max-width: Metrics.reaction-detail-width;
         card-max-height: Metrics.reaction-detail-height;
@@ -150,6 +160,7 @@ export component ReactionOverlay inherits Rectangle {
     }
 
     if Reactions.voters-visible: ReactionPopover {
+        floor: root.floor;
         label: @tr("Who voted");
         card-max-width: Metrics.poll-voters-width;
         card-max-height: Metrics.poll-voters-height;
@@ -161,13 +172,16 @@ export component ReactionOverlay inherits Rectangle {
     }
 
     if Reactions.tooltip-row >= 0 && !Reactions.open: TipCard {
-        x: Placement.fit(Reactions.tooltip-anchor.x, self.width, root.width, root.edge);
+        x: Placement.above(Placement.fit(Reactions.tooltip-anchor.x, self.width, root.width, root.edge), root.floor, root.edge);
         y: max(root.edge, Reactions.tooltip-anchor.y - self.height - Space.sm);
         text: Reactions.tooltip-text;
     }
 
     if MetaTip.showing && !Reactions.open: TipCard {
-        x: Placement.fit(MetaTip.anchor.x + MetaTip.anchor.width - self.width, self.width, root.width, root.edge);
+        x: Placement.above(
+            Placement.fit(MetaTip.anchor.x + MetaTip.anchor.width - self.width, self.width, root.width, root.edge),
+            root.floor,
+            root.edge);
         y: max(root.edge, MetaTip.anchor.y - self.height - Space.sm);
         text: MetaTip.mark == MetaMark.readers
             ? Deliveries.label(MetaTip.target.delivery, MetaTip.target.readers,
