@@ -1,5 +1,12 @@
 {
-  "width": 560,
-  "height": 60,
-  "rects": []
+  "width": 536,
+  "height": 96,
+  "rects": [
+    {
+      "x": 225,
+      "y": 15,
+      "width": 31,
+      "height": 18
+    }
+  ]
 }

@@ -1,6 +1,6 @@
 import { FocusRing, FocusTrail } from "./a11y.slint";
 import { Shell } from "../local.slint";
-import { AppStyle, Metrics, Motion, Size } from "../theme.slint";
+import { AppStyle, Metrics, Motion, Size, Space } from "../theme.slint";
 
 export enum ResizeEdge { right, left, top }
 
@@ -71,7 +71,7 @@ export component ResizeHandle inherits Rectangle {
     }
 
     Rectangle {
-        background: root.lit ? AppStyle.accent-divider : transparent;
+        background: root.lit && !root.grip ? AppStyle.accent-divider : transparent;
 
         animate background {
             duration: Motion.fast;
@@ -79,11 +79,12 @@ export component ResizeHandle inherits Rectangle {
         }
     }
 
-    if root.grip: Rectangle {
+    grip-mark := Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: root.vertical ? Metrics.call-grip : Metrics.divider;
         height: root.vertical ? Metrics.divider : Metrics.call-grip;
+        visible: root.grip;
         border-radius: Metrics.divider / 2;
         background: root.lit ? AppStyle.accent-divider : AppStyle.foreground-faint;
     }
@@ -118,9 +119,17 @@ export component ResizeHandle inherits Rectangle {
         }
     }
 
-    if keys.has-focus: FocusRing {
+    if keys.has-focus && !root.grip: FocusRing {
         width: 100%;
         height: 100%;
         radius: 0;
+    }
+
+    if keys.has-focus && root.grip: FocusRing {
+        x: grip-mark.x - Space.sm;
+        y: grip-mark.y - Space.sm;
+        width: grip-mark.width + 2 * Space.sm;
+        height: grip-mark.height + 2 * Space.sm;
+        radius: min(self.width, self.height) / 2;
     }
 }

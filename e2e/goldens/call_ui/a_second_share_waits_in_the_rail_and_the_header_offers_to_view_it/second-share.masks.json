@@ -1,30 +1,30 @@
 {
-  "width": 560,
-  "height": 308,
+  "width": 536,
+  "height": 302,
   "rects": [
     {
       "x": 8,
-      "y": 53,
-      "width": 380,
-      "height": 214
+      "y": 57,
+      "width": 356,
+      "height": 201
     },
     {
-      "x": 392,
+      "x": 368,
       "y": 44,
       "width": 160,
-      "height": 66
+      "height": 67
     },
     {
-      "x": 392,
+      "x": 368,
       "y": 138,
       "width": 160,
-      "height": 90
+      "height": 91
     },
     {
-      "x": 392,
+      "x": 368,
       "y": 232,
       "width": 160,
-      "height": 76
+      "height": 70
     }
   ]
 }

@@ -52,6 +52,18 @@ fn bottom(element: &Element) -> f64 {
     element.y + element.height
 }
 
+fn middle(element: &Element) -> f64 {
+    element.x + element.width / 2.0
+}
+
+fn beside_chat(panel: &Element, composer: &Element) -> bool {
+    right(panel) <= composer.x + SAME_PLACE
+}
+
+fn under_chat(panel: &Element, composer: &Element) -> bool {
+    bottom(composer) <= panel.y + SAME_PLACE
+}
+
 fn tile_keys(call: &ActiveCallDto) -> Vec<&str> {
     call.tiles.iter().map(|tile| tile.key.as_str()).collect()
 }
@@ -222,7 +234,10 @@ fn in_another_rooms_chat_the_open_call_sits_under_it_and_its_bar_leads_back() ->
     app.until_labelled(HIDE_THE_CALL)?;
     let panel = app.element(PANEL)?;
     let composer = app.element(COMPOSER)?;
-    assert!(bottom(&composer) <= panel.y + SAME_PLACE);
+    assert!(under_chat(&panel, &composer));
+    assert!((panel.x - composer.x).abs() < SAME_PLACE);
+    assert!((right(&panel) - right(&composer)).abs() < SAME_PLACE);
+    says(&app, "Call in Design Team")?;
     app.focus_composer()?;
     settled(&app)?;
     app.golden("elsewhere")?;
@@ -340,12 +355,15 @@ fn on_a_wide_column_the_open_call_stands_beside_the_chat_with_its_bar_under_its_
     let chat = app.element("TimelineContent")?;
     let composer = app.element(COMPOSER)?;
     assert!(right(&panel) <= chat.x + SAME_PLACE);
-    assert!(panel.y < SAME_PLACE && bottom(&panel) >= bottom(&chat) - SAME_PLACE);
-    assert!(composer.x >= right(&panel) - SAME_PLACE);
+    assert!(beside_chat(&panel, &composer));
+    let inset = panel.y;
+    assert!(inset > SAME_PLACE);
+    assert!((bottom(&chat) - bottom(&panel) - inset).abs() < SAME_PLACE);
+    assert!((bottom(&composer) - bottom(&panel)).abs() < SAME_PLACE);
     let leave = leave_button(&app)?;
     assert!(right(&leave) <= right(&panel) && bottom(&leave) <= bottom(&panel) + SAME_PLACE);
     let divider = edge(&app, CALL_WIDTH)?;
-    assert!(divider.x >= panel.x && right(&divider) <= right(&panel) + SAME_PLACE);
+    assert!(divider.x >= right(&panel) - SAME_PLACE && right(&divider) <= chat.x + SAME_PLACE);
     app.focus_composer()?;
     settled(&app)?;
     app.golden("split")?;
@@ -367,7 +385,7 @@ fn the_chevron_folds_the_open_call_into_its_bar_and_opens_it_again() -> Outcome 
         panel.height < open.height
     })?;
     assert!((leave_button(&app)?.y - leave.y).abs() < SAME_PLACE);
-    assert!(bottom(&app.element(COMPOSER)?) <= folded.y + SAME_PLACE);
+    assert!(under_chat(&folded, &app.element(COMPOSER)?));
     app.click(SHOW_THE_CALL)?;
     call_dump(&app, "the call open again", |call| call.media_shown)?;
     panel_where(&app, "the panel at its height again", |panel| {
@@ -449,21 +467,23 @@ fn the_call_height_edge_steps_by_keys_and_folds_past_its_floor() -> Outcome {
 fn on_a_wide_column_the_edges_fold_the_call_into_its_bar_and_open_it_beside_the_chat() -> Outcome {
     let app = call_app("active", 1440, 900)?;
     join(&app, DESIGN)?;
+    let composer = app.element(COMPOSER)?;
     let beside = panel_where(&app, "the call beside the chat", |panel| {
-        panel.y < SAME_PLACE
+        beside_chat(panel, &composer)
     })?;
     app.drag(&edge(&app, CALL_WIDTH)?, -700.0, 0.0)?;
     call_dump(&app, "the call folded into its bar", |call| {
         !call.media_shown
     })?;
-    let bar = panel_where(&app, "the bar across the column", |panel| {
-        panel.width > beside.width && panel.y > SAME_PLACE
+    let composer = app.element(COMPOSER)?;
+    panel_where(&app, "the bar under the chat", |panel| {
+        under_chat(panel, &composer)
     })?;
-    assert!(bottom(&app.element(COMPOSER)?) <= bar.y + SAME_PLACE);
     app.drag(&edge(&app, CALL_HEIGHT)?, 0.0, -300.0)?;
     call_dump(&app, "the call open again", |call| call.media_shown)?;
+    let composer = app.element(COMPOSER)?;
     panel_where(&app, "the call beside the chat again", |panel| {
-        panel.y < SAME_PLACE && (panel.width - beside.width).abs() < SAME_PLACE
+        beside_chat(panel, &composer) && (panel.width - beside.width).abs() < SAME_PLACE
     })?;
     Ok(())
 }
@@ -537,20 +557,24 @@ fn a_swipe_over_the_stages_toolbar_moves_the_call_but_one_over_its_tiles_does_no
 fn on_a_wide_column_a_swipe_folds_the_call_beside_the_chat_into_its_bar() -> Outcome {
     let app = call_app("active", 1440, 900)?;
     join(&app, DESIGN)?;
+    let composer = app.element(COMPOSER)?;
     let beside = panel_where(&app, "the call beside the chat", |panel| {
-        panel.y < SAME_PLACE
+        beside_chat(panel, &composer)
     })?;
     let leave = leave_button(&app)?;
     swipe(&app, &leave, SWIPE)?;
     call_dump(&app, "the call folded into its bar", |call| {
         !call.media_shown
     })?;
-    panel_where(&app, "the bar across the column", |panel| {
-        panel.width > beside.width && panel.y > SAME_PLACE
+    let composer = app.element(COMPOSER)?;
+    panel_where(&app, "the bar under the chat", |panel| {
+        under_chat(panel, &composer)
     })?;
+    let leave = leave_button(&app)?;
     swipe(&app, &leave, -SWIPE)?;
+    let composer = app.element(COMPOSER)?;
     panel_where(&app, "the call beside the chat again", |panel| {
-        panel.y < SAME_PLACE && (panel.width - beside.width).abs() < SAME_PLACE
+        beside_chat(panel, &composer) && (panel.width - beside.width).abs() < SAME_PLACE
     })?;
     Ok(())
 }
@@ -596,14 +620,77 @@ fn a_click_on_the_calls_grip_folds_the_call_and_opens_it_again() -> Outcome {
 }
 
 #[test]
-fn over_another_rooms_header_the_compact_back_button_still_opens_the_room_list() -> Outcome {
+fn over_another_rooms_chat_the_call_keeps_that_rooms_header_and_names_itself() -> Outcome {
     let app = call_app("active", 420, 760)?;
     join(&app, DESIGN)?;
     app.select_room(SARAH_DM)?;
     app.click("Call only")?;
     composer_hidden(&app)?;
-    app.click("Back to the room list")?;
+    says(&app, "Sarah Chen")?;
+    says(&app, "Call in Design Team")?;
+    let back = app
+        .labelled("Back to the room list")?
+        .into_iter()
+        .find(|element| element.is("ClickArea") && element.shown())
+        .ok_or_else(|| Failure::new("no back button in the header"))?;
+    let header_bottom = 2.0 * back.y + back.height;
+    panel_where(
+        &app,
+        "the card settled a gutter under the header",
+        |panel| (panel.y - header_bottom - panel.x).abs() < SAME_PLACE,
+    )?;
+    app.click_element(&back)?;
     app.until_shown("Sidebar")?;
+    Ok(())
+}
+
+#[test]
+fn over_the_whole_column_the_call_leaves_the_rooms_header_its_clicks() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    app.click("Call only")?;
+    composer_hidden(&app)?;
+    let column = app.element("TimelineView")?;
+    let options = app
+        .labelled("Room options")?
+        .into_iter()
+        .find(|element| element.is("ClickArea") && element.shown())
+        .ok_or_else(|| Failure::new("no Room options in the header"))?;
+    let header_bottom = 2.0 * options.y + options.height;
+    panel_where(
+        &app,
+        "the card settled a gutter under the header",
+        |panel| (panel.y - header_bottom - (panel.x - column.x)).abs() < SAME_PLACE,
+    )?;
+    app.click_element(&options)?;
+    app.until("Design Team's room menu", |view| {
+        view.room_menu
+            .as_ref()
+            .filter(|menu| menu.room_id == DESIGN)
+            .map(drop)
+    })?;
+    Ok(())
+}
+
+#[test]
+fn on_a_wide_column_the_folded_call_is_a_bar_centred_under_the_chat_narrower_than_it() -> Outcome {
+    let app = call_app("active", 1440, 900)?;
+    join(&app, DESIGN)?;
+    app.click(HIDE_THE_CALL)?;
+    call_dump(&app, "the call folded into its bar", |call| {
+        !call.media_shown
+    })?;
+    let composer = app.element(COMPOSER)?;
+    let folded = panel_where(&app, "the bar under the chat", |panel| {
+        under_chat(panel, &composer)
+    })?;
+    assert!(folded.width < composer.width - SAME_PLACE);
+    assert!((middle(&folded) - middle(&composer)).abs() < SAME_PLACE);
+    app.click(SHOW_THE_CALL)?;
+    let composer = app.element(COMPOSER)?;
+    panel_where(&app, "the call beside the chat", |panel| {
+        beside_chat(panel, &composer)
+    })?;
     Ok(())
 }
 
@@ -1144,7 +1231,7 @@ fn a_pinned_camera_that_goes_off_keeps_the_stage_on_their_avatar() -> Outcome {
 
 #[test]
 fn reactions_show_on_their_tiles_and_send_a_reaction_opens_the_menu() -> Outcome {
-    let app = call_app("active,cameras,reactions", 1024, 768)?;
+    let app = call_app("active,reactions", 1024, 768)?;
     join(&app, DESIGN)?;
     let call = call_where(&app, "both reactions on their tiles", |call| {
         call.tiles.iter().all(|tile| tile.reaction.is_some())

@@ -121,10 +121,11 @@ export component ChatScreen inherits FocusScope {
     property <bool> dragging-width: CallPanel.drag == CallDrag.width;
     property <bool> side: root.can-drag && !root.dragging-height && (root.dragging-width || timeline.call-split);
     property <length> bar-height: root.shows-dock ? dock.bar-height : 0px;
-    property <length> full-top: timeline.call-owns-header ? 0px : Metrics.header-row;
-    property <length> full-band: max(0px, root.height - root.full-top - root.bar-height);
+    property <length> gutter: Metrics.call-card-gutter;
+    property <length> card-gap: root.panel-covered ? root.gutter : 0px;
+    property <length> full-band: max(0px, root.height - Metrics.header-row - root.bar-height - 2 * root.gutter);
     property <length> band-target: !root.shows-dock || root.panel-covered ? 0px
-        : root.side ? max(0px, root.height - root.bar-height)
+        : root.side ? max(0px, root.height - root.bar-height - 2 * root.gutter)
         : root.dragging-height ? CallPanel.drag-band
         : timeline.call-size == CallSize.full ? root.full-band
         : timeline.call-size == CallSize.stage ? timeline.call-stage-height
@@ -139,7 +140,14 @@ export component ChatScreen inherits FocusScope {
         : root.dragging-width ? CallPanel.drag-width
         : timeline.split-width;
     property <length> panel-height: root.bar-height + root.band-area;
-    property <length> dock-height: root.side ? 0px : root.panel-height;
+    property <length> open-card-width: root.timeline-width - 2 * root.gutter;
+    property <length> folded-card-width: min(root.open-card-width, Metrics.call-dock-widest);
+    property <bool> card-folded: root.panel-covered || timeline.call-size == CallSize.hidden;
+    property <float> card-opening: root.dragging-height ? clamp(CallPanel.drag-band / Metrics.call-stage-fold, 0, 1)
+        : root.card-folded ? 0 : 1;
+    property <length> card-width: root.side ? root.panel-width - 2 * root.gutter
+        : root.folded-card-width + (root.open-card-width - root.folded-card-width) * root.card-opening;
+    property <length> dock-height: root.side || !root.shows-dock ? 0px : root.card-gap + root.panel-height + root.gutter;
     property <length> chat-left: root.side ? root.timeline-x + root.panel-width : root.timeline-x;
     property <length> chat-room: root.side ? root.timeline-width - root.panel-width : root.timeline-width;
     property <int> call-chat-asks: WindowView.call-chat-asks;
@@ -147,7 +155,7 @@ export component ChatScreen inherits FocusScope {
     focus-on-click: false;
     focus-on-tab-navigation: false;
 
-    animate band-area {
+    animate band-area, card-opening {
         duration: root.panel-glides ? Motion.travel(Motion.slow) : 0ms;
         easing: ease-in-out;
     }
@@ -370,7 +378,7 @@ export component ChatScreen inherits FocusScope {
             return false;
         }
         if region == FocusRegion.header {
-            return !timeline.call-owns-header;
+            return true;
         }
         if region == FocusRegion.band {
             return root.call-stage-on-screen;
@@ -795,10 +803,13 @@ export component ChatScreen inherits FocusScope {
         compact: root.compact && root.has-room;
         overlay-width: root.width;
         dock-height: root.dock-height;
-        bar-height: root.bar-height;
-        bar-height-with-stage: root.shows-dock ? dock.bar-height-with-stage : 0px;
+        bar-height: root.shows-dock ? root.bar-height + root.gutter : 0px;
+        bar-height-with-stage: root.shows-dock ? dock.bar-height-with-stage + root.gutter : 0px;
         call-side-width: root.side ? root.panel-width : 0px;
         call-gestures: root.can-drag;
+        call-top: dock.y;
+        call-left: dock.x - root.timeline-x;
+        call-right: dock.x - root.timeline-x + dock.width;
         call-toolbar: dock.toolbar-height;
         call-swiping: root.swipe-spent;
         room-info-pane-fits: root.room-info-pane-fits;
@@ -844,6 +855,14 @@ export component ChatScreen inherits FocusScope {
         }
     }
 
+    if root.dock-height > 0: Rectangle {
+        x: root.timeline-x;
+        y: root.height - root.dock-height;
+        width: root.timeline-width;
+        height: root.dock-height;
+        background: root.shows-room-list ? AppStyle.nav : AppStyle.canvas;
+    }
+
     if !root.compact: ResizeHandle {
         x: root.nav-width - Metrics.divider / 2;
         y: 0;
@@ -884,16 +903,16 @@ export component ChatScreen inherits FocusScope {
     }
 
     dock := CallDock {
-        x: root.timeline-x;
-        y: root.height - self.height;
-        width: root.panel-width;
+        x: root.side ? root.timeline-x + root.gutter : root.timeline-x + (root.timeline-width - root.card-width) / 2;
+        y: root.side ? root.gutter : root.height - root.gutter - self.height;
+        width: root.card-width;
         visible: root.shows-dock;
         band-height: root.band-area;
         stage-open: root.band-target > 0px;
         side: root.side;
-        top-row: root.side || timeline.call-owns-header ? Metrics.header-row : 0px;
-        lead-inset: timeline.call-lead-inset;
-        titled: timeline.call-owns-header;
+        card: true;
+        on-nav: root.shows-room-list;
+        titled: DirectoryView.selected-room-id != CallView.active-room-id;
         offers-fill: root.call-stage-on-screen && timeline.call-stage-fitted;
         fills: timeline.call-covers-timeline;
         resizable: root.can-drag;

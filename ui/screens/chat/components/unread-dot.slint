@@ -8,6 +8,7 @@ export component UnreadDot inherits Rectangle {
     in property <bool> mention;
     in property <length> diameter: Metrics.unread-dot;
     in property <bool> ringed;
+    in property <color> cutout: AppStyle.nav;
 
     height: root.mention ? Size.xs : root.diameter + (root.ringed ? Space.sm : 0);
     width: self.height;
@@ -16,7 +17,7 @@ export component UnreadDot inherits Rectangle {
         ? Palette.accent-background
         : Palette.foreground;
     border-width: root.ringed || root.mention ? Stroke.emphasis : 0;
-    border-color: AppStyle.nav;
+    border-color: root.cutout;
 
     if root.mention: IconDisplay {
         x: (parent.width - self.width) / 2;

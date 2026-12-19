@@ -39,6 +39,9 @@ export component TimelineView inherits Rectangle {
     in property <length> bar-height-with-stage;
     in property <length> call-side-width;
     in property <bool> call-gestures;
+    in property <length> call-top;
+    in property <length> call-left;
+    in property <length> call-right;
     in property <length> call-toolbar;
     in property <bool> call-swiping;
     in property <bool> room-info-pane-fits: false;
@@ -54,7 +57,6 @@ export component TimelineView inherits Rectangle {
     property <bool> has-pins: RoomView.pinned-count > 0;
     property <length> pinned-height: root.has-pins ? Metrics.pinned-bar + Space.md : 0px;
     property <length> now-playing-height: AudioView.visible ? Metrics.now-playing-bar : 0px;
-    property <bool> in-call-room: CallView.active && CallView.active-room-id == root.room-id;
     out property <bool> call-split-fits: root.width >= Metrics.call-split-min;
     out property <bool> call-stage-fitted;
     property <length> composer-height;
@@ -80,8 +82,6 @@ export component TimelineView inherits Rectangle {
     property <length> chat-x: root.call-side-width;
     out property <bool> call-covers-timeline: root.shows-band && root.call-size == CallSize.full
         && CallPanel.drag == CallDrag.none;
-    out property <bool> call-owns-header: root.call-covers-timeline && !root.in-call-room;
-    out property <length> call-lead-inset: root.compact && root.call-owns-header ? root.nav-slot : 0px;
     property <int> composer-requests;
     property <bool> call-here: CallView.here-room-id == root.room-id && CallView.here-people > 0;
     property <bool> offers-call-here: CallView.offer-room-id == root.room-id;
@@ -178,7 +178,7 @@ export component TimelineView inherits Rectangle {
         region: FocusRegion.header;
 
         Rectangle {
-            background: root.call-owns-header ? AppStyle.call-band : root.background;
+            background: root.background;
         }
 
         nav-button := RoomHeaderButton {
@@ -203,8 +203,6 @@ export component TimelineView inherits Rectangle {
             + header-title.title-width + Space.sm;
         property <length> join-room: self.width - self.menu-slot - self.pane-slot - Space.md - self.title-least;
         property <int> focus-asks: FocusHome.asks;
-        property <bool> call-takes-row: root.call-owns-header;
-        property <bool> row-given;
         property <string> focused-control: title-area.has-focus ? "info"
             : start-button.has-focus ? "start"
             : join-button.has-focus ? "join"
@@ -216,24 +214,7 @@ export component TimelineView inherits Rectangle {
         y: 0;
         width: root.width - self.x;
         height: root.header-height;
-        visible: !self.row-given;
         region: FocusRegion.header;
-
-        init => {
-            self.row-given = self.call-takes-row;
-        }
-
-        changed call-takes-row => {
-            if self.call-takes-row && self.holds-focus() {
-                CallPanel.band-takes-focus += 1;
-            }
-            self.row-given = self.call-takes-row;
-        }
-
-        function holds-focus() -> bool {
-            return title-area.has-focus || start-button.has-focus || join-button.has-focus || pane-button.has-focus
-                || room-menu-button.has-focus;
-        }
 
         changed focused-control => {
             if self.focused-control != "" {
@@ -242,7 +223,7 @@ export component TimelineView inherits Rectangle {
         }
 
         changed focus-asks => {
-            if FocusHome.asked != FocusRegion.header || self.row-given {
+            if FocusHome.asked != FocusRegion.header {
                 return;
             }
             let place = FocusHome.asked-place;
@@ -500,27 +481,32 @@ export component TimelineView inherits Rectangle {
             y: composer.y;
             width: composer.width;
             height: composer.height;
+            visible: composer.visible;
         }
 
         dock-catcher := TouchArea {
             property <bool> beside: root.call-side-width > 0;
-            property <length> panel-top: self.beside ? 0px : parent.height - root.dock-height;
+            property <length> panel-top: root.call-top;
             property <length> bar-top: parent.height - root.bar-height;
             property <length> pressed-at;
             property <bool> pulls;
             property <bool> pulling;
 
-            pure function swipes-at(at: length) -> bool {
-                return root.call-swiping || (root.call-gestures
+            pure function over-card(along: length) -> bool {
+                return along >= root.call-left && along < root.call-right;
+            }
+
+            pure function swipes-at(along: length, at: length) -> bool {
+                return root.call-swiping || (root.call-gestures && self.over-card(along)
                     && (at >= self.bar-top || (at >= self.panel-top && at < self.panel-top + root.call-toolbar)));
             }
 
             x: 0;
-            y: root.call-swiping ? 0px : max(self.panel-top, root.call-lead-inset > 0 ? root.header-height : 0px);
+            y: root.call-swiping ? 0px : self.beside ? 0px : parent.height - root.dock-height;
             width: root.call-swiping || !self.beside ? parent.width : root.call-side-width;
             height: parent.height - self.y;
             scroll-event(event) => {
-                if self.swipes-at(self.y + self.mouse-y) {
+                if self.swipes-at(self.x + self.mouse-x, self.y + self.mouse-y) {
                     root.call-scrolled(event.delta-y);
                 }
                 return accept;
@@ -529,7 +515,7 @@ export component TimelineView inherits Rectangle {
                 if event.kind == PointerEventKind.down {
                     self.pressed-at = self.y + self.pressed-y;
                     self.pulls = event.button == PointerEventButton.left && root.call-gestures && !self.beside
-                        && self.pressed-at >= self.bar-top;
+                        && self.over-card(self.x + self.pressed-x) && self.pressed-at >= self.bar-top;
                     self.pulling = false;
                 }
                 if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && self.pulling {
@@ -572,10 +558,9 @@ export component TimelineView inherits Rectangle {
 
         header-separator := Rectangle {
             x: stage.chat-x;
-            y: root.header-height + root.pinned-height - self.height;
+            y: root.header-height + (root.call-covers-timeline ? 0px : root.pinned-height) - self.height;
             width: stage.chat-width;
             height: Stroke.hairline;
-            visible: !root.call-covers-timeline;
             background: AppStyle.border;
         }
 

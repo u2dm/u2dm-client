@@ -141,7 +141,6 @@ component SelfChip inherits Rectangle {
 
 export component CallBand inherits Rectangle {
     in property <length> top-row;
-    in property <length> lead-inset;
     in property <bool> titled;
     in property <bool> offers-fill;
     in property <bool> fills;
@@ -165,18 +164,17 @@ export component CallBand inherits Rectangle {
         : CallWords.show-gallery();
     property <bool> offers-return: root.staged || root.follows-back;
     property <bool> compact-self: CallView.compact-self.length > 0;
-    property <length> lead: max(0px, root.lead-inset - Space.md);
     property <bool> offers-share: CallView.offered-share != "";
     property <length> words-least: root.titled || root.offers-share ? Metrics.call-header-label-min : 0px;
     property <length> view-right: root.fill-shown ? fill-button.x - Space.sm : row.width;
     property <length> chip-room: root.compact-self ? Metrics.call-self-chip + Space.sm : 0px;
     property <bool> return-fits: root.view-right - Size.md - Space.sm - gallery-button.preferred-width
-        - root.chip-room - Space.md - root.lead
+        - root.chip-room - Space.md
         >= root.words-least;
     property <length> return-room: !root.offers-return ? 0px
         : (root.return-fits ? gallery-button.preferred-width : Size.md) + Space.sm;
     property <bool> view-fits: root.view-right - view-button.preferred-width - root.return-room
-        - root.chip-room - Space.md - root.lead
+        - root.chip-room - Space.md
         >= root.words-least;
     property <bool> return-worded;
     property <bool> view-worded;
@@ -188,11 +186,11 @@ export component CallBand inherits Rectangle {
     property <string> view-now: CallViewWords.stage();
     property <int> band-takes-focus: CallPanel.band-takes-focus;
     property <int> gallery-takes-focus: CallPanel.gallery-takes-focus;
-    property <length> name-room: max(0px, root.buttons-x - Space.md - root.lead);
+    property <length> name-room: max(0px, root.buttons-x - Space.md);
     property <length> name-width: !root.titled ? 0px
         : root.offers-share ? min(room-name.preferred-width, root.name-room / 2)
         : min(room-name.preferred-width, root.name-room);
-    property <length> rest-x: root.lead + (root.titled ? root.name-width + Space.sm : 0px);
+    property <length> rest-x: root.titled ? root.name-width + Space.sm : 0px;
     property <length> rest-width: max(0px, root.buttons-x - Space.md - root.rest-x);
 
     public function focus-menu() {
@@ -390,7 +388,7 @@ export component CallBand inherits Rectangle {
             }
 
             room-name := Text {
-                x: root.lead;
+                x: 0;
                 width: root.name-width;
                 height: parent.height;
                 visible: root.titled;

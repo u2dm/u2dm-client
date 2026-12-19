@@ -176,6 +176,7 @@ export global AppStyle {
     out property <color> on-call-decline: Colors.white;
     out property <color> call-accept: Colors.mediumseagreen.darker(0.25);
     out property <color> call-band: root.nav;
+    out property <color> call-band-on-nav: root.elevated;
     out property <color> call-tile: root.elevated;
     out property <color> call-speaking: Palette.accent-background;
     out property <color> call-sharing: Palette.accent-background;
@@ -413,6 +414,8 @@ export global Metrics {
     out property <length> call-split-fold: root.call-split-stage-min / 2;
     out property <length> call-split-chat-fold: root.timeline-min / 2;
     out property <length> call-grip: Size.md;
+    out property <length> call-card-gutter: root.timeline-inset;
+    out property <length> call-card-radius: root.call-control / 2 + Space.md;
     out property <length> call-swipe-step: 48px;
     out property <length> call-control: Size.target;
     out property <length> call-badge: Size.xxs;
@@ -420,6 +423,7 @@ export global Metrics {
     out property <length> call-dock-stacked: Size.md + root.call-control + Space.sm + 2 * Space.md;
     out property <length> call-dock-label-min: 128px;
     out property <length> call-dock-room-min: 48px;
+    out property <length> call-dock-widest: 840px;
     out property <length> call-tile-min-width: 120px;
     out property <length> call-tile-roomy: 96px;
     out property <float> call-tile-aspect: 16 / 9;

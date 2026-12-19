@@ -8,7 +8,7 @@ import { Actions } from "../../../../actions.slint";
 import { CallMenuOpener, CallMode, CallPanel, FocusRegion, Shell, TipScope } from "../../../../local.slint";
 import { RegionScope } from "../../../../components/a11y.slint";
 import { CallView, DirectoryView, SpaceIndexView, WindowView } from "../../../../views.slint";
-import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Stroke, Weight } from "../../../../theme.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../../theme.slint";
 import { CallCameraButton, CallHandButton, CallKey, CallKeys, CallLeaveButton, CallMicButton, CallMoreButton, CallReactButton, CallShareButton } from "./call-controls.slint";
 import { CallBand } from "./call-band.slint";
 import { ResizeEdge, ResizeHandle } from "../../../../components/resize-handle.slint";
@@ -23,6 +23,7 @@ component LineTarget inherits ShadedClickArea {
     in property <bool> alert;
     in property <bool> mention;
     in property <bool> hint;
+    in property <color> cutout;
     out property <length> text-width: words.preferred-width + 2 * Space.xs + root.mark-room;
 
     property <bool> marked: root.alert || root.mention || root.hint;
@@ -50,6 +51,7 @@ component LineTarget inherits ShadedClickArea {
         visible: root.marked;
         alert: root.alert;
         mention: root.mention;
+        cutout: root.cutout;
         accessible-role: none;
     }
 }
@@ -57,6 +59,7 @@ component LineTarget inherits ShadedClickArea {
 component CallLine inherits Rectangle {
     in property <bool> above-modal;
     in property <bool> tells-news;
+    in property <color> surface;
 
     callback open-chat();
     callback open-people(bool);
@@ -130,6 +133,7 @@ component CallLine inherits Rectangle {
         text: CallView.active-room-name;
         tint: AppStyle.call-live;
         weight: Weight.semibold;
+        cutout: root.surface;
         alert: root.tells-news && CallView.active-room-alert;
         mention: root.tells-news && CallView.active-room-mention;
         hint: root.tells-news && CallView.active-room-hint;
@@ -257,8 +261,9 @@ export component CallDock inherits Rectangle {
     in property <length> band-height;
     in property <bool> side;
     in property <length> top-row;
-    in property <length> lead-inset;
     in property <bool> titled;
+    in property <bool> card;
+    in property <bool> on-nav;
     in property <bool> offers-fill;
     in property <bool> fills;
     in property <bool> resizable;
@@ -375,7 +380,9 @@ export component CallDock inherits Rectangle {
     property <length> label-y: root.status-extra + root.share-extra + root.pad;
     property <length> label-height: root.stacked ? Size.md : Metrics.call-control;
     property <length> controls-y: root.bar-height - root.pad - Metrics.call-control;
-    property <color> surface: root.failed ? AppStyle.danger-background : AppStyle.call-band;
+    property <color> surface: root.failed ? AppStyle.danger-background
+        : root.on-nav ? AppStyle.call-band-on-nav
+        : AppStyle.call-band;
 
     public function focus-devices-opener(opener: CallMenuOpener) {
         if opener == CallMenuOpener.status && status.offers-details {
@@ -682,34 +689,21 @@ export component CallDock inherits Rectangle {
     }
 
     height: root.band-height + root.bar-height;
-    background: root.lead-inset > 0 ? transparent : root.surface;
+    background: root.surface;
+    border-radius: root.card ? Metrics.call-card-radius : 0;
     accessible-role: region;
     accessible-label: root.failed ? failure.text : @tr("Call in {}", CallView.active-room-name);
 
-    if root.lead-inset > 0: Rectangle {
-        x: root.lead-inset;
-        width: parent.width - self.x;
-        height: root.top-row;
-        background: root.surface;
-    }
-
-    if root.lead-inset > 0: Rectangle {
-        y: root.top-row;
-        height: parent.height - self.y;
-        background: root.surface;
-    }
-
     if root.resizable && !root.side: ResizeHandle {
         x: 0;
-        y: 0;
+        y: -self.height;
         width: root.width;
-        height: Metrics.divider;
+        height: Metrics.call-card-gutter;
         edge: ResizeEdge.top;
         grip: true;
         drag-threshold: Space.sm;
         focusable: root.edge-focusable;
         label: @tr("Call height");
-        grab-after: Space.md - Metrics.divider;
         value: root.edge-value;
         minimum: root.edge-minimum;
         maximum: root.edge-maximum;
@@ -729,15 +723,13 @@ export component CallDock inherits Rectangle {
     }
 
     if root.resizable && root.side: ResizeHandle {
-        x: root.width - self.width;
+        x: root.width;
         y: 0;
-        width: Metrics.divider;
+        width: Metrics.call-card-gutter;
         height: root.height;
         grip: true;
         drag-threshold: Space.sm;
         label: @tr("Call width");
-        grab-before: Space.md - Metrics.divider;
-        grab-after: Metrics.divider-grab;
         value: root.edge-value;
         minimum: root.edge-minimum;
         maximum: root.edge-maximum;
@@ -766,7 +758,6 @@ export component CallDock inherits Rectangle {
 
         band := CallBand {
             top-row: root.top-row;
-            lead-inset: root.lead-inset;
             titled: root.titled;
             offers-fill: root.offers-fill;
             fills: root.fills;
@@ -905,6 +896,7 @@ export component CallDock inherits Rectangle {
             height: root.label-height;
             visible: !root.failed;
             above-modal: root.above-modal;
+            surface: root.surface;
             tells-news: !root.chat-shown;
             share-apart: root.share-apart;
             open-chat => {
@@ -1046,19 +1038,5 @@ export component CallDock inherits Rectangle {
                 Actions.dismiss-failed-call();
             }
         }
-    }
-
-    Rectangle {
-        y: 0;
-        height: Stroke.hairline;
-        visible: !root.side && !CallPanel.own-window;
-        background: AppStyle.border;
-    }
-
-    Rectangle {
-        x: parent.width - self.width;
-        width: Stroke.hairline;
-        visible: root.side;
-        background: AppStyle.border;
     }
 }
