@@ -250,6 +250,12 @@ impl Calls {
         let Some(joined) = self.joined.as_mut() else {
             return;
         };
+        if let MediaEvent::MicrophoneLevel(percent) = event {
+            if joined.level_heard(percent) {
+                self.publish(directory);
+            }
+            return;
+        }
         if let Err(failure) = joined.media_event(event) {
             self.fail(failure, directory);
             return;

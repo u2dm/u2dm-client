@@ -11,6 +11,7 @@ pub struct CallDto {
     pub offer: Option<CallOfferDto>,
     pub sheet: Option<CallSheetDto>,
     pub active: Option<ActiveCallDto>,
+    pub voice: Option<u8>,
     pub failed: Option<FailedCallDto>,
 }
 

@@ -7,6 +7,7 @@ use crate::domain::call::devices::{DeviceChoice, DeviceKey, DeviceKind, DeviceLi
 use crate::domain::call::identity::{MediaIdentity, member_spellings};
 use crate::domain::call::sfu::SfuId;
 use crate::domain::call::video::FeedId;
+use crate::domain::call::voice::Voice;
 use crate::domain::call::{CallIntent, MemberKey};
 
 impl Joined {
@@ -17,6 +18,7 @@ impl Joined {
         };
         tracing::info!(call = self.call, on, "switching the microphone");
         self.microphone = switched;
+        self.voice = Voice::default();
         self.command(MediaCommand::Microphone(switch));
     }
 

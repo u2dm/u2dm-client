@@ -507,5 +507,6 @@ pub struct CallView {
     pub offer: Option<OfferView>,
     pub sheet: Option<CallSheetView>,
     pub active: Option<ActiveCall>,
+    pub voice: Option<u8>,
     pub failed: Option<FailedCall>,
 }

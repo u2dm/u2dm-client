@@ -24,7 +24,7 @@ use super::stage::Stage;
 use crate::commands::view::{CallFailure, HandNews, PeopleNews, ReactionNews};
 use crate::domain::call::devices::DeviceChoices;
 use crate::domain::call::hands::Hands;
-use crate::domain::call::identity::{IdentityTable, MediaIdentity, spellings};
+use crate::domain::call::identity::{IdentityTable, MediaIdentity};
 use crate::domain::call::keys::{KeyAction, KeyExchange, KeyHolder, MediaKey, OWN_KEY_LEN};
 use crate::domain::call::media::{ConnectionQuality, MediaChoice, Microphone};
 use crate::domain::call::reactions::{ReactionOption, Reactions};
@@ -32,6 +32,7 @@ use crate::domain::call::ring::{RingId, RingKind};
 use crate::domain::call::sfu::{GrantRequest, GrantResult, SfuId, SfuRole, SfuTarget, plan};
 use crate::domain::call::stats::SentVideo;
 use crate::domain::call::video::{FeedId, FrameSize, ScreenRefusal, VideoKind};
+use crate::domain::call::voice::Voice;
 use crate::domain::call::{
     CallIntent, CallMember, DeviceStanding, MemberKey, OutgoingKey, SentMembership, Transport,
 };
@@ -233,6 +234,7 @@ pub(super) struct Joined {
     unheard: BTreeSet<String>,
     unheard_sent: Vec<MediaIdentity>,
     microphone_meter: Meter,
+    voice: Voice,
     readings: Option<Readings>,
     hands: Hands,
     hand_request: HandRequest,
@@ -311,6 +313,7 @@ impl Joined {
             unheard: BTreeSet::new(),
             unheard_sent: Vec::new(),
             microphone_meter: Meter::Off,
+            voice: Voice::default(),
             readings: None,
             hands: Hands::default(),
             hand_request: HandRequest::Idle,
@@ -441,10 +444,6 @@ impl Joined {
             .filter(|member| MemberKey::of(member) != self.me)
             .map(KeyHolder::of)
             .collect()
-    }
-
-    fn own_spellings(&self) -> [MediaIdentity; 3] {
-        spellings(&self.me.user, &self.me.device, &self.member_id)
     }
 
     pub(super) fn members_changed(&mut self, members: Vec<CallMember>) -> Vec<Effect> {

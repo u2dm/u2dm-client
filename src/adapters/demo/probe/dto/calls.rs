@@ -55,6 +55,7 @@ pub(super) fn call(source: &CallView) -> CallDto {
         }),
         sheet: source.sheet.as_ref().map(call_sheet),
         active: source.active.as_ref().map(active_call),
+        voice: source.voice,
         failed: source.failed.as_ref().map(|failed| FailedCallDto {
             room_id: failed.room_id.to_string(),
             room_name: failed.room_name.clone(),

@@ -193,10 +193,6 @@ impl Joined {
     }
 
     fn own_tile(&self, name: NamedUser, avatar_mxc: Option<String>) -> CallTile {
-        let speaking = self
-            .own_spellings()
-            .iter()
-            .any(|identity| self.heard.is_speaking(identity));
         let state = match self.publish_link().map(|link| &link.state) {
             Some(LinkState::Connected) if self.own_quality != ConnectionQuality::Good => {
                 TileState::PoorConnection
@@ -223,7 +219,7 @@ impl Joined {
             muted_for_you: false,
             hand: None,
             reaction: None,
-            speaking,
+            speaking: self.own_voice().is_some(),
             video,
         }
     }

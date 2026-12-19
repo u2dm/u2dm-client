@@ -476,6 +476,7 @@ impl Calls {
             offer: self.offer_view(directory),
             sheet: self.sheet_view(directory),
             active,
+            voice: self.joined.as_ref().and_then(Joined::own_voice),
             failed: self.failed_view(directory),
         };
         if view == self.published {

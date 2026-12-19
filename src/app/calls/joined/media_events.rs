@@ -1,5 +1,5 @@
 use super::connections::Meter;
-use super::{Effect, Joined, LinkState, OwnCamera, OwnScreen, Pick};
+use super::{Effect, Joined, LinkState, OwnCamera, OwnMicrophone, OwnScreen, Pick};
 use crate::app::calls::media::MediaCommand;
 use crate::commands::view::CallFailure;
 use crate::domain::call::device_test::{PERCENT, level_percent};
@@ -13,6 +13,22 @@ use crate::domain::call::video::{Camera, ScreenShare};
 use crate::util::unix_now_ms;
 
 impl Joined {
+    pub(in crate::app::calls) fn level_heard(&mut self, percent: u8) -> bool {
+        let metered = self.microphone_meter;
+        if self.microphone_meter != Meter::Off {
+            self.microphone_meter = Meter::Level(level_percent(f32::from(percent) / PERCENT));
+        }
+        let now = self.now();
+        let voiced = self.voice.heard(percent, now);
+        voiced || self.microphone_meter != metered
+    }
+
+    pub(in crate::app::calls) fn own_voice(&self) -> Option<u8> {
+        self.voice
+            .shown()
+            .filter(|_| self.microphone == OwnMicrophone::On)
+    }
+
     pub(in crate::app::calls) fn media_event(
         &mut self,
         event: MediaEvent,
@@ -78,10 +94,7 @@ impl Joined {
             MediaEvent::Stopped { media, serial } => self.stopped(media, serial),
             MediaEvent::Connections(readings) => self.connections_read(readings),
             MediaEvent::MicrophoneLevel(percent) => {
-                if self.microphone_meter != Meter::Off {
-                    self.microphone_meter =
-                        Meter::Level(level_percent(f32::from(percent) / PERCENT));
-                }
+                self.level_heard(percent);
             }
             MediaEvent::Camera(camera) => self.camera_reported(camera),
             MediaEvent::Screen(screen) => self.screen_reported(screen),

@@ -35,7 +35,6 @@ pub(super) enum MediaCommand {
     UseOwnKey(KeyIndex),
     Key(Vec<MediaIdentity>, KeyIndex, MediaKey),
     Unheard(Vec<MediaIdentity>),
-    WatchMicrophone(bool),
     WatchConnections(bool),
 }
 
@@ -61,7 +60,6 @@ struct MediaWants {
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Watched {
-    microphone: bool,
     connections: bool,
 }
 
@@ -169,7 +167,6 @@ impl Driving {
             MediaCommand::Microphone(switch) => self.switch(OwnMedia::Microphone, switch),
             MediaCommand::Camera(switch) => self.switch(OwnMedia::Camera, switch),
             MediaCommand::ScreenShare(switch) => self.switch(OwnMedia::Screen, switch),
-            MediaCommand::WatchMicrophone(on) => self.wants.watched.microphone = on,
             MediaCommand::WatchConnections(on) => self.wants.watched.connections = on,
             command => self.backlog.push_back(Work::Command(command)),
         }
@@ -401,7 +398,7 @@ async fn drive(
                     continue;
                 }
                 _ = devices.tick() => Work::Refresh,
-                _ = microphone.tick(), if driving.wants.watched.microphone => Work::SampleMicrophone,
+                _ = microphone.tick(), if driving.wants.microphone => Work::SampleMicrophone,
                 _ = connections.tick(), if driving.wants.watched.connections => Work::SampleConnections,
             }
         };
@@ -455,6 +452,6 @@ async fn apply(session: &mut dyn MediaSession, command: MediaCommand) {
             session.set_key(&identities, index, &key).await;
         }
         MediaCommand::Unheard(identities) => session.set_unheard(&identities).await,
-        MediaCommand::WatchMicrophone(_) | MediaCommand::WatchConnections(_) => {}
+        MediaCommand::WatchConnections(_) => {}
     }
 }

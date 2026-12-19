@@ -16,6 +16,8 @@ pub struct CallDump {
     pub pill_faces: Vec<CallPersonDump>,
     pub band: bool,
     pub dock: bool,
+    pub speaking: bool,
+    pub voice_level: i32,
     pub elapsed: String,
     pub notice: String,
     pub failure: String,

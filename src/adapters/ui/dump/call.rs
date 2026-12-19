@@ -30,6 +30,8 @@ pub(super) fn call_view<B: UiBackend>(window: &B::Window) -> CallDump {
         pill_faces: call_people::<B>(&B::models().call_here_faces),
         band: active,
         dock: active || failed,
+        speaking: window.get_bool(BoolProp::Speaking),
+        voice_level: window.get_int(IntProp::VoiceLevel),
         elapsed: window.get_string(StringProp::CallElapsed).to_string(),
         notice: window.get_enum(EnumProp::CallNotice).to_string(),
         failure,
@@ -77,14 +79,7 @@ pub(super) fn call_view<B: UiBackend>(window: &B::Window) -> CallDump {
         started_share_serial: window.get_int(IntProp::StartedShareSerial),
         ended_share: window.get_string(StringProp::EndedShare).to_string(),
         ended_share_serial: window.get_int(IntProp::EndedShareSerial),
-        room_news: [
-            (BoolProp::ActiveRoomAlert, "alert"),
-            (BoolProp::ActiveRoomMention, "mention"),
-            (BoolProp::ActiveRoomHint, "hint"),
-        ]
-        .into_iter()
-        .filter_map(|(prop, news)| window.get_bool(prop).then(|| news.to_owned()))
-        .collect(),
+        room_news: room_news(window),
         people: call_people::<B>(&B::models().call_people),
         sheet_people: name_line(
             window,
@@ -118,6 +113,17 @@ fn sounding() -> SoundsDump {
         ringtone: ringtone::sounding().map(|tone| format!("{tone:?}")),
         chime: chime::sounding().map(|chime| format!("{chime:?}")),
     }
+}
+
+fn room_news(window: &impl UiProps) -> Vec<String> {
+    [
+        (BoolProp::ActiveRoomAlert, "alert"),
+        (BoolProp::ActiveRoomMention, "mention"),
+        (BoolProp::ActiveRoomHint, "hint"),
+    ]
+    .into_iter()
+    .filter_map(|(prop, news)| window.get_bool(prop).then(|| news.to_owned()))
+    .collect()
 }
 
 fn name_line(window: &impl UiProps, [first, second]: [StringProp; 2], more: IntProp) -> String {

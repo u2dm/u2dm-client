@@ -166,6 +166,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "Jordan's 0.5s interjection is shorter than the stage's speaker settle",
         },
         Flag {
+            value: "monologue",
+            effect: "with active: your microphone hears you speak at a steady level whenever it is on; nobody else speaks",
+            note: "a steady level, so the microphone's fill holds still for a golden",
+        },
+        Flag {
             value: "capabilities",
             effect: "with active: Nadia's membership declares m.render_audio and m.render_video, Jordan's only m.render_audio",
             note: "without it no member declares capabilities, as Element Call does",
@@ -455,6 +460,7 @@ pub struct Scenario {
     announce_fails: bool,
     pub speaking: bool,
     pub speeches: bool,
+    pub monologue: bool,
     capabilities: bool,
     bridge: bool,
     bridge_joins: bool,
@@ -529,6 +535,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "announce-fails" => scenario.announce_fails = true,
         "speaking" => scenario.speaking = true,
         "speeches" => scenario.speeches = true,
+        "monologue" => scenario.monologue = true,
         "capabilities" => scenario.capabilities = true,
         "bridge" => scenario.bridge = true,
         "bridge-joins" => scenario.bridge_joins = true,

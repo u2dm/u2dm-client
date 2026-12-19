@@ -189,6 +189,7 @@ impl CallMediaPort for DemoCallMedia {
             capture: Arc::default(),
             microphone_published: false,
             microphone_samples: 0,
+            your_turn: Arc::default(),
             camera_sends: None,
             connection_samples: 0,
             keyed: HashSet::new(),

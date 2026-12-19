@@ -4,6 +4,7 @@ use std::future::{Future, poll_fn};
 use std::pin::Pin;
 use std::result;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -40,6 +41,14 @@ pub(super) const DEMO_LEVEL_EVERY: Duration = Duration::from_millis(100);
 
 pub(super) const DEMO_LEVEL_PERIOD: f64 = 20.0;
 
+const DEMO_QUIET: f64 = 0.2;
+
+const DEMO_VOICE: f64 = 0.7;
+
+const DEMO_SWING: f64 = 0.1;
+
+const DEMO_MONOLOGUE: f64 = 0.8;
+
 const DEMO_SENT_BYTES: u64 = 80_000;
 
 const DEMO_RECEIVED_BYTES: u64 = 180_000;
@@ -61,6 +70,7 @@ pub(super) struct DemoMediaSession {
     pub(super) capture: Arc<DemoCapture>,
     pub(super) microphone_published: bool,
     pub(super) microphone_samples: u32,
+    pub(super) your_turn: Arc<AtomicBool>,
     pub(super) camera_sends: Option<FrameSize>,
     pub(super) connection_samples: u64,
     pub(super) keyed: HashSet<MediaIdentity>,
@@ -290,6 +300,7 @@ impl DemoMediaSession {
     fn spawn_speaking(&mut self, sfu: SfuId) {
         let events_tx = self.events_tx.clone();
         let room_id = self.room_id.clone();
+        let your_turn = Arc::clone(&self.your_turn);
         self.tasks.push(tokio::spawn(async move {
             let mut turn = 0_usize;
             loop {
@@ -299,9 +310,11 @@ impl DemoMediaSession {
                     .into_iter()
                     .map(|(_, identity)| identity)
                     .collect();
-                voices.push(Self::own_identity());
+                let you = Self::own_identity();
+                voices.push(you.clone());
                 let speaker = voices.get(turn % voices.len().max(1)).cloned();
                 turn = turn.wrapping_add(1);
+                your_turn.store(speaker.as_ref() == Some(&you), Ordering::Relaxed);
                 let speaking = MediaEvent::Speaking {
                     sfu: sfu.clone(),
                     speakers: speaker.into_iter().collect(),
@@ -590,7 +603,14 @@ impl MediaSession for DemoMediaSession {
         }
         let step = f64::from(self.microphone_samples);
         self.microphone_samples = self.microphone_samples.wrapping_add(1);
-        let loudness = 0.5 + 0.4 * (step * TAU / DEMO_LEVEL_PERIOD).sin();
+        let swing = DEMO_SWING * (step * TAU / DEMO_LEVEL_PERIOD).sin();
+        let loudness = if calls::scenario().monologue {
+            DEMO_MONOLOGUE
+        } else if self.your_turn.load(Ordering::Relaxed) {
+            DEMO_VOICE + swing
+        } else {
+            DEMO_QUIET + swing
+        };
         self.emit(MediaEvent::MicrophoneLevel(loudness_percent(
             loudness as f32,
         )));

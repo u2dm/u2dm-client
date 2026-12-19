@@ -27,7 +27,6 @@ impl Joined {
         }
         tracing::debug!(call = self.call, on, "watching your microphone's activity");
         self.microphone_meter = if on { Meter::Waiting } else { Meter::Off };
-        self.command(MediaCommand::WatchMicrophone(on));
     }
 
     pub(in crate::app::calls) fn watch_connections(&mut self, on: bool) {

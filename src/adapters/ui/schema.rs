@@ -534,6 +534,7 @@ macro_rules! bool_props {
         ActiveRoomMention CallView "CallView" "active-room-mention" set_active_room_mention get_active_room_mention;
         ActiveRoomHint CallView "CallView" "active-room-hint" set_active_room_hint get_active_room_hint;
         MicrophoneMetered CallView "CallView" "microphone-metered" set_microphone_metered get_microphone_metered;
+        Speaking CallView "CallView" "speaking" set_speaking get_speaking;
         ActiveVideo CallView "CallView" "active-video" set_active_video get_active_video;
         VideoCall CallView "CallView" "video-call" set_video_call get_video_call;
         SelfView CallView "CallView" "self-view" set_self_view get_self_view;
@@ -743,6 +744,7 @@ macro_rules! int_props {
         HandNewsSerial CallView "CallView" "hand-news-serial" set_hand_news_serial get_hand_news_serial;
         ReactionNewsSerial CallView "CallView" "reaction-news-serial" set_reaction_news_serial get_reaction_news_serial;
         MicrophoneLevel CallView "CallView" "microphone-level" set_microphone_level get_microphone_level;
+        VoiceLevel CallView "CallView" "voice-level" set_voice_level get_voice_level;
         DeviceNewsSerial CallView "CallView" "device-news-serial" set_device_news_serial get_device_news_serial;
         CallDeclines WindowView "WindowView" "call-declines" set_call_declines get_call_declines;
         CallAnswers WindowView "WindowView" "call-answers" set_call_answers get_call_answers;

@@ -79,6 +79,9 @@ pub fn apply_call<B: UiBackend>(
         apply_active::<B>(w, last_active, next.active.as_ref(), ctx.media);
         call_window::follow::<B>(w);
     }
+    if last.is_none_or(|last| last.voice != next.voice) {
+        apply_voice(w, next.voice);
+    }
     let last_devices = last.and_then(shown_devices);
     let next_devices = shown_devices(next);
     if last.is_none() || last_devices != next_devices {
@@ -90,6 +93,11 @@ pub fn apply_call<B: UiBackend>(
             show_if_closed::<B>(w);
         }
     }
+}
+
+fn apply_voice(w: &impl UiProps, voice: Option<u8>) {
+    w.set_bool(BoolProp::Speaking, voice.is_some());
+    w.set_int(IntProp::VoiceLevel, voice.map_or(0, i32::from));
 }
 
 fn apply_failed(w: &impl UiProps, failed: Option<&FailedCall>) {

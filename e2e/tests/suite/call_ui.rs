@@ -32,8 +32,10 @@ const CALL_WIDTH: &str = "Call width";
 const SWIPE: f64 = 300.0;
 const LINE_DOT: &str = "CallLine::dot";
 const MUTE: &str = "Mute your microphone";
+const UNMUTE: &str = "Unmute your microphone";
 const LEAVE_WORD: &str = "Leave";
 const CAMERA_ON: &str = "Turn your camera on";
+const MONOLOGUE: u8 = 80;
 
 fn call_app(flags: &str, width: u32, height: u32) -> Result<App, Failure> {
     App::launch(Demo::new().with(CALLS, flags).window(width, height))
@@ -225,6 +227,17 @@ fn settled(app: &App) -> Outcome {
             && call.compact_self.iter().all(|tile| tile.has_avatar)
     })
     .map(drop)
+}
+
+fn voice_where(
+    app: &App,
+    what: &str,
+    holds: impl Fn(Option<u8>, &ActiveCallDto) -> bool,
+) -> Result<(Option<u8>, ActiveCallDto), Failure> {
+    app.until(what, |view| {
+        let call = view.call.active.as_ref()?;
+        holds(view.call.voice, call).then(|| (view.call.voice, call.clone()))
+    })
 }
 
 fn chimed(app: &App, sound: &str) -> Outcome {
@@ -807,6 +820,7 @@ fn everyones_camera_fills_their_tile_and_yours_is_mirrored() -> Outcome {
     tile_says(&app, &focus_on("Nadia"), "Camera on")?;
     settled(&app)?;
     app.golden_of("cameras", "CallBand")?;
+    app.golden_of("camera-on", "CallCameraButton")?;
     Ok(())
 }
 
@@ -1010,7 +1024,7 @@ fn a_picker_closed_twice_says_sharing_did_not_start_and_offers_the_room_logs() -
 
 #[test]
 fn a_voice_call_starts_folded_into_its_bar_which_offers_the_call_first() -> Outcome {
-    let app = call_app("active,speaking", 900, 760)?;
+    let app = call_app("active", 900, 760)?;
     join(&app, RUST)?;
     app.until_labelled("Show the call")?;
     let call = call_dump(&app, "the dock without a stage", |call| {
@@ -1060,6 +1074,38 @@ fn in_a_bar_of_one_row_leave_is_a_pill_two_controls_wide() -> Outcome {
     assert!((leave.height - mic.height).abs() < SAME_PLACE);
     assert!((leave.width - (2.0 * mic.width + gap)).abs() < SAME_PLACE);
     assert!(!leave_worded(&app)?);
+    Ok(())
+}
+
+#[test]
+fn your_microphone_fills_while_you_speak_and_never_while_it_is_off() -> Outcome {
+    let app = call_app("active,monologue", 900, 760)?;
+    join(&app, RUST)?;
+    let (voice, call) = voice_where(&app, "your voice heard", |voice, _| voice.is_some())?;
+    assert_eq!(voice, Some(MONOLOGUE));
+    assert_eq!(call.microphone, "on");
+    assert!(call.compact_self.is_some_and(|tile| tile.speaking));
+    call_dump(&app, "the microphone told your voice", |call| {
+        call.speaking && call.voice_level == i32::from(MONOLOGUE)
+    })?;
+    settled(&app)?;
+    app.golden_of("speaking", "CallMicButton")?;
+    app.click(MUTE)?;
+    let (voice, call) = voice_where(&app, "your microphone off", |_, call| {
+        call.microphone == "off"
+    })?;
+    assert_eq!(voice, None);
+    assert!(call.compact_self.is_some_and(|tile| !tile.speaking));
+    call_dump(&app, "the microphone told you are not heard", |call| {
+        !call.speaking
+    })?;
+    app.click(UNMUTE)?;
+    voice_where(&app, "your voice heard again", |voice, call| {
+        call.microphone == "on" && voice.is_some()
+    })?;
+    call_dump(&app, "the microphone told your voice again", |call| {
+        call.speaking
+    })?;
     Ok(())
 }
 

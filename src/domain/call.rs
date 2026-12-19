@@ -9,6 +9,7 @@ pub mod ring;
 pub mod sfu;
 pub mod stats;
 pub mod video;
+pub mod voice;
 
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
