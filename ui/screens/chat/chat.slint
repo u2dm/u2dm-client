@@ -78,6 +78,7 @@ export component ChatScreen inherits FocusScope {
     property <int> active-call: CallView.active-call;
 
     property <length> sidebar-width: Metrics.sidebar-default;
+    property <length> sidebar-unfolded: Metrics.sidebar-default;
     property <length> room-info-pane-width: Metrics.room-info-pane-default;
     property <bool> nav-collapsed: root.sidebar-width <= Metrics.sidebar-collapsed;
     property <bool> in-space: DirectoryView.room-scope == RoomScope.space;
@@ -240,7 +241,7 @@ export component ChatScreen inherits FocusScope {
             Shell.nav-open = true;
         }
         if !root.compact && root.nav-collapsed {
-            root.sidebar-width = Metrics.sidebar-default;
+            root.unfold-sidebar();
         }
         RoomSearch.seek();
         seek-wait.running = true;
@@ -537,6 +538,12 @@ export component ChatScreen inherits FocusScope {
         }
     }
 
+    changed sidebar-width => {
+        if !root.nav-collapsed {
+            root.sidebar-unfolded = root.sidebar-width;
+        }
+    }
+
     changed room-info-pane-up => {
         if root.room-info-pane-up {
             Actions.show-room-info-pane();
@@ -554,6 +561,18 @@ export component ChatScreen inherits FocusScope {
 
     function drag-sidebar(delta: length) {
         root.sidebar-width = root.snapped-width(root.sidebar-width + delta);
+    }
+
+    function unfold-sidebar() {
+        root.sidebar-width = root.sidebar-unfolded;
+    }
+
+    function fold-sidebar() {
+        if root.nav-collapsed {
+            root.unfold-sidebar();
+        } else {
+            root.sidebar-width = Metrics.sidebar-collapsed;
+        }
     }
 
     function step-sidebar(delta: length) {
@@ -864,12 +883,13 @@ export component ChatScreen inherits FocusScope {
     }
 
     if !root.compact: ResizeHandle {
-        x: root.nav-width - Metrics.divider / 2;
+        x: root.nav-width - Metrics.resize-grip-thickness / 2;
         y: 0;
-        width: Metrics.divider;
+        width: Metrics.resize-grip-thickness;
         height: root.height;
         label: @tr("Sidebar width");
-        grab-after: Metrics.divider-grab;
+        grab-after: Metrics.resize-grab - Metrics.resize-grip-thickness;
+        covered: Overlays.popup-open;
         value: root.sidebar-width;
         minimum: Metrics.sidebar-collapsed;
         maximum: Metrics.sidebar-max;
@@ -880,16 +900,20 @@ export component ChatScreen inherits FocusScope {
         stepped(delta) => {
             root.step-sidebar(delta);
         }
+        tapped => {
+            root.fold-sidebar();
+        }
     }
 
     if root.room-info-pane-shown: ResizeHandle {
-        x: root.width - root.room-info-pane-inset - Metrics.divider / 2;
+        x: root.width - root.room-info-pane-inset - Metrics.resize-grip-thickness / 2;
         y: 0;
-        width: Metrics.divider;
+        width: Metrics.resize-grip-thickness;
         height: root.height;
         edge: ResizeEdge.left;
         label: @tr("Room info panel width");
-        grab-after: Metrics.divider-grab;
+        grab-after: Metrics.resize-grab - Metrics.resize-grip-thickness;
+        covered: Overlays.popup-open;
         value: root.room-info-pane-inset;
         minimum: Metrics.room-info-pane-min;
         maximum: Metrics.room-info-pane-max;

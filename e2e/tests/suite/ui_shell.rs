@@ -1,11 +1,45 @@
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, TIMELINE};
 use u2dm_e2e::element::Element;
-use u2dm_e2e::failure::Outcome;
+use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::RUST;
+use u2dm_e2e::key::ESCAPE;
 
 const BELOW_THE_COMPACT_BREAKPOINT: (u32, u32) = (700, 900);
+const WIDE: (u32, u32) = (1440, 900);
 const BACK_TO_THE_ROOM_LIST: &str = "Back to the room list";
+const SIDEBAR_WIDTH: &str = "Sidebar width";
+const EMOJI_PICKER: &str = "Emoji, emotes and stickers";
+const GRIP: &str = "ResizeHandle::grip";
+const WIDENED_BY: f64 = 80.0;
+const SAME_PLACE: f64 = 0.5;
+
+fn sidebar(app: &App) -> Result<Element, Failure> {
+    app.element("Sidebar")
+}
+
+fn sidebar_handle(app: &App) -> Result<Element, Failure> {
+    app.until_inspected("the sidebar's resize handle", |app| {
+        Ok(app
+            .labelled(SIDEBAR_WIDTH)?
+            .into_iter()
+            .find(|element| element.is("ResizeHandle") && element.shown()))
+    })
+}
+
+fn shown_grip(app: &App, handle: &Element) -> Result<Option<Element>, Failure> {
+    Ok(app
+        .descendants(handle, "Rectangle")?
+        .into_iter()
+        .find(|element| element.ids.iter().any(|id| id == GRIP) && element.shown()))
+}
+
+fn sidebar_settles(app: &App, what: &str, width: impl Fn(f64) -> bool) -> Result<f64, Failure> {
+    app.until_inspected(what, |app| {
+        let settled = sidebar(app)?.width;
+        Ok(width(settled).then_some(settled))
+    })
+}
 
 #[test]
 fn below_the_compact_breakpoint_a_room_fills_the_window_and_back_shows_the_list() -> Outcome {
@@ -25,4 +59,53 @@ fn below_the_compact_breakpoint_a_room_fills_the_window_and_back_shows_the_list(
     app.click(BACK_TO_THE_ROOM_LIST)?;
     app.until_shown("RoomRow")?;
     app.golden_of("room-list", "Sidebar")
+}
+
+#[test]
+fn the_sidebars_grip_sits_on_its_edge_drags_it_and_a_tap_folds_and_opens_it() -> Outcome {
+    let (width, height) = WIDE;
+    let app = App::launch(Demo::new().window(width, height))?;
+    app.select_room(RUST)?;
+    let open = sidebar(&app)?;
+    let handle = sidebar_handle(&app)?;
+    let grip = shown_grip(&app, &handle)?
+        .ok_or_else(|| Failure::new("the sidebar's resize handle shows no grip"))?;
+    let (grip_x, grip_y) = grip.centre();
+    assert!((grip_x - (open.x + open.width)).abs() < SAME_PLACE);
+    assert!((grip_y - (open.y + open.height / 2.0)).abs() < SAME_PLACE);
+
+    app.drag(&handle, WIDENED_BY, 0.0)?;
+    let widened = sidebar_settles(&app, "the sidebar widened by the drag", |width| {
+        (width - (open.width + WIDENED_BY)).abs() < SAME_PLACE
+    })?;
+
+    app.click_element(&sidebar_handle(&app)?)?;
+    sidebar_settles(&app, "the sidebar folded to its rail", |width| {
+        width < open.width
+    })?;
+
+    app.click_element(&sidebar_handle(&app)?)?;
+    sidebar_settles(&app, "the sidebar open at the width it had", |width| {
+        (width - widened).abs() < SAME_PLACE
+    })?;
+    Ok(())
+}
+
+#[test]
+fn the_sidebars_grip_hides_while_a_popup_floats_over_the_chat() -> Outcome {
+    let (width, height) = WIDE;
+    let app = App::launch(Demo::new().window(width, height))?;
+    app.select_room(RUST)?;
+    let handle = sidebar_handle(&app)?;
+    assert!(shown_grip(&app, &handle)?.is_some());
+
+    app.click(EMOJI_PICKER)?;
+    app.until_inspected("the grip hidden under the emoji picker", |app| {
+        Ok(shown_grip(app, &handle)?.is_none().then_some(()))
+    })?;
+
+    app.key(ESCAPE)?;
+    app.until_inspected("the grip back once the picker closed", |app| {
+        Ok(shown_grip(app, &handle)?.map(|_| ()))
+    })
 }

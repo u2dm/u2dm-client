@@ -700,8 +700,6 @@ export component CallDock inherits Rectangle {
         width: root.width;
         height: Metrics.call-card-gutter;
         edge: ResizeEdge.top;
-        grip: true;
-        drag-threshold: Space.sm;
         focusable: root.edge-focusable;
         label: @tr("Call height");
         value: root.edge-value;
@@ -727,8 +725,6 @@ export component CallDock inherits Rectangle {
         y: 0;
         width: Metrics.call-card-gutter;
         height: root.height;
-        grip: true;
-        drag-threshold: Space.sm;
         label: @tr("Call width");
         value: root.edge-value;
         minimum: root.edge-minimum;

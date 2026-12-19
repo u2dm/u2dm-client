@@ -413,7 +413,6 @@ export global Metrics {
     out property <length> call-chat-fold: root.call-chat-min / 2;
     out property <length> call-split-fold: root.call-split-stage-min / 2;
     out property <length> call-split-chat-fold: root.timeline-min / 2;
-    out property <length> call-grip: Size.md;
     out property <length> call-card-gutter: root.timeline-inset;
     out property <length> call-card-radius: root.call-control / 2 + Space.md;
     out property <length> call-swipe-step: 48px;
@@ -521,8 +520,9 @@ export global Metrics {
 
     out property <length> timeline-min: 380px;
     out property <length> compact-breakpoint: root.sidebar-default + root.timeline-min;
-    out property <length> divider: Space.sm;
-    out property <length> divider-grab: Space.md;
+    out property <length> resize-grab: root.timeline-inset;
+    out property <length> resize-grip-length: Size.md;
+    out property <length> resize-grip-thickness: Space.sm;
     out property <length> resize-step: Space.xl;
 
     out property <length> switch-track-width: 36px;

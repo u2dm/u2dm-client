@@ -1,3 +1,4 @@
+import { Palette } from "std-widgets.slint";
 import { FocusRing, FocusTrail } from "./a11y.slint";
 import { Shell } from "../local.slint";
 import { AppStyle, Metrics, Motion, Size, Space } from "../theme.slint";
@@ -11,11 +12,9 @@ export component ResizeHandle inherits Rectangle {
     in property <length> minimum;
     in property <length> maximum;
     in property <length> step;
-    in property <length> grab-before;
     in property <length> grab-after;
-    in property <bool> grip;
     in property <bool> focusable: true;
-    in property <length> drag-threshold;
+    in property <bool> covered;
 
     callback dragged(length);
     callback stepped(length);
@@ -26,12 +25,13 @@ export component ResizeHandle inherits Rectangle {
     property <float> outward: root.edge == ResizeEdge.left || root.edge == ResizeEdge.top ? -1 : 1;
     property <string> back-key: root.vertical ? Key.UpArrow : Key.LeftArrow;
     property <string> forward-key: root.vertical ? Key.DownArrow : Key.RightArrow;
+    property <length> drag-threshold: Space.sm;
     property <bool> dragging;
     property <bool> lit: touch.has-hover || touch.pressed;
     property <length> span: root.vertical ? root.width : root.height;
 
     pure function on-grip(along: length) -> bool {
-        return root.grip && abs(along - root.span / 2) <= Size.target / 2;
+        return abs(along - root.span / 2) <= Size.target / 2;
     }
 
     accessible-role: AccessibleRole.slider;
@@ -70,8 +70,14 @@ export component ResizeHandle inherits Rectangle {
         }
     }
 
-    Rectangle {
-        background: root.lit && !root.grip ? AppStyle.accent-divider : transparent;
+    grip := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.vertical ? Metrics.resize-grip-length : Metrics.resize-grip-thickness;
+        height: root.vertical ? Metrics.resize-grip-thickness : Metrics.resize-grip-length;
+        visible: !root.covered;
+        border-radius: Metrics.resize-grip-thickness / 2;
+        background: root.lit ? Palette.accent-background : AppStyle.foreground-faint;
 
         animate background {
             duration: Motion.fast;
@@ -79,21 +85,9 @@ export component ResizeHandle inherits Rectangle {
         }
     }
 
-    grip-mark := Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: root.vertical ? Metrics.call-grip : Metrics.divider;
-        height: root.vertical ? Metrics.divider : Metrics.call-grip;
-        visible: root.grip;
-        border-radius: Metrics.divider / 2;
-        background: root.lit ? AppStyle.accent-divider : AppStyle.foreground-faint;
-    }
-
     touch := TouchArea {
-        x: root.vertical ? 0 : -root.grab-before;
-        y: root.vertical ? -root.grab-before : 0;
-        width: root.vertical ? root.width : root.width + root.grab-before + root.grab-after;
-        height: root.vertical ? root.height + root.grab-before + root.grab-after : root.height;
+        width: root.vertical ? root.width : root.width + root.grab-after;
+        height: root.vertical ? root.height + root.grab-after : root.height;
         mouse-cursor: root.vertical ? MouseCursor.row-resize : MouseCursor.col-resize;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
@@ -119,17 +113,11 @@ export component ResizeHandle inherits Rectangle {
         }
     }
 
-    if keys.has-focus && !root.grip: FocusRing {
-        width: 100%;
-        height: 100%;
-        radius: 0;
-    }
-
-    if keys.has-focus && root.grip: FocusRing {
-        x: grip-mark.x - Space.sm;
-        y: grip-mark.y - Space.sm;
-        width: grip-mark.width + 2 * Space.sm;
-        height: grip-mark.height + 2 * Space.sm;
+    if keys.has-focus: FocusRing {
+        x: grip.x - Space.sm;
+        y: grip.y - Space.sm;
+        width: grip.width + 2 * Space.sm;
+        height: grip.height + 2 * Space.sm;
         radius: min(self.width, self.height) / 2;
     }
 }
