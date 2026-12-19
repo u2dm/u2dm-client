@@ -43,6 +43,7 @@ mod space_index;
 mod stickers;
 mod sync;
 mod timeline_focus;
+mod timeline_row;
 mod typing;
 mod ui_shell;
 mod user_info;

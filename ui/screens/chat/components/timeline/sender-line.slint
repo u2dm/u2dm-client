@@ -26,6 +26,7 @@ export component SenderLine inherits HorizontalLayout {
     in property <string> sender;
     in property <string> profile;
     in property <bool> own;
+    in property <bool> on-right;
     in property <[string]> pronouns;
     in property <bool> clickable;
 
@@ -33,7 +34,7 @@ export component SenderLine inherits HorizontalLayout {
 
     property <bool> marked: root.profile != "" && !root.own;
 
-    alignment: root.own ? end : start;
+    alignment: root.on-right ? end : start;
     spacing: Space.sm;
 
     if root.own: Text {

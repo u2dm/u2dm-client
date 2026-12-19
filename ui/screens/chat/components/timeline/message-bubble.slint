@@ -243,7 +243,7 @@ component SenderAvatar inherits ClickArea {
 
     enabled: root.msg.sender-id != "";
     focusable: false;
-    label: @tr("View profile of {}", root.msg.sender);
+    label: root.msg.is-own ? @tr("View your profile") : @tr("View profile of {}", root.msg.sender);
     clicked => {
         Actions.open-user-info(root.msg.sender-id);
     }
@@ -279,6 +279,7 @@ export component MessageBubble inherits VerticalLayout {
 
     callback cursor-taken();
 
+    property <bool> on-right: root.is-own && root.available-width < Metrics.timeline-one-sided-min;
     property <color> bubble-color: root.is-own
         ? AppStyle.bubble-own
         : (root.msg.mentions-you ? AppStyle.bubble-mention : AppStyle.bubble);
@@ -392,7 +393,7 @@ export component MessageBubble inherits VerticalLayout {
             || self.row-top < root.composer-top;
         property <bool> ends-below-composer: self.has-composer
             && self.row-top + self.height >= root.composer-top;
-        property <bool> shows-avatar: !root.is-own
+        property <bool> shows-avatar: !root.on-right
             && self.starts-above-composer
             && (!root.continued-by-next || self.ends-below-composer);
 
@@ -433,7 +434,7 @@ export component MessageBubble inherits VerticalLayout {
             MessageMenu.open(
                 anchor,
                 root.msg.unique-id,
-                root.is-own ? anchor.x + anchor.width - Metrics.message-menu-width : anchor.x,
+                root.on-right ? anchor.x + anchor.width - Metrics.message-menu-width : anchor.x,
                 anchor.y,
                 true);
             return EventResult.accept;
@@ -484,17 +485,17 @@ export component MessageBubble inherits VerticalLayout {
                     easing: ease-out;
                 }
 
-                alignment: root.is-own ? end : start;
-                padding-left: root.is-own ? 0 : Metrics.timeline-inset;
-                padding-right: root.is-own ? Metrics.bubble-tail-width + Metrics.timeline-inset : 0;
+                alignment: root.on-right ? end : start;
+                padding-left: root.on-right ? 0 : Metrics.timeline-inset;
+                padding-right: root.on-right ? Metrics.bubble-tail-width + Metrics.timeline-inset : 0;
                 padding-top: root.continues-previous ? 0 : Space.sm;
                 padding-bottom: Space.xs;
 
-                if !root.is-own: Rectangle {
+                if !root.on-right: Rectangle {
                     width: root.avatar-size;
                 }
 
-                if !root.is-own: Rectangle {
+                if !root.on-right: Rectangle {
                     width: Space.md;
                 }
 
@@ -506,6 +507,7 @@ export component MessageBubble inherits VerticalLayout {
                         sender: root.msg.sender;
                         profile: root.msg.profile-name;
                         own: root.is-own;
+                        on-right: root.on-right;
                         pronouns: root.msg.pronouns;
                         clickable: !root.is-own && root.msg.sender-id != "";
                         name-clicked => {
@@ -518,7 +520,7 @@ export component MessageBubble inherits VerticalLayout {
                             return {
                                 event-id: root.msg.event-id,
                                 row: root.timeline-row,
-                                is-own: root.is-own,
+                                on-right: root.on-right,
                                 x: self.absolute-position.x,
                                 y: self.absolute-position.y,
                                 width: self.width,
@@ -526,7 +528,7 @@ export component MessageBubble inherits VerticalLayout {
                             };
                         }
 
-                        cross-axis-self-alignment: root.is-own ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+                        cross-axis-self-alignment: root.on-right ? CrossAxisAlignment.end : CrossAxisAlignment.start;
                         max-width: bubble-max-width;
                         height: bubble-content.preferred-height;
                         opacity: root.dims-while-unsent ? Opacity.pending : 1.0;
@@ -534,11 +536,11 @@ export component MessageBubble inherits VerticalLayout {
                         animate opacity { duration: Motion.normal; }
 
                         if root.has-tail: BubbleTail {
-                            x: root.is-own
+                            x: root.on-right
                                 ? parent.width - Metrics.bubble-tail-overlap
                                 : -Metrics.bubble-tail-width;
                             y: parent.height - self.height;
-                            is-right-side: root.is-own;
+                            is-right-side: root.on-right;
                             fill: root.outlined ? root.outline-color : root.bubble-color;
 
                             animate fill { duration: Motion.normal; }
@@ -546,10 +548,10 @@ export component MessageBubble inherits VerticalLayout {
 
                         surface := Rectangle {
                             background: root.is-sticker ? transparent : root.bubble-color;
-                            border-top-left-radius: root.is-own ? Radius.md : root.tail-side-top-radius;
-                            border-top-right-radius: root.is-own ? root.tail-side-top-radius : Radius.md;
-                            border-bottom-left-radius: root.is-own ? Radius.md : root.tail-side-bottom-radius;
-                            border-bottom-right-radius: root.is-own ? root.tail-side-bottom-radius : Radius.md;
+                            border-top-left-radius: root.on-right ? Radius.md : root.tail-side-top-radius;
+                            border-top-right-radius: root.on-right ? root.tail-side-top-radius : Radius.md;
+                            border-bottom-left-radius: root.on-right ? Radius.md : root.tail-side-bottom-radius;
+                            border-bottom-right-radius: root.on-right ? root.tail-side-bottom-radius : Radius.md;
                             border-width: root.outlined ? Stroke.emphasis : 0;
                             border-color: root.outline-color;
                             clip: true;
@@ -588,6 +590,7 @@ export component MessageBubble inherits VerticalLayout {
                                         timeline-row: root.timeline-row;
                                         frame-limit: root.bubble-max-width;
                                         hovered: actions.hovered;
+                                        on-right: root.on-right;
                                     }
 
                                     if !root.is-photo-only: BubbleFooter {
@@ -607,7 +610,7 @@ export component MessageBubble inherits VerticalLayout {
                 }
             }
 
-            if !root.is-own: avatar-target := SenderAvatar {
+            if !root.on-right: avatar-target := SenderAvatar {
                 property <length> resting: message-row.bubble-top + bubble.height - root.avatar-size;
                 property <length> floor: root.composer-top - Space.sm - row.padding-bottom;
                 property <length> lifted: self.floor
@@ -644,11 +647,11 @@ export component MessageBubble inherits VerticalLayout {
         if root.send-failed: SendFailedRow {
             property <length> span: max(bubble.width, self.preferred-width);
 
-            x: root.is-own ? message-row.bubble-x + bubble.width - self.span : message-row.bubble-x;
+            x: root.on-right ? message-row.bubble-x + bubble.width - self.span : message-row.bubble-x;
             y: message-row.bubble-top + bubble.height + root.outside-chips-gap + parent.outside-chips-height;
             width: self.span;
             height: Metrics.reaction-chip;
-            alignment: root.is-own ? end : start;
+            alignment: root.on-right ? end : start;
             local-id: root.msg.local-id;
             row-key: root.msg.unique-id;
         }
@@ -663,6 +666,7 @@ export component MessageBubble inherits VerticalLayout {
             strip-mine: root.strip-mine;
             row-focused: message-row.has-focus;
             inside: message-row.inside;
+            on-right: root.on-right;
             anchor() => {
                 return bubble.anchor();
             }

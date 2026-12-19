@@ -32,6 +32,7 @@ export component RowActions inherits Rectangle {
     in property <bool> strip-mine;
     in property <bool> row-focused;
     in property <bool> inside;
+    in property <bool> on-right;
 
     callback anchor() -> AnchorRect;
 
@@ -262,7 +263,7 @@ export component RowActions inherits Rectangle {
         }
 
         react-btn := Pill {
-            x: root.msg.is-own
+            x: root.on-right
                 ? Metrics.reaction-strip-overlap - self.width
                 : root.width - Metrics.reaction-strip-overlap;
             y: root.height - self.height;

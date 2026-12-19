@@ -31,7 +31,7 @@ component ReactionPopover inherits ModalHost {
     Rectangle {
         x: Placement.above(
             Placement.fit(
-                Reactions.anchor.is-own
+                Reactions.anchor.on-right
                     ? Reactions.anchor.x + Reactions.anchor.width - root.card-width
                     : Reactions.anchor.x,
                 root.card-width,
@@ -94,7 +94,7 @@ export component ReactionOverlay inherits Rectangle {
 
     if Reactions.strip-visible && root.strip-in-view && root.may-react: ReactionStrip {
         x: Placement.above(
-            Reactions.strip-anchor.is-own
+            Reactions.strip-anchor.on-right
                 ? Reactions.strip-anchor.x - self.width + Metrics.reaction-strip-overlap
                 : Reactions.strip-anchor.x + Reactions.strip-anchor.width - Metrics.reaction-strip-overlap,
             root.floor,

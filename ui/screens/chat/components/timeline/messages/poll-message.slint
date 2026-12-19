@@ -259,6 +259,7 @@ export component PollMessage inherits Rectangle {
     in property <MessageEntry> msg;
     in property <int> timeline-row;
     in property <length> frame-limit;
+    in property <bool> on-right;
 
     property <length> body-width: min(Metrics.poll-width, root.frame-limit - 2 * Space.lg);
     property <bool> multiple: root.msg.poll-choices > 1;
@@ -457,7 +458,7 @@ export component PollMessage inherits Rectangle {
                     Reactions.open-popup({
                         event-id: root.msg.event-id,
                         row: root.timeline-row,
-                        is-own: root.msg.is-own,
+                        on-right: root.on-right,
                         x: self.absolute-position.x,
                         y: self.absolute-position.y,
                         width: self.width,

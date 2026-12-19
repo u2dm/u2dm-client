@@ -48,6 +48,7 @@ export component MessageBody inherits VerticalLayout {
     in property <int> timeline-row;
     in property <length> frame-limit;
     in property <bool> hovered;
+    in property <bool> on-right;
 
     property <MessageKind> kind: root.msg.message-type;
     property <bool> has-photo: MessageShape.has-photo(root.msg);
@@ -76,6 +77,7 @@ export component MessageBody inherits VerticalLayout {
     if root.kind == MessageKind.sticker: StickerMessage {
         msg: root.msg;
         bubble-hovered: root.hovered;
+        on-right: root.on-right;
     }
 
     if root.kind == MessageKind.file: FileMessage {
@@ -98,6 +100,7 @@ export component MessageBody inherits VerticalLayout {
         msg: root.msg;
         timeline-row: root.timeline-row;
         frame-limit: root.frame-limit;
+        on-right: root.on-right;
     }
 
     if root.kind == MessageKind.utd: UtdMessage {
