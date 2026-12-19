@@ -6,7 +6,9 @@ use u2dm_e2e::fixture::DEVOPS;
 use u2dm_probe::command::ProbeCommand as Op;
 
 const NARROW: (u16, u16) = (900, 760);
-const WIDE: (u16, u16) = (1440, 760);
+const SIDEBAR: u16 = 340;
+const ONE_SIDED_FROM: u16 = 880;
+const TIMELINE: &str = "TimelineView";
 const ROW: &str = "TimelineRow";
 const BUBBLE: &str = "MessageBubble::bubble";
 const TAIL: &str = "BubbleTail";
@@ -35,6 +37,17 @@ fn resize(app: &App, (width, height): (u16, u16)) -> Outcome {
 
 fn same(first: f64, second: f64) -> bool {
     (first - second).abs() < SAME_PLACE
+}
+
+fn chat_column(app: &App, width: u16) -> Outcome {
+    resize(app, (width + SIDEBAR, NARROW.1))?;
+    app.until_inspected(&format!("a chat column {width} px wide"), |app| {
+        Ok(app
+            .elements(TIMELINE)?
+            .iter()
+            .any(|timeline| same(timeline.width, f64::from(width)))
+            .then_some(()))
+    })
 }
 
 fn bubbles(app: &App) -> Result<Vec<Bubble>, Failure> {
@@ -112,7 +125,10 @@ fn a_wide_timeline_lines_your_messages_up_on_the_left_beside_your_avatar_until_i
     app.select_room(DEVOPS)?;
     yours_end_on_the_right_without_your_avatar(&app)?;
 
-    resize(&app, WIDE)?;
+    chat_column(&app, ONE_SIDED_FROM - 1)?;
+    yours_end_on_the_right_without_your_avatar(&app)?;
+
+    chat_column(&app, ONE_SIDED_FROM)?;
     let (yours, theirs) =
         app.until_inspected("your avatar beside both of your messages", |app| {
             let avatars = shown_avatars(app)?;
@@ -134,7 +150,7 @@ fn a_wide_timeline_lines_your_messages_up_on_the_left_beside_your_avatar_until_i
         timeline.rows.iter().all(|row| row.has_avatar).then_some(())
     })?;
     app.focus_composer()?;
-    app.golden_of("wide", "TimelineView")?;
+    app.golden_of("wide", TIMELINE)?;
 
     resize(&app, NARROW)?;
     app.until_inspected("your avatar gone as the timeline narrowed", |app| {
