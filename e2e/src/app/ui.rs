@@ -12,6 +12,8 @@ use crate::volatile::TEXT;
 
 const WINDOW_WAIT: Duration = Duration::from_secs(10);
 const SCROLL_PROBE: &str = "TimelineContent::probe-scroll";
+const SWIPE_PROBE: &str = "ChatScreen::probe-swipe";
+const SWIPING: &str = "swiping=1";
 const COMPOSER: &str = "ComposerField";
 const COMPOSER_INPUT: &str = "ComposerField::text-input";
 const FOCUS_RING: &str = "FocusRing";
@@ -85,6 +87,12 @@ impl App {
             .map_err(|e| self.failure(e))
     }
 
+    pub fn scroll_over(&self, element: &Element, dx: f64, dy: f64) -> Outcome {
+        self.inspector
+            .scroll(&element.handle, dx, dy)
+            .map_err(|e| self.failure(e))
+    }
+
     pub fn increment(&self, element: &Element) -> Outcome {
         self.inspector
             .act(&element.handle, INCREMENT)
@@ -123,7 +131,7 @@ impl App {
         })
     }
 
-    fn by_id(&self, id: &str) -> Result<Element, Failure> {
+    pub fn by_id(&self, id: &str) -> Result<Element, Failure> {
         let window = self.main_window()?;
         let handles = self
             .inspector
@@ -193,6 +201,11 @@ impl App {
             .and_then(|element| element.description)
             .ok_or_else(|| self.failure("the scroll probe has no description"))?;
         Ok(Scroll::parse(&description))
+    }
+
+    pub fn call_swiping(&self) -> Result<bool, Failure> {
+        let probe = self.by_id(SWIPE_PROBE)?;
+        Ok(probe.description.as_deref() == Some(SWIPING))
     }
 
     pub fn screenshot(&self) -> Result<Vec<u8>, Failure> {

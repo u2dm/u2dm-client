@@ -1,6 +1,6 @@
 import { FocusRing, FocusTrail } from "./a11y.slint";
 import { Shell } from "../local.slint";
-import { AppStyle, Metrics, Motion } from "../theme.slint";
+import { AppStyle, Metrics, Motion, Size } from "../theme.slint";
 
 export enum ResizeEdge { right, left, top }
 
@@ -20,6 +20,7 @@ export component ResizeHandle inherits Rectangle {
     callback dragged(length);
     callback stepped(length);
     callback released();
+    callback tapped();
 
     property <bool> vertical: root.edge == ResizeEdge.top;
     property <float> outward: root.edge == ResizeEdge.left || root.edge == ResizeEdge.top ? -1 : 1;
@@ -27,6 +28,11 @@ export component ResizeHandle inherits Rectangle {
     property <string> forward-key: root.vertical ? Key.DownArrow : Key.RightArrow;
     property <bool> dragging;
     property <bool> lit: touch.has-hover || touch.pressed;
+    property <length> span: root.vertical ? root.width : root.height;
+
+    pure function on-grip(along: length) -> bool {
+        return root.grip && abs(along - root.span / 2) <= Size.target / 2;
+    }
 
     accessible-role: AccessibleRole.slider;
     accessible-orientation: root.vertical ? Orientation.vertical : Orientation.horizontal;
@@ -91,6 +97,11 @@ export component ResizeHandle inherits Rectangle {
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
                 root.dragging = false;
+            }
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && !root.dragging
+                && root.on-grip(root.vertical ? self.pressed-x : self.pressed-y)
+                && root.on-grip(root.vertical ? self.mouse-x : self.mouse-y) {
+                root.tapped();
             }
             if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && root.dragging {
                 root.dragging = false;

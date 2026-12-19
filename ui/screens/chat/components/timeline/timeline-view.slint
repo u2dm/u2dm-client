@@ -38,6 +38,9 @@ export component TimelineView inherits Rectangle {
     in property <length> bar-height;
     in property <length> bar-height-with-stage;
     in property <length> call-side-width;
+    in property <bool> call-gestures;
+    in property <length> call-toolbar;
+    in property <bool> call-swiping;
     in property <bool> room-info-pane-fits: false;
     in property <bool> room-info-pane-shown: false;
     in property <length> room-info-pane-width;
@@ -135,6 +138,9 @@ export component TimelineView inherits Rectangle {
     }
 
     callback composer-covered-by-call();
+    callback call-scrolled(length);
+    callback call-pulled(length);
+    callback call-let-go();
 
     public function focus-nav() {
         nav-button.take-focus();
@@ -148,6 +154,7 @@ export component TimelineView inherits Rectangle {
         if !root.call-covers-timeline {
             return false;
         }
+        CallPanel.glide();
         CallPanel.show-chat();
         return true;
     }
@@ -496,10 +503,50 @@ export component TimelineView inherits Rectangle {
         }
 
         dock-catcher := TouchArea {
-            y: parent.height - root.dock-height;
-            height: root.dock-height;
+            property <bool> beside: root.call-side-width > 0;
+            property <length> panel-top: self.beside ? 0px : parent.height - root.dock-height;
+            property <length> bar-top: parent.height - root.bar-height;
+            property <length> pressed-at;
+            property <bool> pulls;
+            property <bool> pulling;
+
+            pure function swipes-at(at: length) -> bool {
+                return root.call-swiping || (root.call-gestures
+                    && (at >= self.bar-top || (at >= self.panel-top && at < self.panel-top + root.call-toolbar)));
+            }
+
+            x: 0;
+            y: root.call-swiping ? 0px : max(self.panel-top, root.call-lead-inset > 0 ? root.header-height : 0px);
+            width: root.call-swiping || !self.beside ? parent.width : root.call-side-width;
+            height: parent.height - self.y;
             scroll-event(event) => {
+                if self.swipes-at(self.y + self.mouse-y) {
+                    root.call-scrolled(event.delta-y);
+                }
                 return accept;
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    self.pressed-at = self.y + self.pressed-y;
+                    self.pulls = event.button == PointerEventButton.left && root.call-gestures && !self.beside
+                        && self.pressed-at >= self.bar-top;
+                    self.pulling = false;
+                }
+                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && self.pulling {
+                    self.pulling = false;
+                    root.call-let-go();
+                }
+            }
+            moved => {
+                if !self.pulls {
+                    return;
+                }
+                let pulled = self.pressed-at - self.y - self.mouse-y;
+                if !self.pulling && abs(pulled) < Space.md {
+                    return;
+                }
+                self.pulling = true;
+                root.call-pulled(pulled);
             }
         }
 

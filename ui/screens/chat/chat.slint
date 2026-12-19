@@ -16,7 +16,7 @@ import { AppStyle, IconSize, Metrics, Motion, Radius, Size, Space } from "../../
 import { IconButton } from "../../components/button.slint";
 import { CallView, DirectoryView, RoomInfoView, RoomView, SpaceIndexView, WindowView } from "../../views.slint";
 import { Actions } from "../../actions.slint";
-import { CallDrag, CallMode, CallPanel, CallSize, FocusHome, FocusKeeper, FocusRegion, LocalState, MessageMenu, Overlays, QuitKey, RoomMenu, RoomSearch, ScreenKey, ScreenKeys, SettingsEntry, Shell, Subspaces } from "../../local.slint";
+import { CallDrag, CallMode, CallPanel, CallSize, FocusHome, FocusKeeper, FocusRegion, LocalState, MessageMenu, Overlays, Probe, QuitKey, RoomMenu, RoomSearch, ScreenKey, ScreenKeys, SettingsEntry, Shell, Subspaces } from "../../local.slint";
 import { Announcer, RegionScope } from "../../components/a11y.slint";
 import { Shortcuts } from "../../shortcuts.slint";
 
@@ -69,7 +69,8 @@ export component ChatScreen inherits FocusScope {
         && !timeline.call-covers-timeline;
     property <bool> call-stage-on-screen: root.shows-dock && CallView.active && !root.panel-covered
         && (root.side || root.dragging-height || timeline.call-size != CallSize.hidden);
-    property <bool> call-media-on-screen: root.call-stage-on-screen && !root.window-minimized;
+    property <bool> call-media-on-screen: !root.window-minimized
+        && (root.call-stage-on-screen || (root.can-drag && root.band-area > 0px));
     property <bool> call-chat-on-screen: DirectoryView.selected-room-id == CallView.active-room-id
         && !root.shows-room-list
         && !SpaceIndexView.visible
@@ -122,12 +123,18 @@ export component ChatScreen inherits FocusScope {
     property <length> bar-height: root.shows-dock ? dock.bar-height : 0px;
     property <length> full-top: timeline.call-owns-header ? 0px : Metrics.header-row;
     property <length> full-band: max(0px, root.height - root.full-top - root.bar-height);
-    property <length> band-area: !root.shows-dock || root.panel-covered ? 0px
+    property <length> band-target: !root.shows-dock || root.panel-covered ? 0px
         : root.side ? max(0px, root.height - root.bar-height)
         : root.dragging-height ? CallPanel.drag-band
         : timeline.call-size == CallSize.full ? root.full-band
         : timeline.call-size == CallSize.stage ? timeline.call-stage-height
         : 0px;
+    property <bool> panel-glides: CallPanel.gliding && !root.dragging-height && !timeline.call-split-fits;
+    property <length> band-area: root.band-target;
+    property <length> pull-start;
+    property <length> swipe-travel;
+    property <bool> swipe-spent;
+    property <int> glides: CallPanel.glides;
     property <length> panel-width: !root.side ? root.timeline-width
         : root.dragging-width ? CallPanel.drag-width
         : timeline.split-width;
@@ -139,6 +146,11 @@ export component ChatScreen inherits FocusScope {
 
     focus-on-click: false;
     focus-on-tab-navigation: false;
+
+    animate band-area {
+        duration: root.panel-glides ? Motion.travel(Motion.slow) : 0ms;
+        easing: ease-in-out;
+    }
 
     capture-key-pressed(event) => {
         if QuitKey.takes(event) {
@@ -467,6 +479,20 @@ export component ChatScreen inherits FocusScope {
         }
     }
 
+    changed glides => {
+        glide-end.running = true;
+        glide-end.restart();
+    }
+
+    glide-end := Timer {
+        interval: Motion.slow;
+        running: false;
+        triggered => {
+            self.running = false;
+            CallPanel.gliding = false;
+        }
+    }
+
     changed call-chat-asks => {
         dock.open-call-chat();
     }
@@ -579,6 +605,14 @@ export component ChatScreen inherits FocusScope {
         CallPanel.drag-band = clamp(CallPanel.drag-band + grow, 0px, root.full-band);
     }
 
+    function pull-height(pulled: length) {
+        if CallPanel.drag != CallDrag.height {
+            root.pull-start = root.band-area;
+            CallPanel.drag = CallDrag.height;
+        }
+        CallPanel.drag-band = clamp(root.pull-start + pulled, 0px, root.full-band);
+    }
+
     function settle-height() {
         if CallPanel.drag != CallDrag.height {
             return;
@@ -587,6 +621,7 @@ export component ChatScreen inherits FocusScope {
         let fits = timeline.call-stage-fitted;
         let shown = timeline.call-size;
         CallPanel.drag = CallDrag.none;
+        CallPanel.glide();
         if band < Metrics.call-stage-fold {
             root.fold-call(shown);
         } else if timeline.call-stage-room - band < Metrics.call-chat-fold {
@@ -613,6 +648,7 @@ export component ChatScreen inherits FocusScope {
             if grow >= 0px {
                 return;
             }
+            CallPanel.glide();
             if fits && !timeline.call-split-fits {
                 CallPanel.choose(CallMode.call-and-chat);
             } else {
@@ -624,6 +660,7 @@ export component ChatScreen inherits FocusScope {
         if shown != CallSize.stage || root.side {
             return;
         }
+        CallPanel.glide();
         let next = timeline.call-stage-height + grow;
         if next < Metrics.call-stage-min {
             dock.focus-chevron();
@@ -674,12 +711,60 @@ export component ChatScreen inherits FocusScope {
         }
     }
 
+    function step-call(reveal: bool) {
+        let shown = timeline.call-size;
+        let fits = timeline.call-stage-fitted;
+        if reveal && shown == CallSize.hidden {
+            CallPanel.glide();
+            if fits {
+                CallPanel.choose(CallMode.call-and-chat);
+            } else {
+                CallPanel.show-call();
+            }
+        } else if reveal && shown == CallSize.stage {
+            CallPanel.glide();
+            CallPanel.choose(CallMode.call-only);
+        } else if !reveal && shown == CallSize.full {
+            CallPanel.glide();
+            CallPanel.unfill(fits);
+        } else if !reveal && shown == CallSize.stage {
+            CallPanel.glide();
+            CallPanel.choose(CallMode.chat-only);
+        }
+    }
+
+    function swipe(delta: length) {
+        swipe-pause.running = true;
+        swipe-pause.restart();
+        if root.swipe-spent || !root.can-drag {
+            return;
+        }
+        root.swipe-travel += delta;
+        if abs(root.swipe-travel) >= Metrics.call-swipe-step {
+            root.swipe-spent = true;
+            root.step-call(root.swipe-travel < 0px);
+        }
+    }
+
+    swipe-pause := Timer {
+        interval: Motion.swipe-pause;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.swipe-travel = 0px;
+            root.swipe-spent = false;
+        }
+    }
+
     function show-person(key: string, by-keys: bool) {
         CallPanel.people-open = false;
         if WindowView.call-windowed {
             Actions.focus-call-tile(key);
             Actions.show-call-window();
             return;
+        }
+        if root.can-drag {
+            CallPanel.glide();
         }
         CallPanel.show-call();
         let staged = CallView.stage-chosen && CallView.stage.length > 0 && CallView.stage[0].key == key;
@@ -713,6 +798,9 @@ export component ChatScreen inherits FocusScope {
         bar-height: root.bar-height;
         bar-height-with-stage: root.shows-dock ? dock.bar-height-with-stage : 0px;
         call-side-width: root.side ? root.panel-width : 0px;
+        call-gestures: root.can-drag;
+        call-toolbar: dock.toolbar-height;
+        call-swiping: root.swipe-spent;
         room-info-pane-fits: root.room-info-pane-fits;
         room-info-pane-shown: root.room-info-pane-shown;
         room-info-pane-width: root.room-info-pane-inset;
@@ -720,6 +808,15 @@ export component ChatScreen inherits FocusScope {
         input-message <=> root.input-message;
         composer-covered-by-call => {
             dock.focus-chevron();
+        }
+        call-scrolled(delta) => {
+            root.swipe(delta);
+        }
+        call-pulled(pulled) => {
+            root.pull-height(pulled);
+        }
+        call-let-go => {
+            root.settle-height();
         }
     }
 
@@ -792,6 +889,7 @@ export component ChatScreen inherits FocusScope {
         width: root.panel-width;
         visible: root.shows-dock;
         band-height: root.band-area;
+        stage-open: root.band-target > 0px;
         side: root.side;
         top-row: root.side || timeline.call-owns-header ? Metrics.header-row : 0px;
         lead-inset: timeline.call-lead-inset;
@@ -799,8 +897,8 @@ export component ChatScreen inherits FocusScope {
         offers-fill: root.call-stage-on-screen && timeline.call-stage-fitted;
         fills: timeline.call-covers-timeline;
         resizable: root.can-drag;
-        edge-focusable: root.side || root.band-area > 0px;
-        edge-value: root.side ? root.panel-width : root.band-area;
+        edge-focusable: root.side || root.band-target > 0px;
+        edge-value: root.side ? root.panel-width : root.band-target;
         edge-minimum: root.side ? Metrics.call-split-stage-min : 0px;
         edge-maximum: root.side ? timeline.widest-stage : root.full-band;
         above-modal: Shell.nav-on-top;
@@ -888,4 +986,15 @@ export component ChatScreen inherits FocusScope {
     announcer := CallAnnouncer { }
 
     room-news := Announcer { }
+
+    if Probe.enabled: probe-swipe := Rectangle {
+        x: 0;
+        y: 0;
+        width: 1px;
+        height: 1px;
+        background: transparent;
+        accessible-role: text;
+        accessible-label: "u2dm.call-swipe";
+        accessible-description: "swiping=\{root.swipe-spent ? 1 : 0}";
+    }
 }

@@ -29,6 +29,8 @@ const HIDE_THE_CALL: &str = "Hide the call";
 const SHOW_THE_CALL: &str = "Show the call";
 const CALL_HEIGHT: &str = "Call height";
 const CALL_WIDTH: &str = "Call width";
+const SWIPE: f64 = 300.0;
+const LINE_DOT: &str = "CallLine::dot";
 
 fn call_app(flags: &str, width: u32, height: u32) -> Result<App, Failure> {
     App::launch(Demo::new().with(CALLS, flags).window(width, height))
@@ -164,6 +166,22 @@ fn panel_where(
     app.until_inspected(what, |app| {
         let panel = app.element(PANEL)?;
         Ok(check(&panel).then_some(panel))
+    })
+}
+
+fn swipe(app: &App, over: &Element, dy: f64) -> Outcome {
+    app.scroll_over(over, 0.0, dy)?;
+    app.until_inspected("the swipe over the call ended", |app| {
+        Ok((!app.call_swiping()?).then_some(()))
+    })
+}
+
+fn view_button(app: &App) -> Result<Element, Failure> {
+    app.until_inspected("the stage's View", |app| {
+        Ok(app
+            .labelled("View")?
+            .into_iter()
+            .find(|element| element.is("ClickArea") && element.shown()))
     })
 }
 
@@ -465,6 +483,127 @@ fn the_separate_window_button_moves_the_call_into_its_own_window_and_back() -> O
     app.click("Back to the main window")?;
     app.until_labelled(HIDE_THE_CALL)?;
     app.until_labelled("Open the call in a separate window")?;
+    Ok(())
+}
+
+#[test]
+fn a_swipe_over_the_calls_bar_moves_it_one_step_at_a_time() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    let open = panel_where(&app, "the call open", |panel| panel.height > 0.0)?;
+    let leave = leave_button(&app)?;
+    swipe(&app, &leave, -SWIPE)?;
+    composer_hidden(&app)?;
+    panel_where(&app, "the call over the whole column", |panel| {
+        panel.y < open.y && panel.height > open.height
+    })?;
+    swipe(&app, &leave, SWIPE)?;
+    app.until_shown(COMPOSER)?;
+    panel_where(&app, "the call back at its height", |panel| {
+        (panel.y - open.y).abs() < SAME_PLACE
+    })?;
+    swipe(&app, &leave, SWIPE)?;
+    app.until_labelled(SHOW_THE_CALL)?;
+    call_dump(&app, "the call folded into its bar", |call| {
+        !call.media_shown
+    })?;
+    swipe(&app, &leave, SWIPE)?;
+    swipe(&app, &leave, -SWIPE)?;
+    app.until_labelled(HIDE_THE_CALL)?;
+    panel_where(&app, "the call open again, one step up", |panel| {
+        (panel.y - open.y).abs() < SAME_PLACE
+    })?;
+    app.until_shown(COMPOSER)?;
+    Ok(())
+}
+
+#[test]
+fn a_swipe_over_the_stages_toolbar_moves_the_call_but_one_over_its_tiles_does_not() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    let tiles = shown_tiles(&app, 2)?;
+    let tile = tiles
+        .first()
+        .ok_or_else(|| Failure::new("no tile to scroll over"))?;
+    let view = view_button(&app)?;
+    swipe(&app, tile, SWIPE)?;
+    swipe(&app, &view, -SWIPE)?;
+    composer_hidden(&app)?;
+    call_dump(&app, "the call still shown", |call| call.media_shown)?;
+    Ok(())
+}
+
+#[test]
+fn on_a_wide_column_a_swipe_folds_the_call_beside_the_chat_into_its_bar() -> Outcome {
+    let app = call_app("active", 1440, 900)?;
+    join(&app, DESIGN)?;
+    let beside = panel_where(&app, "the call beside the chat", |panel| {
+        panel.y < SAME_PLACE
+    })?;
+    let leave = leave_button(&app)?;
+    swipe(&app, &leave, SWIPE)?;
+    call_dump(&app, "the call folded into its bar", |call| {
+        !call.media_shown
+    })?;
+    panel_where(&app, "the bar across the column", |panel| {
+        panel.width > beside.width && panel.y > SAME_PLACE
+    })?;
+    swipe(&app, &leave, -SWIPE)?;
+    panel_where(&app, "the call beside the chat again", |panel| {
+        panel.y < SAME_PLACE && (panel.width - beside.width).abs() < SAME_PLACE
+    })?;
+    Ok(())
+}
+
+#[test]
+fn pulling_the_calls_bar_opens_the_call_to_where_it_is_let_go_and_folds_it() -> Outcome {
+    let app = call_app("active,speaking", 900, 760)?;
+    join(&app, RUST)?;
+    app.until_labelled(SHOW_THE_CALL)?;
+    let folded = panel_where(&app, "the call folded into its bar", |panel| {
+        panel.height > 0.0
+    })?;
+    app.drag(&app.by_id(LINE_DOT)?, 0.0, -250.0)?;
+    call_dump(&app, "the call open", |call| call.media_shown)?;
+    panel_where(&app, "the call opened by the pull", |panel| {
+        (folded.y - panel.y - 250.0).abs() < SAME_PLACE
+    })?;
+    app.until_shown(COMPOSER)?;
+    app.drag(&app.by_id(LINE_DOT)?, 0.0, 400.0)?;
+    call_dump(&app, "the call folded again", |call| !call.media_shown)?;
+    panel_where(&app, "the call down to its bar", |panel| {
+        (panel.y - folded.y).abs() < SAME_PLACE
+    })?;
+    Ok(())
+}
+
+#[test]
+fn a_click_on_the_calls_grip_folds_the_call_and_opens_it_again() -> Outcome {
+    let app = call_app("active", 900, 760)?;
+    join(&app, DESIGN)?;
+    let open = panel_where(&app, "the call open", |panel| panel.height > 0.0)?;
+    app.click_element(&edge(&app, CALL_HEIGHT)?)?;
+    app.until_labelled(SHOW_THE_CALL)?;
+    call_dump(&app, "the call folded into its bar", |call| {
+        !call.media_shown
+    })?;
+    app.click_element(&edge(&app, CALL_HEIGHT)?)?;
+    app.until_labelled(HIDE_THE_CALL)?;
+    panel_where(&app, "the call open again", |panel| {
+        (panel.y - open.y).abs() < SAME_PLACE
+    })?;
+    Ok(())
+}
+
+#[test]
+fn over_another_rooms_header_the_compact_back_button_still_opens_the_room_list() -> Outcome {
+    let app = call_app("active", 420, 760)?;
+    join(&app, DESIGN)?;
+    app.select_room(SARAH_DM)?;
+    app.click("Call only")?;
+    composer_hidden(&app)?;
+    app.click("Back to the room list")?;
+    app.until_shown("Sidebar")?;
     Ok(())
 }
 

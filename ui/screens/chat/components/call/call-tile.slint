@@ -303,6 +303,9 @@ export component CallTileView inherits Rectangle {
     property <int> wanted-height: root.zoomed ? round(root.picture-h / 1phx) : round(root.picture-height / 1phx);
     property <int> asked-width;
     property <int> asked-height;
+    property <bool> panel-moving: CallPanel.moving;
+    property <bool> throttled: root.zooms || root.panel-moving;
+    property <bool> unasked: root.asked-width != root.wanted-width || root.asked-height != root.wanted-height;
     property <float> held-from;
     property <float> held-x;
     property <float> held-y;
@@ -387,22 +390,27 @@ export component CallTileView inherits Rectangle {
         }
     }
     changed wanted-width => {
-        if !root.zooms {
+        if !root.throttled {
             root.report();
         }
     }
     changed wanted-height => {
-        if !root.zooms {
+        if !root.throttled {
             root.report();
         }
     }
     changed shown => {
         root.report();
     }
+    changed panel-moving => {
+        if !root.throttled && root.unasked {
+            root.report();
+        }
+    }
 
     Timer {
         interval: Motion.zoom-settle;
-        running: root.zooms && (root.asked-width != root.wanted-width || root.asked-height != root.wanted-height);
+        running: root.throttled && root.unasked;
         triggered => {
             root.report();
         }

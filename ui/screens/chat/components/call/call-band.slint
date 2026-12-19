@@ -151,6 +151,7 @@ export component CallBand inherits Rectangle {
         : view-icon.absolute-position.x + view-icon.width;
     out property <length> menu-bottom: view-icon.absolute-position.y + view-icon.height;
     out property <length> menu-size: view-icon.height;
+    out property <length> stage-top: stage.y;
 
     property <bool> fill-shown;
     property <bool> staged: CallView.stage.length > 0;
@@ -304,6 +305,7 @@ export component CallBand inherits Rectangle {
                 tip-below: true;
                 tip-scope: TipScope.call;
                 clicked => {
+                    CallPanel.glide();
                     if root.fills {
                         CallPanel.unfill(true);
                     } else {

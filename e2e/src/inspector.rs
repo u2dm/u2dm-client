@@ -182,6 +182,14 @@ impl Inspector {
         .map(drop)
     }
 
+    pub(crate) fn scroll(&self, element: &Handle, dx: f64, dy: f64) -> Result<(), String> {
+        self.call(
+            "scroll_element",
+            &json!({ "elementHandle": element, "deltaX": dx, "deltaY": dy }),
+        )
+        .map(drop)
+    }
+
     pub(crate) fn act(&self, element: &Handle, action: &str) -> Result<(), String> {
         self.call(
             "invoke_accessibility_action",

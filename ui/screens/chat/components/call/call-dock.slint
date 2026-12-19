@@ -253,6 +253,7 @@ export component CallDock inherits Rectangle {
     in property <bool> above-modal;
     in property <bool> stage-shown;
     in property <bool> chat-shown;
+    in property <bool> stage-open;
     in property <length> band-height;
     in property <bool> side;
     in property <length> top-row;
@@ -294,11 +295,13 @@ export component CallDock inherits Rectangle {
         },
     };
     out property <length> bar-height: root.status-extra + root.share-extra + root.row-height;
+    out property <length> toolbar-height: root.band-shown ? min(band.stage-top, root.band-height) : 0px;
 
     property <length> pad: Space.md;
     property <length> gap: Space.md;
     property <bool> failed: !CallView.active && CallView.failed;
     property <bool> band-wanted: root.band-height > 0 && !root.failed;
+    property <bool> opened: root.stage-open && !root.failed;
     property <bool> band-shown;
     property <bool> windowed: CallPanel.own-window || WindowView.call-windowed;
     property <bool> explains-share;
@@ -484,17 +487,25 @@ export component CallDock inherits Rectangle {
         }
     }
 
+    function glide-in-place() {
+        if root.resizable {
+            CallPanel.glide();
+        }
+    }
+
     function show-stage() {
         if WindowView.call-windowed {
             Actions.show-call-window();
             return;
         }
+        root.glide-in-place();
         root.uncover-call();
         CallPanel.show-call();
     }
 
     function toggle-call() {
-        if root.band-wanted && !WindowView.call-windowed {
+        if root.opened && !WindowView.call-windowed {
+            root.glide-in-place();
             CallPanel.hide-call(root.fills);
         } else {
             root.show-stage();
@@ -510,6 +521,7 @@ export component CallDock inherits Rectangle {
     }
 
     public function choose-mode(mode: CallMode) {
+        root.glide-in-place();
         if mode != CallMode.chat-only {
             root.uncover-call();
         }
@@ -538,6 +550,9 @@ export component CallDock inherits Rectangle {
         if CallPanel.own-window {
             Actions.show-call-chat();
             return;
+        }
+        if CallView.active-room-id == DirectoryView.selected-room-id {
+            root.glide-in-place();
         }
         Shell.nav-open = false;
         if CallView.active-room-id != DirectoryView.selected-room-id {
@@ -708,6 +723,9 @@ export component CallDock inherits Rectangle {
         stepped(grow) => {
             root.edge-stepped(grow);
         }
+        tapped => {
+            root.toggle-call();
+        }
     }
 
     if root.resizable && root.side: ResizeHandle {
@@ -732,6 +750,9 @@ export component CallDock inherits Rectangle {
         }
         stepped(grow) => {
             root.edge-stepped(grow);
+        }
+        tapped => {
+            root.toggle-call();
         }
     }
 
@@ -834,15 +855,15 @@ export component CallDock inherits Rectangle {
             visible: !root.failed && !CallPanel.own-window;
             above-modal: root.above-modal;
             tint: AppStyle.foreground-strong;
-            icon: root.band-wanted && !WindowView.call-windowed ? IconSet.ChevronDown : IconSet.ChevronUp;
+            icon: root.opened && !WindowView.call-windowed ? IconSet.ChevronDown : IconSet.ChevronUp;
             label: WindowView.call-windowed ? @tr("Show the call window")
-                : root.band-wanted ? @tr("Hide the call")
+                : root.opened ? @tr("Hide the call")
                 : @tr("Show the call");
             description: root.offers-share ? CallWords.unseen-shares(CallView.first-sharer, CallView.share-count)
-                : root.band-wanted && root.fills ? @tr("Shortcut: {}", CallKeys.binding(CallKey.chat))
+                : root.opened && root.fills ? @tr("Shortcut: {}", CallKeys.binding(CallKey.chat))
                 : "";
             expandable: !WindowView.call-windowed;
-            expanded: root.band-wanted;
+            expanded: root.opened;
             tip: self.label;
             tip-scope: TipScope.call;
             clicked => {

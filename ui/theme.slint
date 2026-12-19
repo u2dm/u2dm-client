@@ -56,6 +56,7 @@ export global Motion {
     out property <duration> scrollbar-linger: 1000ms;
     out property <duration> date-linger: 1000ms;
     out property <duration> zoom-settle: 150ms;
+    out property <duration> swipe-pause: 250ms;
     out property <duration> typeahead-pause: 1000ms;
     out property <duration> announce-settle: 250ms;
     out property <duration> mention-settle: 150ms;
@@ -412,6 +413,7 @@ export global Metrics {
     out property <length> call-split-fold: root.call-split-stage-min / 2;
     out property <length> call-split-chat-fold: root.timeline-min / 2;
     out property <length> call-grip: Size.md;
+    out property <length> call-swipe-step: 48px;
     out property <length> call-control: Size.target;
     out property <length> call-badge: Size.xxs;
     out property <length> call-dock: root.call-control + 2 * Space.md;

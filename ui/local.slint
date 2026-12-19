@@ -179,6 +179,9 @@ export global CallPanel {
     in-out property <CallDrag> drag: CallDrag.none;
     in-out property <length> drag-band;
     in-out property <length> drag-width;
+    in-out property <bool> gliding: false;
+    in-out property <int> glides;
+    out property <bool> moving: root.drag != CallDrag.none || root.gliding;
     in-out property <bool> ring-devices-open: false;
     in-out property <bool> ring-devices-by-keys: false;
     in-out property <length> ring-devices-right;
@@ -248,6 +251,11 @@ export global CallPanel {
     function take-over() {
         root.kept-chat = false;
         root.space-uncovered = false;
+    }
+
+    public function glide() {
+        root.gliding = true;
+        root.glides += 1;
     }
 
     public function choose(mode: CallMode) {
