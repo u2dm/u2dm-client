@@ -1,11 +1,13 @@
 use async_trait::async_trait;
 use tokio::sync::{mpsc, watch};
 
-use super::DemoAuthed;
-use crate::adapters::demo::{data, media, room_banners};
+use super::{DemoAuthed, unavailable_if};
+use crate::adapters::demo::pace::sleep;
+use crate::adapters::demo::{attachments, data, media, room_banners};
+use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
 use crate::domain::room_banner::RoomBanner;
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomBannerPort;
 
 #[async_trait]
@@ -16,7 +18,7 @@ impl RoomBannerPort for DemoAuthed {
         banner_tx: mpsc::Sender<Option<RoomBanner>>,
     ) -> Result<()> {
         room_banners::pause().await;
-        let Some(mut board) = self.banner_board(room_id) else {
+        let Some(mut board) = self.banner_board(room_id).map(|board| board.subscribe()) else {
             return Ok(());
         };
         loop {
@@ -40,14 +42,54 @@ impl RoomBannerPort for DemoAuthed {
         room_banners::remember_fetched(&banner.mxc);
         true
     }
+
+    async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<RoomBanner> {
+        room_banners::pause().await;
+        if attachments::scenario().refuses_size {
+            return Err(AppError::AttachmentTooLarge {
+                limit: attachments::PRETEND_UPLOAD_LIMIT,
+            });
+        }
+        unavailable_if(
+            room_banners::scenario().change_fails,
+            "changing a room's banner",
+        )?;
+        let banner = RoomBanner {
+            mxc: room_banners::uploaded(picked.path.clone()),
+        };
+        tracing::info!(%room_id, mxc = banner.mxc, "demo: the room's banner is changed");
+        self.echo_banner(room_id, Some(banner.clone()));
+        Ok(banner)
+    }
+
+    async fn remove_banner(&self, room_id: &RoomId) -> Result<()> {
+        room_banners::pause().await;
+        unavailable_if(
+            room_banners::scenario().remove_fails,
+            "removing a room's banner",
+        )?;
+        tracing::info!(%room_id, "demo: the room's banner is removed");
+        self.echo_banner(room_id, None);
+        Ok(())
+    }
 }
 
 impl DemoAuthed {
-    fn banner_board(&self, room_id: &RoomId) -> Option<watch::Receiver<Option<RoomBanner>>> {
+    fn banner_board(&self, room_id: &RoomId) -> Option<watch::Sender<Option<RoomBanner>>> {
         let mut boards = self.banner_boards.lock().ok()?;
         let board = boards
             .entry(room_id.clone())
             .or_insert_with(|| watch::channel(data::fixture_banner(room_id)).0);
-        Some(board.subscribe())
+        Some(board.clone())
+    }
+
+    fn echo_banner(&self, room_id: &RoomId, banner: Option<RoomBanner>) {
+        let Some(board) = self.banner_board(room_id) else {
+            return;
+        };
+        tokio::spawn(async move {
+            sleep(room_banners::ECHO_LAG).await;
+            board.send_replace(banner);
+        });
     }
 }

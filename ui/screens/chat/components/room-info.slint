@@ -2,16 +2,18 @@ import { Palette, ScrollView, Spinner } from "std-widgets.slint";
 import { IconDisplay, IconSet, Icon } from "@lucide";
 
 import { Avatar } from "../../../components/avatar.slint";
-import { ClickArea, FocusReveal, FocusRing, FocusTrail, Interaction, ListItemArea, RovingList } from "../../../components/a11y.slint";
+import { ClickArea, FocusReveal, FocusRing, FocusTrail, Interaction, ListItemArea, RovingKeys, RovingList } from "../../../components/a11y.slint";
 import { CopyFeedback } from "../../../components/copier.slint";
 import { DialogCard, ModalHost, PickerCard, Placement } from "../../../components/overlay.slint";
 import { ErrorBanner } from "../../../components/banner.slint";
+import { MenuCard } from "../../../components/menu.slint";
+import { MenuRow } from "../../../components/menu-row.slint";
 import { NoticeLine } from "../../../components/notice-line.slint";
 import { RetryNotice } from "../../../components/retry-notice.slint";
 import { RoomBannerImage } from "../../../components/room-banner.slint";
 import { ActionTile } from "./action-tile.slint";
 import { DetailLine } from "./detail-line.slint";
-import { ChipClearance, CopyLinkTile, SheetCloseChip, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
+import { ChipClearance, CopyLinkTile, SheetChip, SheetCloseChip, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
 import { MemberRow, MembersHeading } from "./member-row.slint";
 import { SearchField } from "../../../components/search-field.slint";
 import { NotifyModes } from "./notify-modes.slint";
@@ -223,6 +225,100 @@ component NotifyPickerHost inherits ModalHost {
                     root.dismissed();
                 }
             }
+        }
+    }
+}
+
+enum BannerChoice { choose, remove }
+
+component BannerMenuCard inherits MenuCard {
+    out property <bool> keys-focused: keys.has-focus;
+    out property <int> spoken-index: root.cursor;
+
+    callback chose(BannerChoice);
+
+    property <int> cursor: -1;
+
+    public function open(by-keys: bool) {
+        root.cursor = by-keys ? 0 : -1;
+        keys.focus();
+    }
+
+    pure function choice-at(index: int) -> BannerChoice {
+        return index == 0 ? BannerChoice.choose : BannerChoice.remove;
+    }
+
+    width: Metrics.room-info-picker-width;
+    row-count: 2;
+    row-height: Metrics.room-menu-row;
+
+    keys := RovingKeys {
+        count: root.row-count;
+        cursor <=> root.cursor;
+        intercept(event) => {
+            if event.text == Key.Tab || event.text == Key.Backtab {
+                return accept;
+            }
+            return reject;
+        }
+        activated(index) => {
+            root.chose(root.choice-at(index));
+        }
+    }
+
+    VerticalLayout {
+        padding: root.pad;
+
+        MenuRow {
+            height: root.row-height;
+            icon: IconSet.ImagePlus;
+            label: @tr("Choose banner...");
+            index: 0;
+            above-modal: true;
+            focusable: false;
+            roving-focus: root.keys-focused && root.cursor == 0;
+            clicked => {
+                root.chose(BannerChoice.choose);
+            }
+        }
+
+        MenuRow {
+            height: root.row-height;
+            icon: IconSet.Trash2;
+            label: @tr("Remove banner");
+            index: 1;
+            above-modal: true;
+            focusable: false;
+            roving-focus: root.keys-focused && root.cursor == 1;
+            clicked => {
+                root.chose(BannerChoice.remove);
+            }
+        }
+    }
+}
+
+component BannerMenuHost inherits ModalHost {
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <bool> by-keys;
+
+    callback chose(BannerChoice);
+
+    dim: false;
+    label: @tr("Edit banner");
+    accessible-delegate-focus: card.spoken-index;
+    accessible-item-count: card.row-count;
+    opened => {
+        card.open(root.by-keys);
+    }
+
+    card := BannerMenuCard {
+        x: Placement.fit(root.anchor-x - root.absolute-position.x, self.width, root.width, Space.md);
+        y: min(
+            root.anchor-y - root.absolute-position.y + Space.sm,
+            max(Space.md, root.height - self.height - Space.md));
+        chose(choice) => {
+            root.chose(choice);
         }
     }
 }
@@ -584,11 +680,17 @@ component RoomInfoSheet inherits Rectangle {
     out property <bool> notify-picker-open: false;
     out property <length> picker-x;
     out property <length> picker-y;
+    out property <bool> banner-menu-open: false;
+    out property <length> banner-menu-x;
+    out property <length> banner-menu-y;
+    out property <bool> banner-menu-by-keys;
 
     callback dismissed();
 
     property <bool> roomy: root.height >= Metrics.room-info-roomy;
     property <bool> shows-banner: root.roomy && RoomInfoView.has-banner;
+    property <bool> offers-banner: root.roomy && RoomInfoView.may-change-banner && RoomInfoView.banner-known
+        && (RoomInfoView.banner-set || !RoomInfoView.is-direct);
     property <length> banner-height: scroll.visible-width * Metrics.banner-ratio-height / Metrics.banner-ratio-width;
 
     property <string> shown-room: RoomInfoView.room-id;
@@ -624,8 +726,15 @@ component RoomInfoSheet inherits Rectangle {
         }
     }
 
+    changed offers-banner => {
+        if !root.offers-banner {
+            root.banner-menu-open = false;
+        }
+    }
+
     changed shown-room => {
         root.notify-picker-open = false;
+        root.banner-menu-open = false;
         root.asking-leave = false;
         link-copy.reset();
         root.topic-expanded = false;
@@ -648,9 +757,27 @@ component RoomInfoSheet inherits Rectangle {
         tiles.focus-notifications();
     }
 
+    public function close-banner-menu() {
+        root.banner-menu-open = false;
+        banner-chip.take-focus();
+    }
+
+    public function banner-chosen(choice: BannerChoice) {
+        root.close-banner-menu();
+        if choice == BannerChoice.choose {
+            Actions.choose-room-banner(RoomInfoView.room-id);
+        } else {
+            Actions.remove-room-banner(RoomInfoView.room-id);
+        }
+    }
+
     public function peel() -> bool {
         if root.notify-picker-open {
             root.close-picker();
+            return true;
+        }
+        if root.banner-menu-open {
+            root.close-banner-menu();
             return true;
         }
         if root.topic-selecting {
@@ -676,6 +803,17 @@ component RoomInfoSheet inherits Rectangle {
         root.picker-x = tiles.notify-x;
         root.picker-y = tiles.notify-bottom;
         root.notify-picker-open = true;
+    }
+
+    function banner-clicked() {
+        if !RoomInfoView.banner-set {
+            Actions.choose-room-banner(RoomInfoView.room-id);
+            return;
+        }
+        root.banner-menu-x = banner-chip.absolute-position.x;
+        root.banner-menu-y = banner-chip.absolute-position.y + banner-chip.height;
+        root.banner-menu-by-keys = banner-chip.has-focus;
+        root.banner-menu-open = true;
     }
 
     function cancel-leave() {
@@ -715,6 +853,25 @@ component RoomInfoSheet inherits Rectangle {
                 image: RoomInfoView.banner;
                 ready: RoomInfoView.banner-ready;
                 color-index: RoomInfoView.color-index;
+            }
+
+            banner-chip := SheetChip {
+                x: Space.md;
+                y: Space.md;
+                visible: root.offers-banner;
+                enabled: root.offers-banner;
+                surface: root.surface;
+                icon: RoomInfoView.banner-set ? IconSet.Pencil : IconSet.ImagePlus;
+                label: RoomInfoView.banner-set ? @tr("Edit banner") : @tr("Add a banner...");
+                tip: self.label;
+                tip-below: true;
+                busy: RoomInfoView.banner-busy;
+                above-modal: root.above-modal;
+                expandable: RoomInfoView.banner-set;
+                expanded: root.banner-menu-open;
+                clicked => {
+                    root.banner-clicked();
+                }
             }
 
             body := VerticalLayout {
@@ -851,7 +1008,7 @@ export component RoomInfoDialog inherits ModalHost {
 
     dim-opacity: AppStyle.dialog-scrim;
     label: @tr("Room info");
-    defers: sheet.notify-picker-open;
+    defers: sheet.notify-picker-open || sheet.banner-menu-open;
     opened => {
         SheetReturn.forget();
         sheet.focus-close();
@@ -900,6 +1057,19 @@ export component RoomInfoDialog inherits ModalHost {
             sheet.close-picker();
         }
     }
+
+    if sheet.banner-menu-open: BannerMenuHost {
+        layer: Overlays.room-info;
+        anchor-x: sheet.banner-menu-x;
+        anchor-y: sheet.banner-menu-y;
+        by-keys: sheet.banner-menu-by-keys;
+        dismissed => {
+            sheet.close-banner-menu();
+        }
+        chose(choice) => {
+            sheet.banner-chosen(choice);
+        }
+    }
 }
 
 export component RoomInfoPane inherits RoomInfoSheet {
@@ -933,6 +1103,22 @@ export component RoomInfoPane inherits RoomInfoSheet {
         anchor-y: root.picker-y;
         dismissed => {
             root.close-picker();
+        }
+    }
+
+    if root.banner-menu-open: BannerMenuHost {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: root.overlay-width;
+        height: root.overlay-height;
+        anchor-x: root.banner-menu-x;
+        anchor-y: root.banner-menu-y;
+        by-keys: root.banner-menu-by-keys;
+        dismissed => {
+            root.close-banner-menu();
+        }
+        chose(choice) => {
+            root.banner-chosen(choice);
         }
     }
 }

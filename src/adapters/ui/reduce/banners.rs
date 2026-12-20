@@ -11,9 +11,13 @@ use crate::ports::media::MediaCache;
 fn sheet_banner<'a>(
     banners: &'a RoomBannersView,
     room_info: &'a RoomInfoView,
-) -> (Option<&'a RoomId>, &'a BannerShown) {
+) -> (Option<&'a RoomId>, &'a BannerShown, bool) {
     let room_id = room_info.card.as_ref().map(|card| &card.id);
-    (room_id, banners.sheet.of(room_id))
+    (
+        room_id,
+        banners.sheet.of(room_id),
+        banners.sheet.busy_in(room_id),
+    )
 }
 
 pub(super) fn apply_room_banners(
@@ -23,13 +27,16 @@ pub(super) fn apply_room_banners(
     room_info: &RoomInfoView,
     media: &dyn MediaCache,
 ) {
-    let (room_id, shown) = sheet_banner(banners, room_info);
-    if last
-        .is_some_and(|last| sheet_banner(&last.room_banners, &last.room_info) == (room_id, shown))
-    {
+    let (room_id, shown, busy) = sheet_banner(banners, room_info);
+    if last.is_some_and(|last| {
+        sheet_banner(&last.room_banners, &last.room_info) == (room_id, shown, busy)
+    }) {
         return;
     }
     w.set_bool(BoolProp::RoomInfoHasBanner, shown.takes_room());
+    w.set_bool(BoolProp::RoomInfoBannerKnown, shown.is_known());
+    w.set_bool(BoolProp::RoomInfoBannerSet, shown.is_set());
+    w.set_bool(BoolProp::RoomInfoBannerBusy, busy);
     let next = SheetAvatar {
         room_id: room_id.map(ToString::to_string).unwrap_or_default(),
         path: shown

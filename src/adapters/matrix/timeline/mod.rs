@@ -375,7 +375,7 @@ async fn latest_encryption(room: &Room) -> Encryption {
     }
 }
 
-async fn upload_limit(client: &Client) -> Option<u64> {
+pub(super) async fn upload_limit(client: &Client) -> Option<u64> {
     let lookup = client.load_or_fetch_max_upload_size();
     match timeout(PRE_QUEUE_LOOKUP_WAIT, lookup).await {
         Ok(Ok(limit)) => Some(u64::from(limit)),

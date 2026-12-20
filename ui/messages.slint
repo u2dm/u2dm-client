@@ -215,6 +215,12 @@ export global UserMessages {
         if kind == UserMessageKind.notify-change-failed {
             return @tr("Could not change the notifications for {}", detail);
         }
+        if kind == UserMessageKind.banner-change-failed {
+            return @tr("Could not change the banner of {}", detail);
+        }
+        if kind == UserMessageKind.banner-remove-failed {
+            return @tr("Could not remove the banner of {}", detail);
+        }
         if kind == UserMessageKind.mark-read-failed {
             return @tr("Could not mark {} as read", detail);
         }

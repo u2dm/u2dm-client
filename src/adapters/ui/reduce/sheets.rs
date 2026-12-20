@@ -521,6 +521,7 @@ fn apply_room_card(w: &impl UiProps, card: Option<&RoomCard>, media: &dyn MediaC
     w.set_int(IntProp::RoomInfoMembers, saturating_i32(card.member_count));
     w.set_bool(BoolProp::RoomInfoIsDirect, card.is_direct);
     w.set_bool(BoolProp::RoomInfoMayInvite, card.may_invite);
+    w.set_bool(BoolProp::RoomInfoMayChangeBanner, card.may_change_banner);
     w.set_bool(BoolProp::RoomInfoReadableByAnyone, card.readable_by_anyone);
     w.set_text(
         StringProp::RoomInfoAlias,

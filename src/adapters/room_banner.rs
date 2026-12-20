@@ -7,6 +7,7 @@ pub const UNSTABLE_BANNER_TYPE: &str = "page.codeberg.everypizza.room.banner";
 pub const STABLE_BANNER_TYPE: &str = "m.room.banner";
 pub const BANNER_STATE_KEY: &str = "";
 pub const URL_FIELD: &str = "url";
+pub const INFO_FIELD: &str = "info";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BannerType {

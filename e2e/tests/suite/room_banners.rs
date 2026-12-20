@@ -1,8 +1,9 @@
 use u2dm_e2e::app::App;
-use u2dm_e2e::demo::{Demo, ROOM_BANNERS};
+use u2dm_e2e::demo::{ATTACHMENTS, Demo, ROOM_BANNERS};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{BOOK, MATRIX_HQ, RUST};
+use u2dm_e2e::fixture::{BOOK, MATRIX_HQ, RUST, SARAH_DM};
+use u2dm_e2e::key::{DOWN, ENTER, TAB};
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::rooms::sheets::RoomInfoDto;
 
@@ -18,6 +19,17 @@ const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
 const SHOW_THE_PANE: &str = "Show the room info panel";
 const SIXTEEN_BY_NINE: f64 = 16.0 / 9.0;
 const LEEWAY: f64 = 1.0;
+const ADD_A_BANNER: &str = "Add a banner...";
+const EDIT_BANNER: &str = "Edit banner";
+const CHOOSE_BANNER: &str = "Choose banner...";
+const REMOVE_BANNER: &str = "Remove banner";
+const BUTTON: &str = "Button";
+const FOCUS_RING: &str = "FocusRing";
+const PICK_A_BANNER: &str = "pick=assets/demo/banner-book-club.png";
+const FIRST_UPLOAD: &str = "mxc://demo.local/banner-upload-1";
+const CHANGED: &str = "demo: the room's banner is changed";
+const RUST_NAME: &str = "Rust Programming";
+const MATRIX_HQ_NAME: &str = "Matrix HQ";
 
 fn shows_banner(info: &RoomInfoDto, room_id: &str, state: &str) -> bool {
     info.open && info.room_id.as_deref() == Some(room_id) && info.banner.state == state
@@ -51,6 +63,42 @@ fn until_pictured(app: &App, type_name: &str) -> Result<Element, Failure> {
         }
         Ok(None)
     })
+}
+
+fn shown_buttons(app: &App, label: &str) -> Result<Vec<Element>, Failure> {
+    Ok(app
+        .labelled(label)?
+        .into_iter()
+        .filter(|element| element.shown() && element.role.as_deref() == Some(BUTTON))
+        .collect())
+}
+
+fn until_button(app: &App, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("the {label:?} button"), |app| {
+        Ok(shown_buttons(app, label)?.into_iter().next())
+    })
+}
+
+fn ringed(app: &App, element: &Element) -> Result<bool, Failure> {
+    Ok(app
+        .elements(FOCUS_RING)?
+        .iter()
+        .any(|ring| ring.shown() && ring.covers(element)))
+}
+
+fn until_ringed(app: &App, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("the focus ring on {label:?}"), |app| {
+        for button in shown_buttons(app, label)? {
+            if ringed(app, &button)? {
+                return Ok(Some(button));
+            }
+        }
+        Ok(None)
+    })
+}
+
+fn banner_known(info: &RoomInfoDto, room_id: &str) -> bool {
+    info.open && info.room_id.as_deref() == Some(room_id) && info.banner.state != "unknown"
 }
 
 fn open_sheet(app: &App, room_id: &str) -> Outcome {
@@ -181,5 +229,219 @@ fn a_banner_whose_picture_does_not_download_leaves_the_sheet_without_one() -> Ou
     assert_eq!(info.banner.mxc.as_deref(), Some(MATRIX_HQ_BANNER));
     until_pictured(&app, COVER)?;
     assert!(shown_bands(&app)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn add_a_banner_chooses_a_picture_that_tops_the_sheet_once_the_room_has_it() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_BANNERS, "slow")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    open_sheet(&app, RUST)?;
+    let info = app.until("Rust without a banner", |view| {
+        shows_banner(&view.room_info, RUST, "none").then(|| view.room_info.clone())
+    })?;
+    assert!(info.may_change_banner);
+    assert!(shown_buttons(&app, EDIT_BANNER)?.is_empty());
+    let add = until_button(&app, ADD_A_BANNER)?;
+    app.click_element(&add)?;
+    app.until("the change under way", |view| {
+        (shows_banner(&view.room_info, RUST, "none") && view.room_info.banner.busy).then_some(())
+    })?;
+    let chosen = app.until("the chosen banner shown", |view| {
+        (shows_banner(&view.room_info, RUST, "ready") && !view.room_info.banner.busy)
+            .then(|| view.room_info.clone())
+    })?;
+    assert_eq!(chosen.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
+    assert_eq!(chosen.error.kind, "none");
+    assert_eq!(app.logged_times(CHANGED), 1);
+    let band = until_pictured(&app, BAND)?;
+    until_pictured(&app, COVER)?;
+    assert_avatar_on_the_edge(&app, &band)?;
+    until_button(&app, EDIT_BANNER)?;
+    assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn edit_banner_removes_the_banner_by_keyboard_and_its_chip_keeps_the_focus() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    open_sheet(&app, MATRIX_HQ)?;
+    app.until("Matrix HQ's banner", |view| {
+        shows_banner(&view.room_info, MATRIX_HQ, "ready").then_some(())
+    })?;
+    until_pictured(&app, BAND)?;
+    until_button(&app, EDIT_BANNER)?;
+    app.key(TAB)?;
+    until_ringed(&app, EDIT_BANNER)?;
+
+    app.key(ENTER)?;
+    until_ringed(&app, CHOOSE_BANNER)?;
+    app.key(DOWN)?;
+    until_ringed(&app, REMOVE_BANNER)?;
+    app.key(ENTER)?;
+    let removed = app.until("the banner removed", |view| {
+        (shows_banner(&view.room_info, MATRIX_HQ, "none") && !view.room_info.banner.busy)
+            .then(|| view.room_info.clone())
+    })?;
+    assert!(removed.open);
+    assert_eq!(removed.error.kind, "none");
+    app.until_inspected("the band gone", |app| {
+        Ok(shown_bands(app)?.is_empty().then_some(()))
+    })?;
+    until_ringed(&app, ADD_A_BANNER)?;
+    assert!(shown_buttons(&app, REMOVE_BANNER)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_change_that_outlives_its_sheet_shows_at_once_when_the_sheet_opens_again() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_BANNERS, "slow")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    open_sheet(&app, RUST)?;
+    app.until("Rust without a banner", |view| {
+        shows_banner(&view.room_info, RUST, "none").then_some(())
+    })?;
+    app.op(Op::ChooseRoomBanner { room_id: None })?;
+    app.until("the change under way", |view| {
+        view.room_info.banner.busy.then_some(())
+    })?;
+    app.op(Op::CloseRoomInfo)?;
+    app.until("the sheet closed", |view| {
+        (!view.room_info.open).then_some(())
+    })?;
+    app.until_logged("the banner sent with the sheet closed", CHANGED)?;
+    app.op(Op::OpenRoomInfo { room_id: None })?;
+    let reopened = app.until("the sheet open again", |view| {
+        banner_known(&view.room_info, RUST).then(|| view.room_info.clone())
+    })?;
+    assert_eq!(reopened.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
+    assert!(!reopened.banner.busy);
+    app.until("its picture", |view| {
+        shows_banner(&view.room_info, RUST, "ready").then_some(())
+    })?;
+    until_pictured(&app, BAND)?;
+    Ok(())
+}
+
+#[test]
+fn a_change_or_removal_the_homeserver_refuses_says_so_in_the_sheet() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_BANNERS, "change-fails,remove-fails")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    open_sheet(&app, RUST)?;
+    app.until("Rust without a banner", |view| {
+        shows_banner(&view.room_info, RUST, "none").then_some(())
+    })?;
+    app.click_element(&until_button(&app, ADD_A_BANNER)?)?;
+    let refused = app.until("the change refused", |view| {
+        (view.room_info.error.kind == "banner-change-failed").then(|| view.room_info.clone())
+    })?;
+    assert_eq!(refused.error.detail, RUST_NAME);
+    assert_eq!(refused.banner.state, "none");
+    assert!(!refused.banner.busy);
+    app.until_labelled(&format!("Could not change the banner of {RUST_NAME}"))?;
+    until_button(&app, ADD_A_BANNER)?;
+
+    app.op(Op::CloseRoomInfo)?;
+    open_sheet(&app, MATRIX_HQ)?;
+    app.until("Matrix HQ's banner", |view| {
+        shows_banner(&view.room_info, MATRIX_HQ, "ready").then_some(())
+    })?;
+    app.click_element(&until_button(&app, EDIT_BANNER)?)?;
+    app.click_element(&until_button(&app, REMOVE_BANNER)?)?;
+    let kept = app.until("the removal refused", |view| {
+        (view.room_info.error.kind == "banner-remove-failed").then(|| view.room_info.clone())
+    })?;
+    assert_eq!(kept.error.detail, MATRIX_HQ_NAME);
+    assert_eq!(kept.banner.state, "ready");
+    assert!(!kept.banner.busy);
+    app.until_labelled(&format!("Could not remove the banner of {MATRIX_HQ_NAME}"))?;
+    until_pictured(&app, BAND)?;
+    Ok(())
+}
+
+#[test]
+fn a_picture_over_the_homeservers_upload_limit_is_refused_with_the_limit() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ATTACHMENTS, &format!("{PICK_A_BANNER},too-large"))
+            .window(width, height),
+    )?;
+    open_sheet(&app, RUST)?;
+    app.until("Rust without a banner", |view| {
+        shows_banner(&view.room_info, RUST, "none").then_some(())
+    })?;
+    app.op(Op::ChooseRoomBanner { room_id: None })?;
+    let refused = app.until("the picture refused", |view| {
+        (view.room_info.error.kind == "attachment-too-large").then(|| view.room_info.clone())
+    })?;
+    assert_eq!(refused.error.detail, "1.0 KB");
+    assert_eq!(refused.banner.state, "none");
+    assert!(!refused.banner.busy);
+    Ok(())
+}
+
+#[test]
+fn without_the_power_to_change_it_the_sheet_offers_no_banner_controls() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_BANNERS, "no-permission")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    open_sheet(&app, MATRIX_HQ)?;
+    let info = app.until("Matrix HQ's banner", |view| {
+        shows_banner(&view.room_info, MATRIX_HQ, "ready").then(|| view.room_info.clone())
+    })?;
+    assert!(!info.may_change_banner);
+    until_pictured(&app, BAND)?;
+    assert!(shown_buttons(&app, EDIT_BANNER)?.is_empty());
+
+    app.op(Op::ChooseRoomBanner { room_id: None })?;
+    app.until_logged(
+        "the change refused before any pick",
+        "the room is not listed or its banner is not yours to change",
+    )?;
+    assert!(!app.view()?.room_info.banner.busy);
+
+    app.op(Op::CloseRoomInfo)?;
+    open_sheet(&app, RUST)?;
+    app.until("Rust without a banner", |view| {
+        shows_banner(&view.room_info, RUST, "none").then_some(())
+    })?;
+    until_pictured(&app, COVER)?;
+    assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_direct_chat_without_a_banner_offers_none_to_add() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    open_sheet(&app, SARAH_DM)?;
+    let info = app.until("the chat without a banner", |view| {
+        shows_banner(&view.room_info, SARAH_DM, "none").then(|| view.room_info.clone())
+    })?;
+    assert!(info.is_direct);
+    assert!(info.may_change_banner);
+    until_pictured(&app, COVER)?;
+    assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
     Ok(())
 }

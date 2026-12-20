@@ -148,6 +148,7 @@ async fn build_room(room: &Room, settings: &NotificationSettings) -> DomainRoom 
         poll_permissions: permissions.polls,
         message_permissions: permissions.messages,
         may_invite: permissions.invite,
+        may_change_banner: permissions.banner,
         may_join_calls: permissions.calls,
         call: room_call(room, unix_now_ms()).await,
         member_count,

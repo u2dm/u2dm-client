@@ -3,6 +3,7 @@ use matrix_sdk::ruma::UserId;
 use matrix_sdk::ruma::events::room::power_levels::{RoomPowerLevels, UserPowerLevel};
 use matrix_sdk::ruma::events::{MessageLikeEventType, StateEventType};
 
+use crate::adapters::room_banner::UNSTABLE_BANNER_TYPE;
 use crate::domain::event_size::Encryption;
 use crate::domain::message::MessagePermissions;
 use crate::domain::poll::PollPermissions;
@@ -14,6 +15,7 @@ pub(super) struct RoomPermissions {
     pub(super) polls: PollPermissions,
     pub(super) messages: MessagePermissions,
     pub(super) invite: bool,
+    pub(super) banner: bool,
     pub(super) calls: bool,
 }
 
@@ -83,8 +85,17 @@ pub(super) async fn room_permissions(room: &Room) -> RoomPermissions {
         polls: sending.polls(),
         messages: sending.messages(),
         invite: levels.user_can_invite(own),
+        banner: may_send_banner(&levels, own),
         calls: levels.user_can_send_state(own, StateEventType::CallMember),
     }
+}
+
+fn may_send_banner(levels: &RoomPowerLevels, own: &UserId) -> bool {
+    levels.user_can_send_state(own, StateEventType::from(UNSTABLE_BANNER_TYPE))
+}
+
+pub(super) async fn may_change_banner(room: &Room) -> bool {
+    may_send_banner(&room.power_levels_or_default().await, room.own_user_id())
 }
 
 pub(super) async fn space_powers(space: &Room) -> SpacePowers {

@@ -249,6 +249,7 @@ pub struct SpaceIndexView {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct RoomCard {
     pub id: RoomId,
     pub name: String,
@@ -259,6 +260,7 @@ pub struct RoomCard {
     pub alias: Option<String>,
     pub notify: NotifyMode,
     pub may_invite: bool,
+    pub may_change_banner: bool,
     pub readable_by_anyone: bool,
 }
 
@@ -355,6 +357,7 @@ pub struct UserInfoView {
 pub enum BannerShown {
     #[default]
     None,
+    Unknown,
     Loading(RoomBanner),
     Ready(RoomBanner),
     Failed(RoomBanner),
@@ -364,12 +367,20 @@ impl BannerShown {
     pub const fn drawn(&self) -> Option<&RoomBanner> {
         match self {
             Self::Loading(banner) | Self::Ready(banner) => Some(banner),
-            Self::None | Self::Failed(_) => None,
+            Self::None | Self::Unknown | Self::Failed(_) => None,
         }
     }
 
     pub const fn takes_room(&self) -> bool {
         self.drawn().is_some()
+    }
+
+    pub const fn is_known(&self) -> bool {
+        !matches!(self, Self::Unknown)
+    }
+
+    pub const fn is_set(&self) -> bool {
+        matches!(self, Self::Loading(_) | Self::Ready(_) | Self::Failed(_))
     }
 }
 
@@ -377,16 +388,25 @@ impl BannerShown {
 pub struct BannerView {
     pub room_id: Option<RoomId>,
     pub shown: BannerShown,
+    pub busy: bool,
 }
 
 impl BannerView {
+    fn is_of(&self, room_id: Option<&RoomId>) -> bool {
+        room_id.is_some() && self.room_id.as_ref() == room_id
+    }
+
     pub fn of(&self, room_id: Option<&RoomId>) -> &BannerShown {
-        const NONE: &BannerShown = &BannerShown::None;
-        if room_id.is_some() && self.room_id.as_ref() == room_id {
+        const UNKNOWN: &BannerShown = &BannerShown::Unknown;
+        if self.is_of(room_id) {
             &self.shown
         } else {
-            NONE
+            UNKNOWN
         }
+    }
+
+    pub fn busy_in(&self, room_id: Option<&RoomId>) -> bool {
+        self.busy && self.is_of(room_id)
     }
 }
 

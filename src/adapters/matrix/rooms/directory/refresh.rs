@@ -77,6 +77,7 @@ pub(super) fn changed_facets(before: &DomainRoom, after: &DomainRoom) -> Vec<&'s
         poll_permissions,
         message_permissions,
         may_invite,
+        may_change_banner,
         may_join_calls,
         call,
         member_count,
@@ -124,6 +125,10 @@ pub(super) fn changed_facets(before: &DomainRoom, after: &DomainRoom) -> Vec<&'s
             before.message_permissions != *message_permissions,
         ),
         ("invite permission", before.may_invite != *may_invite),
+        (
+            "banner permission",
+            before.may_change_banner != *may_change_banner,
+        ),
         ("call permission", before.may_join_calls != *may_join_calls),
         ("call", before.call != *call),
         ("members", before.member_count != *member_count),

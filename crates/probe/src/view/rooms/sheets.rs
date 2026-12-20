@@ -151,6 +151,7 @@ pub struct SpaceChildDto {
 pub struct BannerDto {
     pub state: String,
     pub mxc: Option<String>,
+    pub busy: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -171,6 +172,7 @@ pub struct RoomInfoDto {
     pub notify_busy: bool,
     pub leaving: bool,
     pub may_invite: bool,
+    pub may_change_banner: bool,
     pub readable_by_anyone: bool,
     pub banner: BannerDto,
     pub roster: String,

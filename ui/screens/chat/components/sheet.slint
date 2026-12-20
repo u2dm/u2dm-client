@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { IconSet } from "@lucide";
+import { Icon, IconSet } from "@lucide";
 
 import { FocusReveal } from "../../../components/a11y.slint";
 import { Avatar } from "../../../components/avatar.slint";
@@ -73,10 +73,17 @@ export global ChipClearance {
     }
 }
 
-export component SheetCloseChip inherits Rectangle {
+export component SheetChip inherits Rectangle {
+    in property <Icon> icon;
     in property <brush> surface;
     in property <string> label;
+    in property <string> tip;
+    in property <bool> tip-below;
     in property <bool> above-modal;
+    in property <bool> enabled: true;
+    in property <bool> busy;
+    in property <bool> expandable;
+    in property <bool> expanded;
     out property <length> reserve: root.width + Space.lg;
     out property <length> clear-below: root.y + root.height + Space.md;
     out property <bool> has-focus: button.has-focus;
@@ -94,13 +101,23 @@ export component SheetCloseChip inherits Rectangle {
 
     button := IconButton {
         size: Size.md;
-        icon: IconSet.X;
+        icon: root.icon;
+        enabled: root.enabled;
+        busy: root.busy;
         above-modal: root.above-modal;
         label: root.label;
+        tip: root.tip;
+        tip-below: root.tip-below;
+        expandable: root.expandable;
+        expanded: root.expanded;
         clicked => {
             root.clicked();
         }
     }
+}
+
+export component SheetCloseChip inherits SheetChip {
+    icon: IconSet.X;
 }
 
 export component SheetCard inherits Rectangle {

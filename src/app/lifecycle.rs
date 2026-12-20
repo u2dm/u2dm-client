@@ -281,6 +281,8 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::FilterRoomMembers(_)
         | UiCommand::SetRoomNotify { .. }
         | UiCommand::LeaveRoom(_)
+        | UiCommand::ChooseRoomBanner(_)
+        | UiCommand::RemoveRoomBanner(_)
         | UiCommand::OpenRoomMenu(_)
         | UiCommand::CloseRoomMenu
         | UiCommand::MarkRoomRead(_)

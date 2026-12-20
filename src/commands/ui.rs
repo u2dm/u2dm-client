@@ -125,6 +125,10 @@ pub enum UiCommand {
     },
     #[strum(to_string = "LeaveRoom({0})")]
     LeaveRoom(RoomId),
+    #[strum(to_string = "ChooseRoomBanner({0})")]
+    ChooseRoomBanner(RoomId),
+    #[strum(to_string = "RemoveRoomBanner({0})")]
+    RemoveRoomBanner(RoomId),
     #[strum(to_string = "OpenRoomMenu({0})")]
     OpenRoomMenu(RoomId),
     CloseRoomMenu,
@@ -413,6 +417,8 @@ impl UiCommand {
             | Self::OpenRoomInfo(room_id)
             | Self::OpenInvitePeople(room_id)
             | Self::LeaveRoom(room_id)
+            | Self::ChooseRoomBanner(room_id)
+            | Self::RemoveRoomBanner(room_id)
             | Self::OpenRoomMenu(room_id)
             | Self::MarkRoomRead(room_id)
             | Self::CopyRoomLink(room_id)

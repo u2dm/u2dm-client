@@ -388,6 +388,8 @@ pub trait RoomBannerPort: Send + Sync {
         banner_tx: mpsc::Sender<Option<RoomBanner>>,
     ) -> Result<()>;
     async fn fetch_banner(&self, banner: &RoomBanner) -> bool;
+    async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<RoomBanner>;
+    async fn remove_banner(&self, room_id: &RoomId) -> Result<()>;
 }
 
 #[async_trait]

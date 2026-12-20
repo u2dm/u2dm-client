@@ -423,6 +423,8 @@ macro_rules! simple_callbacks {
         on_retry_room_members "retry-room-members" retry_room_members plain RetryRoomMembers;
         on_filter_room_members "filter-room-members" filter_room_members pass FilterRoomMembers;
         on_leave_room "leave-room" leave_room room LeaveRoom;
+        on_choose_room_banner "choose-room-banner" choose_room_banner room ChooseRoomBanner;
+        on_remove_room_banner "remove-room-banner" remove_room_banner room RemoveRoomBanner;
         on_open_leave_space "open-leave-space" open_leave_space room
             DepartureCommand::OpenLeaveSpace;
         on_close_leave_space "close-leave-space" close_leave_space plain
@@ -660,6 +662,10 @@ macro_rules! bool_props {
         RoomInfoMayInvite RoomInfoView "RoomInfoView" "may-invite" set_may_invite get_may_invite;
         RoomInfoReadableByAnyone RoomInfoView "RoomInfoView" "readable-by-anyone" set_readable_by_anyone get_readable_by_anyone;
         RoomInfoHasBanner RoomInfoView "RoomInfoView" "has-banner" set_has_banner get_has_banner;
+        RoomInfoBannerKnown RoomInfoView "RoomInfoView" "banner-known" set_banner_known get_banner_known;
+        RoomInfoBannerSet RoomInfoView "RoomInfoView" "banner-set" set_banner_set get_banner_set;
+        RoomInfoBannerBusy RoomInfoView "RoomInfoView" "banner-busy" set_banner_busy get_banner_busy;
+        RoomInfoMayChangeBanner RoomInfoView "RoomInfoView" "may-change-banner" set_may_change_banner get_may_change_banner;
         RoomMenuUnread RoomMenuView "RoomMenuView" "unread" set_unread get_unread;
         RoomMenuNotifyBusy RoomMenuView "RoomMenuView" "notify-busy" set_notify_busy get_notify_busy;
         RoomMenuLeaving RoomMenuView "RoomMenuView" "leaving" set_leaving get_leaving;
@@ -1417,6 +1423,8 @@ macro_rules! user_message_kinds {
         InviteRefused             InviteRefused           "invite-refused";
         InviteFailed              InviteFailed            "invite-failed";
         NotifyChangeFailed        NotifyChangeFailed      "notify-change-failed";
+        BannerChangeFailed        BannerChangeFailed      "banner-change-failed";
+        BannerRemoveFailed        BannerRemoveFailed      "banner-remove-failed";
         MarkReadFailed            MarkReadFailed          "mark-read-failed";
         RoomLinkFailed            RoomLinkFailed          "room-link-failed";
         UserInfoFailed            UserInfoFailed          "user-info-failed";

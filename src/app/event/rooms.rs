@@ -3,9 +3,11 @@ use crate::app::room_info::RosterOutcome;
 use crate::app::room_preview::JoinedRoom;
 use crate::app::space_index::{JoinOutcome, PageOutcome};
 use crate::app::space_leave::SpaceLeaveOutcome;
+use crate::commands::messages::UserMessage;
 use crate::domain::departure::AdminStanding;
 use crate::domain::image_pack::PackId;
 use crate::domain::matrix_link::RoomAddress;
+use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
 use crate::domain::room_banner::RoomBanner;
 use crate::domain::room_creation::CreateResult;
@@ -157,6 +159,16 @@ pub(in crate::app) enum RoomBannerEvent {
         banner: RoomBanner,
         landed: bool,
     },
+    Picked {
+        request: u64,
+        room_id: RoomId,
+        picked: Option<Box<PickedAttachment>>,
+    },
+    Written {
+        request: u64,
+        room_id: RoomId,
+        written: Result<Option<RoomBanner>, UserMessage>,
+    },
 }
 
 impl RoomBannerEvent {
@@ -164,6 +176,8 @@ impl RoomBannerEvent {
         match self {
             Self::Followed { .. } => "RoomBannerFollowed",
             Self::Fetched { .. } => "RoomBannerFetched",
+            Self::Picked { .. } => "RoomBannerPicked",
+            Self::Written { .. } => "RoomBannerWritten",
         }
     }
 }

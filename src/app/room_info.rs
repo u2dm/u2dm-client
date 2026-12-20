@@ -358,9 +358,22 @@ impl RoomInfo {
         );
     }
 
+    pub(super) fn report_failure(&mut self, room_id: &RoomId, message: UserMessage) {
+        self.report(room_id, message);
+        self.publish();
+    }
+
     fn clear_error(&mut self, room_id: &RoomId) {
         if let Some(open) = self.open.as_mut().filter(|open| open.card.id == *room_id) {
             open.error = UserMessage::default();
+        }
+    }
+
+    pub(super) fn forget_error(&mut self, room_id: &RoomId) {
+        let shown = self.open.as_ref().filter(|open| open.card.id == *room_id);
+        if shown.is_some_and(|open| open.error != UserMessage::default()) {
+            self.clear_error(room_id);
+            self.publish();
         }
     }
 
@@ -474,6 +487,7 @@ fn card_of(room: &Room) -> RoomCard {
         alias: room.canonical_alias.clone(),
         notify: room.notify,
         may_invite: room.may_invite,
+        may_change_banner: room.may_change_banner,
         readable_by_anyone: room.readable_by_anyone(),
     }
 }

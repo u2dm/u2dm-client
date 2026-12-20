@@ -214,6 +214,7 @@ pub(in crate::adapters::demo::probe::dto) fn banner(
 ) -> BannerDto {
     let (state, banner) = match source.of(room_id) {
         BannerShown::None => ("none", None),
+        BannerShown::Unknown => ("unknown", None),
         BannerShown::Loading(banner) => ("loading", Some(banner)),
         BannerShown::Ready(banner) => ("ready", Some(banner)),
         BannerShown::Failed(banner) => ("failed", Some(banner)),
@@ -221,6 +222,7 @@ pub(in crate::adapters::demo::probe::dto) fn banner(
     BannerDto {
         state: state.to_owned(),
         mxc: banner.map(|banner| banner.mxc.clone()),
+        busy: source.busy_in(room_id),
     }
 }
 
@@ -248,6 +250,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(
         notify_busy: source.notify_busy,
         leaving: source.leaving,
         may_invite: card.is_some_and(|card| card.may_invite),
+        may_change_banner: card.is_some_and(|card| card.may_change_banner),
         readable_by_anyone: card.is_some_and(|card| card.readable_by_anyone),
         banner: banner(&banners.sheet, card.map(|card| &card.id)),
         roster: names::roster_status(source.roster).to_owned(),

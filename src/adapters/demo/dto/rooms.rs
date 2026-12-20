@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use super::messages::{HistoryDto, ServiceDto};
 use super::{ago_ms, rich_text};
-use crate::adapters::demo::{create_room, data, invite_people, powers};
+use crate::adapters::demo::{create_room, data, invite_people, powers, room_banners};
 use crate::domain::event_size::EventIds;
 use crate::domain::invite::{Invite, InviteKind};
 use crate::domain::member_name::NamedUser;
@@ -526,6 +526,7 @@ pub fn quiet_room(id: RoomId, display_name: String, last_activity_ts: u64) -> Ro
         poll_permissions: powers::polls(),
         message_permissions: powers::messages(),
         may_invite: invite_people::may_invite(),
+        may_change_banner: room_banners::may_change_banner(),
         may_join_calls: true,
         call: None,
         member_count: 1,

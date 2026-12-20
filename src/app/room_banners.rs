@@ -4,11 +4,16 @@ use std::sync::Arc;
 use super::event::{AppEvent, RoomBannerEvent};
 use super::input::EventSender;
 use super::task_group::TaskGroup;
+use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{BannerShown, BannerView, RoomBannersView};
+use crate::domain::media::{AttachmentPick, PickedAttachment};
 use crate::domain::room::RoomId;
 use crate::domain::room_banner::RoomBanner;
+use crate::error::AppError;
 use crate::ports::matrix::RoomBannerPort;
+use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
+use crate::util::format_bytes;
 
 const BANNER_CHANNEL_CAP: usize = 4;
 
@@ -22,12 +27,16 @@ enum BannerFile {
 struct Watched {
     room_id: RoomId,
     watch: u64,
+    known: bool,
     banner: Option<RoomBanner>,
     file: BannerFile,
 }
 
 impl Watched {
     fn shown(&self) -> BannerShown {
+        if !self.known {
+            return BannerShown::Unknown;
+        }
         let Some(banner) = self.banner.clone() else {
             return BannerShown::None;
         };
@@ -36,6 +45,12 @@ impl Watched {
             BannerFile::Landed => BannerShown::Ready(banner),
             BannerFile::Failed => BannerShown::Failed(banner),
         }
+    }
+
+    fn shows(&self, target: Option<&RoomBanner>) -> bool {
+        self.known
+            && self.banner.as_ref() == target
+            && (target.is_none() || self.file != BannerFile::Fetching)
     }
 }
 
@@ -56,12 +71,13 @@ impl Track {
         self.watched.as_ref().map(|watched| &watched.room_id)
     }
 
-    fn view(&self) -> BannerView {
+    fn view(&self, writes: &HashMap<RoomId, BannerWrite>) -> BannerView {
         self.watched
             .as_ref()
             .map_or_else(BannerView::default, |watched| BannerView {
                 room_id: Some(watched.room_id.clone()),
                 shown: watched.shown(),
+                busy: writes.contains_key(&watched.room_id),
             })
     }
 
@@ -72,22 +88,56 @@ impl Track {
     }
 }
 
+enum BannerChange {
+    Picking,
+    Sending,
+    AwaitingEcho(Option<RoomBanner>),
+}
+
+struct BannerWrite {
+    request: u64,
+    name: String,
+    change: BannerChange,
+}
+
+fn change_failure(error: &AppError, name: &str) -> UserMessage {
+    match error {
+        AppError::AttachmentTooLarge { limit } => {
+            UserMessage::about(UserMessageKind::AttachmentTooLarge, &format_bytes(*limit))
+        }
+        AppError::Io(_) => UserMessage::new(UserMessageKind::AttachmentUnreadable),
+        _ => UserMessage::about(UserMessageKind::BannerChangeFailed, &name),
+    }
+}
+
 pub(super) struct RoomBanners {
     output: Arc<dyn AppOutputPort>,
     events: EventSender,
+    files: Arc<dyn MediaFilePort>,
     sheet: Track,
     watches: u64,
     known: HashMap<RoomId, Option<RoomBanner>>,
+    writes: HashMap<RoomId, BannerWrite>,
+    writing: TaskGroup,
+    requests: u64,
 }
 
 impl RoomBanners {
-    pub(super) fn new(output: Arc<dyn AppOutputPort>, events: EventSender) -> Self {
+    pub(super) fn new(
+        output: Arc<dyn AppOutputPort>,
+        events: EventSender,
+        files: Arc<dyn MediaFilePort>,
+    ) -> Self {
         Self {
             output,
             events,
+            files,
             sheet: Track::new("room-banner"),
             watches: 0,
             known: HashMap::new(),
+            writes: HashMap::new(),
+            writing: TaskGroup::new("room-banner-writes"),
+            requests: 0,
         }
     }
 
@@ -101,6 +151,7 @@ impl RoomBanners {
         if let (Some(port), Some(room_id)) = (port, wanted) {
             self.watch(port, room_id.clone());
         }
+        self.settle_unwatched();
         self.publish();
     }
 
@@ -114,15 +165,21 @@ impl RoomBanners {
             return;
         };
         self.known.insert(watched.room_id.clone(), banner.clone());
-        if watched.banner == banner {
+        let newly_known = !watched.known;
+        watched.known = true;
+        if watched.banner == banner && !newly_known {
             return;
         }
-        tracing::debug!(room = %watched.room_id, banner = ?banner, "showing the room's banner");
-        watched.banner = banner;
-        watched.file = BannerFile::Fetching;
-        if let (Some(port), Some(banner)) = (port, watched.banner.clone()) {
-            self.fetch(port, watch, banner);
+        let room_id = watched.room_id.clone();
+        if watched.banner != banner {
+            tracing::debug!(room = %room_id, banner = ?banner, "showing the room's banner");
+            watched.banner = banner;
+            watched.file = BannerFile::Fetching;
+            if let (Some(port), Some(banner)) = (port, watched.banner.clone()) {
+                self.fetch(port, watch, banner);
+            }
         }
+        self.settle(&room_id);
         self.publish();
     }
 
@@ -139,27 +196,180 @@ impl RoomBanners {
             tracing::debug!(room = %watched.room_id, mxc = banner.mxc, "the room's banner did not download");
             BannerFile::Failed
         };
+        let room_id = watched.room_id.clone();
+        self.settle(&room_id);
         self.publish();
     }
 
+    pub(super) fn choose(&mut self, room_id: RoomId, name: String) {
+        if !self.begin_write(&room_id, name, BannerChange::Picking) {
+            return;
+        }
+        let request = self.requests;
+        let files = Arc::clone(&self.files);
+        self.writing.spawn_reporting(&self.events, async move {
+            let picked = match files.pick_attachment(AttachmentPick::Image).await {
+                Ok(picked) => picked.filter(PickedAttachment::is_image),
+                Err(e) => {
+                    tracing::warn!("no image was picked for the room's banner: {e}");
+                    None
+                }
+            };
+            AppEvent::RoomBanner(RoomBannerEvent::Picked {
+                request,
+                room_id,
+                picked: picked.map(Box::new),
+            })
+        });
+    }
+
+    pub(super) fn picked(
+        &mut self,
+        port: Option<Arc<dyn RoomBannerPort>>,
+        request: u64,
+        room_id: RoomId,
+        picked: Option<Box<PickedAttachment>>,
+    ) {
+        let Some(write) = self
+            .writes
+            .get_mut(&room_id)
+            .filter(|write| write.request == request)
+        else {
+            return;
+        };
+        let (Some(port), Some(picked)) = (port, picked) else {
+            tracing::debug!(room = %room_id, "no banner was chosen");
+            self.writes.remove(&room_id);
+            self.publish();
+            return;
+        };
+        write.change = BannerChange::Sending;
+        let name = write.name.clone();
+        self.writing.spawn_reporting(&self.events, async move {
+            let written = port.set_banner(&room_id, &picked).await.map_err(|e| {
+                tracing::warn!(%room_id, "failed to change the room's banner: {e}");
+                change_failure(&e, &name)
+            });
+            AppEvent::RoomBanner(RoomBannerEvent::Written {
+                request,
+                room_id,
+                written: written.map(Some),
+            })
+        });
+    }
+
+    pub(super) fn remove(&mut self, port: Arc<dyn RoomBannerPort>, room_id: RoomId, name: String) {
+        if !self.begin_write(&room_id, name.clone(), BannerChange::Sending) {
+            return;
+        }
+        let request = self.requests;
+        self.writing.spawn_reporting(&self.events, async move {
+            let written = port.remove_banner(&room_id).await.map_err(|e| {
+                tracing::warn!(%room_id, "failed to remove the room's banner: {e}");
+                UserMessage::about(UserMessageKind::BannerRemoveFailed, &name)
+            });
+            AppEvent::RoomBanner(RoomBannerEvent::Written {
+                request,
+                room_id,
+                written: written.map(|()| None),
+            })
+        });
+    }
+
+    pub(super) fn written(
+        &mut self,
+        request: u64,
+        room_id: &RoomId,
+        written: Result<Option<RoomBanner>, UserMessage>,
+    ) -> Option<UserMessage> {
+        let write = self
+            .writes
+            .get_mut(room_id)
+            .filter(|write| write.request == request)?;
+        let failure = match written {
+            Ok(target) => {
+                tracing::debug!(room = %room_id, banner = ?target, "the room's banner was written");
+                self.known.insert(room_id.clone(), target.clone());
+                write.change = BannerChange::AwaitingEcho(target);
+                self.settle(room_id);
+                None
+            }
+            Err(message) => {
+                self.writes.remove(room_id);
+                Some(message)
+            }
+        };
+        self.publish();
+        failure
+    }
+
     pub(super) async fn restart(&mut self) {
-        self.sheet.tasks.restart().await;
+        tokio::join!(self.sheet.tasks.restart(), self.writing.restart());
         self.sheet.watched = None;
         self.known.clear();
+        self.writes.clear();
     }
 
     pub(super) async fn shutdown(&mut self) {
-        self.sheet.tasks.shutdown().await;
+        tokio::join!(self.sheet.tasks.shutdown(), self.writing.shutdown());
+    }
+
+    fn begin_write(&mut self, room_id: &RoomId, name: String, change: BannerChange) -> bool {
+        if self.writes.contains_key(room_id) {
+            tracing::debug!(room = %room_id, "a change of the room's banner is already under way");
+            return false;
+        }
+        self.requests = self.requests.wrapping_add(1);
+        self.writes.insert(
+            room_id.clone(),
+            BannerWrite {
+                request: self.requests,
+                name,
+                change,
+            },
+        );
+        self.publish();
+        true
+    }
+
+    fn settle(&mut self, room_id: &RoomId) {
+        let Some(BannerWrite {
+            change: BannerChange::AwaitingEcho(target),
+            ..
+        }) = self.writes.get(room_id)
+        else {
+            return;
+        };
+        let watched = self
+            .sheet
+            .watched
+            .as_ref()
+            .filter(|watched| watched.room_id == *room_id);
+        if watched.is_none_or(|watched| watched.shows(target.as_ref())) {
+            tracing::debug!(room = %room_id, "the room shows its new banner");
+            self.writes.remove(room_id);
+        }
+    }
+
+    fn settle_unwatched(&mut self) {
+        let watched = self.sheet.room_id().cloned();
+        self.writes.retain(|room_id, write| {
+            !matches!(write.change, BannerChange::AwaitingEcho(_))
+                || watched.as_ref() == Some(room_id)
+        });
     }
 
     fn watch(&mut self, port: Arc<dyn RoomBannerPort>, room_id: RoomId) {
         self.watches = self.watches.wrapping_add(1);
         let watch = self.watches;
-        let banner = self.known.get(&room_id).cloned().flatten();
+        let remembered = self.known.get(&room_id).cloned();
         tracing::debug!(room = %room_id, watch, "following the room's banner");
+        let known = remembered.is_some();
+        let banner = remembered.flatten();
         self.sheet.watched = Some(Watched {
             room_id: room_id.clone(),
             watch,
+            known,
             banner: banner.clone(),
             file: BannerFile::Fetching,
         });
@@ -191,7 +401,7 @@ impl RoomBanners {
 
     fn publish(&self) {
         let view = RoomBannersView {
-            sheet: self.sheet.view(),
+            sheet: self.sheet.view(&self.writes),
         };
         self.output
             .publish(Box::new(move |state| state.room_banners = view));

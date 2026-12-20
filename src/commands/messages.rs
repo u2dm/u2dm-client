@@ -95,6 +95,8 @@ pub enum UserMessageKind {
     InviteRefused,
     InviteFailed,
     NotifyChangeFailed,
+    BannerChangeFailed,
+    BannerRemoveFailed,
     MarkReadFailed,
     RoomLinkFailed,
     UserInfoFailed,

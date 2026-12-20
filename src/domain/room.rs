@@ -40,6 +40,7 @@ pub struct Room {
     pub poll_permissions: PollPermissions,
     pub message_permissions: MessagePermissions,
     pub may_invite: bool,
+    pub may_change_banner: bool,
     pub may_join_calls: bool,
     pub call: Option<Arc<RoomCall>>,
     pub member_count: u64,

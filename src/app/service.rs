@@ -278,7 +278,11 @@ impl AppService {
             ),
             notifications: DesktopNotifications::new(Arc::clone(&output), events.clone()),
             room_info: RoomInfo::new(Arc::clone(&output), events.clone()),
-            room_banners: RoomBanners::new(Arc::clone(&output), events.clone()),
+            room_banners: RoomBanners::new(
+                Arc::clone(&output),
+                events.clone(),
+                Arc::clone(&media_files),
+            ),
             user_info: UserInfo::new(Arc::clone(&output), events.clone()),
             message_actions: MessageActions::new(Arc::clone(&output), events.clone()),
             event_source: EventSourceViewer::new(Arc::clone(&output)),
@@ -557,6 +561,8 @@ impl AppService {
                 self.calls.left_room(&room_id, &self.room_directory);
                 self.leave_room(&room_id);
             }
+            UiCommand::ChooseRoomBanner(room_id) => self.choose_room_banner(&room_id),
+            UiCommand::RemoveRoomBanner(room_id) => self.remove_room_banner(&room_id),
             UiCommand::OpenRoomMenu(room_id) => {
                 self.room_info.open_menu(
                     self.room_directory.room(&room_id),

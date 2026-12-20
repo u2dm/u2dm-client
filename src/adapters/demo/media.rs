@@ -358,7 +358,7 @@ fn sticker_asset_path(asset: &str) -> Option<PathBuf> {
 }
 
 pub(super) fn banner_asset(mxc: &str) -> Option<PathBuf> {
-    asset(&format!("banner-{mxc}.png"))
+    room_banners::uploaded_banner(mxc).or_else(|| asset(&format!("banner-{mxc}.png")))
 }
 
 fn asset(name: &str) -> Option<PathBuf> {
