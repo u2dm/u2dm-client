@@ -347,7 +347,7 @@ fn apply_snapshot<B: UiBackend>(
     apply_create_room(w, last.map(|l| &l.create_room), create_room);
     apply_invite_people::<B>(w, last.map(|l| &l.invite_people), invite_people, ctx);
     apply_room_info::<B>(w, last.map(|l| &l.room_info), room_info, ctx);
-    apply_room_banners(w, last, room_banners, room_info, ctx.media);
+    apply_room_banners(w, last, room_banners, room_info, directory, ctx.media);
     if last.is_none_or(|l| l.room_menu != *room_menu) {
         apply_room_menu(w, room_menu.as_ref());
     }

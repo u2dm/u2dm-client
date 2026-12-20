@@ -11,6 +11,7 @@ import { AuthorWords, CallWords, MessagePreview, ServiceLabel } from "../../../m
 import { HeaderTitle } from "./header-title.slint";
 import { RowTitle } from "./row-title.slint";
 import { Avatar } from "../../../components/avatar.slint";
+import { RoomBannerImage } from "../../../components/room-banner.slint";
 import { ClickArea, Interaction, ListItemArea, RegionScope, RovingList } from "../../../components/a11y.slint";
 import { UnreadDot } from "./unread-dot.slint";
 import { SpaceBadge } from "./space-badge.slint";
@@ -422,6 +423,12 @@ component SpaceSummary inherits VerticalLayout {
             mention: root.entry.mention;
         }
     }
+}
+
+component SpaceBand inherits RoomBannerImage {
+    image: DirectoryView.listed-space-banner;
+    ready: DirectoryView.listed-space-banner-ready;
+    color-index: DirectoryView.listed-space-color-index;
 }
 
 component SelectionCorner inherits Path {
@@ -920,6 +927,12 @@ export component Sidebar inherits Rectangle {
     property <string> selected-room: DirectoryView.selected-room-id;
     property <int> focus-asks: FocusHome.asks;
     property <string> typed;
+    property <bool> shows-space-band: !root.collapsed
+        && DirectoryView.room-scope == RoomScope.space
+        && DirectoryView.listed-space-has-banner;
+    property <length> band-inset: root.shows-space-band && DirectoryView.rooms.length > 0
+        ? room-column.width * Metrics.banner-ratio-height / Metrics.banner-ratio-width
+        : 0px;
 
     background: AppStyle.nav;
     accessible-role: navigation;
@@ -1073,14 +1086,14 @@ export component Sidebar inherits Rectangle {
                 }
             }
 
-            if room-column.shows-junction
+            if room-column.shows-junction && root.band-inset == 0
                 && room-column.selected-top >= list-area.y
                 && room-column.selected-top < room-column.list-bottom: SelectionCorner {
                 x: room-column.width - Metrics.sidebar-tab-radius;
                 y: room-column.selected-top - Metrics.sidebar-tab-radius;
             }
 
-            if room-column.shows-junction
+            if room-column.shows-junction && root.band-inset == 0
                 && room-column.selected-bottom > list-area.y
                 && room-column.selected-bottom <= room-column.list-bottom: SelectionCorner {
                 x: room-column.width - Metrics.sidebar-tab-radius;
@@ -1146,15 +1159,40 @@ export component Sidebar inherits Rectangle {
                                 scrollbar-linger.restart();
                             }
 
-                            for room[idx] in DirectoryView.rooms: Rectangle {
-                                height: RowHeadings.is-short(room.kind) ? root.heading-height : root.row-height;
+                            for room[idx] in DirectoryView.rooms: row := Rectangle {
+                                property <length> inset: idx == 0 ? root.band-inset : 0px;
+                                property <bool> joined: room-column.shows-junction && root.band-inset > 0
+                                    && room.kind == RoomRowKind.room && room.id == DirectoryView.selected-room-id;
+
+                                height: self.inset + (RowHeadings.is-short(room.kind) ? root.heading-height : root.row-height);
+
+                                if row.inset > 0: SpaceBand {
+                                    y: 0;
+                                    width: row.width;
+                                    height: row.inset;
+                                }
+
+                                if row.joined: SelectionCorner {
+                                    x: row.width - Metrics.sidebar-tab-radius;
+                                    y: row.inset - Metrics.sidebar-tab-radius;
+                                }
+
+                                if row.joined: SelectionCorner {
+                                    x: row.width - Metrics.sidebar-tab-radius;
+                                    y: row.height - Stroke.hairline;
+                                    below: true;
+                                }
 
                                 if RowHeadings.is-heading(room.kind): RowHeading {
+                                    y: row.inset;
+                                    height: row.height - row.inset;
                                     kind: room.kind;
                                     collapsed: root.collapsed;
                                 }
 
                                 if !RowHeadings.is-heading(room.kind): RoomRow {
+                                    y: row.inset;
+                                    height: row.height - row.inset;
                                     index: root.position(idx);
                                     above-modal: root.above-modal;
                                     collapsed: root.collapsed;
@@ -1179,6 +1217,11 @@ export component Sidebar inherits Rectangle {
                                 }
                             }
                         }
+                    }
+
+                    if root.shows-space-band && DirectoryView.rooms.length == 0: SpaceBand {
+                        y: 0;
+                        width: parent.width;
                     }
                 }
             }

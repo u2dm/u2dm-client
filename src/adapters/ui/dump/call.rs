@@ -122,7 +122,8 @@ fn room_news(window: &impl UiProps) -> Vec<String> {
         (BoolProp::ActiveRoomHint, "hint"),
     ]
     .into_iter()
-    .filter_map(|(prop, news)| window.get_bool(prop).then(|| news.to_owned()))
+    .filter(|&(prop, _)| window.get_bool(prop))
+    .map(|(_, news)| news.to_owned())
     .collect()
 }
 

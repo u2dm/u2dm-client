@@ -14,7 +14,6 @@ use crate::commands::view::{
     RoomPreviewSheet, RoomPreviewView, RosterRow, SpaceIndexRow, SpaceIndexView, UpgradeView,
 };
 use crate::domain::departure::AdminStanding;
-use crate::domain::room::RoomId;
 use crate::domain::room_info::RosterSection;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_state::HistoryVisibility;
@@ -210,7 +209,7 @@ pub(in crate::adapters::demo::probe::dto) fn space_index(source: &SpaceIndexView
 
 pub(in crate::adapters::demo::probe::dto) fn banner(
     source: &BannerView,
-    room_id: Option<&RoomId>,
+    room_id: Option<&str>,
 ) -> BannerDto {
     let (state, banner) = match source.of(room_id) {
         BannerShown::None => ("none", None),
@@ -252,7 +251,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(
         may_invite: card.is_some_and(|card| card.may_invite),
         may_change_banner: card.is_some_and(|card| card.may_change_banner),
         readable_by_anyone: card.is_some_and(|card| card.readable_by_anyone),
-        banner: banner(&banners.sheet, card.map(|card| &card.id)),
+        banner: banner(&banners.sheet, card.map(|card| card.id.as_ref())),
         roster: names::roster_status(source.roster).to_owned(),
         has_more: source.has_more,
         pages_landed: source.pages_landed,

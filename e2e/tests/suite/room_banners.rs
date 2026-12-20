@@ -2,9 +2,12 @@ use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{ATTACHMENTS, Demo, ROOM_BANNERS};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{BOOK, MATRIX_HQ, RUST, SARAH_DM};
-use u2dm_e2e::key::{DOWN, ENTER, TAB};
-use u2dm_probe::command::ProbeCommand as Op;
+use u2dm_e2e::fixture::{
+    BOOK, MATRIX_HQ, RUST, SARAH_DM, SPACE_RUST, SPACE_RUST_INFRA, SPACE_RUST_WEB, SPACE_SOCIAL,
+};
+use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, TAB};
+use u2dm_probe::command::{CreateRoom, ProbeCommand as Op};
+use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::rooms::sheets::RoomInfoDto;
 
 const BAND: &str = "RoomBannerImage";
@@ -30,6 +33,22 @@ const FIRST_UPLOAD: &str = "mxc://demo.local/banner-upload-1";
 const CHANGED: &str = "demo: the room's banner is changed";
 const RUST_NAME: &str = "Rust Programming";
 const MATRIX_HQ_NAME: &str = "Matrix HQ";
+const SPACE_BAND: &str = "SpaceBand";
+const ROOM_ROW: &str = "RoomRow";
+const COLUMN_HEADER: &str = "RoomColumnHeader";
+const SUBSPACE_TAB: &str = "SubspaceTab";
+const SIDEBAR: &str = "Sidebar";
+const SOCIAL_BANNER: &str = "social";
+const INFRA_BANNER: &str = "rust-infra";
+const SOCIAL_NAME: &str = "Social";
+const RUST_SPACE_NAME: &str = "Rust";
+const SHORT_WINDOW: (u32, u32) = (900, 480);
+const SCROLL_DOWN_A_LITTLE: f64 = -60.0;
+const SCROLL_DOWN_TO_THE_END: f64 = -900.0;
+const COPY_LINK: &str = "Copy link";
+const SPACE_TILE: &str = "SpaceTile";
+const CREATED_SPACE: &str = "!created-1:demo.local";
+const CREATED_SPACE_NAME: &str = "Hiking club";
 
 fn shows_banner(info: &RoomInfoDto, room_id: &str, state: &str) -> bool {
     info.open && info.room_id.as_deref() == Some(room_id) && info.banner.state == state
@@ -99,6 +118,62 @@ fn until_ringed(app: &App, label: &str) -> Result<Element, Failure> {
 
 fn banner_known(info: &RoomInfoDto, room_id: &str) -> bool {
     info.open && info.room_id.as_deref() == Some(room_id) && info.banner.state != "unknown"
+}
+
+fn lists_banner(view: &ViewDto, space_id: &str, state: &str) -> bool {
+    let listed = &view.directory.listed_space;
+    listed.id == space_id && listed.banner.state == state
+}
+
+fn list_space(app: &App, space_id: &str) -> Outcome {
+    app.op(Op::SelectSpace {
+        space_id: Some(space_id.to_owned()),
+    })?;
+    app.until("the space listed", |view| {
+        (view.directory.listed_space.id == space_id).then_some(())
+    })
+}
+
+fn shown_of(app: &App, type_name: &str) -> Result<Vec<Element>, Failure> {
+    let mut shown: Vec<Element> = app
+        .elements(type_name)?
+        .into_iter()
+        .filter(Element::shown)
+        .collect();
+    shown.sort_by(|above, below| above.y.total_cmp(&below.y));
+    Ok(shown)
+}
+
+fn first_of(app: &App, type_name: &str) -> Result<Element, Failure> {
+    shown_of(app, type_name)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| Failure::new(format!("no {type_name} is shown")))
+}
+
+fn open_space_menu(app: &App, name: &str) -> Outcome {
+    app.click(&format!("Actions for the space {name}"))?;
+    until_button(app, COPY_LINK).map(drop)
+}
+
+fn assert_sixteen_by_nine(band: &Element) {
+    assert!(
+        (band.height - band.width / SIXTEEN_BY_NINE).abs() < LEEWAY,
+        "the banner is {}x{}",
+        band.width,
+        band.height
+    );
+}
+
+fn assert_spans_the_column(band: &Element, header: &Element) {
+    assert!(
+        (band.x - header.x).abs() < LEEWAY && (band.width - header.width).abs() < LEEWAY,
+        "the banner spans {} from {}, the room column {} from {}",
+        band.width,
+        band.x,
+        header.width,
+        header.x
+    );
 }
 
 fn open_sheet(app: &App, room_id: &str) -> Outcome {
@@ -443,5 +518,297 @@ fn a_direct_chat_without_a_banner_offers_none_to_add() -> Outcome {
     assert!(info.may_change_banner);
     until_pictured(&app, COVER)?;
     assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_listed_spaces_banner_tops_its_room_list_edge_to_edge_and_scrolls_away_with_it() -> Outcome {
+    let (width, height) = SHORT_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    list_space(&app, SPACE_SOCIAL)?;
+    let listed = app.until("Social's banner", |view| {
+        lists_banner(view, SPACE_SOCIAL, "ready").then(|| view.directory.listed_space.clone())
+    })?;
+    assert_eq!(listed.banner.mxc.as_deref(), Some(SOCIAL_BANNER));
+    assert!(listed.may_change_banner);
+    let band = until_pictured(&app, SPACE_BAND)?;
+    let header = app.element(COLUMN_HEADER)?;
+    let first = first_of(&app, ROOM_ROW)?;
+    assert_sixteen_by_nine(&band);
+    assert_spans_the_column(&band, &header);
+    assert!(
+        (band.y - (header.y + header.height)).abs() < LEEWAY,
+        "the banner starts at {}, under the header ending at {}",
+        band.y,
+        header.y + header.height
+    );
+    assert!(
+        (first.y - (band.y + band.height)).abs() < LEEWAY,
+        "the first room starts at {}, the banner ends at {}",
+        first.y,
+        band.y + band.height
+    );
+    app.golden_of("social", SIDEBAR)?;
+
+    app.scroll_over(&first, 0.0, SCROLL_DOWN_A_LITTLE)?;
+    app.until_inspected("the banner and the rooms moved up together", |app| {
+        let Some(moved) = shown_of(app, SPACE_BAND)?.into_iter().next() else {
+            return Ok(None);
+        };
+        let row = app.reread(&first)?;
+        Ok(((moved.y - (band.y + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY
+            && (row.y - (first.y + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY)
+            .then_some(()))
+    })?;
+
+    app.scroll_over(&app.reread(&first)?, 0.0, SCROLL_DOWN_TO_THE_END)?;
+    app.until_inspected("the banner scrolled out of the list", |app| {
+        Ok(shown_of(app, SPACE_BAND)?
+            .iter()
+            .all(|moved| moved.y + moved.height <= band.y + LEEWAY)
+            .then_some(()))
+    })?;
+    Ok(())
+}
+
+#[test]
+fn a_subspace_shows_its_own_banner_under_its_tabs_and_a_space_without_one_none() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    list_space(&app, SPACE_RUST)?;
+    app.until("Rust without a banner", |view| {
+        lists_banner(view, SPACE_RUST, "none").then_some(())
+    })?;
+    app.until_shown(ROOM_ROW)?;
+    assert!(shown_of(&app, SPACE_BAND)?.is_empty());
+
+    app.op(Op::SelectSubspace {
+        subspace_id: Some(SPACE_RUST_INFRA.to_owned()),
+    })?;
+    let infra = app.until("Infra's own banner", |view| {
+        lists_banner(view, SPACE_RUST_INFRA, "ready").then(|| view.directory.listed_space.clone())
+    })?;
+    assert_eq!(infra.banner.mxc.as_deref(), Some(INFRA_BANNER));
+    let band = until_pictured(&app, SPACE_BAND)?;
+    assert_sixteen_by_nine(&band);
+    assert_spans_the_column(&band, &app.element(COLUMN_HEADER)?);
+    let tabs = shown_of(&app, SUBSPACE_TAB)?;
+    assert!(!tabs.is_empty());
+    assert!(
+        tabs.iter().all(|tab| tab.y + tab.height <= band.y + LEEWAY),
+        "the banner starts at {} among the tabs",
+        band.y
+    );
+
+    app.op(Op::SelectSubspace {
+        subspace_id: Some(SPACE_RUST_WEB.to_owned()),
+    })?;
+    app.until("Web without a banner", |view| {
+        lists_banner(view, SPACE_RUST_WEB, "none").then_some(())
+    })?;
+    app.until_inspected("the banner gone", |app| {
+        Ok(shown_of(app, SPACE_BAND)?.is_empty().then_some(()))
+    })?;
+    Ok(())
+}
+
+#[test]
+fn the_space_menu_adds_a_banner_to_the_listed_space_and_removes_it() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_BANNERS, "slow")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    list_space(&app, SPACE_RUST)?;
+    app.until("Rust without a banner", |view| {
+        lists_banner(view, SPACE_RUST, "none").then_some(())
+    })?;
+    open_space_menu(&app, RUST_SPACE_NAME)?;
+    let add = until_button(&app, ADD_A_BANNER)?;
+    assert!(shown_buttons(&app, CHOOSE_BANNER)?.is_empty());
+    assert!(shown_buttons(&app, REMOVE_BANNER)?.is_empty());
+    app.click_element(&add)?;
+    app.until("the change under way", |view| {
+        (lists_banner(view, SPACE_RUST, "none") && view.directory.listed_space.banner.busy)
+            .then_some(())
+    })?;
+    let chosen = app.until("Rust's chosen banner", |view| {
+        (lists_banner(view, SPACE_RUST, "ready") && !view.directory.listed_space.banner.busy)
+            .then(|| view.clone())
+    })?;
+    assert_eq!(
+        chosen.directory.listed_space.banner.mxc.as_deref(),
+        Some(FIRST_UPLOAD)
+    );
+    assert_eq!(chosen.toast.kind, "none");
+    assert_eq!(app.logged_times(CHANGED), 1);
+    let band = until_pictured(&app, SPACE_BAND)?;
+    let first = first_of(&app, ROOM_ROW)?;
+    assert!((first.y - (band.y + band.height)).abs() < LEEWAY);
+
+    open_space_menu(&app, RUST_SPACE_NAME)?;
+    until_button(&app, CHOOSE_BANNER)?;
+    let remove = until_button(&app, REMOVE_BANNER)?;
+    assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
+    app.click_element(&remove)?;
+    let removed = app.until("the banner removed", |view| {
+        (lists_banner(view, SPACE_RUST, "none") && !view.directory.listed_space.banner.busy)
+            .then(|| view.clone())
+    })?;
+    assert_eq!(removed.toast.kind, "none");
+    app.until_inspected("the band gone", |app| {
+        Ok(shown_of(app, SPACE_BAND)?.is_empty().then_some(()))
+    })?;
+    Ok(())
+}
+
+#[test]
+fn a_change_or_removal_of_a_spaces_banner_the_homeserver_refuses_says_so_in_a_toast() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_BANNERS, "change-fails,remove-fails")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    list_space(&app, SPACE_RUST)?;
+    app.until("Rust without a banner", |view| {
+        lists_banner(view, SPACE_RUST, "none").then_some(())
+    })?;
+    app.op(Op::ChooseRoomBanner {
+        room_id: Some(SPACE_RUST.to_owned()),
+    })?;
+    let refused = app.until("the change refused", |view| {
+        (view.toast.kind == "banner-change-failed").then(|| view.clone())
+    })?;
+    assert_eq!(refused.toast.detail.as_deref(), Some(RUST_SPACE_NAME));
+    assert_eq!(refused.directory.listed_space.banner.state, "none");
+    assert!(!refused.directory.listed_space.banner.busy);
+
+    list_space(&app, SPACE_SOCIAL)?;
+    app.until("Social's banner", |view| {
+        lists_banner(view, SPACE_SOCIAL, "ready").then_some(())
+    })?;
+    open_space_menu(&app, SOCIAL_NAME)?;
+    app.click_element(&until_button(&app, REMOVE_BANNER)?)?;
+    let kept = app.until("the removal refused", |view| {
+        (view.toast.kind == "banner-remove-failed").then(|| view.clone())
+    })?;
+    assert_eq!(kept.toast.detail.as_deref(), Some(SOCIAL_NAME));
+    assert_eq!(kept.directory.listed_space.banner.state, "ready");
+    assert!(!kept.directory.listed_space.banner.busy);
+    until_pictured(&app, SPACE_BAND)?;
+    Ok(())
+}
+
+#[test]
+fn only_the_listed_spaces_menu_offers_its_banner_and_another_spaces_tile_none() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    list_space(&app, SPACE_RUST)?;
+    app.op(Op::SelectSubspace {
+        subspace_id: Some(SPACE_RUST_INFRA.to_owned()),
+    })?;
+    app.until("Infra's own banner", |view| {
+        lists_banner(view, SPACE_RUST_INFRA, "ready").then_some(())
+    })?;
+    open_space_menu(&app, "Infra")?;
+    until_button(&app, CHOOSE_BANNER)?;
+    until_button(&app, REMOVE_BANNER)?;
+    app.key(ESCAPE)?;
+    app.until_inspected("the menu closed", |app| {
+        Ok(shown_buttons(app, COPY_LINK)?.is_empty().then_some(()))
+    })?;
+
+    let social = shown_of(&app, SPACE_TILE)?
+        .into_iter()
+        .find(|tile| {
+            tile.label
+                .as_deref()
+                .is_some_and(|label| label.starts_with(SOCIAL_NAME))
+        })
+        .ok_or_else(|| Failure::new("Social has no tile in the rail"))?;
+    app.hover(&social)?;
+    app.op(Op::ContextPress)?;
+    until_button(&app, COPY_LINK)?;
+    for label in [ADD_A_BANNER, CHOOSE_BANNER, REMOVE_BANNER] {
+        assert!(
+            shown_buttons(&app, label)?.is_empty(),
+            "Social's menu offers {label}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn without_the_power_to_change_it_the_space_menu_offers_no_banner_rows() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_BANNERS, "no-permission")
+            .window(width, height),
+    )?;
+    list_space(&app, SPACE_SOCIAL)?;
+    let listed = app.until("Social's banner", |view| {
+        lists_banner(view, SPACE_SOCIAL, "ready").then(|| view.directory.listed_space.clone())
+    })?;
+    assert!(!listed.may_change_banner);
+    until_pictured(&app, SPACE_BAND)?;
+    open_space_menu(&app, SOCIAL_NAME)?;
+    for label in [ADD_A_BANNER, CHOOSE_BANNER, REMOVE_BANNER] {
+        assert!(
+            shown_buttons(&app, label)?.is_empty(),
+            "the menu offers {label}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_new_space_without_rooms_shows_the_banner_it_is_given_alone() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    app.until("the room list", |view| {
+        (!view.directory.rooms.is_empty()).then_some(())
+    })?;
+    app.op(Op::OpenCreateSpace)?;
+    app.until("the New space form", |view| {
+        (view.create_room.status == "editing" && view.create_room.kind == "space").then_some(())
+    })?;
+    app.op(Op::CreateRoom(CreateRoom {
+        name: CREATED_SPACE_NAME.to_owned(),
+        kind: "space".to_owned(),
+        ..CreateRoom::default()
+    }))?;
+    app.until("the new space listed", |view| {
+        (view.directory.listed_space.id == CREATED_SPACE && view.invite_people.open).then_some(())
+    })?;
+    app.op(Op::CloseInvitePeople)?;
+    let empty = app.until("the new space without rooms or a banner", |view| {
+        (lists_banner(view, CREATED_SPACE, "none") && !view.invite_people.open)
+            .then(|| view.clone())
+    })?;
+    assert!(empty.directory.rooms.is_empty());
+    assert!(empty.directory.listed_space.may_change_banner);
+
+    open_space_menu(&app, CREATED_SPACE_NAME)?;
+    app.click_element(&until_button(&app, ADD_A_BANNER)?)?;
+    let given = app.until("its banner", |view| {
+        (lists_banner(view, CREATED_SPACE, "ready") && !view.directory.listed_space.banner.busy)
+            .then(|| view.directory.listed_space.clone())
+    })?;
+    assert_eq!(given.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
+    let band = until_pictured(&app, SPACE_BAND)?;
+    let header = app.element(COLUMN_HEADER)?;
+    assert_sixteen_by_nine(&band);
+    assert_spans_the_column(&band, &header);
+    assert!((band.y - (header.y + header.height)).abs() < LEEWAY);
+    assert!(shown_of(&app, ROOM_ROW)?.is_empty());
     Ok(())
 }

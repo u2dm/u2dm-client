@@ -35,6 +35,7 @@ pub struct SpaceHeading {
     pub member_count: u64,
     pub may_invite: bool,
     pub may_add_children: bool,
+    pub may_change_banner: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -392,11 +393,11 @@ pub struct BannerView {
 }
 
 impl BannerView {
-    fn is_of(&self, room_id: Option<&RoomId>) -> bool {
-        room_id.is_some() && self.room_id.as_ref() == room_id
+    fn is_of(&self, room_id: Option<&str>) -> bool {
+        room_id.is_some_and(|id| self.room_id.as_deref() == Some(id))
     }
 
-    pub fn of(&self, room_id: Option<&RoomId>) -> &BannerShown {
+    pub fn of(&self, room_id: Option<&str>) -> &BannerShown {
         const UNKNOWN: &BannerShown = &BannerShown::Unknown;
         if self.is_of(room_id) {
             &self.shown
@@ -405,7 +406,7 @@ impl BannerView {
         }
     }
 
-    pub fn busy_in(&self, room_id: Option<&RoomId>) -> bool {
+    pub fn busy_in(&self, room_id: Option<&str>) -> bool {
         self.busy && self.is_of(room_id)
     }
 }
@@ -413,6 +414,7 @@ impl BannerView {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct RoomBannersView {
     pub sheet: BannerView,
+    pub space: BannerView,
 }
 
 #[derive(Clone, Default)]

@@ -6,6 +6,7 @@ use super::{publish_selected_room_row, refresh_selected_room_avatar};
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::dto::{space_child_to_dto, space_to_dto};
 use crate::adapters::ui::fields::{SpaceChildFields, SpaceFields};
+use crate::adapters::ui::present::avatar_color_index;
 use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
 use crate::adapters::ui::reconcile::{RoomListing, apply_rooms, apply_rows, rows_to_redo};
 use crate::adapters::ui::rows::row_index;
@@ -132,6 +133,14 @@ fn apply_listed_space(w: &impl UiProps, listed_space: &SpaceHeading) {
     w.set_bool(
         BoolProp::ListedSpaceMayAddChildren,
         listed_space.may_add_children,
+    );
+    w.set_bool(
+        BoolProp::ListedSpaceMayChangeBanner,
+        listed_space.may_change_banner,
+    );
+    w.set_int(
+        IntProp::ListedSpaceColorIndex,
+        avatar_color_index(&listed_space.id),
     );
 }
 

@@ -27,7 +27,7 @@ pub fn view(source: &AppViewState) -> ViewDto {
     ViewDto {
         lifecycle: lifecycle(&source.lifecycle),
         connection: connection(&source.connection),
-        directory: directory(&source.directory),
+        directory: directory(&source.directory, &source.room_banners),
         space_index: space_index(&source.space_index),
         invite: invite_sheet(&source.invite),
         removal: removal_sheet(&source.removal),

@@ -5,7 +5,11 @@ use crate::domain::room::RoomId;
 impl AppService {
     pub(super) fn follow_banners(&mut self) {
         let port = self.port(|a| &a.room_banners);
-        self.room_banners.follow(port, self.room_info.shown_room());
+        self.room_banners.follow(
+            port.as_ref(),
+            self.room_info.shown_room(),
+            self.selection.listed_space(),
+        );
     }
 
     pub(super) fn choose_room_banner(&mut self, room_id: &RoomId) {
@@ -34,11 +38,19 @@ impl AppService {
         let room = self
             .room_directory
             .room(room_id)
-            .filter(|room| room.may_change_banner);
-        if room.is_none() {
+            .filter(|room| room.may_change_banner)
+            .map(|room| room.display_name.clone());
+        let space = || {
+            self.room_directory
+                .space(room_id)
+                .filter(|space| space.powers.change_banner)
+                .map(|space| space.name.clone())
+        };
+        let name = room.or_else(space);
+        if name.is_none() {
             tracing::debug!(%room_id, "the room is not listed or its banner is not yours to change");
         }
-        room.map(|room| room.display_name.clone())
+        name
     }
 
     pub(super) fn handle_room_banner(&mut self, event: RoomBannerEvent) {

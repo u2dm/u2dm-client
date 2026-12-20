@@ -174,6 +174,11 @@ impl Inspector {
             .map(drop)
     }
 
+    pub(crate) fn hover(&self, element: &Handle) -> Result<(), String> {
+        self.call("hover_element", &json!({ "elementHandle": element }))
+            .map(drop)
+    }
+
     pub(crate) fn drag(&self, element: &Handle, x: f64, y: f64) -> Result<(), String> {
         self.call(
             "drag_element",

@@ -2,6 +2,7 @@ pub mod sheets;
 
 use serde::{Deserialize, Serialize};
 
+use self::sheets::BannerDto;
 use crate::view::calls::RoomCallDto;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -66,6 +67,7 @@ pub struct SpaceDto {
     pub order: Option<String>,
     pub may_invite: bool,
     pub may_add_children: bool,
+    pub may_change_banner: bool,
     pub alert: bool,
     pub mention: bool,
     pub hint: bool,
@@ -78,6 +80,8 @@ pub struct SpaceHeadingDto {
     pub member_count: u64,
     pub may_invite: bool,
     pub may_add_children: bool,
+    pub may_change_banner: bool,
+    pub banner: BannerDto,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

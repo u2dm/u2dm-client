@@ -336,6 +336,7 @@
       "id": "!space-rust-infra:demo.local",
       "name": "Infra",
       "members": 128,
+      "banner": "rust-infra",
       "rooms": ["!devops:demo.local", "!linux:demo.local"]
     },
     {
@@ -374,6 +375,7 @@
       "name": "Social",
       "members": 23,
       "avatar": "social",
+      "banner": "social",
       "rooms": [
         "!trip:demo.local",
         "!ohio:demo.local",

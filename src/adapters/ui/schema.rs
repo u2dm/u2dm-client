@@ -600,6 +600,11 @@ macro_rules! bool_props {
         InvitesPending DirectoryView "DirectoryView" "invites-pending" set_invites_pending get_invites_pending;
         ListedSpaceMayInvite DirectoryView "DirectoryView" "listed-space-may-invite" set_listed_space_may_invite get_listed_space_may_invite;
         ListedSpaceMayAddChildren DirectoryView "DirectoryView" "listed-space-may-add-children" set_listed_space_may_add_children get_listed_space_may_add_children;
+        ListedSpaceMayChangeBanner DirectoryView "DirectoryView" "listed-space-may-change-banner" set_listed_space_may_change_banner get_listed_space_may_change_banner;
+        ListedSpaceHasBanner DirectoryView "DirectoryView" "listed-space-has-banner" set_listed_space_has_banner get_listed_space_has_banner;
+        ListedSpaceBannerKnown DirectoryView "DirectoryView" "listed-space-banner-known" set_listed_space_banner_known get_listed_space_banner_known;
+        ListedSpaceBannerSet DirectoryView "DirectoryView" "listed-space-banner-set" set_listed_space_banner_set get_listed_space_banner_set;
+        ListedSpaceBannerBusy DirectoryView "DirectoryView" "listed-space-banner-busy" set_listed_space_banner_busy get_listed_space_banner_busy;
         InviteVisible InviteView "InviteView" "visible" set_visible get_visible;
         RemovalVisible RemovalView "RemovalView" "visible" set_visible get_visible;
         RemovalForgetting RemovalView "RemovalView" "forgetting" set_forgetting get_forgetting;
@@ -715,6 +720,7 @@ macro_rules! int_props {
         RoomPreviewColorIndex RoomPreviewView "RoomPreviewView" "color-index" set_color_index get_color_index;
         RoomPreviewMembers RoomPreviewView "RoomPreviewView" "members" set_members get_members;
         ListedSpaceMembers DirectoryView "DirectoryView" "listed-space-members" set_listed_space_members get_listed_space_members;
+        ListedSpaceColorIndex DirectoryView "DirectoryView" "listed-space-color-index" set_listed_space_color_index get_listed_space_color_index;
         SpaceIndexPagesLanded SpaceIndexView "SpaceIndexView" "pages-landed" set_pages_landed get_pages_landed;
         AttachmentWidth AttachmentView "AttachmentView" "width" set_width get_width;
         AttachmentHeight AttachmentView "AttachmentView" "height" set_height get_height;
@@ -1070,6 +1076,9 @@ macro_rules! image_props {
             "selected-room-has-avatar" set_selected_room_has_avatar;
         RoomInfoAvatar RoomInfoView "RoomInfoView" "avatar" set_avatar "has-avatar" set_has_avatar;
         RoomInfoBanner RoomInfoView "RoomInfoView" "banner" set_banner "banner-ready" set_banner_ready;
+        ListedSpaceBanner DirectoryView "DirectoryView"
+            "listed-space-banner" set_listed_space_banner
+            "listed-space-banner-ready" set_listed_space_banner_ready;
         RingAvatar CallView "CallView"
             "ring-avatar" set_ring_avatar "ring-has-avatar" set_ring_has_avatar;
         CallPreview CallView "CallView"

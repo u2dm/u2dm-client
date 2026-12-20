@@ -6,7 +6,7 @@ use super::people::person_name;
 use super::sent::minutes_before;
 use super::spaces::{DEMO_VIA, room_link, was_joined};
 use crate::adapters::demo::dto::{InviteDto, UnjoinedDto, quiet_room};
-use crate::adapters::demo::{calls, invite_people};
+use crate::adapters::demo::{calls, invite_people, room_banners};
 use crate::domain::departure::{Removal, RemovalKind};
 use crate::domain::invite::Invite;
 use crate::domain::member_name::{MemberName, NamedUser};
@@ -196,6 +196,7 @@ pub(super) fn created_space(created: &Created) -> Space {
         powers: SpacePowers {
             invite: invite_people::may_invite(),
             add_children: true,
+            change_banner: room_banners::may_change_banner(),
         },
         alert: false,
         mention: false,

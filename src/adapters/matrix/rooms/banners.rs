@@ -2,17 +2,18 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use matrix_sdk::Room;
-use matrix_sdk::ruma::UInt;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::Request as StateRequest;
 use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
 use matrix_sdk::ruma::events::{AnySyncStateEvent, StateEventType};
 use matrix_sdk::ruma::serde::Raw;
+use matrix_sdk::ruma::{OwnedRoomId, UInt};
 use mime::Mime;
 use serde::Deserialize;
 use serde_json::{Map, Value, to_value};
 use tokio::fs;
-use tokio::sync::mpsc;
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{broadcast, mpsc};
 
 use crate::adapters::matrix::permissions::may_change_banner;
 use crate::adapters::matrix::requests::absent_as_none;
@@ -61,9 +62,12 @@ struct SeenBanner {
     banner: Option<RoomBanner>,
 }
 
+const WRITTEN_CAP: usize = 8;
+
 enum Seen {
     Banner(SeenBanner),
     Redaction,
+    Written,
 }
 
 #[derive(Deserialize)]
@@ -127,7 +131,11 @@ async fn read_again(
     }
 }
 
-async fn follow(room: &Room, banner_tx: mpsc::Sender<Option<RoomBanner>>) -> Result<()> {
+async fn follow(
+    room: &Room,
+    banner_tx: mpsc::Sender<Option<RoomBanner>>,
+    mut written: broadcast::Receiver<OwnedRoomId>,
+) -> Result<()> {
     let client = room.client();
     let (seen_tx, mut seen) = mpsc::unbounded_channel();
     let banners = client.add_room_event_handler(room.room_id(), {
@@ -159,13 +167,18 @@ async fn follow(room: &Room, banner_tx: mpsc::Sender<Option<RoomBanner>>) -> Res
         let next = tokio::select! {
             () = banner_tx.closed() => return Ok(()),
             next = seen.recv() => next,
+            told = written.recv() => match told {
+                Ok(room_id) if room_id.as_str() != room.room_id().as_str() => continue,
+                Ok(_) | Err(RecvError::Lagged(_)) => Some(Seen::Written),
+                Err(RecvError::Closed) => return Ok(()),
+            },
         };
         match next {
             None => return Ok(()),
             Some(Seen::Banner(SeenBanner { kind, banner })) => {
                 slots.set(kind, Slot::Present(banner));
             }
-            Some(Seen::Redaction) => read_again(room, &mut slots, &mut seen).await,
+            Some(Seen::Redaction | Seen::Written) => read_again(room, &mut slots, &mut seen).await,
         }
         let resolved = slots.resolve();
         if resolved == sent {
@@ -250,11 +263,19 @@ async fn remove_banner_of(room: &Room) -> Result<()> {
 
 pub(in crate::adapters::matrix) struct MatrixRoomBanners {
     matrix: Arc<ClientHandle>,
+    written: broadcast::Sender<OwnedRoomId>,
 }
 
 impl MatrixRoomBanners {
     pub(in crate::adapters::matrix) fn new(matrix: Arc<ClientHandle>) -> Self {
-        Self { matrix }
+        Self {
+            matrix,
+            written: broadcast::channel(WRITTEN_CAP).0,
+        }
+    }
+
+    fn tell_written(&self, room: &Room) {
+        drop(self.written.send(room.room_id().to_owned()));
     }
 }
 
@@ -266,7 +287,7 @@ impl RoomBannerPort for MatrixRoomBanners {
         banner_tx: mpsc::Sender<Option<RoomBanner>>,
     ) -> Result<()> {
         let room = self.matrix.room(room_id).await?;
-        follow(&room, banner_tx).await
+        follow(&room, banner_tx, self.written.subscribe()).await
     }
 
     async fn fetch_banner(&self, banner: &RoomBanner) -> bool {
@@ -281,10 +302,16 @@ impl RoomBannerPort for MatrixRoomBanners {
     }
 
     async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<RoomBanner> {
-        set_banner_of(&self.matrix.room(room_id).await?, picked).await
+        let room = self.matrix.room(room_id).await?;
+        let banner = set_banner_of(&room, picked).await?;
+        self.tell_written(&room);
+        Ok(banner)
     }
 
     async fn remove_banner(&self, room_id: &RoomId) -> Result<()> {
-        remove_banner_of(&self.matrix.room(room_id).await?).await
+        let room = self.matrix.room(room_id).await?;
+        remove_banner_of(&room).await?;
+        self.tell_written(&room);
+        Ok(())
     }
 }

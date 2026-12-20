@@ -103,7 +103,7 @@ macro_rules! declare_message_setter {
 }
 
 string_props!(prop_enum StringProp;);
-bool_props!(prop_enum BoolProp;);
+bool_props!(prop_enum #[derive(Clone, Copy)] BoolProp;);
 int_props!(prop_enum #[derive(Clone, Copy)] IntProp;);
 image_props!(image_prop_enum);
 message_props!(message_prop_enum);

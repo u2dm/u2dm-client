@@ -5,14 +5,14 @@ use u2dm_probe::view::rooms::{
     SpaceDto, SpaceHeadingDto, SpaceMatchDto,
 };
 
-use self::sheets::history_visibility;
+use self::sheets::{banner, history_visibility};
 pub(super) use self::sheets::{
     create_room, invite_people, invite_sheet, leave_space, removal_sheet, room_info, room_log,
     room_menu, room_preview, space_index, upgrade,
 };
 use super::calls::room_call;
 use crate::adapters::demo::probe::names;
-use crate::commands::view::{DirectoryView, InvitesSection, SpaceMatch};
+use crate::commands::view::{DirectoryView, InvitesSection, RoomBannersView, SpaceMatch};
 use crate::domain::departure::Removal;
 use crate::domain::invite::Invite;
 use crate::domain::member_name::NamedUser;
@@ -72,6 +72,7 @@ fn space(source: &Space) -> SpaceDto {
         order: source.order.clone(),
         may_invite: source.powers.invite,
         may_add_children: source.powers.add_children,
+        may_change_banner: source.powers.change_banner,
         alert: source.alert,
         mention: source.mention,
         hint: source.hint,
@@ -90,7 +91,7 @@ fn space_match(source: &SpaceMatch) -> SpaceMatchDto {
     }
 }
 
-pub(super) fn directory(source: &DirectoryView) -> DirectoryDto {
+pub(super) fn directory(source: &DirectoryView, banners: &RoomBannersView) -> DirectoryDto {
     DirectoryDto {
         scope: names::room_scope(source.scope).to_owned(),
         space_id: source.space_id.clone(),
@@ -102,6 +103,11 @@ pub(super) fn directory(source: &DirectoryView) -> DirectoryDto {
             member_count: source.listed_space.member_count,
             may_invite: source.listed_space.may_invite,
             may_add_children: source.listed_space.may_add_children,
+            may_change_banner: source.listed_space.may_change_banner,
+            banner: banner(
+                &banners.space,
+                Some(source.listed_space.id.as_str()).filter(|id| !id.is_empty()),
+            ),
         },
         direct_alert: source.direct_flags.alert,
         direct_mention: source.direct_flags.mention,

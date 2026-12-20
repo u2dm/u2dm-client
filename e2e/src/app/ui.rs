@@ -74,6 +74,12 @@ impl App {
             .map_err(|e| self.failure(e))
     }
 
+    pub fn hover(&self, element: &Element) -> Outcome {
+        self.inspector
+            .hover(&element.handle)
+            .map_err(|e| self.failure(e))
+    }
+
     pub fn activate(&self, element: &Element) -> Outcome {
         self.inspector
             .activate(&element.handle)

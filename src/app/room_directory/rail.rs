@@ -105,6 +105,7 @@ impl RoomDirectory {
                 member_count: space.member_count,
                 may_invite: space.powers.invite,
                 may_add_children: space.powers.add_children,
+                may_change_banner: space.powers.change_banner,
             })
             .unwrap_or_default();
         let space_name = sel

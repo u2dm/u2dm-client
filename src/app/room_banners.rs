@@ -18,6 +18,12 @@ use crate::util::format_bytes;
 const BANNER_CHANNEL_CAP: usize = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Sheet,
+    Space,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum BannerFile {
     Fetching,
     Landed,
@@ -81,10 +87,10 @@ impl Track {
             })
     }
 
-    fn current(&mut self, watch: u64) -> Option<&mut Watched> {
+    fn holds(&self, watch: u64) -> bool {
         self.watched
-            .as_mut()
-            .filter(|watched| watched.watch == watch)
+            .as_ref()
+            .is_some_and(|watched| watched.watch == watch)
     }
 }
 
@@ -115,6 +121,7 @@ pub(super) struct RoomBanners {
     events: EventSender,
     files: Arc<dyn MediaFilePort>,
     sheet: Track,
+    space: Track,
     watches: u64,
     known: HashMap<RoomId, Option<RoomBanner>>,
     writes: HashMap<RoomId, BannerWrite>,
@@ -133,6 +140,7 @@ impl RoomBanners {
             events,
             files,
             sheet: Track::new("room-banner"),
+            space: Track::new("space-banner"),
             watches: 0,
             known: HashMap::new(),
             writes: HashMap::new(),
@@ -141,18 +149,18 @@ impl RoomBanners {
         }
     }
 
-    pub(super) fn follow(&mut self, port: Option<Arc<dyn RoomBannerPort>>, sheet: Option<&RoomId>) {
-        let wanted = port.as_ref().and(sheet);
-        if self.sheet.room_id() == wanted {
-            return;
+    pub(super) fn follow(
+        &mut self,
+        port: Option<&Arc<dyn RoomBannerPort>>,
+        sheet: Option<&RoomId>,
+        space: Option<&RoomId>,
+    ) {
+        let sheet_moved = self.retarget(Place::Sheet, port, sheet);
+        let space_moved = self.retarget(Place::Space, port, space);
+        if sheet_moved || space_moved {
+            self.settle_unwatched();
+            self.publish();
         }
-        self.sheet.tasks.cancel_and_detach();
-        self.sheet.watched = None;
-        if let (Some(port), Some(room_id)) = (port, wanted) {
-            self.watch(port, room_id.clone());
-        }
-        self.settle_unwatched();
-        self.publish();
     }
 
     pub(super) fn followed(
@@ -161,22 +169,28 @@ impl RoomBanners {
         watch: u64,
         banner: Option<RoomBanner>,
     ) {
-        let Some(watched) = self.sheet.current(watch) else {
+        let Some(place) = self.place_of(watch) else {
             return;
         };
-        self.known.insert(watched.room_id.clone(), banner.clone());
+        let Some(watched) = self.track_mut(place).watched.as_mut() else {
+            return;
+        };
+        let room_id = watched.room_id.clone();
         let newly_known = !watched.known;
         watched.known = true;
-        if watched.banner == banner && !newly_known {
+        let changed = watched.banner != banner;
+        if changed {
+            watched.banner.clone_from(&banner);
+            watched.file = BannerFile::Fetching;
+        }
+        self.known.insert(room_id.clone(), banner.clone());
+        if !changed && !newly_known {
             return;
         }
-        let room_id = watched.room_id.clone();
-        if watched.banner != banner {
+        if changed {
             tracing::debug!(room = %room_id, banner = ?banner, "showing the room's banner");
-            watched.banner = banner;
-            watched.file = BannerFile::Fetching;
-            if let (Some(port), Some(banner)) = (port, watched.banner.clone()) {
-                self.fetch(port, watch, banner);
+            if let (Some(port), Some(banner)) = (port, banner) {
+                self.fetch(place, port, watch, banner);
             }
         }
         self.settle(&room_id);
@@ -184,7 +198,10 @@ impl RoomBanners {
     }
 
     pub(super) fn fetched(&mut self, watch: u64, banner: &RoomBanner, landed: bool) {
-        let Some(watched) = self.sheet.current(watch) else {
+        let Some(place) = self.place_of(watch) else {
+            return;
+        };
+        let Some(watched) = self.track_mut(place).watched.as_mut() else {
             return;
         };
         if watched.banner.as_ref() != Some(banner) {
@@ -304,14 +321,74 @@ impl RoomBanners {
     }
 
     pub(super) async fn restart(&mut self) {
-        tokio::join!(self.sheet.tasks.restart(), self.writing.restart());
+        tokio::join!(
+            self.sheet.tasks.restart(),
+            self.space.tasks.restart(),
+            self.writing.restart()
+        );
         self.sheet.watched = None;
+        self.space.watched = None;
         self.known.clear();
         self.writes.clear();
     }
 
     pub(super) async fn shutdown(&mut self) {
-        tokio::join!(self.sheet.tasks.shutdown(), self.writing.shutdown());
+        tokio::join!(
+            self.sheet.tasks.shutdown(),
+            self.space.tasks.shutdown(),
+            self.writing.shutdown()
+        );
+    }
+
+    fn track_mut(&mut self, place: Place) -> &mut Track {
+        match place {
+            Place::Sheet => &mut self.sheet,
+            Place::Space => &mut self.space,
+        }
+    }
+
+    fn tasks(&mut self, place: Place) -> (&mut TaskGroup, &EventSender) {
+        let tasks = match place {
+            Place::Sheet => &mut self.sheet.tasks,
+            Place::Space => &mut self.space.tasks,
+        };
+        (tasks, &self.events)
+    }
+
+    fn place_of(&self, watch: u64) -> Option<Place> {
+        if self.sheet.holds(watch) {
+            Some(Place::Sheet)
+        } else if self.space.holds(watch) {
+            Some(Place::Space)
+        } else {
+            None
+        }
+    }
+
+    fn watching(&self, room_id: &RoomId) -> Option<&Watched> {
+        [&self.sheet, &self.space]
+            .into_iter()
+            .filter_map(|track| track.watched.as_ref())
+            .find(|watched| watched.room_id == *room_id)
+    }
+
+    fn retarget(
+        &mut self,
+        place: Place,
+        port: Option<&Arc<dyn RoomBannerPort>>,
+        room: Option<&RoomId>,
+    ) -> bool {
+        let wanted = port.and(room);
+        let track = self.track_mut(place);
+        if track.room_id() == wanted {
+            return false;
+        }
+        track.tasks.cancel_and_detach();
+        track.watched = None;
+        if let (Some(port), Some(room_id)) = (port, wanted) {
+            self.watch(place, Arc::clone(port), room_id.clone());
+        }
+        true
     }
 
     fn begin_write(&mut self, room_id: &RoomId, name: String, change: BannerChange) -> bool {
@@ -340,33 +417,33 @@ impl RoomBanners {
         else {
             return;
         };
-        let watched = self
-            .sheet
-            .watched
-            .as_ref()
-            .filter(|watched| watched.room_id == *room_id);
-        if watched.is_none_or(|watched| watched.shows(target.as_ref())) {
+        if self
+            .watching(room_id)
+            .is_none_or(|watched| watched.shows(target.as_ref()))
+        {
             tracing::debug!(room = %room_id, "the room shows its new banner");
             self.writes.remove(room_id);
         }
     }
 
     fn settle_unwatched(&mut self) {
-        let watched = self.sheet.room_id().cloned();
+        let sheet = self.sheet.room_id().cloned();
+        let space = self.space.room_id().cloned();
         self.writes.retain(|room_id, write| {
             !matches!(write.change, BannerChange::AwaitingEcho(_))
-                || watched.as_ref() == Some(room_id)
+                || sheet.as_ref() == Some(room_id)
+                || space.as_ref() == Some(room_id)
         });
     }
 
-    fn watch(&mut self, port: Arc<dyn RoomBannerPort>, room_id: RoomId) {
+    fn watch(&mut self, place: Place, port: Arc<dyn RoomBannerPort>, room_id: RoomId) {
         self.watches = self.watches.wrapping_add(1);
         let watch = self.watches;
         let remembered = self.known.get(&room_id).cloned();
         tracing::debug!(room = %room_id, watch, "following the room's banner");
         let known = remembered.is_some();
         let banner = remembered.flatten();
-        self.sheet.watched = Some(Watched {
+        self.track_mut(place).watched = Some(Watched {
             room_id: room_id.clone(),
             watch,
             known,
@@ -374,10 +451,11 @@ impl RoomBanners {
             file: BannerFile::Fetching,
         });
         if let Some(banner) = banner {
-            self.fetch(Arc::clone(&port), watch, banner);
+            self.fetch(place, Arc::clone(&port), watch, banner);
         }
-        self.sheet.tasks.spawn_follow(
-            &self.events,
+        let (tasks, events) = self.tasks(place);
+        tasks.spawn_follow(
+            events,
             BANNER_CHANNEL_CAP,
             move |banner_tx| async move {
                 if let Err(e) = port.follow_banner(&room_id, banner_tx).await {
@@ -388,8 +466,15 @@ impl RoomBanners {
         );
     }
 
-    fn fetch(&mut self, port: Arc<dyn RoomBannerPort>, watch: u64, banner: RoomBanner) {
-        self.sheet.tasks.spawn_reporting(&self.events, async move {
+    fn fetch(
+        &mut self,
+        place: Place,
+        port: Arc<dyn RoomBannerPort>,
+        watch: u64,
+        banner: RoomBanner,
+    ) {
+        let (tasks, events) = self.tasks(place);
+        tasks.spawn_reporting(events, async move {
             let landed = port.fetch_banner(&banner).await;
             AppEvent::RoomBanner(RoomBannerEvent::Fetched {
                 watch,
@@ -402,6 +487,7 @@ impl RoomBanners {
     fn publish(&self) {
         let view = RoomBannersView {
             sheet: self.sheet.view(&self.writes),
+            space: self.space.view(&self.writes),
         };
         self.output
             .publish(Box::new(move |state| state.room_banners = view));

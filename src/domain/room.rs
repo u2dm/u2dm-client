@@ -186,6 +186,7 @@ fn newest_joined_version<'a>(
 pub struct SpacePowers {
     pub invite: bool,
     pub add_children: bool,
+    pub change_banner: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
