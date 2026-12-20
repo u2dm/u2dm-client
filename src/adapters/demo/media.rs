@@ -5,7 +5,8 @@ use std::sync::{LazyLock, Mutex};
 use std::{env, fs};
 
 use super::{
-    attachments, data, profiles, room_banners, room_info, saved_profiles, space_index, stickers,
+    attachments, data, profile_banners, profiles, room_banners, room_info, saved_profiles,
+    space_index, stickers,
 };
 use crate::adapters::body_emoji;
 use crate::domain::media::{ContentKey, MediaFailure, MediaUsage, Waveform};
@@ -111,6 +112,12 @@ impl MediaCache for DemoMediaCache {
     fn banner_path(&self, mxc: &str) -> Option<PathBuf> {
         room_banners::was_fetched(mxc)
             .then(|| banner_asset(mxc))
+            .flatten()
+    }
+
+    fn profile_banner_path(&self, mxc: &str) -> Option<PathBuf> {
+        profile_banners::was_fetched(mxc)
+            .then(|| profile_banner_asset(mxc))
             .flatten()
     }
 
@@ -359,6 +366,10 @@ fn sticker_asset_path(asset: &str) -> Option<PathBuf> {
 
 pub(super) fn banner_asset(mxc: &str) -> Option<PathBuf> {
     room_banners::uploaded_banner(mxc).or_else(|| asset(&format!("banner-{mxc}.png")))
+}
+
+pub(super) fn profile_banner_asset(mxc: &str) -> Option<PathBuf> {
+    asset(&format!("profile-banner-{mxc}.png"))
 }
 
 fn asset(name: &str) -> Option<PathBuf> {

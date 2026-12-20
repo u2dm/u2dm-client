@@ -90,7 +90,7 @@ impl RoomCursor {
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct SheetAvatar {
-    room_id: String,
+    owner: String,
     path: Option<PathBuf>,
 }
 

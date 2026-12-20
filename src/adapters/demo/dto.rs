@@ -26,6 +26,8 @@ pub struct DemoData {
     #[serde(default)]
     pub pronouns: HashMap<String, Vec<String>>,
     #[serde(default)]
+    pub profile_banners: HashMap<String, String>,
+    #[serde(default)]
     pub sticker_packs: Vec<ImagePackDto>,
     #[serde(default)]
     pub unjoined: Vec<UnjoinedDto>,

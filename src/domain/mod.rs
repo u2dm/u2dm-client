@@ -60,6 +60,7 @@ macro_rules! redacted {
 
 pub mod account;
 pub mod auth;
+pub mod banner;
 pub mod call;
 pub mod capabilities;
 pub mod departure;
@@ -83,7 +84,6 @@ pub mod presence;
 pub mod profile_book;
 pub mod push;
 pub mod room;
-pub mod room_banner;
 pub mod room_creation;
 pub mod room_info;
 pub mod room_log;

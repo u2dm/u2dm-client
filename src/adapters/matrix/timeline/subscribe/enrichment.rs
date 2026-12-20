@@ -11,7 +11,7 @@ use tracing::Instrument;
 
 use crate::adapters::matrix::media::{AvatarRequest, MediaService, ThumbnailRequest};
 use crate::adapters::matrix::message_profile::{StoredProfile, profile_of_versions};
-use crate::adapters::matrix::profile::PronounCache;
+use crate::adapters::matrix::profile::GlobalProfileCache;
 use crate::adapters::matrix::timeline::convert::{encrypted_avatar_source, event_media};
 use crate::adapters::matrix::timeline::emoji_files::{Settled, download_emoji_files};
 use crate::adapters::matrix::timeline::members::{Batch, resolve_members};
@@ -26,8 +26,8 @@ pub(super) const REPLY_FETCH_INFLIGHT: usize = 4;
 
 pub(super) const MEMBER_BATCHES: usize = 4;
 
-fn needs_pronouns(msg: &TimelineMessage, pronouns: &PronounCache) -> bool {
-    !msg.is_own && msg.profile_name().is_none() && pronouns.needs_fetch(&msg.sender)
+fn needs_pronouns(msg: &TimelineMessage, profiles: &GlobalProfileCache) -> bool {
+    !msg.is_own && msg.profile_name().is_none() && profiles.needs_fetch(&msg.sender)
 }
 
 pub(super) fn fetches_unasked(
@@ -71,7 +71,7 @@ impl EnrichmentJob {
             thumbnail: ThumbnailRequest::of(msg, event_media(item, ctx))
                 .filter(|request| fetches_unasked(msg, request, media)),
             sender_avatar: avatar_request(item, msg, ctx),
-            pronouns_of: needs_pronouns(msg, ctx.pronouns).then(|| msg.sender.clone()),
+            pronouns_of: needs_pronouns(msg, ctx.profiles).then(|| msg.sender.clone()),
         }
     }
 
@@ -94,10 +94,10 @@ impl EnrichmentJob {
     async fn resolve_pronouns(
         &self,
         client: &Client,
-        pronouns: &PronounCache,
+        profiles: &GlobalProfileCache,
     ) -> Option<Vec<String>> {
         let sender = self.pronouns_of.as_deref()?;
-        let resolved = pronouns.resolve(client, sender).await;
+        let resolved = profiles.resolve(client, sender).await;
         (!resolved.is_empty()).then_some(resolved)
     }
 
@@ -111,7 +111,7 @@ impl EnrichmentJob {
 fn spawn_enrichment(ctx: &TimelineContext<'_>, job: EnrichmentJob, claim: EnrichmentClaim) {
     let client = ctx.client.clone();
     let media = Arc::clone(ctx.media);
-    let pronouns = Arc::clone(ctx.pronouns);
+    let profiles = Arc::clone(ctx.profiles);
     let inflight = Arc::clone(&ctx.enrich.inflight);
     let semaphore = Arc::clone(&ctx.enrich.semaphore);
     let EnrichmentClaim {
@@ -127,7 +127,7 @@ fn spawn_enrichment(ctx: &TimelineContext<'_>, job: EnrichmentJob, claim: Enrich
             let (thumbnail, avatar, pronouns) = tokio::join!(
                 job.fetch_thumbnail(&client, &media),
                 job.fetch_avatar(&client, &media),
-                job.resolve_pronouns(&client, &pronouns),
+                job.resolve_pronouns(&client, &profiles),
             );
             Some(EnrichmentDelta {
                 unique_id: job.unique_id.clone(),

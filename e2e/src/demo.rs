@@ -59,6 +59,7 @@ pub const NOTIFY: Flag = Flag("U2DM_DEMO_NOTIFY");
 pub const ROOM_INFO: Flag = Flag("U2DM_DEMO_ROOM_INFO");
 pub const ROOM_BANNERS: Flag = Flag("U2DM_DEMO_ROOM_BANNERS");
 pub const USER_INFO: Flag = Flag("U2DM_DEMO_USER_INFO");
+pub const PROFILE_BANNERS: Flag = Flag("U2DM_DEMO_PROFILE_BANNERS");
 pub const IDENTITY: Flag = Flag("U2DM_DEMO_IDENTITY");
 pub const ENCRYPTION: Flag = Flag("U2DM_DEMO_ENCRYPTION");
 pub const ACCOUNT: Flag = Flag("U2DM_DEMO_ACCOUNT");

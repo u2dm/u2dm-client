@@ -3,14 +3,19 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 use matrix_sdk::Client;
-use matrix_sdk::ruma::OwnedUserId;
 use matrix_sdk::ruma::api::client::profile::get_profile;
+use matrix_sdk::ruma::{MxcUri, OwnedUserId};
 use serde::Deserialize;
 use serde_json::Value as JsonValue;
 use tokio::sync::OnceCell;
 
+use crate::domain::banner::Banner;
+use crate::domain::user_info::ProfileBanner;
+
 const PRONOUNS_FIELD: &str = "m.pronouns";
 const PRONOUNS_FIELD_UNSTABLE: &str = "io.fsky.nyx.pronouns";
+const PROFILE_BANNER_FIELD: &str = "m.banner_url";
+const PROFILE_BANNER_FIELD_UNSTABLE: &str = "chat.commet.profile_banner";
 const MAX_CACHED_SENDERS: usize = 512;
 const FAILURE_COOLDOWN: Duration = Duration::from_mins(5);
 
@@ -21,13 +26,35 @@ struct PronounSet {
 
 struct FetchFailed;
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct CachedProfile {
+    pub(super) pronouns: Vec<String>,
+    pub(super) banner: Option<Banner>,
+}
+
+impl CachedProfile {
+    pub(super) fn of(profile: &get_profile::v3::Response) -> Self {
+        Self {
+            pronouns: pronouns_of(profile),
+            banner: banner_of(profile),
+        }
+    }
+}
+
 struct SenderEntry {
-    cell: Arc<OnceCell<Vec<String>>>,
+    cell: Arc<OnceCell<CachedProfile>>,
     failed_at: Option<Instant>,
 }
 
 impl SenderEntry {
-    fn value(&self) -> Option<Vec<String>> {
+    fn read(profile: CachedProfile) -> Self {
+        Self {
+            cell: Arc::new(OnceCell::new_with(Some(profile))),
+            failed_at: None,
+        }
+    }
+
+    fn value(&self) -> Option<CachedProfile> {
         self.cell.get().cloned()
     }
 
@@ -38,32 +65,47 @@ impl SenderEntry {
 }
 
 enum Acquire {
-    Resolved(Vec<String>),
+    Resolved(CachedProfile),
     Skip,
-    Fetch(Arc<OnceCell<Vec<String>>>),
+    Fetch(Arc<OnceCell<CachedProfile>>),
 }
 
 #[derive(Default)]
-struct PronounStore {
+struct ProfileStore {
     senders: HashMap<String, SenderEntry>,
     insertion_order: VecDeque<String>,
 }
 
-#[derive(Default)]
-pub(super) struct PronounCache {
-    store: StdMutex<PronounStore>,
+impl ProfileStore {
+    fn insert(&mut self, sender: &str, entry: SenderEntry) {
+        if self.senders.insert(sender.to_owned(), entry).is_some() {
+            return;
+        }
+        self.insertion_order.push_back(sender.to_owned());
+        while self.insertion_order.len() > MAX_CACHED_SENDERS {
+            if let Some(evicted) = self.insertion_order.pop_front() {
+                self.senders.remove(&evicted);
+            }
+        }
+    }
 }
 
-impl PronounCache {
-    pub(super) fn resolved(&self, sender: &str) -> Vec<String> {
-        let Ok(store) = self.store.lock() else {
-            return Vec::new();
-        };
-        store
-            .senders
-            .get(sender)
-            .and_then(SenderEntry::value)
+#[derive(Default)]
+pub(super) struct GlobalProfileCache {
+    store: StdMutex<ProfileStore>,
+}
+
+impl GlobalProfileCache {
+    pub(super) fn pronouns(&self, sender: &str) -> Vec<String> {
+        self.read(sender)
+            .map(|profile| profile.pronouns)
             .unwrap_or_default()
+    }
+
+    pub(super) fn banner(&self, user: &str) -> ProfileBanner {
+        self.read(user).map_or(ProfileBanner::Unknown, |profile| {
+            ProfileBanner::Known(profile.banner)
+        })
     }
 
     pub(super) fn needs_fetch(&self, sender: &str) -> bool {
@@ -77,19 +119,27 @@ impl PronounCache {
 
     pub(super) async fn resolve(&self, client: &Client, sender: &str) -> Vec<String> {
         let cell = match self.acquire(sender) {
-            Acquire::Resolved(resolved) => return resolved,
+            Acquire::Resolved(resolved) => return resolved.pronouns,
             Acquire::Skip => return Vec::new(),
             Acquire::Fetch(cell) => cell,
         };
-        if let Ok(resolved) = cell
-            .get_or_try_init(|| fetch_pronouns(client, sender))
-            .await
-        {
-            resolved.clone()
+        if let Ok(resolved) = cell.get_or_try_init(|| fetch_profile(client, sender)).await {
+            resolved.pronouns.clone()
         } else {
             self.record_failure(sender);
             Vec::new()
         }
+    }
+
+    pub(super) fn remember(&self, user: &str, profile: CachedProfile) {
+        if let Ok(mut store) = self.store.lock() {
+            store.insert(user, SenderEntry::read(profile));
+        }
+    }
+
+    fn read(&self, sender: &str) -> Option<CachedProfile> {
+        let store = self.store.lock().ok()?;
+        store.senders.get(sender).and_then(SenderEntry::value)
     }
 
     fn acquire(&self, sender: &str) -> Acquire {
@@ -106,19 +156,13 @@ impl PronounCache {
             return Acquire::Fetch(Arc::clone(&entry.cell));
         }
         let cell = Arc::new(OnceCell::new());
-        store.senders.insert(
-            sender.to_owned(),
+        store.insert(
+            sender,
             SenderEntry {
                 cell: Arc::clone(&cell),
                 failed_at: None,
             },
         );
-        store.insertion_order.push_back(sender.to_owned());
-        while store.insertion_order.len() > MAX_CACHED_SENDERS {
-            if let Some(evicted) = store.insertion_order.pop_front() {
-                store.senders.remove(&evicted);
-            }
-        }
         Acquire::Fetch(cell)
     }
 
@@ -131,27 +175,40 @@ impl PronounCache {
     }
 }
 
-async fn fetch_pronouns(client: &Client, sender: &str) -> Result<Vec<String>, FetchFailed> {
+async fn fetch_profile(client: &Client, sender: &str) -> Result<CachedProfile, FetchFailed> {
     let Ok(user_id) = OwnedUserId::try_from(sender) else {
-        return Ok(Vec::new());
+        return Ok(CachedProfile::default());
     };
 
     let profile = match client.account().fetch_user_profile_of(&user_id).await {
         Ok(profile) => profile,
         Err(e) => {
-            tracing::debug!("pronoun lookup failed for {sender}: {e}");
+            tracing::debug!("profile lookup failed for {sender}: {e}");
             return Err(FetchFailed);
         }
     };
 
-    Ok(pronouns_of(&profile))
+    Ok(CachedProfile::of(&profile))
 }
 
-pub(super) fn pronouns_of(profile: &get_profile::v3::Response) -> Vec<String> {
+fn pronouns_of(profile: &get_profile::v3::Response) -> Vec<String> {
     profile
         .get(PRONOUNS_FIELD)
         .or_else(|| profile.get(PRONOUNS_FIELD_UNSTABLE))
         .map_or_else(Vec::new, summaries)
+}
+
+fn banner_of(profile: &get_profile::v3::Response) -> Option<Banner> {
+    let url = match profile
+        .get(PROFILE_BANNER_FIELD_UNSTABLE)
+        .and_then(JsonValue::as_str)
+    {
+        Some(unstable) => unstable,
+        None => profile.get(PROFILE_BANNER_FIELD)?.as_str()?,
+    };
+    <&MxcUri>::from(url).is_valid().then(|| Banner {
+        mxc: url.to_owned(),
+    })
 }
 
 fn summaries(value: &JsonValue) -> Vec<String> {

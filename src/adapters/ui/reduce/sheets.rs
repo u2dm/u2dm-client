@@ -4,6 +4,7 @@ use std::sync::Arc;
 use slint::{Model, SharedString, StyledText};
 
 use super::SheetAvatar;
+use super::banners::apply_profile_banner;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
 use crate::adapters::ui::dto::{
@@ -139,7 +140,7 @@ fn apply_invite_card(w: &impl UiProps, invite: Option<&Invite>) {
 
 fn show_invite_avatar(w: &impl UiProps, invite: Option<&Invite>, media: &dyn MediaCache) {
     let next = SheetAvatar {
-        room_id: invite
+        owner: invite
             .map(|invite| invite.id.to_string())
             .unwrap_or_default(),
         path: invite.and_then(|invite| invite_avatar_path(invite, media)),
@@ -205,7 +206,7 @@ fn apply_removal_card(w: &impl UiProps, removal: Option<&Removal>) {
 
 fn show_removal_avatar(w: &impl UiProps, removal: Option<&Removal>, media: &dyn MediaCache) {
     let next = SheetAvatar {
-        room_id: removal
+        owner: removal
             .map(|removal| removal.id.to_string())
             .unwrap_or_default(),
         path: removal.and_then(|removal| removal_avatar_path(removal, media)),
@@ -399,7 +400,7 @@ fn apply_room_preview_card(w: &impl UiProps, shown: &ShownPreview) {
 
 fn show_room_preview_avatar(w: &impl UiProps, room: Option<&RoomPreview>, media: &dyn MediaCache) {
     let next = SheetAvatar {
-        room_id: room.map(|room| room.id.to_string()).unwrap_or_default(),
+        owner: room.map(|room| room.id.to_string()).unwrap_or_default(),
         path: room.and_then(|room| room_preview_avatar_path(room, media)),
     };
     show_sheet_avatar(
@@ -423,7 +424,7 @@ fn show_sheet_avatar(
         return;
     }
     let image = load_avatar_async(next.path.as_deref(), slot);
-    if image.is_some() || previous.room_id != next.room_id {
+    if image.is_some() || previous.owner != next.owner {
         w.set_image(prop, image);
     }
 }
@@ -569,6 +570,7 @@ pub(super) fn apply_user_info<B: UiBackend>(
         ignore_busy,
         moderating,
         avatars_ready,
+        banner: _,
         error,
     } = user_info;
 
@@ -605,6 +607,7 @@ pub(super) fn apply_user_info<B: UiBackend>(
     if last.is_none_or(|l| l.error != *error) {
         w.set_message(MessageProp::UserInfoError, error);
     }
+    apply_profile_banner(w, last, user_info, media);
 }
 
 fn apply_user_card(w: &impl UiProps, card: Option<&UserCard>, media: &dyn MediaCache) {

@@ -211,7 +211,14 @@ pub(in crate::adapters::demo::probe::dto) fn banner(
     source: &BannerView,
     room_id: Option<&str>,
 ) -> BannerDto {
-    let (state, banner) = match source.of(room_id) {
+    shown_banner(source.of(room_id), source.busy_in(room_id))
+}
+
+pub(in crate::adapters::demo::probe::dto) fn shown_banner(
+    shown: &BannerShown,
+    busy: bool,
+) -> BannerDto {
+    let (state, banner) = match shown {
         BannerShown::None => ("none", None),
         BannerShown::Unknown => ("unknown", None),
         BannerShown::Loading(banner) => ("loading", Some(banner)),
@@ -221,7 +228,7 @@ pub(in crate::adapters::demo::probe::dto) fn banner(
     BannerDto {
         state: state.to_owned(),
         mxc: banner.map(|banner| banner.mxc.clone()),
-        busy: source.busy_in(room_id),
+        busy,
     }
 }
 

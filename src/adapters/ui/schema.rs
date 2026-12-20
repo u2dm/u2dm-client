@@ -688,6 +688,10 @@ macro_rules! bool_props {
         UserInfoMayBan UserInfoView "UserInfoView" "may-ban" set_may_ban get_may_ban;
         UserInfoMayUnban UserInfoView "UserInfoView" "may-unban" set_may_unban get_may_unban;
         UserInfoSessionsKnown UserInfoView "UserInfoView" "sessions-known" set_sessions_known get_sessions_known;
+        UserInfoHasBanner UserInfoView "UserInfoView" "has-banner" set_has_banner get_has_banner;
+        UserInfoBannerKnown UserInfoView "UserInfoView" "banner-known" set_banner_known get_banner_known;
+        UserInfoBannerSet UserInfoView "UserInfoView" "banner-set" set_banner_set get_banner_set;
+        UserInfoBannerBusy UserInfoView "UserInfoView" "banner-busy" set_banner_busy get_banner_busy;
         RoomLogVisible RoomLogView "RoomLogView" "visible" set_visible get_visible;
         ReadersHasMore ReadersView "ReadersView" "has-more" set_has_more get_has_more;
         MentionsOfferRoom MentionsView "MentionsView" "offers-room" set_offers_room get_offers_room;
@@ -1085,6 +1089,7 @@ macro_rules! image_props {
             "sheet-preview-frame" set_sheet_preview_frame
             "sheet-preview-has-frame" set_sheet_preview_has_frame;
         UserInfoAvatar UserInfoView "UserInfoView" "avatar" set_avatar "has-avatar" set_has_avatar;
+        UserInfoBanner UserInfoView "UserInfoView" "banner" set_banner "banner-ready" set_banner_ready;
         InviteAvatar InviteView "InviteView" "avatar" set_avatar "has-avatar" set_has_avatar;
         RemovalAvatar RemovalView "RemovalView" "avatar" set_avatar "has-avatar" set_has_avatar;
         RoomPreviewAvatar RoomPreviewView "RoomPreviewView"

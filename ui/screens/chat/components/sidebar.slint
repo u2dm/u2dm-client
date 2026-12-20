@@ -11,7 +11,7 @@ import { AuthorWords, CallWords, MessagePreview, ServiceLabel } from "../../../m
 import { HeaderTitle } from "./header-title.slint";
 import { RowTitle } from "./row-title.slint";
 import { Avatar } from "../../../components/avatar.slint";
-import { RoomBannerImage } from "../../../components/room-banner.slint";
+import { BannerImage } from "../../../components/banner-image.slint";
 import { ClickArea, Interaction, ListItemArea, RegionScope, RovingList } from "../../../components/a11y.slint";
 import { UnreadDot } from "./unread-dot.slint";
 import { SpaceBadge } from "./space-badge.slint";
@@ -425,7 +425,7 @@ component SpaceSummary inherits VerticalLayout {
     }
 }
 
-component SpaceBand inherits RoomBannerImage {
+component SpaceBand inherits BannerImage {
     image: DirectoryView.listed-space-banner;
     ready: DirectoryView.listed-space-banner-ready;
     color-index: DirectoryView.listed-space-color-index;

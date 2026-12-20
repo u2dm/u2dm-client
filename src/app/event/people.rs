@@ -1,5 +1,6 @@
 use super::ActionOutcome;
 use crate::app::user_info::{DmOutcome, ReadOutcome, VerifyOutcome};
+use crate::domain::banner::Banner;
 use crate::domain::invite_people::{InviteResult, SearchResult};
 use crate::domain::presence::LookupResult;
 use crate::domain::room::RoomId;
@@ -92,13 +93,14 @@ pub(in crate::app) enum UserInfoEvent {
         generation: u64,
         outcome: ReadOutcome,
     },
-    PronounsFetched {
-        generation: u64,
-        pronouns: Vec<String>,
-    },
     ProfileFetched {
         generation: u64,
         profile: Option<GlobalProfile>,
+    },
+    BannerFetched {
+        generation: u64,
+        banner: Banner,
+        landed: bool,
     },
     AvatarReady {
         generation: u64,
@@ -136,8 +138,8 @@ impl UserInfoEvent {
     pub(in crate::app) fn label(&self) -> &'static str {
         match self {
             Self::Read { .. } => "UserInfoRead",
-            Self::PronounsFetched { .. } => "UserPronounsFetched",
             Self::ProfileFetched { .. } => "UserProfileFetched",
+            Self::BannerFetched { .. } => "UserBannerFetched",
             Self::AvatarReady { .. } => "UserInfoAvatarReady",
             Self::DmStarted { .. } => "DmStarted",
             Self::TrustChanged { .. } => "UserTrustChanged",

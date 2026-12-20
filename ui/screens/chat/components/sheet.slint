@@ -3,10 +3,11 @@ import { Icon, IconSet } from "@lucide";
 
 import { FocusReveal } from "../../../components/a11y.slint";
 import { Avatar } from "../../../components/avatar.slint";
+import { BannerImage } from "../../../components/banner-image.slint";
 import { IconButton } from "../../../components/button.slint";
 import { DialogCard } from "../../../components/overlay.slint";
 import { ActionTile } from "./action-tile.slint";
-import { AppStyle, Fonts, Glyph, Metrics, Size, Space, Weight } from "../../../theme.slint";
+import { AppStyle, Fonts, Glyph, Metrics, Motion, Size, Space, Weight } from "../../../theme.slint";
 
 export component SheetCover inherits VerticalLayout {
     in property <length> avatar-size;
@@ -117,6 +118,15 @@ export component SheetCard inherits Rectangle {
     in property <length> body-padding-top: Space.xl;
     in property <length> body-spacing: Space.lg;
     in property <string> close-label;
+    in property <bool> shows-band;
+    in property <image> band;
+    in property <bool> band-ready;
+    in property <int> band-color-index;
+    in property <float> band-ratio;
+    in property <length> band-overlap;
+    in property <length> cover-bottom;
+    in property <length> name-top;
+    out property <float> unfold: root.shows-band ? root.unfolded : 0;
 
     callback close-clicked();
 
@@ -124,12 +134,24 @@ export component SheetCard inherits Rectangle {
         close-chip.take-focus();
     }
 
+    public function scroll-to-top() {
+        scroll.content-y = 0;
+    }
+
     property <length> card-width: min(AppStyle.card-width-wide, root.width - AppStyle.card-inset);
     property <length> card-height: min(
         body.preferred-height,
         root.height - AppStyle.card-inset,
         root.max-card-height);
+    property <length> band-height: root.card-width * root.band-ratio;
+    property <bool> folded: root.shows-band && -scroll.content-y > Metrics.banner-fold-at;
+    property <float> unfolded: root.folded ? 0 : 1;
     property <int> reveal-serial: FocusReveal.serial;
+
+    animate unfolded {
+        duration: Motion.travel(Motion.slow);
+        easing: ease-in-out;
+    }
 
     changed reveal-serial => {
         let clear = ChipClearance.content-y(scroll.content-y, scroll.absolute-position.y,
@@ -157,9 +179,21 @@ export component SheetCard inherits Rectangle {
             content-width: root.card-width;
             content-height: body.preferred-height;
 
+            if root.shows-band: BannerImage {
+                x: 0;
+                y: 0;
+                width: root.card-width;
+                height: root.band-height + root.unfold * (root.cover-bottom - root.band-height);
+                image: root.band;
+                ready: root.band-ready;
+                color-index: root.band-color-index;
+                veil: max(0px, self.height - root.name-top + Metrics.banner-veil-fade);
+                veiled: root.unfold;
+            }
+
             body := VerticalLayout {
                 width: root.card-width;
-                padding-top: root.body-padding-top;
+                padding-top: root.shows-band ? root.band-height - root.band-overlap : root.body-padding-top;
                 padding-bottom: Space.xl;
                 spacing: root.body-spacing;
 
@@ -171,6 +205,7 @@ export component SheetCard inherits Rectangle {
             x: parent.width - self.width - Space.md;
             y: Space.md;
             surface: AppStyle.elevated;
+            over-picture: root.unfold;
             label: root.close-label;
             above-modal: true;
             clicked => {

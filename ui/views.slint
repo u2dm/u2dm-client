@@ -313,6 +313,12 @@ export global UserInfoView {
     in property <bool> may-ban;
     in property <bool> may-unban;
     in property <Moderation> moderating: Moderation.none;
+    in property <bool> has-banner;
+    in property <image> banner;
+    in property <bool> banner-ready;
+    in property <bool> banner-known;
+    in property <bool> banner-set;
+    in property <bool> banner-busy;
     in property <UserMessageKind> error: UserMessageKind.none;
     in property <string> error-detail;
 }

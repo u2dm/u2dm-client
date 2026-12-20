@@ -8,8 +8,8 @@ use slint::Image;
 use super::cache::DecodeFailure;
 use super::requests::Needs;
 use super::slots::{AvatarSlot, MediaSlot};
-use super::with_media;
 use super::workers::{self, Lane};
+use super::{DISPLAY_MAX_DIMENSION, with_media};
 
 type ImageReadyFn = Rc<dyn Fn(&MediaSlot, DecodeOutcome<'_>)>;
 type AvatarReadyFn = Rc<dyn Fn(&[AvatarSlot], DecodeOutcome<'_>)>;
@@ -148,18 +148,19 @@ pub(super) fn notify_avatars(slots: &[AvatarSlot], outcome: DecodeOutcome<'_>) {
 
 pub(super) fn enqueue_media(path: &Path, slot: &MediaSlot, lane: Lane) {
     if with_waiters(|waiters| waiters.join_media(path, slot)).starts_decode() {
-        start_decode(lane, path.to_path_buf());
+        start_decode(lane, path.to_path_buf(), DISPLAY_MAX_DIMENSION);
     }
 }
 
 pub(super) fn enqueue_avatar(path: &Path, slot: AvatarSlot) {
+    let max_dimension = slot.max_dimension();
     if with_waiters(|waiters| waiters.join_avatar(path, slot)).starts_decode() {
-        start_decode(Lane::Avatar, path.to_path_buf());
+        start_decode(Lane::Avatar, path.to_path_buf(), max_dimension);
     }
 }
 
-fn start_decode(lane: Lane, path: PathBuf) {
-    let Some(evicted) = workers::submit(lane, path) else {
+fn start_decode(lane: Lane, path: PathBuf, max_dimension: u32) {
+    let Some(evicted) = workers::submit(lane, path, max_dimension) else {
         return;
     };
     tracing::warn!(

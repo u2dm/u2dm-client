@@ -264,7 +264,7 @@ fn base_message(
         unique_id,
         event_id: event_id_from_str(event_id_str),
         local_id: local_id(event),
-        sender_pronouns: ctx.pronouns.resolved(&sender_str),
+        sender_pronouns: ctx.profiles.pronouns(&sender_str),
         sender: sender_str,
         sender_name,
         sender_avatar_url: sender_avatar_url(event),

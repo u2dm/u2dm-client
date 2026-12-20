@@ -34,6 +34,7 @@ mod polls;
 mod powers;
 mod presence;
 pub mod probe;
+mod profile_banners;
 mod profiles;
 mod reactions;
 mod receipts;

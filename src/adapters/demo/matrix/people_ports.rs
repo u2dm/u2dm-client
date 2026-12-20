@@ -4,8 +4,9 @@ use tokio::sync::mpsc;
 use super::{DemoAuthed, current_lists, unavailable, unavailable_if};
 use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
-    data, invite_people, media, message_menu, room_info, typing, user_info,
+    data, invite_people, media, message_menu, profile_banners, room_info, typing, user_info,
 };
+use crate::domain::banner::Banner;
 use crate::domain::invite_people::{
     InviteFailure, InviteResult, PEOPLE_SEARCH_LIMIT, PeopleFound, PeopleSearchFailure, Person,
     SearchResult,
@@ -58,6 +59,7 @@ impl DemoAuthed {
 impl DemoAuthed {
     fn person(&self, room_id: &RoomId, user_id: &UserId) -> UserProfile {
         let mut profile = data::profile(room_id, user_id, user_info::avatar);
+        profile.banner = profile_banners::seen(user_id);
         profile.direct_room = self.chat_with(user_id);
         profile.ignored = self.is_ignored(user_id);
         user_info::shape(&mut profile);
@@ -352,23 +354,38 @@ impl UserInfoPort for DemoAuthed {
         Ok(self.person(room_id, user_id))
     }
 
-    async fn pronouns(&self, user_id: &UserId) -> Vec<String> {
-        user_info::pause().await;
-        data::pronouns(user_id)
-    }
-
     async fn global_profile(&self, user_id: &UserId) -> Result<GlobalProfile> {
         user_info::pause().await;
+        tracing::debug!(%user_id, "demo: read the person's profile");
         Ok(GlobalProfile {
             display_name: data::person_name(user_id),
             avatar_mxc: Some(user_info::avatar(user_id)),
             pronouns: data::pronouns(user_id),
+            banner: profile_banners::read(user_id),
         })
     }
 
     async fn fetch_avatars(&self, mxcs: &[String]) -> usize {
         user_info::pause().await;
         media::fetch_member_avatars(mxcs)
+    }
+
+    async fn fetch_banner(&self, banner: &Banner) -> bool {
+        if profile_banners::was_fetched(&banner.mxc) {
+            return true;
+        }
+        profile_banners::pause().await;
+        if profile_banners::scenario().fetch_fails
+            || media::profile_banner_asset(&banner.mxc).is_none()
+        {
+            tracing::debug!(
+                mxc = banner.mxc,
+                "demo: the profile banner does not download"
+            );
+            return false;
+        }
+        profile_banners::remember_fetched(&banner.mxc);
+        true
     }
 
     async fn start_dm(&self, user_id: &UserId) -> Result<RoomId> {

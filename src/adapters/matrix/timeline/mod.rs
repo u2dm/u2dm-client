@@ -73,7 +73,7 @@ use self::undecrypted::UndecryptedResponses;
 use super::attachment;
 use super::media::MediaService;
 use super::permissions::message_permissions;
-use super::profile::PronounCache;
+use super::profile::GlobalProfileCache;
 use super::session::ClientHandle;
 use crate::adapters::draft_size::MediaDraft;
 use crate::adapters::markdown::{self, Composed, RoomMentions};
@@ -100,7 +100,7 @@ pub(super) struct TimelineContext<'a> {
     pub(super) matrix: &'a Arc<ClientHandle>,
     pub(super) client: &'a Client,
     pub(super) media: &'a Arc<MediaService>,
-    pub(super) pronouns: &'a Arc<PronounCache>,
+    pub(super) profiles: &'a Arc<GlobalProfileCache>,
     pub(super) members: &'a Arc<Members>,
     pub(super) emoji_files: &'a EmojiFiles,
     pub(super) ending: &'a EndingPolls,
@@ -229,7 +229,7 @@ impl Drop for EnrichmentPool {
 
 pub(super) struct MatrixTimeline {
     matrix: Arc<ClientHandle>,
-    pronouns: Arc<PronounCache>,
+    profiles: Arc<GlobalProfileCache>,
 }
 
 struct QueueableAttachment {
@@ -507,8 +507,8 @@ async fn queue_attachment(
 }
 
 impl MatrixTimeline {
-    pub(super) fn new(matrix: Arc<ClientHandle>, pronouns: Arc<PronounCache>) -> Self {
-        Self { matrix, pronouns }
+    pub(super) fn new(matrix: Arc<ClientHandle>, profiles: Arc<GlobalProfileCache>) -> Self {
+        Self { matrix, profiles }
     }
 }
 
@@ -527,7 +527,7 @@ impl TimelinePort for MatrixTimeline {
         Box::pin(
             subscribe_timeline(
                 &self.matrix,
-                &self.pronouns,
+                &self.profiles,
                 Opening {
                     room_id,
                     focus: &focus,

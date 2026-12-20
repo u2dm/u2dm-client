@@ -8,7 +8,7 @@ use u2dm_probe::view::rooms::{
 use self::sheets::{banner, history_visibility};
 pub(super) use self::sheets::{
     create_room, invite_people, invite_sheet, leave_space, removal_sheet, room_info, room_log,
-    room_menu, room_preview, space_index, upgrade,
+    room_menu, room_preview, shown_banner, space_index, upgrade,
 };
 use super::calls::room_call;
 use crate::adapters::demo::probe::names;

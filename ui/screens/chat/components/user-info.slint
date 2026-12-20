@@ -1,6 +1,7 @@
 import { Palette } from "std-widgets.slint";
 import { IconDisplay, IconSet, Icon } from "@lucide";
 
+import { Avatar } from "../../../components/avatar.slint";
 import { AppButton } from "../../../components/button.slint";
 import { CopyFeedback } from "../../../components/copier.slint";
 import { ModalHost } from "../../../components/overlay.slint";
@@ -13,7 +14,7 @@ import { DetailLine } from "./detail-line.slint";
 import { MemberRoles } from "./member-roles.slint";
 import { PresenceLabel } from "./presence-label.slint";
 import { CopyLinkTile, SheetCard, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
-import { AppStyle, Fonts, IconSize, Metrics, Space, Weight } from "../../../theme.slint";
+import { AppStyle, Fonts, Glyph, IconSize, Metrics, Space, Weight } from "../../../theme.slint";
 import { DeviceTrust, DirectChat, IdentityTrust, Moderation, PresenceLine, RoomMembership, UserMessageKind, VerifyOffer } from "../../../enums.slint";
 import { UserDeviceEntry } from "../../../types.slint";
 import { PresenceView, UserInfoView } from "../../../views.slint";
@@ -35,15 +36,47 @@ struct AskingCopy {
     confirm-icon: Icon,
 }
 
+global ProfileLines {
+    out property <string> role: MemberRoles.label(UserInfoView.role);
+    out property <string> note: root.membership-note(UserInfoView.membership);
+    out property <bool> presence-shown: PresenceView.user-id != "" && PresenceView.user-id == UserInfoView.user-id;
+    out property <PresenceLine> presence-line: root.presence-shown ? PresenceView.person : PresenceLine.hidden;
+    out property <string> presence: PresenceWords.text(root.presence-line, PresenceView.person-minutes);
+    out property <string> status: root.presence-shown ? PresenceView.status : "";
+    out property <bool> has-badges: root.role != "" || UserInfoView.identity != IdentityTrust.unverified;
+
+    pure function membership-note(membership: RoomMembership) -> string {
+        if membership == RoomMembership.invited {
+            return @tr("Invited to this room");
+        }
+        if membership == RoomMembership.knocking {
+            return @tr("Asked to join this room");
+        }
+        if membership == RoomMembership.left {
+            return @tr("Not in this room anymore");
+        }
+        if membership == RoomMembership.banned {
+            return @tr("Banned from this room");
+        }
+        if membership == RoomMembership.outside {
+            return @tr("Not in this room");
+        }
+        return "";
+    }
+}
+
 component Badge inherits Rectangle {
     in property <Icon> icon;
     in property <string> text;
     in property <color> tint: AppStyle.foreground-muted;
+    in property <float> over-picture;
+
+    property <color> ink: AppStyle.over-banner(AppStyle.on-banner, root.tint, root.over-picture);
 
     width: badge-row.preferred-width;
     height: badge-row.preferred-height;
     border-radius: self.height / 2;
-    background: AppStyle.overlay-hover;
+    background: AppStyle.over-banner(AppStyle.banner-glass, AppStyle.overlay-hover, root.over-picture);
 
     badge-row := HorizontalLayout {
         padding-left: Space.md;
@@ -56,17 +89,42 @@ component Badge inherits Rectangle {
             cross-axis-self-alignment: center;
             icon: root.icon;
             size: IconSize.xs;
-            stroke: root.tint;
+            stroke: root.ink;
         }
 
         Text {
             text: root.text;
             font-size: Fonts.caption;
             font-weight: Weight.semibold;
-            color: root.tint;
+            color: root.ink;
             vertical-alignment: center;
             accessible-role: none;
         }
+    }
+}
+
+component ProfileBadges inherits HorizontalLayout {
+    in property <float> over-picture;
+
+    spacing: Space.sm;
+
+    if ProfileLines.role != "": Badge {
+        text: ProfileLines.role;
+        over-picture: root.over-picture;
+    }
+
+    if UserInfoView.identity == IdentityTrust.verified: Badge {
+        icon: IconSet.ShieldCheck;
+        text: @tr("Verified");
+        tint: AppStyle.accent-on-surface;
+        over-picture: root.over-picture;
+    }
+
+    if UserInfoView.identity == IdentityTrust.no-longer-verified: Badge {
+        icon: IconSet.ShieldAlert;
+        text: @tr("No longer verified");
+        tint: AppStyle.danger-muted;
+        over-picture: root.over-picture;
     }
 }
 
@@ -90,32 +148,6 @@ component ModerationRow inherits MenuRow {
 }
 
 component ProfileCover inherits SheetCover {
-    property <string> role-label: MemberRoles.label(UserInfoView.role);
-    property <string> note: root.membership-note(UserInfoView.membership);
-    property <bool> presence-shown: PresenceView.user-id != "" && PresenceView.user-id == UserInfoView.user-id;
-    property <PresenceLine> presence-line: root.presence-shown ? PresenceView.person : PresenceLine.hidden;
-    property <string> presence: PresenceWords.text(root.presence-line, PresenceView.person-minutes);
-    property <string> presence-status: root.presence-shown ? PresenceView.status : "";
-
-    pure function membership-note(membership: RoomMembership) -> string {
-        if membership == RoomMembership.invited {
-            return @tr("Invited to this room");
-        }
-        if membership == RoomMembership.knocking {
-            return @tr("Asked to join this room");
-        }
-        if membership == RoomMembership.left {
-            return @tr("Not in this room anymore");
-        }
-        if membership == RoomMembership.banned {
-            return @tr("Banned from this room");
-        }
-        if membership == RoomMembership.outside {
-            return @tr("Not in this room");
-        }
-        return "";
-    }
-
     avatar-size: Metrics.user-info-avatar;
     color-index: UserInfoView.color-index;
     has-avatar: UserInfoView.has-avatar;
@@ -131,47 +163,152 @@ component ProfileCover inherits SheetCover {
         overflow: elide;
     }
 
-    if root.presence != "": PresenceLabel {
+    if ProfileLines.presence != "": PresenceLabel {
         alignment: center;
-        line: root.presence-line;
-        text: root.presence;
+        line: ProfileLines.presence-line;
+        text: ProfileLines.presence;
     }
 
-    if root.presence-status != "": Text {
-        text: root.presence-status;
+    if ProfileLines.status != "": Text {
+        text: ProfileLines.status;
         font-size: Fonts.body-small;
         color: AppStyle.foreground-muted;
         horizontal-alignment: center;
         overflow: elide;
     }
 
-    if root.role-label != "" || UserInfoView.identity != IdentityTrust.unverified: HorizontalLayout {
+    if ProfileLines.has-badges: ProfileBadges {
         alignment: center;
-        spacing: Space.sm;
-
-        if root.role-label != "": Badge {
-            text: root.role-label;
-        }
-
-        if UserInfoView.identity == IdentityTrust.verified: Badge {
-            icon: IconSet.ShieldCheck;
-            text: @tr("Verified");
-            tint: AppStyle.accent-on-surface;
-        }
-
-        if UserInfoView.identity == IdentityTrust.no-longer-verified: Badge {
-            icon: IconSet.ShieldAlert;
-            text: @tr("No longer verified");
-            tint: AppStyle.danger-muted;
-        }
     }
 
-    if root.note != "": Text {
-        text: root.note;
+    if ProfileLines.note != "": Text {
+        text: ProfileLines.note;
         font-size: Fonts.body-small;
         color: AppStyle.foreground-muted;
         horizontal-alignment: center;
         wrap: word-wrap;
+    }
+}
+
+component ProfileBannerCover inherits VerticalLayout {
+    in property <float> unfold;
+    in property <color> ring-color;
+
+    property <color> ink: AppStyle.over-banner(AppStyle.on-banner, Palette.foreground, root.unfold);
+    property <color> muted-ink: AppStyle.over-banner(AppStyle.on-banner-muted, AppStyle.foreground-muted, root.unfold);
+
+    padding-left: Space.xl;
+    padding-right: Space.xl;
+    spacing: Space.sm;
+
+    Rectangle {
+        height: Metrics.user-info-avatar + 2 * Metrics.banner-avatar-ring;
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: parent.height;
+            height: parent.height;
+            border-radius: self.width / 2;
+            background: root.ring-color;
+            opacity: 1 - root.unfold;
+            transform-scale: 1 - root.unfold * (1 - Metrics.banner-avatar-least);
+
+            Avatar {
+                x: Metrics.banner-avatar-ring;
+                y: Metrics.banner-avatar-ring;
+                width: Metrics.user-info-avatar;
+                height: Metrics.user-info-avatar;
+                color-index: UserInfoView.color-index;
+                has-image: UserInfoView.has-avatar;
+                image: UserInfoView.avatar;
+                initial: UserInfoView.initial;
+                initial-size: Glyph.xxl;
+                initial-weight: Weight.bold;
+                initial-font-family: "";
+            }
+        }
+    }
+
+    Rectangle {
+        height: name.preferred-height;
+
+        name := Text {
+            x: (1 - root.unfold) * (parent.width - self.width) / 2;
+            width: min(self.preferred-width, parent.width);
+            height: parent.height;
+            text: UserInfoView.name;
+            font-family: Fonts.emoji;
+            font-size: Fonts.heading;
+            font-weight: Weight.bold;
+            overflow: elide;
+            color: root.ink;
+        }
+    }
+
+    if UserInfoView.pronouns != "": Rectangle {
+        height: pronouns.preferred-height;
+
+        pronouns := Text {
+            x: (1 - root.unfold) * (parent.width - self.width) / 2;
+            width: min(self.preferred-width, parent.width);
+            height: parent.height;
+            text: UserInfoView.pronouns;
+            font-size: Fonts.body-small;
+            overflow: elide;
+            color: root.muted-ink;
+        }
+    }
+
+    if ProfileLines.presence != "": Rectangle {
+        height: presence.preferred-height;
+
+        presence := PresenceLabel {
+            x: (1 - root.unfold) * (parent.width - self.width) / 2;
+            width: min(self.preferred-width, parent.width);
+            height: parent.height;
+            line: ProfileLines.presence-line;
+            text: ProfileLines.presence;
+            ink: root.muted-ink;
+        }
+    }
+
+    if ProfileLines.status != "": Rectangle {
+        height: status.preferred-height;
+
+        status := Text {
+            x: (1 - root.unfold) * (parent.width - self.width) / 2;
+            width: min(self.preferred-width, parent.width);
+            height: parent.height;
+            text: ProfileLines.status;
+            font-size: Fonts.body-small;
+            overflow: elide;
+            color: root.muted-ink;
+        }
+    }
+
+    if ProfileLines.has-badges: Rectangle {
+        height: badges.preferred-height;
+
+        badges := ProfileBadges {
+            x: (1 - root.unfold) * (parent.width - self.width) / 2;
+            width: min(self.preferred-width, parent.width);
+            height: parent.height;
+            over-picture: root.unfold;
+        }
+    }
+
+    if ProfileLines.note != "": Rectangle {
+        height: note.preferred-height;
+
+        note := Text {
+            x: (1 - root.unfold) * (parent.width - self.width) / 2;
+            width: min(self.preferred-width, parent.width);
+            height: parent.height;
+            text: ProfileLines.note;
+            font-size: Fonts.body-small;
+            wrap: word-wrap;
+            color: root.muted-ink;
+        }
     }
 }
 
@@ -365,6 +502,7 @@ export component UserInfoDialog inherits ModalHost {
     changed shown-user => {
         link-copy.reset();
         root.asking = Asking.none;
+        sheet.scroll-to-top();
     }
 
     changed asking => {
@@ -471,65 +609,88 @@ export component UserInfoDialog inherits ModalHost {
     sheet := SheetCard {
         max-card-height: Metrics.user-info-max-height;
         close-label: @tr("Close the profile");
+        shows-band: UserInfoView.has-banner;
+        band: UserInfoView.banner;
+        band-ready: UserInfoView.banner-ready;
+        band-color-index: UserInfoView.color-index;
+        band-ratio: Metrics.user-info-banner-ratio-height / Metrics.user-info-banner-ratio-width;
+        band-overlap: Metrics.user-info-avatar / 2 + Metrics.banner-avatar-ring;
+        cover-bottom: head.y + tiles.y + tiles.height + Space.md;
+        name-top: head.y + Metrics.user-info-avatar + 2 * Metrics.banner-avatar-ring + Space.sm;
         close-clicked => {
             Actions.close-user-info();
         }
 
-        ProfileCover { }
+        head := VerticalLayout {
+            spacing: Space.lg;
+            padding-bottom: UserInfoView.has-banner ? Space.sm : 0px;
 
-        tiles := TileRow {
-            height: Metrics.user-info-action;
+            if !UserInfoView.has-banner: ProfileCover { }
 
-            if root.asking == Asking.none && UserInfoView.direct != DirectChat.hidden: ActionTile {
-                width: tiles.slot-width;
-                enabled: UserInfoView.direct != DirectChat.starting;
-                busy: UserInfoView.direct == DirectChat.starting;
-                icon: IconSet.MessageCircle;
-                text: root.direct-text(UserInfoView.direct);
-                label: root.direct-label(UserInfoView.direct);
-                clicked => {
-                    Actions.message-user(UserInfoView.user-id);
+            if UserInfoView.has-banner: ProfileBannerCover {
+                unfold: sheet.unfold;
+                ring-color: AppStyle.elevated;
+            }
+
+            tiles := TileRow {
+                height: Metrics.user-info-action;
+
+                if root.asking == Asking.none && UserInfoView.direct != DirectChat.hidden: ActionTile {
+                    width: tiles.slot-width;
+                    over-picture: sheet.unfold;
+                    enabled: UserInfoView.direct != DirectChat.starting;
+                    busy: UserInfoView.direct == DirectChat.starting;
+                    icon: IconSet.MessageCircle;
+                    text: root.direct-text(UserInfoView.direct);
+                    label: root.direct-label(UserInfoView.direct);
+                    clicked => {
+                        Actions.message-user(UserInfoView.user-id);
+                    }
                 }
-            }
 
-            if root.asking == Asking.none && UserInfoView.verify != VerifyOffer.hidden: ActionTile {
-                width: tiles.slot-width;
-                enabled: UserInfoView.verify == VerifyOffer.offered;
-                busy: UserInfoView.verify == VerifyOffer.requesting;
-                icon: IconSet.ShieldCheck;
-                text: UserInfoView.verify == VerifyOffer.requesting ? @tr("Asking...") : @tr("Verify");
-                label: UserInfoView.verify == VerifyOffer.requesting
-                    ? @tr("Asking {} to verify", UserInfoView.name)
-                    : @tr("Verify {}", UserInfoView.name);
-                clicked => {
-                    Actions.verify-user(UserInfoView.user-id);
+                if root.asking == Asking.none && UserInfoView.verify != VerifyOffer.hidden: ActionTile {
+                    width: tiles.slot-width;
+                    over-picture: sheet.unfold;
+                    enabled: UserInfoView.verify == VerifyOffer.offered;
+                    busy: UserInfoView.verify == VerifyOffer.requesting;
+                    icon: IconSet.ShieldCheck;
+                    text: UserInfoView.verify == VerifyOffer.requesting ? @tr("Asking...") : @tr("Verify");
+                    label: UserInfoView.verify == VerifyOffer.requesting
+                        ? @tr("Asking {} to verify", UserInfoView.name)
+                        : @tr("Verify {}", UserInfoView.name);
+                    clicked => {
+                        Actions.verify-user(UserInfoView.user-id);
+                    }
                 }
-            }
 
-            if root.asking == Asking.none: CopyLinkTile {
-                width: tiles.slot-width;
-                enabled: UserInfoView.link != "";
-                copied: link-copy.copied;
-                copy-label: @tr("Copy the link to this profile");
-                clicked => {
-                    link-copy.copy(UserInfoView.link);
+                if root.asking == Asking.none: CopyLinkTile {
+                    width: tiles.slot-width;
+                    over-picture: sheet.unfold;
+                    enabled: UserInfoView.link != "";
+                    copied: link-copy.copied;
+                    copy-label: @tr("Copy the link to this profile");
+                    clicked => {
+                        link-copy.copy(UserInfoView.link);
+                    }
                 }
-            }
 
-            if root.asking != Asking.none: TilePrompt {
-                width: 2 * tiles.slot-width + Space.md;
-                text: root.asking-copy.prompt;
-                overflow: elide;
-            }
+                if root.asking != Asking.none: TilePrompt {
+                    width: 2 * tiles.slot-width + Space.md;
+                    text: root.asking-copy.prompt;
+                    overflow: elide;
+                    color: AppStyle.over-banner(AppStyle.on-banner, Palette.foreground, sheet.unfold);
+                }
 
-            if root.asking != Asking.none: ActionTile {
-                width: tiles.slot-width;
-                destructive: true;
-                icon: root.asking-copy.confirm-icon;
-                text: root.asking-copy.confirm-text;
-                label: root.asking-copy.confirm-label;
-                clicked => {
-                    root.confirm();
+                if root.asking != Asking.none: ActionTile {
+                    width: tiles.slot-width;
+                    over-picture: sheet.unfold;
+                    destructive: true;
+                    icon: root.asking-copy.confirm-icon;
+                    text: root.asking-copy.confirm-text;
+                    label: root.asking-copy.confirm-label;
+                    clicked => {
+                        root.confirm();
+                    }
                 }
             }
         }

@@ -10,7 +10,7 @@ import { MenuCard } from "../../../components/menu.slint";
 import { MenuRow } from "../../../components/menu-row.slint";
 import { NoticeLine } from "../../../components/notice-line.slint";
 import { RetryNotice } from "../../../components/retry-notice.slint";
-import { RoomBannerImage } from "../../../components/room-banner.slint";
+import { BannerImage } from "../../../components/banner-image.slint";
 import { ActionTile } from "./action-tile.slint";
 import { DetailLine } from "./detail-line.slint";
 import { ChipClearance, CopyLinkTile, SheetChip, SheetCloseChip, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
@@ -930,7 +930,7 @@ component RoomInfoSheet inherits Rectangle {
             content-width: self.visible-width;
             content-height: body.preferred-height;
 
-            if root.shows-banner: RoomBannerImage {
+            if root.shows-banner: BannerImage {
                 x: 0;
                 y: 0;
                 width: scroll.visible-width;

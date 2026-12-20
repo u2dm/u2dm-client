@@ -16,7 +16,7 @@ use super::identity_alerts::MatrixIdentityAlerts;
 use super::image_packs::MatrixImagePacks;
 use super::media::{MatrixMedia, MediaService, fetch_avatar_thumbnails};
 use super::opened_client::OpenedClient;
-use super::profile::PronounCache;
+use super::profile::GlobalProfileCache;
 use super::profiles::MatrixProfiles;
 use super::rooms::{
     MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixPresence, MatrixPush, MatrixRoomBanners,
@@ -194,7 +194,7 @@ pub(super) async fn authenticate(
     let typing = Arc::new(MatrixTyping::new(Arc::clone(&matrix), &client));
     let push = Arc::new(MatrixPush::new(Arc::clone(&matrix), &client).await);
     let call_signals = Arc::new(MatrixCallSignals::new(Arc::clone(&matrix), &client));
-    let pronouns = Arc::new(PronounCache::default());
+    let profiles = Arc::new(GlobalProfileCache::default());
     let resources: Vec<Arc<dyn SessionResource>> = vec![
         Arc::clone(&verification) as Arc<dyn SessionResource>,
         Arc::clone(&typing) as Arc<dyn SessionResource>,
@@ -207,7 +207,7 @@ pub(super) async fn authenticate(
         sync: Arc::new(MatrixSync::new(Arc::clone(&matrix))),
         timeline: Arc::new(MatrixTimeline::new(
             Arc::clone(&matrix),
-            Arc::clone(&pronouns),
+            Arc::clone(&profiles),
         )),
         pinned: Arc::new(MatrixPinned::new(Arc::clone(&matrix))),
         media: Arc::new(MatrixMedia::new(Arc::clone(&matrix))),
@@ -231,7 +231,7 @@ pub(super) async fn authenticate(
         push,
         room_info: Arc::new(MatrixRoomInfo::new(Arc::clone(&matrix))),
         room_banners: Arc::new(MatrixRoomBanners::new(Arc::clone(&matrix))),
-        user_info: Arc::new(MatrixUserInfo::new(Arc::clone(&matrix), pronouns)),
+        user_info: Arc::new(MatrixUserInfo::new(Arc::clone(&matrix), profiles)),
         image_packs: Arc::new(MatrixImagePacks::new(Arc::clone(&matrix))),
         account: Arc::new(MatrixAccount::new(Arc::clone(&matrix))),
         lifecycle: Arc::new(MatrixLifecycle { matrix, resources }),

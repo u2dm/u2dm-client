@@ -16,6 +16,10 @@
     "@nina:matrix.org": ["she/they"],
     "@leo:matrix.org": ["he/him"]
   },
+  "profile_banners": {
+    "@nina:matrix.org": "nina",
+    "@vera:matrix.org": "vera"
+  },
   "rooms": [
     {
       "id": "!rust:demo.local",

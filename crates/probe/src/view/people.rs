@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::view::MessageDto;
+use crate::view::rooms::sheets::BannerDto;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct TypingDto {
@@ -97,6 +98,7 @@ pub struct UserInfoDto {
     pub may_unban: bool,
     pub moderating: String,
     pub avatars_ready: usize,
+    pub banner: BannerDto,
     pub error: MessageDto,
 }
 

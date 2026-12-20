@@ -1,4 +1,4 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RoomBanner {
+pub struct Banner {
     pub mxc: String,
 }

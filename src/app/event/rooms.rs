@@ -4,12 +4,12 @@ use crate::app::room_preview::JoinedRoom;
 use crate::app::space_index::{JoinOutcome, PageOutcome};
 use crate::app::space_leave::SpaceLeaveOutcome;
 use crate::commands::messages::UserMessage;
+use crate::domain::banner::Banner;
 use crate::domain::departure::AdminStanding;
 use crate::domain::image_pack::PackId;
 use crate::domain::matrix_link::RoomAddress;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
-use crate::domain::room_banner::RoomBanner;
 use crate::domain::room_creation::CreateResult;
 use crate::domain::room_info::RoomAbout;
 use crate::domain::room_preview::{PreviewFailure, RoomPreview};
@@ -152,11 +152,11 @@ impl RoomInfoEvent {
 pub(in crate::app) enum RoomBannerEvent {
     Followed {
         watch: u64,
-        banner: Option<RoomBanner>,
+        banner: Option<Banner>,
     },
     Fetched {
         watch: u64,
-        banner: RoomBanner,
+        banner: Banner,
         landed: bool,
     },
     Picked {
@@ -167,7 +167,7 @@ pub(in crate::app) enum RoomBannerEvent {
     Written {
         request: u64,
         room_id: RoomId,
-        written: Result<Option<RoomBanner>, UserMessage>,
+        written: Result<Option<Banner>, UserMessage>,
     },
 }
 

@@ -1,9 +1,11 @@
+mod banner;
 mod direct_chat;
 mod moderation;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use self::banner::BannerFile;
 use self::direct_chat::{DmStart, direct_with};
 use self::moderation::{pending_moderation, settle_accepted_ignore, settle_accepted_membership};
 use super::event::{AppEvent, UserInfoEvent};
@@ -16,7 +18,7 @@ use crate::commands::view::{
 };
 use crate::domain::room::{Room, RoomId};
 use crate::domain::user_info::{
-    GlobalProfile, IdentityTrust, IgnoreChange, Moderation, Pronouns, RoomMembership, UserId,
+    GlobalProfile, IdentityTrust, IgnoreChange, Moderation, ProfileBanner, RoomMembership, UserId,
     UserProfile, UserTrust,
 };
 use crate::ports::matrix::UserInfoPort;
@@ -72,6 +74,7 @@ struct OpenSheet {
     trust: Option<UserTrust>,
     following_trust: bool,
     avatars_ready: usize,
+    banner_file: BannerFile,
     error: UserMessage,
 }
 
@@ -108,6 +111,7 @@ impl OpenSheet {
         let Some((profile, status)) = shown else {
             return UserInfoView::default();
         };
+        let banner = banner::shown(&profile.banner, self.banner_file);
         UserInfoView {
             card: Some(UserCard {
                 room_id: self.room_id.clone(),
@@ -123,6 +127,7 @@ impl OpenSheet {
             ignore_busy: actions.ignore_busy,
             moderating: actions.moderating,
             avatars_ready: self.avatars_ready,
+            banner,
             error: self.error.clone(),
         }
     }
@@ -138,11 +143,6 @@ impl OpenSheet {
     fn chat_holds_requests(&self, rooms: &[Arc<Room>]) -> bool {
         self.direct_room().is_some() || direct_with(rooms, &self.user_id).is_some()
     }
-}
-
-enum Lookup {
-    Global,
-    Pronouns,
 }
 
 pub(super) struct UserInfo {
@@ -211,6 +211,7 @@ impl UserInfo {
             trust: None,
             following_trust: false,
             avatars_ready: 0,
+            banner_file: BannerFile::Fetching,
             error: UserMessage::default(),
         });
         self.publish();
@@ -269,14 +270,8 @@ impl UserInfo {
         let mut profile = *profile;
         settle_accepted_ignore(&mut self.accepted_ignores, &mut profile);
         settle_accepted_membership(&mut self.accepted_moderation, &open.room_id, &mut profile);
-        let lookup = if profile.wants_global_profile() {
-            Some(Lookup::Global)
-        } else if profile.wants_pronouns() {
-            Some(Lookup::Pronouns)
-        } else {
-            None
-        };
         let avatar = profile.avatar_mxc.clone();
+        let banner = profile.banner().cloned();
         let user_id = open.user_id.clone();
         open.direct_listed = profile
             .direct_room
@@ -293,26 +288,13 @@ impl UserInfo {
         if follows_trust {
             self.spawn_trust_follow(Arc::clone(&port), user_id.clone(), generation);
         }
-        match lookup {
-            Some(Lookup::Global) => {
-                self.spawn_global_profile(Arc::clone(&port), user_id, generation);
-            }
-            Some(Lookup::Pronouns) => {
-                self.spawn_pronouns(Arc::clone(&port), user_id, generation);
-            }
-            None => {}
+        self.spawn_global_profile(Arc::clone(&port), user_id, generation);
+        if let Some(banner) = banner {
+            self.spawn_banner_fetch(Arc::clone(&port), banner, generation);
         }
         if let Some(mxc) = avatar {
             self.spawn_avatar(port, mxc, generation);
         }
-    }
-
-    pub(super) fn pronouns_landed(&mut self, generation: u64, pronouns: Vec<String>) {
-        let Some(profile) = self.loaded_mut(generation) else {
-            return;
-        };
-        profile.pronouns = Pronouns::Known(pronouns);
-        self.publish();
     }
 
     pub(super) fn profile_landed(
@@ -321,18 +303,38 @@ impl UserInfo {
         generation: u64,
         global: Option<GlobalProfile>,
     ) {
-        let Some(global) = global else {
+        let Some(open) = self.current(generation) else {
             return;
         };
-        let Some(profile) = self.loaded_mut(generation) else {
+        let user_id = open.user_id.clone();
+        let Some(profile) = open.loaded_mut() else {
+            return;
+        };
+        let Some(global) = global else {
+            if profile.banner == ProfileBanner::Unknown {
+                profile.banner = ProfileBanner::Known(None);
+                self.publish();
+            }
             return;
         };
         let had_avatar = profile.avatar_mxc.is_some();
+        let had_banner = profile.banner.clone();
         profile.adopt_global(global);
         let fresh_avatar = profile.avatar_mxc.clone().filter(|_| !had_avatar);
+        let fresh_banner = profile
+            .banner()
+            .filter(|_| profile.banner != had_banner)
+            .cloned();
+        if let Some(banner) = &fresh_banner {
+            tracing::debug!(user = %user_id, mxc = banner.mxc, "showing the person's banner");
+            open.banner_file = BannerFile::Fetching;
+        }
         self.publish();
         if let Some(mxc) = fresh_avatar {
-            self.spawn_avatar(port, mxc, generation);
+            self.spawn_avatar(Arc::clone(&port), mxc, generation);
+        }
+        if let Some(banner) = fresh_banner {
+            self.spawn_banner_fetch(port, banner, generation);
         }
     }
 
@@ -403,10 +405,6 @@ impl UserInfo {
         );
     }
 
-    fn loaded_mut(&mut self, generation: u64) -> Option<&mut UserProfile> {
-        self.current(generation).and_then(OpenSheet::loaded_mut)
-    }
-
     fn spawn_read(
         &mut self,
         port: Arc<dyn UserInfoPort>,
@@ -425,16 +423,6 @@ impl UserInfo {
             AppEvent::UserInfo(UserInfoEvent::Read {
                 generation,
                 outcome,
-            })
-        });
-    }
-
-    fn spawn_pronouns(&mut self, port: Arc<dyn UserInfoPort>, user_id: UserId, generation: u64) {
-        self.tasks.spawn_reporting(&self.events, async move {
-            let pronouns = port.pronouns(&user_id).await;
-            AppEvent::UserInfo(UserInfoEvent::PronounsFetched {
-                generation,
-                pronouns,
             })
         });
     }

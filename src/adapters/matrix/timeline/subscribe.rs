@@ -46,7 +46,7 @@ use super::row_ids::RowIds;
 use super::rowless_sends::{RowlessSendEvent, RowlessSendGuard};
 use super::undecrypted::UndecryptedResponses;
 use super::{EnrichmentPool, TimelineContext, polls};
-use crate::adapters::matrix::profile::PronounCache;
+use crate::adapters::matrix::profile::GlobalProfileCache;
 use crate::adapters::matrix::session::{ClientHandle, known_room};
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
@@ -356,7 +356,7 @@ pub(crate) struct Opening<'a> {
 
 pub(crate) async fn subscribe_timeline(
     matrix: &Arc<ClientHandle>,
-    pronouns: &Arc<PronounCache>,
+    profiles: &Arc<GlobalProfileCache>,
     opening: Opening<'_>,
     timeline_tx: mpsc::Sender<TimelineUpdate>,
     commands: Commands,
@@ -421,7 +421,7 @@ pub(crate) async fn subscribe_timeline(
         matrix,
         client: &client,
         media,
-        pronouns,
+        profiles,
         members: &members,
         emoji_files: &emoji_files,
         ending: &ending,

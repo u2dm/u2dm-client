@@ -83,7 +83,7 @@ pub(super) fn with_current_pronouns(
     ctx: &TimelineContext<'_>,
 ) -> TimelineMessage {
     TimelineMessage {
-        sender_pronouns: ctx.pronouns.resolved(&message.sender),
+        sender_pronouns: ctx.profiles.pronouns(&message.sender),
         ..message
     }
 }

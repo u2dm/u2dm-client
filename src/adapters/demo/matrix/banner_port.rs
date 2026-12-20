@@ -4,9 +4,9 @@ use tokio::sync::{mpsc, watch};
 use super::{DemoAuthed, unavailable_if};
 use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{attachments, data, media, room_banners};
+use crate::domain::banner::Banner;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
-use crate::domain::room_banner::RoomBanner;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomBannerPort;
 
@@ -15,7 +15,7 @@ impl RoomBannerPort for DemoAuthed {
     async fn follow_banner(
         &self,
         room_id: &RoomId,
-        banner_tx: mpsc::Sender<Option<RoomBanner>>,
+        banner_tx: mpsc::Sender<Option<Banner>>,
     ) -> Result<()> {
         room_banners::pause().await;
         let Some(mut board) = self.banner_board(room_id).map(|board| board.subscribe()) else {
@@ -30,7 +30,7 @@ impl RoomBannerPort for DemoAuthed {
         }
     }
 
-    async fn fetch_banner(&self, banner: &RoomBanner) -> bool {
+    async fn fetch_banner(&self, banner: &Banner) -> bool {
         if room_banners::was_fetched(&banner.mxc) {
             return true;
         }
@@ -43,7 +43,7 @@ impl RoomBannerPort for DemoAuthed {
         true
     }
 
-    async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<RoomBanner> {
+    async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<Banner> {
         room_banners::pause().await;
         if attachments::scenario().refuses_size {
             return Err(AppError::AttachmentTooLarge {
@@ -54,7 +54,7 @@ impl RoomBannerPort for DemoAuthed {
             room_banners::scenario().change_fails,
             "changing a room's banner",
         )?;
-        let banner = RoomBanner {
+        let banner = Banner {
             mxc: room_banners::uploaded(picked.path.clone()),
         };
         tracing::info!(%room_id, mxc = banner.mxc, "demo: the room's banner is changed");
@@ -75,7 +75,7 @@ impl RoomBannerPort for DemoAuthed {
 }
 
 impl DemoAuthed {
-    fn banner_board(&self, room_id: &RoomId) -> Option<watch::Sender<Option<RoomBanner>>> {
+    fn banner_board(&self, room_id: &RoomId) -> Option<watch::Sender<Option<Banner>>> {
         let mut boards = self.banner_boards.lock().ok()?;
         let board = boards
             .entry(room_id.clone())
@@ -83,7 +83,7 @@ impl DemoAuthed {
         Some(board.clone())
     }
 
-    fn echo_banner(&self, room_id: &RoomId, banner: Option<RoomBanner>) {
+    fn echo_banner(&self, room_id: &RoomId, banner: Option<Banner>) {
         let Some(board) = self.banner_board(room_id) else {
             return;
         };

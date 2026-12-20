@@ -4,6 +4,7 @@ use u2dm_probe::view::people::{
 };
 
 use super::message;
+use super::rooms::shown_banner;
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
     CardStatus, MentionsView, PresenceView, ReadersView, TypingView, UserInfoView,
@@ -145,6 +146,7 @@ pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
         may_unban: profile.is_some_and(|profile| profile.offers(Moderation::Unban)),
         moderating: names::pending_moderation(source.moderating).to_owned(),
         avatars_ready: source.avatars_ready,
+        banner: shown_banner(&source.banner, false),
         error: message(&source.error),
     }
 }

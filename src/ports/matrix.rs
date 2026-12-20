@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::domain::account::AccountScope;
 use crate::domain::auth::{LoginCredentials, OAuthLoginData, ServerInfo, Session};
+use crate::domain::banner::Banner;
 use crate::domain::call::hands::HandSighting;
 use crate::domain::call::reactions::ReactionOption;
 use crate::domain::call::ring::{CallSignal, OutgoingRing, RingId};
@@ -38,7 +39,6 @@ use crate::domain::presence::{Availability, BeaconResult, LookupResult};
 use crate::domain::profile_book::{DefaultProfile, ProfileBook, ProfileWrite, SavedProfile};
 use crate::domain::push::PushNotice;
 use crate::domain::room::{NotifyMode, RoomId};
-use crate::domain::room_banner::RoomBanner;
 use crate::domain::room_creation::{CreateResult, RoomBlueprint};
 use crate::domain::room_info::{Reader, RoomAbout, RosterMember};
 use crate::domain::room_preview::PreviewResult;
@@ -385,19 +385,19 @@ pub trait RoomBannerPort: Send + Sync {
     async fn follow_banner(
         &self,
         room_id: &RoomId,
-        banner_tx: mpsc::Sender<Option<RoomBanner>>,
+        banner_tx: mpsc::Sender<Option<Banner>>,
     ) -> Result<()>;
-    async fn fetch_banner(&self, banner: &RoomBanner) -> bool;
-    async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<RoomBanner>;
+    async fn fetch_banner(&self, banner: &Banner) -> bool;
+    async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<Banner>;
     async fn remove_banner(&self, room_id: &RoomId) -> Result<()>;
 }
 
 #[async_trait]
 pub trait UserInfoPort: Send + Sync {
     async fn profile(&self, room_id: &RoomId, user_id: &UserId) -> Result<UserProfile>;
-    async fn pronouns(&self, user_id: &UserId) -> Vec<String>;
     async fn global_profile(&self, user_id: &UserId) -> Result<GlobalProfile>;
     async fn fetch_avatars(&self, mxcs: &[String]) -> usize;
+    async fn fetch_banner(&self, banner: &Banner) -> bool;
     async fn start_dm(&self, user_id: &UserId) -> Result<RoomId>;
     async fn set_ignored(&self, user_id: &UserId, change: IgnoreChange) -> Result<()>;
     async fn follow_ignored(&self, ignored_tx: mpsc::Sender<Vec<UserId>>) -> Result<()>;

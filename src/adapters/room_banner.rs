@@ -1,7 +1,7 @@
 use ruma::MxcUri;
 use serde_json::Value;
 
-use crate::domain::room_banner::RoomBanner;
+use crate::domain::banner::Banner;
 
 pub const UNSTABLE_BANNER_TYPE: &str = "page.codeberg.everypizza.room.banner";
 pub const STABLE_BANNER_TYPE: &str = "m.room.banner";
@@ -32,9 +32,9 @@ impl BannerType {
     }
 }
 
-pub fn banner_in(content: Option<&Value>) -> Option<RoomBanner> {
+pub fn banner_in(content: Option<&Value>) -> Option<Banner> {
     let url = content?.get(URL_FIELD)?.as_str()?;
-    <&MxcUri>::from(url).is_valid().then(|| RoomBanner {
+    <&MxcUri>::from(url).is_valid().then(|| Banner {
         mxc: url.to_owned(),
     })
 }

@@ -33,6 +33,7 @@ pub use waiters::{DecodeOutcome, set_avatar_ready, set_image_ready};
 use super::session::{active_generation, with_session};
 
 const DISPLAY_MAX_DIMENSION: u32 = 512;
+const PROFILE_BANNER_MAX_DIMENSION: u32 = 800;
 
 static LATEST_EPOCH: AtomicU64 = AtomicU64::new(0);
 

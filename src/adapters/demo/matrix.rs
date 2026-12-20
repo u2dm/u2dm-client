@@ -29,13 +29,13 @@ use super::{
 use crate::adapters::draft_size::RoomFacts;
 use crate::adapters::markdown::RoomMentions;
 use crate::domain::auth::{AuthMethod, LoginCredentials, OAuthLoginData, ServerInfo, Session};
+use crate::domain::banner::Banner;
 use crate::domain::departure::Removal;
 use crate::domain::event_size::{Encryption, EventIds};
 use crate::domain::invite::Invite;
 use crate::domain::link::LauncherSafeUrl;
 use crate::domain::message::TimelineMessage;
 use crate::domain::room::{Room, RoomId, Space};
-use crate::domain::room_banner::RoomBanner;
 use crate::domain::settings::RowFilter;
 use crate::domain::sync::SyncEvent;
 use crate::domain::timeline::TimelineUpdate;
@@ -357,7 +357,7 @@ struct DemoAuthed {
     sync_sink: Mutex<Option<SyncSink>>,
     lists: Arc<Mutex<RoomLists>>,
     pin_boards: Mutex<HashMap<RoomId, watch::Sender<Vec<String>>>>,
-    banner_boards: Mutex<HashMap<RoomId, watch::Sender<Option<RoomBanner>>>>,
+    banner_boards: Mutex<HashMap<RoomId, watch::Sender<Option<Banner>>>>,
     deleted: Arc<Mutex<HashSet<String>>>,
     ignored: user_info::IgnoreList,
     memberships: Mutex<HashMap<(RoomId, String), RoomMembership>>,

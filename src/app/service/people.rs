@@ -131,17 +131,18 @@ impl AppService {
                 self.user_info
                     .read_landed(port, generation, outcome, self.room_directory.rooms());
             }
-            UserInfoEvent::PronounsFetched {
-                generation,
-                pronouns,
-            } => {
-                self.user_info.pronouns_landed(generation, pronouns);
-            }
             UserInfoEvent::ProfileFetched {
                 generation,
                 profile,
             } => {
                 self.user_info.profile_landed(port, generation, profile);
+            }
+            UserInfoEvent::BannerFetched {
+                generation,
+                banner,
+                landed,
+            } => {
+                self.user_info.banner_fetched(generation, &banner, landed);
             }
             UserInfoEvent::AvatarReady { generation } => {
                 self.user_info.avatar_ready(generation);

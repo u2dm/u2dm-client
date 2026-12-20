@@ -8,7 +8,7 @@ use crate::domain::member_name::MemberName;
 use crate::domain::room::RoomId;
 use crate::domain::room_info::{MemberRole, Reader, RosterMember, RosterSection, sort_roster};
 use crate::domain::user_info::{
-    IdentityTrust, ModerationPowers, Pronouns, RoomMembership, UserId, UserProfile,
+    IdentityTrust, ModerationPowers, ProfileBanner, Pronouns, RoomMembership, UserId, UserProfile,
 };
 
 pub(super) fn room_members(room_id: &RoomId) -> Vec<(String, RosterSection)> {
@@ -146,6 +146,7 @@ pub fn profile(
         trust: IdentityTrust::Unverified,
         is_self: user_id.as_ref() == own_user(),
         pronouns: Pronouns::Known(pronouns(user_id)),
+        banner: ProfileBanner::Unknown,
         link: user_link(user_id),
         direct_room: None,
         ignored: false,

@@ -10,7 +10,7 @@ use super::requests::PreviewPick;
 use super::slots::{AvatarSlot, MediaSlot};
 use super::waiters::DecodeOutcome;
 use super::workers::Lane;
-use super::{DISPLAY_MAX_DIMENSION, Epoch, animation, image_from_rgba, waiters, with_media};
+use super::{Epoch, animation, image_from_rgba, waiters, with_media};
 use crate::adapters::image_codecs::svg;
 
 const IMAGE_CACHE_MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -124,27 +124,26 @@ fn decode_limits() -> image::Limits {
     limits
 }
 
-fn read_image(path: &Path) -> ImageResult<DynamicImage> {
+fn read_image(path: &Path, max_dimension: u32) -> ImageResult<DynamicImage> {
     if svg::is_svg_file(path)? {
-        return svg::rasterize_in_a_confined_process(path, DISPLAY_MAX_DIMENSION);
+        return svg::rasterize_in_a_confined_process(path, max_dimension);
     }
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     reader.limits(decode_limits());
     reader.decode()
 }
 
-pub(super) fn decode_rgba(path: &Path) -> Result<Rgba, DecodeFailure> {
-    let decoded = read_image(path).map_err(|e| {
+pub(super) fn decode_rgba(path: &Path, max_dimension: u32) -> Result<Rgba, DecodeFailure> {
+    let decoded = read_image(path, max_dimension).map_err(|e| {
         tracing::debug!("could not decode {}: {e}", path.display());
         DecodeFailure::of(&e)
     })?;
 
-    let decoded =
-        if decoded.width() > DISPLAY_MAX_DIMENSION || decoded.height() > DISPLAY_MAX_DIMENSION {
-            decoded.thumbnail(DISPLAY_MAX_DIMENSION, DISPLAY_MAX_DIMENSION)
-        } else {
-            decoded
-        };
+    let decoded = if decoded.width() > max_dimension || decoded.height() > max_dimension {
+        decoded.thumbnail(max_dimension, max_dimension)
+    } else {
+        decoded
+    };
 
     let rgba = decoded.to_rgba8();
     let (width, height) = (rgba.width(), rgba.height());

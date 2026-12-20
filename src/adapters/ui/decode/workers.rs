@@ -23,6 +23,7 @@ pub(super) enum Lane {
 struct Job {
     path: PathBuf,
     epoch: Epoch,
+    max_dimension: u32,
 }
 
 struct QueueInner {
@@ -125,13 +126,17 @@ fn next_job(queue: &Arc<DecodeQueue>) -> (Lane, Job) {
 }
 
 fn run_job(lane: Lane, job: Job) {
-    let Job { path, epoch } = job;
+    let Job {
+        path,
+        epoch,
+        max_dimension,
+    } = job;
     if !epoch.is_current() {
         return;
     }
     match lane {
         Lane::Avatar | Lane::Static => {
-            let decoded = cache::decode_rgba(&path);
+            let decoded = cache::decode_rgba(&path, max_dimension);
             drop(slint::invoke_from_event_loop(move || {
                 cache::on_decoded(&path, decoded, epoch);
             }));
@@ -147,14 +152,21 @@ fn run_job(lane: Lane, job: Job) {
 
 pub(super) type Evicted = Option<PathBuf>;
 
-pub(super) fn submit(lane: Lane, path: PathBuf) -> Evicted {
+pub(super) fn submit(lane: Lane, path: PathBuf, max_dimension: u32) -> Evicted {
     ensure_workers();
     let epoch = with_media(|media| media.epoch);
     DECODE_QUEUE.with_borrow(|slot| {
         let queue = slot.as_ref()?;
         let evicted = {
             let mut inner = lock(&queue.inner);
-            inner.push_back_evicting_oldest(lane, Job { path, epoch })
+            inner.push_back_evicting_oldest(
+                lane,
+                Job {
+                    path,
+                    epoch,
+                    max_dimension,
+                },
+            )
         };
         queue.signal.notify_all();
         evicted

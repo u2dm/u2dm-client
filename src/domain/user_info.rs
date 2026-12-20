@@ -1,3 +1,4 @@
+use crate::domain::banner::Banner;
 use crate::domain::member_name::MemberName;
 use crate::domain::room::RoomId;
 use crate::domain::room_info::MemberRole;
@@ -105,6 +106,12 @@ pub enum Pronouns {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileBanner {
+    Known(Option<Banner>),
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserProfile {
     pub user_id: UserId,
     pub name: MemberName,
@@ -114,6 +121,7 @@ pub struct UserProfile {
     pub trust: IdentityTrust,
     pub is_self: bool,
     pub pronouns: Pronouns,
+    pub banner: ProfileBanner,
     pub link: String,
     pub direct_room: Option<RoomId>,
     pub ignored: bool,
@@ -131,6 +139,7 @@ impl UserProfile {
             trust: IdentityTrust::Unverified,
             is_self: false,
             pronouns: Pronouns::Known(Vec::new()),
+            banner: ProfileBanner::Known(None),
             link: String::new(),
             direct_room: None,
             ignored: false,
@@ -148,10 +157,6 @@ impl UserProfile {
                 self.membership,
                 RoomMembership::Outside | RoomMembership::Unknown
             )
-    }
-
-    pub fn wants_pronouns(&self) -> bool {
-        self.pronouns == Pronouns::Unknown
     }
 
     pub fn offers(&self, action: Moderation) -> bool {
@@ -178,13 +183,21 @@ impl UserProfile {
     }
 
     pub fn adopt_global(&mut self, global: GlobalProfile) {
-        if self.name == MemberName::Unset {
+        if self.wants_global_profile() {
             self.name = MemberName::new(global.display_name.as_deref(), false);
-        }
-        if self.avatar_mxc.is_none() {
-            self.avatar_mxc = global.avatar_mxc;
+            if self.avatar_mxc.is_none() {
+                self.avatar_mxc = global.avatar_mxc;
+            }
         }
         self.pronouns = Pronouns::Known(global.pronouns);
+        self.banner = ProfileBanner::Known(global.banner);
+    }
+
+    pub fn banner(&self) -> Option<&Banner> {
+        match &self.banner {
+            ProfileBanner::Known(banner) => banner.as_ref(),
+            ProfileBanner::Unknown => None,
+        }
     }
 }
 
@@ -193,6 +206,7 @@ pub struct GlobalProfile {
     pub display_name: Option<String>,
     pub avatar_mxc: Option<String>,
     pub pronouns: Vec<String>,
+    pub banner: Option<Banner>,
 }
 
 pub fn localpart(user_id: &str) -> &str {

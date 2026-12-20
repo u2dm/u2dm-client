@@ -1,4 +1,5 @@
 use std::mem;
+use std::path::PathBuf;
 
 use super::SheetAvatar;
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
@@ -6,6 +7,7 @@ use crate::adapters::ui::props::{BoolProp, ImageProp, UiProps};
 use crate::adapters::ui::session::{ActiveBackend, UiSession, with_session};
 use crate::commands::view::{
     AppViewState, BannerShown, BannerView, DirectoryView, RoomBannersView, RoomInfoView,
+    UserInfoView,
 };
 use crate::ports::media::MediaCache;
 
@@ -19,6 +21,7 @@ struct BannerTarget {
     image: ImageProp,
     slot: AvatarSlot,
     kept: fn(&mut UiSession<ActiveBackend>) -> &mut SheetAvatar,
+    path: fn(&dyn MediaCache, &str) -> Option<PathBuf>,
 }
 
 fn sheet_kept(session: &mut UiSession<ActiveBackend>) -> &mut SheetAvatar {
@@ -29,6 +32,18 @@ fn space_kept(session: &mut UiSession<ActiveBackend>) -> &mut SheetAvatar {
     &mut session.listed_space_banner
 }
 
+fn profile_kept(session: &mut UiSession<ActiveBackend>) -> &mut SheetAvatar {
+    &mut session.user_info_banner
+}
+
+fn room_banner_path(media: &dyn MediaCache, mxc: &str) -> Option<PathBuf> {
+    media.banner_path(mxc)
+}
+
+fn profile_banner_path(media: &dyn MediaCache, mxc: &str) -> Option<PathBuf> {
+    media.profile_banner_path(mxc)
+}
+
 const SHEET: BannerTarget = BannerTarget {
     has: BoolProp::RoomInfoHasBanner,
     known: BoolProp::RoomInfoBannerKnown,
@@ -37,6 +52,7 @@ const SHEET: BannerTarget = BannerTarget {
     image: ImageProp::RoomInfoBanner,
     slot: AvatarSlot::RoomInfoBanner,
     kept: sheet_kept,
+    path: room_banner_path,
 };
 
 const SPACE: BannerTarget = BannerTarget {
@@ -47,6 +63,18 @@ const SPACE: BannerTarget = BannerTarget {
     image: ImageProp::ListedSpaceBanner,
     slot: AvatarSlot::ListedSpaceBanner,
     kept: space_kept,
+    path: room_banner_path,
+};
+
+const PROFILE: BannerTarget = BannerTarget {
+    has: BoolProp::UserInfoHasBanner,
+    known: BoolProp::UserInfoBannerKnown,
+    set: BoolProp::UserInfoBannerSet,
+    busy: BoolProp::UserInfoBannerBusy,
+    image: ImageProp::UserInfoBanner,
+    slot: AvatarSlot::UserInfoBanner,
+    kept: profile_kept,
+    path: profile_banner_path,
 };
 
 fn shown_in<'a>(view: &'a BannerView, room_id: Option<&'a str>) -> Shown<'a> {
@@ -59,6 +87,14 @@ fn sheet_room(room_info: &RoomInfoView) -> Option<&str> {
 
 fn listed_space(directory: &DirectoryView) -> Option<&str> {
     Some(directory.listed_space.id.as_str()).filter(|id| !id.is_empty())
+}
+
+fn profile_shown(user_info: &UserInfoView) -> Shown<'_> {
+    let user_id = user_info
+        .card
+        .as_ref()
+        .map(|card| card.profile.user_id.as_ref());
+    (user_id, &user_info.banner, false)
 }
 
 pub(super) fn apply_room_banners(
@@ -85,6 +121,21 @@ pub(super) fn apply_room_banners(
     );
 }
 
+pub(super) fn apply_profile_banner(
+    w: &impl UiProps,
+    last: Option<&UserInfoView>,
+    user_info: &UserInfoView,
+    media: &dyn MediaCache,
+) {
+    apply_banner(
+        w,
+        last.map(profile_shown),
+        profile_shown(user_info),
+        &PROFILE,
+        media,
+    );
+}
+
 fn apply_banner(
     w: &impl UiProps,
     last: Option<Shown<'_>>,
@@ -95,16 +146,16 @@ fn apply_banner(
     if last == Some(now) {
         return;
     }
-    let (room_id, shown, busy) = now;
+    let (owner, shown, busy) = now;
     w.set_bool(target.has, shown.takes_room());
     w.set_bool(target.known, shown.is_known());
     w.set_bool(target.set, shown.is_set());
     w.set_bool(target.busy, busy);
     let next = SheetAvatar {
-        room_id: room_id.unwrap_or_default().to_owned(),
+        owner: owner.unwrap_or_default().to_owned(),
         path: shown
             .drawn()
-            .and_then(|banner| media.banner_path(&banner.mxc)),
+            .and_then(|banner| (target.path)(media, &banner.mxc)),
     };
     show_banner(w, &next, shown.takes_room(), target);
 }
@@ -115,7 +166,7 @@ fn show_banner(w: &impl UiProps, next: &SheetAvatar, takes_room: bool, target: &
         return;
     }
     let image = load_avatar_async(next.path.as_deref(), target.slot.clone());
-    if image.is_some() || !takes_room || previous.room_id != next.room_id {
+    if image.is_some() || !takes_room || previous.owner != next.owner {
         w.set_image(target.image, image);
     }
 }

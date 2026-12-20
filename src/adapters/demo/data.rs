@@ -31,6 +31,7 @@ pub(super) use self::spaces::{
 use super::dto::DemoData;
 use super::media;
 use crate::domain::auth::Session;
+use crate::domain::banner::Banner;
 use crate::domain::image_pack::{ImagePack, PackImage, PackOrigin};
 use crate::domain::room::RoomId;
 
@@ -126,4 +127,11 @@ pub fn sticker_image(pack_id: &str, shortcode: &str) -> Option<PackImage> {
 
 pub fn pronouns(user_id: &str) -> Vec<String> {
     data().pronouns.get(user_id).cloned().unwrap_or_default()
+}
+
+pub fn profile_banner(user_id: &str) -> Option<Banner> {
+    data()
+        .profile_banners
+        .get(user_id)
+        .map(|name| Banner { mxc: name.clone() })
 }

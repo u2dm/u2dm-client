@@ -1,4 +1,4 @@
-use super::active_generation;
+use super::{DISPLAY_MAX_DIMENSION, PROFILE_BANNER_MAX_DIMENSION, active_generation};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TimelineItemKey {
@@ -64,6 +64,7 @@ pub enum AvatarSlot {
     RoomInfoBanner,
     ListedSpaceBanner,
     UserInfo,
+    UserInfoBanner,
     Invite,
     Removal,
     RoomPreview,
@@ -85,5 +86,13 @@ impl AvatarSlot {
 
     pub(super) fn is_attachment_preview(&self) -> bool {
         matches!(self, Self::AttachmentPreview { .. })
+    }
+
+    pub(super) fn max_dimension(&self) -> u32 {
+        if matches!(self, Self::UserInfoBanner) {
+            PROFILE_BANNER_MAX_DIMENSION
+        } else {
+            DISPLAY_MAX_DIMENSION
+        }
     }
 }

@@ -24,9 +24,10 @@ use tokio::sync::{Semaphore, mpsc};
 use super::encryption::names;
 use super::member_name::member_name;
 use super::permissions::{member_role, moderation_powers};
-use super::profile::{PronounCache, pronouns_of};
+use super::profile::{CachedProfile, GlobalProfileCache};
 use super::requests::absent_as_none;
 use super::session::ClientHandle;
+use crate::domain::banner::Banner;
 use crate::domain::member_name::MemberName;
 use crate::domain::room::RoomId;
 use crate::domain::user_info::{
@@ -38,15 +39,15 @@ use crate::ports::matrix::UserInfoPort;
 
 pub(super) struct MatrixUserInfo {
     matrix: Arc<ClientHandle>,
-    pronouns: Arc<PronounCache>,
+    profiles: Arc<GlobalProfileCache>,
     direct_writes: Semaphore,
 }
 
 impl MatrixUserInfo {
-    pub(super) fn new(matrix: Arc<ClientHandle>, pronouns: Arc<PronounCache>) -> Self {
+    pub(super) fn new(matrix: Arc<ClientHandle>, profiles: Arc<GlobalProfileCache>) -> Self {
         Self {
             matrix,
-            pronouns,
+            profiles,
             direct_writes: Semaphore::new(1),
         }
     }
@@ -89,10 +90,10 @@ impl MatrixUserInfo {
     }
 
     fn cached_pronouns(&self, user_id: &UserId) -> Pronouns {
-        if self.pronouns.needs_fetch(user_id) {
+        if self.profiles.needs_fetch(user_id) {
             Pronouns::Unknown
         } else {
-            Pronouns::Known(self.pronouns.resolved(user_id))
+            Pronouns::Known(self.profiles.pronouns(user_id))
         }
     }
 }
@@ -134,18 +135,12 @@ impl UserInfoPort for MatrixUserInfo {
             trust,
             is_self,
             pronouns: self.cached_pronouns(user_id),
+            banner: self.profiles.banner(user_id),
             link: user.matrix_to_uri().to_string(),
             direct_room,
             ignored,
             powers: moderation_powers(&levels, room.own_user_id(), &user),
         })
-    }
-
-    async fn pronouns(&self, user_id: &UserId) -> Vec<String> {
-        let Ok(client) = self.matrix.client().await else {
-            return Vec::new();
-        };
-        self.pronouns.resolve(&client, user_id).await
     }
 
     async fn global_profile(&self, user_id: &UserId) -> Result<GlobalProfile> {
@@ -156,6 +151,9 @@ impl UserInfoPort for MatrixUserInfo {
             .fetch_user_profile_of(&user)
             .await
             .map_err(AppError::other)?;
+        let fields = CachedProfile::of(&profile);
+        tracing::debug!(%user, banner = ?fields.banner, "read the person's profile");
+        self.profiles.remember(user_id, fields.clone());
         Ok(GlobalProfile {
             display_name: profile.get_static::<DisplayName>().ok().flatten(),
             avatar_mxc: profile
@@ -163,12 +161,24 @@ impl UserInfoPort for MatrixUserInfo {
                 .ok()
                 .flatten()
                 .map(|mxc| mxc.to_string()),
-            pronouns: pronouns_of(&profile),
+            pronouns: fields.pronouns,
+            banner: fields.banner,
         })
     }
 
     async fn fetch_avatars(&self, mxcs: &[String]) -> usize {
         self.matrix.fetch_avatars(mxcs).await
+    }
+
+    async fn fetch_banner(&self, banner: &Banner) -> bool {
+        let Ok(client) = self.matrix.client().await else {
+            return false;
+        };
+        self.matrix
+            .media()
+            .fetch_profile_banner_by_mxc(&client, banner.mxc.as_str().into())
+            .await
+            .is_some()
     }
 
     async fn start_dm(&self, user_id: &UserId) -> Result<RoomId> {

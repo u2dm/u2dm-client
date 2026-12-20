@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use crate::commands::messages::UserMessage;
+use crate::domain::banner::Banner;
 use crate::domain::departure::{AdminStanding, Removal, RemovalList};
 use crate::domain::invite::{Invite, InviteList};
 use crate::domain::invite_people::Person;
 use crate::domain::room::{NotifyMode, RoomId, RoomList, Space, UnreadFlags};
-use crate::domain::room_banner::RoomBanner;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_info::{RoomAbout, RosterMember};
 use crate::domain::room_preview::RoomPreview;
@@ -351,6 +351,7 @@ pub struct UserInfoView {
     pub ignore_busy: bool,
     pub moderating: PendingModeration,
     pub avatars_ready: usize,
+    pub banner: BannerShown,
     pub error: UserMessage,
 }
 
@@ -359,13 +360,13 @@ pub enum BannerShown {
     #[default]
     None,
     Unknown,
-    Loading(RoomBanner),
-    Ready(RoomBanner),
-    Failed(RoomBanner),
+    Loading(Banner),
+    Ready(Banner),
+    Failed(Banner),
 }
 
 impl BannerShown {
-    pub const fn drawn(&self) -> Option<&RoomBanner> {
+    pub const fn drawn(&self) -> Option<&Banner> {
         match self {
             Self::Loading(banner) | Self::Ready(banner) => Some(banner),
             Self::None | Self::Unknown | Self::Failed(_) => None,

@@ -10,7 +10,7 @@ use u2dm_probe::command::{CreateRoom, ProbeCommand as Op};
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::rooms::sheets::RoomInfoDto;
 
-const BAND: &str = "RoomBannerImage";
+const BAND: &str = "BannerImage";
 const COVER: &str = "SheetCover";
 const BANNER_COVER: &str = "BannerCover";
 const TILE: &str = "ActionTile";

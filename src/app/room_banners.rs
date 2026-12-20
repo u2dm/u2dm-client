@@ -6,9 +6,9 @@ use super::input::EventSender;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{BannerShown, BannerView, RoomBannersView};
+use crate::domain::banner::Banner;
 use crate::domain::media::{AttachmentPick, PickedAttachment};
 use crate::domain::room::RoomId;
-use crate::domain::room_banner::RoomBanner;
 use crate::error::AppError;
 use crate::ports::matrix::RoomBannerPort;
 use crate::ports::media::MediaFilePort;
@@ -34,7 +34,7 @@ struct Watched {
     room_id: RoomId,
     watch: u64,
     known: bool,
-    banner: Option<RoomBanner>,
+    banner: Option<Banner>,
     file: BannerFile,
 }
 
@@ -53,7 +53,7 @@ impl Watched {
         }
     }
 
-    fn shows(&self, target: Option<&RoomBanner>) -> bool {
+    fn shows(&self, target: Option<&Banner>) -> bool {
         self.known
             && self.banner.as_ref() == target
             && (target.is_none() || self.file != BannerFile::Fetching)
@@ -97,7 +97,7 @@ impl Track {
 enum BannerChange {
     Picking,
     Sending,
-    AwaitingEcho(Option<RoomBanner>),
+    AwaitingEcho(Option<Banner>),
 }
 
 struct BannerWrite {
@@ -123,7 +123,7 @@ pub(super) struct RoomBanners {
     sheet: Track,
     space: Track,
     watches: u64,
-    known: HashMap<RoomId, Option<RoomBanner>>,
+    known: HashMap<RoomId, Option<Banner>>,
     writes: HashMap<RoomId, BannerWrite>,
     writing: TaskGroup,
     requests: u64,
@@ -167,7 +167,7 @@ impl RoomBanners {
         &mut self,
         port: Option<Arc<dyn RoomBannerPort>>,
         watch: u64,
-        banner: Option<RoomBanner>,
+        banner: Option<Banner>,
     ) {
         let Some(place) = self.place_of(watch) else {
             return;
@@ -197,7 +197,7 @@ impl RoomBanners {
         self.publish();
     }
 
-    pub(super) fn fetched(&mut self, watch: u64, banner: &RoomBanner, landed: bool) {
+    pub(super) fn fetched(&mut self, watch: u64, banner: &Banner, landed: bool) {
         let Some(place) = self.place_of(watch) else {
             return;
         };
@@ -297,7 +297,7 @@ impl RoomBanners {
         &mut self,
         request: u64,
         room_id: &RoomId,
-        written: Result<Option<RoomBanner>, UserMessage>,
+        written: Result<Option<Banner>, UserMessage>,
     ) -> Option<UserMessage> {
         let write = self
             .writes
@@ -466,13 +466,7 @@ impl RoomBanners {
         );
     }
 
-    fn fetch(
-        &mut self,
-        place: Place,
-        port: Arc<dyn RoomBannerPort>,
-        watch: u64,
-        banner: RoomBanner,
-    ) {
+    fn fetch(&mut self, place: Place, port: Arc<dyn RoomBannerPort>, watch: u64, banner: Banner) {
         let (tasks, events) = self.tasks(place);
         tasks.spawn_reporting(events, async move {
             let landed = port.fetch_banner(&banner).await;

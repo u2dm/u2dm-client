@@ -4,6 +4,7 @@ import { PresenceLine } from "../../../enums.slint";
 export component PresenceLabel inherits HorizontalLayout {
     in property <PresenceLine> line;
     in property <string> text;
+    in property <color> ink: AppStyle.foreground-muted;
 
     spacing: Space.sm;
 
@@ -18,7 +19,7 @@ export component PresenceLabel inherits HorizontalLayout {
     Text {
         text: root.text;
         font-size: Fonts.body-small;
-        color: AppStyle.foreground-muted;
+        color: root.ink;
         overflow: elide;
         vertical-alignment: center;
     }

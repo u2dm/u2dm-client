@@ -16,6 +16,8 @@ refetch_existing=0
 readonly AVATAR_SIZE=256
 readonly BANNER_WIDTH=1280
 readonly BANNER_HEIGHT=720
+readonly PROFILE_BANNER_WIDTH=1500
+readonly PROFILE_BANNER_HEIGHT=500
 readonly SPACE_TILE_SIZE=192
 readonly STICKER_SIZE=512
 readonly PASTEL_DARKEST=160
@@ -107,6 +109,10 @@ space_avatars() {
 
 banners() {
   jq -r '(.rooms[], .spaces[]) | .banner // empty' "$data"
+}
+
+profile_banners() {
+  jq -r '.profile_banners // {} | .[]' "$data"
 }
 
 photo_messages() {
@@ -214,6 +220,14 @@ fetch_banners() {
   while read -r banner; do
     fetch "$(photo_url "banner-$banner" "$BANNER_WIDTH" "$BANNER_HEIGHT")" "$assets/banner-$banner.png"
   done < <(banners)
+}
+
+fetch_profile_banners() {
+  local banner
+  while read -r banner; do
+    fetch "$(photo_url "profile-banner-$banner" "$PROFILE_BANNER_WIDTH" "$PROFILE_BANNER_HEIGHT")" \
+      "$assets/profile-banner-$banner.png"
+  done < <(profile_banners)
 }
 
 jpeg_frame_header_offset() {
@@ -469,6 +483,7 @@ fetch_avatars
 fetch_room_tiles
 fetch_space_tiles
 fetch_banners
+fetch_profile_banners
 fetch_photos
 fetch_video_posters
 generate_demo_videos

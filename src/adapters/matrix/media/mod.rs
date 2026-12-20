@@ -41,10 +41,13 @@ pub(super) const AVATAR_KEY_PREFIX: &str = "mxc-avatar:";
 pub(super) const ENCRYPTED_AVATAR_KEY_PREFIX: &str = "encrypted-avatar:";
 pub(super) const STICKER_KEY_PREFIX: &str = "sticker:";
 const BANNER_KEY_PREFIX: &str = "banner:";
+const PROFILE_BANNER_KEY_PREFIX: &str = "profile-banner:";
 const MAX_INFLIGHT_AVATARS: usize = 8;
 const THUMBNAIL_EXTENT: u32 = 400;
 const BANNER_THUMBNAIL_WIDTH: u32 = 640;
 const BANNER_THUMBNAIL_HEIGHT: u32 = 480;
+const PROFILE_BANNER_THUMBNAIL_WIDTH: u32 = 800;
+const PROFILE_BANNER_THUMBNAIL_HEIGHT: u32 = 600;
 const ANIMATED_MIMETYPES: &[&str] = &["image/gif", "image/webp", "image/apng"];
 const SVG_MIMETYPE: &str = "image/svg+xml";
 
@@ -167,6 +170,10 @@ fn banner_key(mxc: &str) -> String {
     format!("{BANNER_KEY_PREFIX}{mxc}")
 }
 
+fn profile_banner_key(mxc: &str) -> String {
+    format!("{PROFILE_BANNER_KEY_PREFIX}{mxc}")
+}
+
 pub(super) struct MaterializedMedia {
     service: Arc<MediaService>,
 }
@@ -208,6 +215,10 @@ impl MediaCache for MaterializedMedia {
 
     fn banner_path(&self, mxc: &str) -> Option<PathBuf> {
         self.service.cache_get(&banner_key(mxc))
+    }
+
+    fn profile_banner_path(&self, mxc: &str) -> Option<PathBuf> {
+        self.service.cache_get(&profile_banner_key(mxc))
     }
 
     fn sticker_path(&self, mxc: &str) -> Option<PathBuf> {
@@ -258,6 +269,13 @@ fn banner_thumbnail_format() -> MediaFormat {
     MediaFormat::Thumbnail(MediaThumbnailSettings::new(
         BANNER_THUMBNAIL_WIDTH.into(),
         BANNER_THUMBNAIL_HEIGHT.into(),
+    ))
+}
+
+fn profile_banner_thumbnail_format() -> MediaFormat {
+    MediaFormat::Thumbnail(MediaThumbnailSettings::new(
+        PROFILE_BANNER_THUMBNAIL_WIDTH.into(),
+        PROFILE_BANNER_THUMBNAIL_HEIGHT.into(),
     ))
 }
 

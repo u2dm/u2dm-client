@@ -22,9 +22,9 @@ use crate::adapters::matrix::timeline::upload_limit;
 use crate::adapters::room_banner::{
     BANNER_STATE_KEY, BannerType, INFO_FIELD, UNSTABLE_BANNER_TYPE, URL_FIELD, banner_in,
 };
+use crate::domain::banner::Banner;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
-use crate::domain::room_banner::RoomBanner;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomBannerPort;
 
@@ -32,7 +32,7 @@ use crate::ports::matrix::RoomBannerPort;
 enum Slot {
     #[default]
     Absent,
-    Present(Option<RoomBanner>),
+    Present(Option<Banner>),
 }
 
 #[derive(Debug, Default)]
@@ -42,7 +42,7 @@ struct BannerSlots {
 }
 
 impl BannerSlots {
-    fn resolve(&self) -> Option<RoomBanner> {
+    fn resolve(&self) -> Option<Banner> {
         match (&self.unstable, &self.stable) {
             (Slot::Present(banner), _) | (Slot::Absent, Slot::Present(banner)) => banner.clone(),
             (Slot::Absent, Slot::Absent) => None,
@@ -59,7 +59,7 @@ impl BannerSlots {
 
 struct SeenBanner {
     kind: BannerType,
-    banner: Option<RoomBanner>,
+    banner: Option<Banner>,
 }
 
 const WRITTEN_CAP: usize = 8;
@@ -133,7 +133,7 @@ async fn read_again(
 
 async fn follow(
     room: &Room,
-    banner_tx: mpsc::Sender<Option<RoomBanner>>,
+    banner_tx: mpsc::Sender<Option<Banner>>,
     mut written: broadcast::Receiver<OwnedRoomId>,
 ) -> Result<()> {
     let client = room.client();
@@ -203,7 +203,7 @@ fn image_info(picked: &PickedAttachment) -> ImageInfo {
     info
 }
 
-fn banner_content(banner: &RoomBanner, picked: &PickedAttachment) -> Result<Map<String, Value>> {
+fn banner_content(banner: &Banner, picked: &PickedAttachment) -> Result<Map<String, Value>> {
     let mut content = Map::new();
     content.insert(URL_FIELD.to_owned(), Value::from(banner.mxc.as_str()));
     content.insert(INFO_FIELD.to_owned(), to_value(image_info(picked))?);
@@ -218,7 +218,7 @@ async fn refuse_unpermitted_banner(room: &Room) -> Result<()> {
     }
 }
 
-async fn uploaded_banner(room: &Room, picked: &PickedAttachment) -> Result<RoomBanner> {
+async fn uploaded_banner(room: &Room, picked: &PickedAttachment) -> Result<Banner> {
     let client = room.client();
     if let Some(limit) = upload_limit(&client).await
         && picked.size > limit
@@ -232,7 +232,7 @@ async fn uploaded_banner(room: &Room, picked: &PickedAttachment) -> Result<RoomB
         .upload(&mimetype, data, None)
         .await
         .map_err(AppError::other)?;
-    Ok(RoomBanner {
+    Ok(Banner {
         mxc: uploaded.content_uri.to_string(),
     })
 }
@@ -248,7 +248,7 @@ async fn send_banner_state(room: &Room, content: Map<String, Value>) -> Result<(
     Ok(())
 }
 
-async fn set_banner_of(room: &Room, picked: &PickedAttachment) -> Result<RoomBanner> {
+async fn set_banner_of(room: &Room, picked: &PickedAttachment) -> Result<Banner> {
     refuse_unpermitted_banner(room).await?;
     let banner = uploaded_banner(room, picked).await?;
     tracing::debug!(room = %room.room_id(), mxc = banner.mxc, "uploaded the room's new banner");
@@ -284,13 +284,13 @@ impl RoomBannerPort for MatrixRoomBanners {
     async fn follow_banner(
         &self,
         room_id: &RoomId,
-        banner_tx: mpsc::Sender<Option<RoomBanner>>,
+        banner_tx: mpsc::Sender<Option<Banner>>,
     ) -> Result<()> {
         let room = self.matrix.room(room_id).await?;
         follow(&room, banner_tx, self.written.subscribe()).await
     }
 
-    async fn fetch_banner(&self, banner: &RoomBanner) -> bool {
+    async fn fetch_banner(&self, banner: &Banner) -> bool {
         let Ok(client) = self.matrix.client().await else {
             return false;
         };
@@ -301,7 +301,7 @@ impl RoomBannerPort for MatrixRoomBanners {
             .is_some()
     }
 
-    async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<RoomBanner> {
+    async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<Banner> {
         let room = self.matrix.room(room_id).await?;
         let banner = set_banner_of(&room, picked).await?;
         self.tell_written(&room);

@@ -21,6 +21,7 @@ mod notifications;
 mod pinned;
 mod polls;
 mod presence;
+mod profile_banners;
 mod reactions;
 mod read_receipts;
 mod readers;
