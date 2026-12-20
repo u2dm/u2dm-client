@@ -97,6 +97,8 @@ export global Opacity {
     out property <float> hover-layer: 0.08;
     out property <float> press-layer: 0.12;
     out property <float> call-voice-least: 0.6;
+    out property <float> banner-scrim: 0.6;
+    out property <float> banner-glass: 0.45;
 }
 
 export global Tracking {
@@ -233,6 +235,14 @@ export global AppStyle {
         Palette.background.transparentize(1) 0%,
         Palette.background.transparentize(0) 100%);
 
+    out property <color> on-banner: Colors.white;
+    out property <color> on-banner-muted: Colors.white.transparentize(0.15);
+    out property <color> banner-scrim: Colors.black.transparentize(1 - Opacity.banner-scrim);
+    out property <brush> banner-scrim-fade: @linear-gradient(180deg,
+        root.banner-scrim.transparentize(1) 0%,
+        root.banner-scrim 100%);
+    out property <color> banner-glass: Colors.black.transparentize(1 - Opacity.banner-glass);
+
     out property <color> login-bracket: Palette.foreground.mix(Palette.background, 0.32);
 
     out property <length> card-width: 400px;
@@ -241,6 +251,13 @@ export global AppStyle {
     out property <length> card-padding: 32px;
     out property <length> card-padding-dense: Space.xxl;
     out property <length> control-height: 48px;
+
+    public pure function over-banner(on-picture: color, plain: color, unfold: float) -> color {
+        if unfold <= 0 {
+            return plain;
+        }
+        return on-picture.mix(plain, unfold);
+    }
 
     public pure function state-layer(ink: color, hovered: bool, pressed: bool) -> color {
         if pressed {
@@ -304,7 +321,14 @@ export global Metrics {
     out property <length> room-info-pane-breakpoint: root.compact-breakpoint + root.room-info-pane-min;
     out property <int> banner-ratio-width: 16;
     out property <int> banner-ratio-height: 9;
+    out property <int> room-info-banner-ratio-width: 5;
+    out property <int> room-info-banner-ratio-height: 2;
     out property <length> banner-avatar-ring: Stroke.marker;
+    out property <float> banner-avatar-least: 0.6;
+    out property <length> banner-blur: 16px;
+    out property <length> banner-veil-fade: 48px;
+    out property <int> banner-veil-bands: 6;
+    out property <length> banner-fold-at: 4px;
     out property <length> source-width: 560px;
     out property <length> source-max-height: 600px;
     out property <length> room-log-width: 760px;

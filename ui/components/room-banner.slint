@@ -1,13 +1,20 @@
-import { Avatars, Metrics } from "../theme.slint";
+import { AppStyle, Avatars, Metrics } from "../theme.slint";
 
 export component RoomBannerImage inherits Rectangle {
     in property <image> image;
     in property <bool> ready;
     in property <int> color-index;
+    in property <length> veil;
+    in property <float> veiled;
+
+    property <bool> veils: root.veiled > 0;
+    property <length> veil-top: root.height - root.veil;
+    property <length> slice-height: Metrics.banner-veil-fade / Metrics.banner-veil-bands;
 
     height: self.width * Metrics.banner-ratio-height / Metrics.banner-ratio-width;
     background: Avatars.color(root.color-index);
     clip: true;
+    cache-rendering-hint: root.veils;
 
     if root.ready: Image {
         width: 100%;
@@ -15,5 +22,42 @@ export component RoomBannerImage inherits Rectangle {
         source: root.image;
         image-fit: cover;
         accessible-role: none;
+    }
+
+    if root.veils: Rectangle {
+        y: root.veil-top;
+        height: root.veil;
+        backdrop-blur: Metrics.banner-blur;
+        opacity: root.veiled;
+    }
+
+    for slice in root.veils && root.ready ? Metrics.banner-veil-bands : 0: Rectangle {
+        y: root.veil-top + slice * root.slice-height;
+        height: root.slice-height;
+        clip: true;
+
+        Image {
+            y: -parent.y;
+            width: root.width;
+            height: root.height;
+            source: root.image;
+            image-fit: cover;
+            opacity: 1 - (slice + 1) / (Metrics.banner-veil-bands + 1);
+            accessible-role: none;
+        }
+    }
+
+    if root.veils: Rectangle {
+        y: root.veil-top;
+        height: Metrics.banner-veil-fade;
+        background: AppStyle.banner-scrim-fade;
+        opacity: root.veiled;
+    }
+
+    if root.veils: Rectangle {
+        y: root.veil-top + Metrics.banner-veil-fade;
+        height: max(0px, root.veil - Metrics.banner-veil-fade);
+        background: AppStyle.banner-scrim;
+        opacity: root.veiled;
     }
 }

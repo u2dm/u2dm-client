@@ -15,8 +15,6 @@ export component SheetCover inherits VerticalLayout {
     in property <image> avatar;
     in property <string> initial;
     in property <string> name;
-    in property <length> ring-width;
-    in property <brush> ring-color;
 
     padding-left: Space.xl;
     padding-right: Space.xl;
@@ -25,25 +23,16 @@ export component SheetCover inherits VerticalLayout {
     HorizontalLayout {
         alignment: center;
 
-        Rectangle {
-            width: root.avatar-size + 2 * root.ring-width;
-            height: self.width;
-            border-radius: self.width / 2;
-            background: root.ring-width > 0 ? root.ring-color : transparent;
-
-            Avatar {
-                x: root.ring-width;
-                y: root.ring-width;
-                width: root.avatar-size;
-                height: root.avatar-size;
-                color-index: root.color-index;
-                has-image: root.has-avatar;
-                image: root.avatar;
-                initial: root.initial;
-                initial-size: Glyph.xxl;
-                initial-weight: Weight.bold;
-                initial-font-family: "";
-            }
+        Avatar {
+            width: root.avatar-size;
+            height: root.avatar-size;
+            color-index: root.color-index;
+            has-image: root.has-avatar;
+            image: root.avatar;
+            initial: root.initial;
+            initial-size: Glyph.xxl;
+            initial-weight: Weight.bold;
+            initial-font-family: "";
         }
     }
 
@@ -75,7 +64,8 @@ export global ChipClearance {
 
 export component SheetChip inherits Rectangle {
     in property <Icon> icon;
-    in property <brush> surface;
+    in property <color> surface;
+    in property <float> over-picture;
     in property <string> label;
     in property <string> tip;
     in property <bool> tip-below;
@@ -97,11 +87,13 @@ export component SheetChip inherits Rectangle {
     width: Size.md;
     height: Size.md;
     border-radius: self.width / 2;
-    background: root.surface;
+    background: AppStyle.over-banner(AppStyle.banner-glass, root.surface, root.over-picture);
 
     button := IconButton {
         size: Size.md;
         icon: root.icon;
+        tint: AppStyle.over-banner(AppStyle.on-banner, AppStyle.foreground-muted, root.over-picture);
+        ring-halo: root.over-picture > 0;
         enabled: root.enabled;
         busy: root.busy;
         above-modal: root.above-modal;

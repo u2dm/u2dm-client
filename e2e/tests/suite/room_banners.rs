@@ -1,5 +1,5 @@
 use u2dm_e2e::app::App;
-use u2dm_e2e::demo::{ATTACHMENTS, Demo, ROOM_BANNERS};
+use u2dm_e2e::demo::{ATTACHMENTS, Demo, MOTION, ROOM_BANNERS};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{
@@ -12,6 +12,9 @@ use u2dm_probe::view::rooms::sheets::RoomInfoDto;
 
 const BAND: &str = "RoomBannerImage";
 const COVER: &str = "SheetCover";
+const BANNER_COVER: &str = "BannerCover";
+const TILE: &str = "ActionTile";
+const TEXT: &str = "Text";
 const AVATAR: &str = "Avatar";
 const PICTURE: &str = "Image";
 const MATRIX_HQ_BANNER: &str = "matrix-hq";
@@ -21,7 +24,10 @@ const SHEET_WINDOW: (u32, u32) = (900, 760);
 const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
 const SHOW_THE_PANE: &str = "Show the room info panel";
 const SIXTEEN_BY_NINE: f64 = 16.0 / 9.0;
+const FIVE_BY_TWO: f64 = 5.0 / 2.0;
 const LEEWAY: f64 = 1.0;
+const NAME_INSET: f64 = 16.0;
+const OPAQUE: f64 = 0.99;
 const ADD_A_BANNER: &str = "Add a banner...";
 const EDIT_BANNER: &str = "Edit banner";
 const CHOOSE_BANNER: &str = "Choose banner...";
@@ -184,30 +190,77 @@ fn open_sheet(app: &App, room_id: &str) -> Outcome {
     })
 }
 
-fn assert_avatar_on_the_edge(app: &App, band: &Element) -> Outcome {
-    let cover = app.element(COVER)?;
-    let avatar = app
+fn cover_name(app: &App, cover: &Element, name: &str) -> Result<Option<Element>, Failure> {
+    Ok(app
+        .descendants(cover, TEXT)?
+        .into_iter()
+        .find(|text| text.shown() && text.label.as_deref() == Some(name)))
+}
+
+fn unfolded(app: &App, name: &str) -> Result<Option<Element>, Failure> {
+    let (Some(band), Some(cover)) = (
+        shown_bands(app)?.into_iter().next(),
+        shown_of(app, BANNER_COVER)?.into_iter().next(),
+    ) else {
+        return Ok(None);
+    };
+    let tiles_bottom = shown_of(app, TILE)?
+        .iter()
+        .map(|tile| tile.y + tile.height)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let avatar_hidden = app
+        .descendants(&cover, AVATAR)?
+        .iter()
+        .all(|avatar| !avatar.shown());
+    let name_at_left = cover_name(app, &cover, name)?
+        .is_some_and(|text| (text.x - (band.x + NAME_INSET)).abs() < LEEWAY);
+    Ok((band.height > band.width / FIVE_BY_TWO + LEEWAY
+        && band.y + band.height > tiles_bottom
+        && avatar_hidden
+        && name_at_left)
+        .then_some(band))
+}
+
+fn folded(app: &App, name: &str) -> Result<Option<Element>, Failure> {
+    let (Some(band), Some(cover)) = (
+        shown_bands(app)?.into_iter().next(),
+        shown_of(app, BANNER_COVER)?.into_iter().next(),
+    ) else {
+        return Ok(None);
+    };
+    let Some(avatar) = app
         .descendants(&cover, AVATAR)?
         .into_iter()
-        .find(Element::shown)
-        .ok_or_else(|| Failure::new("the cover has no avatar"))?;
+        .find(|avatar| avatar.opacity > OPAQUE)
+    else {
+        return Ok(None);
+    };
     let (_, centre) = avatar.centre();
-    let edge = band.y + band.height;
-    assert!(
-        (centre - edge).abs() < LEEWAY,
-        "the avatar's centre at {centre}, the banner's edge at {edge}"
-    );
-    assert!(
-        (band.height - band.width / SIXTEEN_BY_NINE).abs() < LEEWAY,
-        "the banner is {}x{}",
-        band.width,
-        band.height
-    );
-    Ok(())
+    let (middle, _) = band.centre();
+    let name_centred = cover_name(app, &cover, name)?
+        .is_some_and(|text| (text.centre().0 - middle).abs() < LEEWAY);
+    Ok(((band.height - band.width / FIVE_BY_TWO).abs() < LEEWAY
+        && (centre - (band.y + band.height)).abs() < LEEWAY
+        && name_centred)
+        .then_some(band))
+}
+
+fn until_unfolded(app: &App, name: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("{name}'s banner unfolded over its cover"), |app| {
+        unfolded(app, name)
+    })
+}
+
+fn until_folded(app: &App, name: &str) -> Result<Element, Failure> {
+    app.until_inspected(
+        &format!("{name}'s banner folded to 5:2 with the avatar on its edge"),
+        |app| folded(app, name),
+    )
 }
 
 #[test]
-fn a_banner_tops_the_rooms_sheet_at_sixteen_by_nine_with_the_avatar_on_its_edge() -> Outcome {
+fn a_banner_unfolds_over_the_rooms_cover_at_the_top_and_folds_to_five_by_two_as_it_scrolls()
+-> Outcome {
     let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
     open_sheet(&app, MATRIX_HQ)?;
@@ -215,10 +268,72 @@ fn a_banner_tops_the_rooms_sheet_at_sixteen_by_nine_with_the_avatar_on_its_edge(
         settled(&view.room_info, MATRIX_HQ).then(|| view.room_info.clone())
     })?;
     assert_eq!(info.banner.mxc.as_deref(), Some(MATRIX_HQ_BANNER));
-    let band = until_pictured(&app, BAND)?;
-    until_pictured(&app, COVER)?;
-    assert_avatar_on_the_edge(&app, &band)?;
-    app.golden_of("sheet", "DialogCard")
+    until_pictured(&app, BAND)?;
+    let band = until_unfolded(&app, MATRIX_HQ_NAME)?;
+    app.golden_of("unfolded", "DialogCard")?;
+
+    app.scroll_over(&band, 0.0, SCROLL_DOWN_A_LITTLE)?;
+    let folded = until_folded(&app, MATRIX_HQ_NAME)?;
+    assert!(
+        (folded.y - (band.y + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY,
+        "the folded banner starts at {}, scrolled from {}",
+        folded.y,
+        band.y
+    );
+    app.golden_of("folded", "DialogCard")?;
+
+    app.scroll_over(&folded, 0.0, -SCROLL_DOWN_A_LITTLE)?;
+    until_unfolded(&app, MATRIX_HQ_NAME)?;
+    Ok(())
+}
+
+fn fold_heights(app: &App, band: &Element) -> Result<Vec<f64>, Failure> {
+    app.scroll_over(band, 0.0, SCROLL_DOWN_A_LITTLE)?;
+    let readings = app.readings_until("the banner folded to 5:2", band, |reading| {
+        (reading.height - reading.width / FIVE_BY_TWO).abs() < LEEWAY
+    })?;
+    Ok(readings.iter().map(|reading| reading.height).collect())
+}
+
+#[test]
+fn with_reduced_motion_the_sheets_banner_folds_at_once() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(Demo::new().with(MOTION, "reduced").window(width, height))?;
+    open_sheet(&app, MATRIX_HQ)?;
+    app.until("Matrix HQ's banner", |view| {
+        shows_banner(&view.room_info, MATRIX_HQ, "ready").then_some(())
+    })?;
+    let band = until_unfolded(&app, MATRIX_HQ_NAME)?;
+    let folded_height = band.width / FIVE_BY_TWO;
+    let heights = fold_heights(&app, &band)?;
+    assert!(
+        heights
+            .iter()
+            .all(|&height| (height - band.height).abs() < LEEWAY
+                || (height - folded_height).abs() < LEEWAY),
+        "{heights:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn with_full_motion_the_sheets_banner_folds_through_its_heights() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    open_sheet(&app, MATRIX_HQ)?;
+    app.until("Matrix HQ's banner", |view| {
+        shows_banner(&view.room_info, MATRIX_HQ, "ready").then_some(())
+    })?;
+    let band = until_unfolded(&app, MATRIX_HQ_NAME)?;
+    let folded_height = band.width / FIVE_BY_TWO;
+    let heights = fold_heights(&app, &band)?;
+    assert!(
+        heights
+            .iter()
+            .any(|&height| height < band.height - LEEWAY && height > folded_height + LEEWAY),
+        "{heights:?}"
+    );
+    Ok(())
 }
 
 #[test]
@@ -230,9 +345,8 @@ fn the_docked_pane_shows_each_rooms_own_banner_and_none_where_a_room_has_none() 
     app.until("Matrix HQ's banner and members in the pane", |view| {
         (view.room_info.placement == "pane" && settled(&view.room_info, MATRIX_HQ)).then_some(())
     })?;
-    let band = until_pictured(&app, BAND)?;
-    until_pictured(&app, COVER)?;
-    assert_avatar_on_the_edge(&app, &band)?;
+    until_pictured(&app, BAND)?;
+    until_unfolded(&app, MATRIX_HQ_NAME)?;
     app.golden_of("pane", "RoomInfoPane")?;
 
     app.select_room(BOOK)?;
@@ -334,9 +448,8 @@ fn add_a_banner_chooses_a_picture_that_tops_the_sheet_once_the_room_has_it() -> 
     assert_eq!(chosen.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
     assert_eq!(chosen.error.kind, "none");
     assert_eq!(app.logged_times(CHANGED), 1);
-    let band = until_pictured(&app, BAND)?;
-    until_pictured(&app, COVER)?;
-    assert_avatar_on_the_edge(&app, &band)?;
+    until_pictured(&app, BAND)?;
+    until_unfolded(&app, RUST_NAME)?;
     until_button(&app, EDIT_BANNER)?;
     assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
     Ok(())

@@ -10,16 +10,22 @@ export component ActionTile inherits ShadedClickArea {
     in property <string> text;
     in property <bool> busy;
     in property <bool> destructive;
+    in property <float> over-picture;
 
     pure function tint() -> color {
-        return root.destructive ? AppStyle.danger : Palette.foreground;
+        return root.destructive
+            ? AppStyle.danger
+            : AppStyle.over-banner(AppStyle.on-banner, Palette.foreground, root.over-picture);
     }
 
     above-modal: true;
     label: root.text;
     ring-radius: Radius.md;
+    ring-halo: root.over-picture > 0;
     border-radius: Radius.md;
-    background: root.destructive ? AppStyle.danger-background : AppStyle.control;
+    background: root.destructive
+        ? AppStyle.danger-background
+        : AppStyle.over-banner(AppStyle.banner-glass, AppStyle.control, root.over-picture);
     ink: root.tint();
     opacity: root.enabled || root.busy ? 1.0 : Opacity.disabled;
 

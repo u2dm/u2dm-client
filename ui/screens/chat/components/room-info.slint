@@ -17,7 +17,7 @@ import { ChipClearance, CopyLinkTile, SheetChip, SheetCloseChip, SheetCover, Til
 import { MemberRow, MembersHeading } from "./member-row.slint";
 import { SearchField } from "../../../components/search-field.slint";
 import { NotifyModes } from "./notify-modes.slint";
-import { AppStyle, Fonts, IconSize, Metrics, Radius, Size, Space, Weight } from "../../../theme.slint";
+import { AppStyle, Fonts, Glyph, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../theme.slint";
 import { RosterStatus, UserMessageKind } from "../../../enums.slint";
 import { RoomInfoView, WindowView } from "../../../views.slint";
 import { FocusHome, FocusRegion, Overlays, SheetReturn, Shell } from "../../../local.slint";
@@ -362,10 +362,78 @@ component CompactRoomCover inherits HorizontalLayout {
     }
 }
 
+component BannerCover inherits VerticalLayout {
+    in property <float> unfold;
+    in property <color> ring-color;
+
+    padding-left: Space.xl;
+    padding-right: Space.xl;
+    spacing: Space.sm;
+
+    Rectangle {
+        height: Metrics.room-info-avatar + 2 * Metrics.banner-avatar-ring;
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: parent.height;
+            height: parent.height;
+            border-radius: self.width / 2;
+            background: root.ring-color;
+            opacity: 1 - root.unfold;
+            transform-scale: 1 - root.unfold * (1 - Metrics.banner-avatar-least);
+
+            Avatar {
+                x: Metrics.banner-avatar-ring;
+                y: Metrics.banner-avatar-ring;
+                width: Metrics.room-info-avatar;
+                height: Metrics.room-info-avatar;
+                color-index: RoomInfoView.color-index;
+                has-image: RoomInfoView.has-avatar;
+                image: RoomInfoView.avatar;
+                initial: RoomInfoView.initial;
+                initial-size: Glyph.xxl;
+                initial-weight: Weight.bold;
+                initial-font-family: "";
+            }
+        }
+    }
+
+    Rectangle {
+        height: name.preferred-height;
+
+        name := Text {
+            x: (1 - root.unfold) * (parent.width - self.width) / 2;
+            width: min(self.preferred-width, parent.width);
+            height: parent.height;
+            text: RoomInfoView.name;
+            font-family: Fonts.emoji;
+            font-size: Fonts.heading;
+            font-weight: Weight.bold;
+            overflow: elide;
+            color: AppStyle.over-banner(AppStyle.on-banner, Palette.foreground, root.unfold);
+        }
+    }
+
+    if !RoomInfoView.is-direct: Rectangle {
+        height: members.preferred-height;
+
+        members := Text {
+            x: (1 - root.unfold) * (parent.width - self.width) / 2;
+            width: min(self.preferred-width, parent.width);
+            height: parent.height;
+            text: @tr("{n} member" | "{n} members" % RoomInfoView.members);
+            font-size: Fonts.body-small;
+            overflow: elide;
+            color: AppStyle.over-banner(AppStyle.on-banner-muted, AppStyle.foreground-muted, root.unfold);
+        }
+    }
+}
+
 component RoomActionTiles inherits TileRow {
     in property <bool> above-modal;
     in property <bool> copied;
     in property <bool> asking-leave;
+    in property <float> over-picture;
     out property <length> notify-x: notify-tile.absolute-position.x;
     out property <length> notify-bottom: notify-tile.absolute-position.y + notify-tile.height;
 
@@ -391,6 +459,7 @@ component RoomActionTiles inherits TileRow {
             width: 100%;
             height: 100%;
             above-modal: root.above-modal;
+            over-picture: root.over-picture;
             visible: !root.asking-leave;
             enabled: !root.asking-leave && !RoomInfoView.leaving && !RoomInfoView.notify-busy;
             busy: RoomInfoView.notify-busy;
@@ -407,6 +476,7 @@ component RoomActionTiles inherits TileRow {
             height: 100%;
             text: @tr("Leave and forget this room?");
             horizontal-alignment: center;
+            color: AppStyle.over-banner(AppStyle.on-banner, Palette.foreground, root.over-picture);
         }
     }
 
@@ -417,6 +487,7 @@ component RoomActionTiles inherits TileRow {
             width: 100%;
             height: 100%;
             above-modal: root.above-modal;
+            over-picture: root.over-picture;
             enabled: !RoomInfoView.leaving;
             icon: root.asking-leave ? IconSet.X : IconSet.LogOut;
             text: root.asking-leave ? @tr("Cancel") : @tr("Leave");
@@ -434,6 +505,7 @@ component RoomActionTiles inherits TileRow {
             width: 100%;
             height: 100%;
             above-modal: root.above-modal;
+            over-picture: root.over-picture;
             visible: !root.asking-leave;
             enabled: !root.asking-leave && RoomInfoView.link != "";
             copied: root.copied;
@@ -447,6 +519,7 @@ component RoomActionTiles inherits TileRow {
             width: 100%;
             height: 100%;
             above-modal: root.above-modal;
+            over-picture: root.over-picture;
             destructive: true;
             enabled: !RoomInfoView.leaving;
             busy: RoomInfoView.leaving;
@@ -676,7 +749,7 @@ component MemberSection inherits VerticalLayout {
 component RoomInfoSheet inherits Rectangle {
     in property <bool> above-modal;
     in property <bool> docked;
-    in property <brush> surface: AppStyle.elevated;
+    in property <color> surface: AppStyle.elevated;
     out property <bool> notify-picker-open: false;
     out property <length> picker-x;
     out property <length> picker-y;
@@ -691,7 +764,18 @@ component RoomInfoSheet inherits Rectangle {
     property <bool> shows-banner: root.roomy && RoomInfoView.has-banner;
     property <bool> offers-banner: root.roomy && RoomInfoView.may-change-banner && RoomInfoView.banner-known
         && (RoomInfoView.banner-set || !RoomInfoView.is-direct);
-    property <length> banner-height: scroll.visible-width * Metrics.banner-ratio-height / Metrics.banner-ratio-width;
+    property <length> banner-height: scroll.visible-width * Metrics.room-info-banner-ratio-height
+        / Metrics.room-info-banner-ratio-width;
+    property <bool> folded: root.shows-banner && -scroll.content-y > Metrics.banner-fold-at;
+    property <float> unfolded: root.folded ? 0 : 1;
+    property <float> unfold: root.shows-banner ? root.unfolded : 0;
+    property <length> cover-bottom: head.y + tiles.y + tiles.height + Space.md;
+    property <length> name-top: head.y + Metrics.room-info-avatar + 2 * Metrics.banner-avatar-ring + Space.sm;
+
+    animate unfolded {
+        duration: Motion.travel(Motion.slow);
+        easing: ease-in-out;
+    }
 
     property <string> shown-room: RoomInfoView.room-id;
     property <bool> asking-leave: false;
@@ -850,9 +934,12 @@ component RoomInfoSheet inherits Rectangle {
                 x: 0;
                 y: 0;
                 width: scroll.visible-width;
+                height: root.banner-height + root.unfold * (root.cover-bottom - root.banner-height);
                 image: RoomInfoView.banner;
                 ready: RoomInfoView.banner-ready;
                 color-index: RoomInfoView.color-index;
+                veil: max(0px, self.height - root.name-top + Metrics.banner-veil-fade);
+                veiled: root.unfold;
             }
 
             banner-chip := SheetChip {
@@ -867,6 +954,7 @@ component RoomInfoSheet inherits Rectangle {
                 tip-below: true;
                 busy: RoomInfoView.banner-busy;
                 above-modal: root.above-modal;
+                over-picture: root.unfold;
                 expandable: RoomInfoView.banner-set;
                 expanded: root.banner-menu-open;
                 clicked => {
@@ -884,11 +972,15 @@ component RoomInfoSheet inherits Rectangle {
 
                 head := VerticalLayout {
                     spacing: Space.lg;
+                    padding-bottom: root.shows-banner ? Space.sm : 0px;
 
-                    if root.roomy: SheetCover {
-                        avatar-size: Metrics.room-info-avatar;
-                        ring-width: root.shows-banner ? Metrics.banner-avatar-ring : 0px;
+                    if root.shows-banner: BannerCover {
+                        unfold: root.unfold;
                         ring-color: root.surface;
+                    }
+
+                    if root.roomy && !root.shows-banner: SheetCover {
+                        avatar-size: Metrics.room-info-avatar;
                         color-index: RoomInfoView.color-index;
                         has-avatar: RoomInfoView.has-avatar;
                         avatar: RoomInfoView.avatar;
@@ -909,6 +1001,7 @@ component RoomInfoSheet inherits Rectangle {
 
                     tiles := RoomActionTiles {
                         above-modal: root.above-modal;
+                        over-picture: root.unfold;
                         copied: link-copy.copied;
                         asking-leave: root.asking-leave;
                         notifications-clicked => {
@@ -989,6 +1082,7 @@ component RoomInfoSheet inherits Rectangle {
             x: parent.width - self.width - Space.md;
             y: Space.md;
             surface: root.surface;
+            over-picture: root.unfold;
             label: @tr("Close the room info");
             above-modal: root.above-modal;
             clicked => {
