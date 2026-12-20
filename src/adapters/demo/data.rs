@@ -17,7 +17,7 @@ pub(super) use self::lists::{
 };
 pub(super) use self::people::{
     direct_room_with, directory_people, guest_user, named_member, names_in, person_name, profile,
-    readers, role_of, roster,
+    profile_without_room, readers, role_of, roster,
 };
 pub(super) use self::sent::{
     arrived_message, body_preview, minutes_before, newest_other_sender, own_attachment,

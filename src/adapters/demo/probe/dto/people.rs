@@ -110,7 +110,9 @@ pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
     UserInfoDto {
         open: card.is_some(),
         status: card.map(|card| card_status(card.status).to_owned()),
-        room_id: card.map(|card| card.room_id.to_string()),
+        room_id: card
+            .and_then(|card| card.room_id.as_ref())
+            .map(ToString::to_string),
         user_id: profile.map(|profile| profile.user_id.to_string()),
         name: profile.and_then(|profile| profile.name.set().map(str::to_owned)),
         has_avatar_mxc: profile.is_some_and(|profile| profile.avatar_mxc.is_some()),

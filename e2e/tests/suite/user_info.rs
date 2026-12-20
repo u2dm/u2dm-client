@@ -3,7 +3,8 @@ use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, ENCRYPTION, USER_INFO};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{DESIGN, JORDAN, KAI, LEO, MARCUS, NADIA, RUST, SARAH, SARAH_DM};
+use u2dm_e2e::fixture::{ALEX, DESIGN, JORDAN, KAI, LEO, MARCUS, NADIA, RUST, SARAH, SARAH_DM};
+use u2dm_e2e::key::ENTER;
 use u2dm_e2e::lookup::{listed, plain};
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::timeline::TimelineDump;
@@ -18,6 +19,9 @@ const COMPARE_THE_EMOJI: &str =
     "Check that the same emoji appear in the same order on both devices.";
 const THEY_MATCH: &str = "They match";
 const USER_VERIFIED: &str = "User verified";
+const MENU: &str = "Menu";
+const VIEW_YOUR_PROFILE: &str = "View your profile";
+const NO_ROOM_SELECTED: &str = "no room is selected, not opening the user info";
 
 type Session<'a> = (&'a str, Option<&'a str>, &'a str);
 
@@ -555,5 +559,80 @@ fn a_failed_removal_says_so_on_the_sheet_and_keeps_offering_remove() -> Outcome 
         isolated("Kai")
     ))?;
     app.until_labelled("Remove from room")?;
+    Ok(())
+}
+
+#[test]
+fn the_drawers_header_opens_your_sheet_with_no_room_selected_by_pointer_and_by_keys() -> Outcome {
+    let app = App::launch(
+        Demo::new()
+            .with(USER_INFO, "slow")
+            .window(900, 760)
+            .pace(1.0),
+    )?;
+    app.until("signed in", |view| {
+        (view.lifecycle.step == "logged-in").then_some(())
+    })?;
+    app.op(Op::OpenUserInfo {
+        user_id: SARAH.to_owned(),
+    })?;
+    let refused = app.until_logged("someone else's sheet refused", NO_ROOM_SELECTED)?;
+    assert_eq!(refused.get("user_id"), Some(&Value::from(SARAH)));
+    assert!(!app.view()?.user_info.open);
+
+    app.click(MENU)?;
+    app.click(VIEW_YOUR_PROFILE)?;
+    let opened = app.until("your sheet outside any room", |view| {
+        sheet_of(view, ALEX).cloned()
+    })?;
+    assert_eq!(opened.room_id, None);
+    assert!(opened.is_self);
+    assert_eq!(opened.name, None);
+    assert_eq!(opened.pronouns, None);
+    assert!(opened.has_avatar_mxc);
+    assert_eq!(opened.role.as_deref(), Some("member"));
+    assert_eq!(opened.membership.as_deref(), Some("unknown"));
+    assert_eq!(opened.direct, "hidden");
+    assert_eq!(opened.verify, "hidden");
+    assert_eq!(
+        opened.link.as_deref(),
+        Some("https://matrix.to/#/@alex:matrix.org")
+    );
+    let named = app.until("you named by your global profile", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.name.is_some())
+            .cloned()
+    })?;
+    assert_eq!(named.name.as_deref(), Some("Alex"));
+    assert_eq!(named.pronouns, Some(vec!["he/they".to_owned()]));
+    app.until_labelled("Copy the link to this profile")?;
+
+    app.op(Op::CloseUserInfo)?;
+    app.until("your sheet closed", |view| {
+        (!view.user_info.open).then_some(())
+    })?;
+    app.click(MENU)?;
+    app.until_labelled(VIEW_YOUR_PROFILE)?;
+    app.key(ENTER)?;
+    let by_keys = app.until("your sheet opened by keys", |view| {
+        sheet_of(view, ALEX).cloned()
+    })?;
+    assert_eq!(by_keys.room_id, None);
+    Ok(())
+}
+
+#[test]
+fn with_a_room_selected_the_drawers_header_opens_your_sheet_as_a_member_of_it() -> Outcome {
+    let app = App::launch(Demo::new().window(900, 760))?;
+    app.select_room(RUST)?;
+    app.click(MENU)?;
+    app.click(VIEW_YOUR_PROFILE)?;
+    let sheet = app.until("your sheet in the room", |view| {
+        sheet_of(view, ALEX).cloned()
+    })?;
+    assert_eq!(sheet.room_id.as_deref(), Some(RUST));
+    assert_eq!(sheet.membership.as_deref(), Some("joined"));
+    assert!(sheet.is_self);
+    assert_eq!(sheet.name.as_deref(), Some("Alex"));
     Ok(())
 }

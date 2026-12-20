@@ -57,8 +57,11 @@ impl DemoAuthed {
 }
 
 impl DemoAuthed {
-    fn person(&self, room_id: &RoomId, user_id: &UserId) -> UserProfile {
-        let mut profile = data::profile(room_id, user_id, user_info::avatar);
+    fn person(&self, room_id: Option<&RoomId>, user_id: &UserId) -> UserProfile {
+        let mut profile = match room_id {
+            Some(room_id) => data::profile(room_id, user_id, user_info::avatar),
+            None => data::profile_without_room(user_id, user_info::avatar),
+        };
         profile.banner = profile_banners::seen(user_id);
         profile.direct_room = self.chat_with(user_id);
         profile.ignored = self.is_ignored(user_id);
@@ -66,10 +69,12 @@ impl DemoAuthed {
         if !profile.is_self {
             profile.trust = self.trust_of(user_id);
         }
-        if let Some(membership) = self.membership_override(room_id, user_id) {
-            profile.membership = membership;
+        if let Some(room_id) = room_id {
+            if let Some(membership) = self.membership_override(room_id, user_id) {
+                profile.membership = membership;
+            }
+            profile.powers = user_info::powers(data::role_of(room_id, data::own_user()), &profile);
         }
-        profile.powers = user_info::powers(data::role_of(room_id, data::own_user()), &profile);
         profile
     }
 
@@ -349,7 +354,7 @@ impl RoomInfoPort for DemoAuthed {
 
 #[async_trait]
 impl UserInfoPort for DemoAuthed {
-    async fn profile(&self, room_id: &RoomId, user_id: &UserId) -> Result<UserProfile> {
+    async fn profile(&self, room_id: Option<&RoomId>, user_id: &UserId) -> Result<UserProfile> {
         unavailable_if(user_info::profile_fails_now(user_id), "this profile")?;
         Ok(self.person(room_id, user_id))
     }
@@ -418,7 +423,7 @@ impl UserInfoPort for DemoAuthed {
     ) -> Result<()> {
         user_info::pause().await;
         unavailable_if(user_info::moderation_fails(action), "moderating this room")?;
-        if !self.person(room_id, user_id).offers(action) {
+        if !self.person(Some(room_id), user_id).offers(action) {
             return Err(unavailable("that moderation"));
         }
         tracing::info!(%room_id, %user_id, ?action, reason, "demo: moderating");

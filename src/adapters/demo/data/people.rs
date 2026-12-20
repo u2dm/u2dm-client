@@ -154,6 +154,25 @@ pub fn profile(
     }
 }
 
+pub fn profile_without_room(user_id: &UserId, avatar_of: impl Fn(&str) -> String) -> UserProfile {
+    let is_self = user_id.as_ref() == own_user();
+    UserProfile {
+        user_id: user_id.clone(),
+        name: MemberName::Unset,
+        avatar_mxc: is_self.then(|| avatar_of(user_id)),
+        role: MemberRole::Member,
+        membership: RoomMembership::Unknown,
+        trust: IdentityTrust::Unverified,
+        is_self,
+        pronouns: Pronouns::Known(pronouns(user_id)),
+        banner: ProfileBanner::Unknown,
+        link: user_link(user_id),
+        direct_room: None,
+        ignored: false,
+        powers: ModerationPowers::default(),
+    }
+}
+
 pub fn readers(
     room_id: &RoomId,
     user_ids: &[String],

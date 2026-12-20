@@ -118,11 +118,13 @@ impl UserInfo {
         let Some(profile) = open.profile() else {
             return;
         };
-        let seat = (open.room_id.clone(), user_id.clone());
-        if !profile.offers(action) || self.moderating.contains_key(&seat) {
+        let offered = open
+            .seat()
+            .filter(|seat| profile.offers(action) && !self.moderating.contains_key(seat));
+        let Some(seat) = offered else {
             tracing::debug!(%user_id, ?action, "ignoring a moderation the sheet does not offer");
             return;
-        }
+        };
         let name = profile.shown();
         self.moderating.insert(seat.clone(), action);
         self.clear_error(user_id);
@@ -163,7 +165,7 @@ impl UserInfo {
                 if let Some(profile) = self
                     .open
                     .as_mut()
-                    .filter(|open| open.shows(room_id, user_id))
+                    .filter(|open| open.shows(Some(room_id), user_id))
                     .and_then(OpenSheet::loaded_mut)
                 {
                     profile.membership = action.leaves();

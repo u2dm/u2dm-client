@@ -59,9 +59,15 @@ impl AppService {
     }
 
     pub(super) fn open_user_info(&mut self, user_id: UserId) {
-        if let Some(port) = self.port(|a| &a.user_info) {
+        let opener = self.held_session.running().map(|a| {
+            (
+                Arc::clone(&a.user_info),
+                UserId::new(a.session.user_id.clone()),
+            )
+        });
+        if let Some((port, own)) = opener {
             self.user_info
-                .open(port, self.selection.room.clone(), user_id);
+                .open(port, self.selection.room.clone(), user_id, &own);
         }
         self.follow_presence();
     }

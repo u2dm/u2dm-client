@@ -30,9 +30,10 @@ use super::session::ClientHandle;
 use crate::domain::banner::Banner;
 use crate::domain::member_name::MemberName;
 use crate::domain::room::RoomId;
+use crate::domain::room_info::MemberRole;
 use crate::domain::user_info::{
-    DeviceTrust, GlobalProfile, IdentityTrust, IgnoreChange, Moderation, Pronouns, RoomMembership,
-    UserDevice, UserId, UserProfile, UserTrust,
+    DeviceTrust, GlobalProfile, IdentityTrust, IgnoreChange, Moderation, ModerationPowers,
+    Pronouns, RoomMembership, UserDevice, UserId, UserProfile, UserTrust,
 };
 use crate::error::{AppError, Result};
 use crate::ports::matrix::UserInfoPort;
@@ -96,35 +97,70 @@ impl MatrixUserInfo {
             Pronouns::Known(self.profiles.pronouns(user_id))
         }
     }
+
+    async fn profile_without_room(
+        &self,
+        client: &Client,
+        user: &OwnedUserId,
+        user_id: &UserId,
+    ) -> UserProfile {
+        let is_self = client.user_id() == Some(&**user);
+        let trust = if is_self {
+            IdentityTrust::Unverified
+        } else {
+            self.trust(user).await
+        };
+        UserProfile {
+            user_id: user_id.clone(),
+            name: MemberName::Unset,
+            avatar_mxc: None,
+            role: MemberRole::Member,
+            membership: RoomMembership::Unknown,
+            trust,
+            is_self,
+            pronouns: self.cached_pronouns(user_id),
+            banner: self.profiles.banner(user_id),
+            link: user.matrix_to_uri().to_string(),
+            direct_room: client
+                .get_dm_room(user)
+                .map(|direct| RoomId::new(direct.room_id().to_string())),
+            ignored: client.is_user_ignored(user).await,
+            powers: ModerationPowers::default(),
+        }
+    }
 }
 
 #[async_trait]
 impl UserInfoPort for MatrixUserInfo {
-    async fn profile(&self, room_id: &RoomId, user_id: &UserId) -> Result<UserProfile> {
-        let room = self.matrix.room(room_id).await?;
+    async fn profile(&self, room_id: Option<&RoomId>, user_id: &UserId) -> Result<UserProfile> {
         let user = parse_user(user_id)?;
+        let Some(room_id) = room_id else {
+            let client = self.matrix.client().await?;
+            let profile = self.profile_without_room(&client, &user, user_id).await;
+            let avatar_mxc = if profile.is_self {
+                cached_own_avatar(&client).await
+            } else {
+                None
+            };
+            return Ok(UserProfile {
+                avatar_mxc,
+                ..profile
+            });
+        };
+        let room = self.matrix.room(room_id).await?;
         let member = room
             .get_member_no_sync(&user)
             .await
             .map_err(AppError::other)?;
         let levels = room.power_levels_or_default().await;
-        let is_self = *user == *room.own_user_id();
-        let client = room.client();
-        let direct_room = client
-            .get_dm_room(&user)
-            .map(|direct| RoomId::new(direct.room_id().to_string()));
-        let ignored = client.is_user_ignored(&user).await;
-        let trust = if is_self {
-            IdentityTrust::Unverified
-        } else {
-            self.trust(&user).await
-        };
         let name = match &member {
             Some(member) => member_name(&room, member).await,
             None => MemberName::Unset,
         };
+        let profile = self
+            .profile_without_room(&room.client(), &user, user_id)
+            .await;
         Ok(UserProfile {
-            user_id: user_id.clone(),
             name,
             avatar_mxc: member
                 .as_ref()
@@ -132,14 +168,8 @@ impl UserInfoPort for MatrixUserInfo {
                 .map(ToString::to_string),
             role: member_role(levels.for_user(&user)),
             membership: membership(&room, member.as_ref()),
-            trust,
-            is_self,
-            pronouns: self.cached_pronouns(user_id),
-            banner: self.profiles.banner(user_id),
-            link: user.matrix_to_uri().to_string(),
-            direct_room,
-            ignored,
             powers: moderation_powers(&levels, room.own_user_id(), &user),
+            ..profile
         })
     }
 
@@ -495,6 +525,17 @@ pub(super) fn own_user(client: &Client) -> Result<OwnedUserId> {
         .user_id()
         .map(ToOwned::to_owned)
         .ok_or_else(|| AppError::Other("the session has no user id".to_owned()))
+}
+
+async fn cached_own_avatar(client: &Client) -> Option<String> {
+    client
+        .account()
+        .get_cached_avatar_url()
+        .await
+        .inspect_err(|e| tracing::debug!("could not read your cached avatar: {e}"))
+        .ok()
+        .flatten()
+        .map(|mxc| mxc.to_string())
 }
 
 fn direct_room_request(user: &OwnedUserId) -> create_room::v3::Request {

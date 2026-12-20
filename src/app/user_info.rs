@@ -66,7 +66,7 @@ struct SheetActions {
 }
 
 struct OpenSheet {
-    room_id: RoomId,
+    room_id: Option<RoomId>,
     user_id: UserId,
     generation: u64,
     card: Card,
@@ -79,8 +79,13 @@ struct OpenSheet {
 }
 
 impl OpenSheet {
-    fn shows(&self, room_id: &RoomId, user_id: &UserId) -> bool {
-        self.room_id == *room_id && self.user_id == *user_id
+    fn shows(&self, room_id: Option<&RoomId>, user_id: &UserId) -> bool {
+        self.room_id.as_ref() == room_id && self.user_id == *user_id
+    }
+
+    fn seat(&self) -> Option<Seat> {
+        let room_id = self.room_id.clone()?;
+        Some((room_id, self.user_id.clone()))
     }
 
     fn profile(&self) -> Option<&UserProfile> {
@@ -185,15 +190,16 @@ impl UserInfo {
         port: Arc<dyn UserInfoPort>,
         room_id: Option<RoomId>,
         user_id: UserId,
+        own: &UserId,
     ) {
-        let Some(room_id) = room_id else {
+        if room_id.is_none() && user_id != *own {
             tracing::debug!(%user_id, "no room is selected, not opening the user info");
             return;
-        };
+        }
         if self
             .open
             .as_ref()
-            .is_some_and(|open| open.shows(&room_id, &user_id))
+            .is_some_and(|open| open.shows(room_id.as_ref(), &user_id))
         {
             return;
         }
@@ -201,7 +207,7 @@ impl UserInfo {
         self.forget_awaited_chats();
         self.generation = self.generation.wrapping_add(1);
         let generation = self.generation;
-        tracing::debug!(%user_id, room = %room_id, "opening the user info");
+        tracing::debug!(%user_id, room = room_id.as_deref(), "opening the user info");
         self.open = Some(OpenSheet {
             room_id: room_id.clone(),
             user_id: user_id.clone(),
@@ -269,7 +275,9 @@ impl UserInfo {
         };
         let mut profile = *profile;
         settle_accepted_ignore(&mut self.accepted_ignores, &mut profile);
-        settle_accepted_membership(&mut self.accepted_moderation, &open.room_id, &mut profile);
+        if let Some(room_id) = &open.room_id {
+            settle_accepted_membership(&mut self.accepted_moderation, room_id, &mut profile);
+        }
         let avatar = profile.avatar_mxc.clone();
         let banner = profile.banner().cloned();
         let user_id = open.user_id.clone();
@@ -408,15 +416,15 @@ impl UserInfo {
     fn spawn_read(
         &mut self,
         port: Arc<dyn UserInfoPort>,
-        room_id: RoomId,
+        room_id: Option<RoomId>,
         user_id: UserId,
         generation: u64,
     ) {
         self.tasks.spawn_reporting(&self.events, async move {
-            let outcome = match port.profile(&room_id, &user_id).await {
+            let outcome = match port.profile(room_id.as_ref(), &user_id).await {
                     Ok(profile) => ReadOutcome::Loaded(Box::new(profile)),
                     Err(e) => {
-                        tracing::warn!(%user_id, room = %room_id, "failed to read the user's profile: {e}");
+                        tracing::warn!(%user_id, room = room_id.as_deref(), "failed to read the user's profile: {e}");
                         ReadOutcome::Failed
                     }
                 };
@@ -491,8 +499,7 @@ impl UserInfo {
                     verify: self.verify_offer(open),
                     ignore_busy: self.ignoring.contains_key(&open.user_id),
                     moderating: pending_moderation(
-                        self.moderating
-                            .get(&(open.room_id.clone(), open.user_id.clone())),
+                        open.seat().and_then(|seat| self.moderating.get(&seat)),
                     ),
                 })
             });

@@ -4,7 +4,7 @@ import { IconDisplay, IconSet, Icon } from "@lucide";
 import { Avatar } from "../../../components/avatar.slint";
 import { ClickArea } from "../../../components/a11y.slint";
 import { ModalHost } from "../../../components/overlay.slint";
-import { StateLayer } from "../../../components/state-layer.slint";
+import { ShadedClickArea, StateLayer } from "../../../components/state-layer.slint";
 import { AppStyle, Fonts, Glyph, IconSize, Metrics, Motion, Radius, Size, Space, Stroke, Weight } from "../../../theme.slint";
 import { ConnectionState, EncryptionAttention } from "../../../enums.slint";
 import { EncryptionView, SessionView } from "../../../views.slint";
@@ -139,10 +139,10 @@ export component Drawer inherits Rectangle {
             root.dismiss();
         }
         opened => {
-            expand-touch.take-focus();
+            profile-touch.take-focus();
         }
         reclaimed => {
-            expand-touch.take-focus();
+            profile-touch.take-focus();
         }
 
         panel := Rectangle {
@@ -171,6 +171,23 @@ export component Drawer inherits Rectangle {
                 height: Metrics.drawer-header;
                 background: Palette.accent-background;
 
+                profile-touch := ShadedClickArea {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    ink: Palette.accent-foreground;
+                    ring-color: Palette.accent-foreground;
+                    ring-radius: Radius.sm;
+                    ring-inset: Space.sm;
+                    above-modal: true;
+                    label: @tr("View your profile");
+                    clicked => {
+                        root.dismiss();
+                        Actions.open-user-info(SessionView.user-id);
+                    }
+                }
+
                 avatar := Avatar {
                     x: Metrics.drawer-inset;
                     y: Space.xxl;
@@ -194,7 +211,16 @@ export component Drawer inherits Rectangle {
                     border-radius: self.width / 2;
                     background: root.status-color(SessionView.connection-status);
                     border-width: Stroke.marker;
-                    border-color: Palette.accent-background;
+                    border-color: AppStyle.state-layer-on(
+                        Palette.accent-background,
+                        Palette.accent-foreground,
+                        profile-touch.has-hover,
+                        profile-touch.pressed,
+                    );
+                    animate border-color {
+                        duration: Motion.fast;
+                        easing: ease-out;
+                    }
                 }
 
                 expand-touch := ClickArea {
@@ -204,6 +230,7 @@ export component Drawer inherits Rectangle {
                     height: Metrics.drawer-row;
                     above-modal: true;
                     ring-radius: Radius.sm;
+                    ring-color: Palette.accent-foreground;
                     label: @tr("Toggle account list");
                     clicked => {
                         root.accounts-expanded = !root.accounts-expanded;

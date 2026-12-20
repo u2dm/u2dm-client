@@ -311,7 +311,7 @@ pub enum CardStatus {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct UserCard {
-    pub room_id: RoomId,
+    pub room_id: Option<RoomId>,
     pub profile: UserProfile,
     pub status: CardStatus,
 }

@@ -268,6 +268,16 @@ export global AppStyle {
         }
         return ink.transparentize(1);
     }
+
+    public pure function state-layer-on(base: color, ink: color, hovered: bool, pressed: bool) -> color {
+        if pressed {
+            return ink.mix(base, Opacity.press-layer);
+        }
+        if hovered {
+            return ink.mix(base, Opacity.hover-layer);
+        }
+        return base;
+    }
 }
 
 export global Metrics {

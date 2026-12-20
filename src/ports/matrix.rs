@@ -394,7 +394,7 @@ pub trait RoomBannerPort: Send + Sync {
 
 #[async_trait]
 pub trait UserInfoPort: Send + Sync {
-    async fn profile(&self, room_id: &RoomId, user_id: &UserId) -> Result<UserProfile>;
+    async fn profile(&self, room_id: Option<&RoomId>, user_id: &UserId) -> Result<UserProfile>;
     async fn global_profile(&self, user_id: &UserId) -> Result<GlobalProfile>;
     async fn fetch_avatars(&self, mxcs: &[String]) -> usize;
     async fn fetch_banner(&self, banner: &Banner) -> bool;
