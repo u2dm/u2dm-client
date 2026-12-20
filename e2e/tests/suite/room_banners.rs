@@ -40,6 +40,9 @@ const CHANGED: &str = "demo: the room's banner is changed";
 const RUST_NAME: &str = "Rust Programming";
 const MATRIX_HQ_NAME: &str = "Matrix HQ";
 const SPACE_BAND: &str = "SpaceBand";
+const SPACE_HEADER_BAND: &str = "SpaceHeaderBand";
+const SIDEBAR_SEARCH: &str = "SidebarSearch";
+const HEADER_ROW: f64 = 52.0;
 const ROOM_ROW: &str = "RoomRow";
 const COLUMN_HEADER: &str = "RoomColumnHeader";
 const SUBSPACE_TAB: &str = "SubspaceTab";
@@ -111,6 +114,17 @@ fn ringed(app: &App, element: &Element) -> Result<bool, Failure> {
         .any(|ring| ring.shown() && ring.covers(element)))
 }
 
+fn until_first_focus_in_the_room_search(app: &App) -> Outcome {
+    app.until_inspected("the first focus in the room search", |app| {
+        for search in shown_of(app, SIDEBAR_SEARCH)? {
+            if ringed(app, &search)? {
+                return Ok(Some(()));
+            }
+        }
+        Ok(None)
+    })
+}
+
 fn until_ringed(app: &App, label: &str) -> Result<Element, Failure> {
     app.until_inspected(&format!("the focus ring on {label:?}"), |app| {
         for button in shown_buttons(app, label)? {
@@ -160,6 +174,63 @@ fn first_of(app: &App, type_name: &str) -> Result<Element, Failure> {
 fn open_space_menu(app: &App, name: &str) -> Outcome {
     app.click(&format!("Actions for the space {name}"))?;
     until_button(app, COPY_LINK).map(drop)
+}
+
+fn list_bands(app: &App) -> Result<Vec<Element>, Failure> {
+    Ok(shown_of(app, SPACE_BAND)?
+        .into_iter()
+        .filter(|band| band.is_plain(SPACE_BAND))
+        .collect())
+}
+
+fn space_unfolded(app: &App, name: &str) -> Result<Option<Element>, Failure> {
+    let title = app
+        .labelled(&format!("Actions for the space {name}"))?
+        .into_iter()
+        .find(Element::shown);
+    let (Some(band), Some(header), Some(title)) = (
+        shown_of(app, SPACE_HEADER_BAND)?.into_iter().next(),
+        shown_of(app, COLUMN_HEADER)?.into_iter().next(),
+        title,
+    ) else {
+        return Ok(None);
+    };
+    let bottom = band.y + band.height;
+    let unfolded = (header.height - (HEADER_ROW + header.width / SIXTEEN_BY_NINE)).abs() < LEEWAY
+        && (band.y - header.y).abs() < LEEWAY
+        && (bottom - (header.y + header.height)).abs() < LEEWAY
+        && title.y > bottom - HEADER_ROW
+        && list_bands(app)?.is_empty()
+        && pictured(app, &band)?;
+    Ok(unfolded.then_some(band))
+}
+
+fn until_space_unfolded(app: &App, name: &str) -> Result<Element, Failure> {
+    app.until_inspected(
+        &format!("{name}'s banner unfolded behind its header"),
+        |app| space_unfolded(app, name),
+    )
+}
+
+fn space_folded(app: &App) -> Result<Option<Element>, Failure> {
+    let Some(header) = shown_of(app, COLUMN_HEADER)?.into_iter().next() else {
+        return Ok(None);
+    };
+    if (header.height - HEADER_ROW).abs() >= LEEWAY || !shown_of(app, SPACE_HEADER_BAND)?.is_empty()
+    {
+        return Ok(None);
+    }
+    let Some(band) = list_bands(app)?.into_iter().next() else {
+        return Ok(None);
+    };
+    Ok(pictured(app, &band)?.then_some(band))
+}
+
+fn until_space_folded(app: &App) -> Result<Element, Failure> {
+    app.until_inspected(
+        "the listed space's banner folded into its room list",
+        space_folded,
+    )
 }
 
 fn assert_sixteen_by_nine(band: &Element) {
@@ -635,57 +706,65 @@ fn a_direct_chat_without_a_banner_offers_none_to_add() -> Outcome {
 }
 
 #[test]
-fn a_listed_spaces_banner_tops_its_room_list_edge_to_edge_and_scrolls_away_with_it() -> Outcome {
+fn a_listed_spaces_banner_unfolds_behind_its_header_and_folds_into_its_room_list_as_it_scrolls()
+-> Outcome {
     let (width, height) = SHORT_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
+    until_first_focus_in_the_room_search(&app)?;
     list_space(&app, SPACE_SOCIAL)?;
     let listed = app.until("Social's banner", |view| {
         lists_banner(view, SPACE_SOCIAL, "ready").then(|| view.directory.listed_space.clone())
     })?;
     assert_eq!(listed.banner.mxc.as_deref(), Some(SOCIAL_BANNER));
     assert!(listed.may_change_banner);
-    let band = until_pictured(&app, SPACE_BAND)?;
+    let unfolded = until_space_unfolded(&app, SOCIAL_NAME)?;
     let header = app.element(COLUMN_HEADER)?;
+    assert_spans_the_column(&unfolded, &header);
     let first = first_of(&app, ROOM_ROW)?;
+    assert!(
+        (first.y - (header.y + header.height)).abs() < LEEWAY,
+        "the first room starts at {}, the unfolded header ends at {}",
+        first.y,
+        header.y + header.height
+    );
+    app.golden_of("unfolded", SIDEBAR)?;
+
+    app.scroll_over(&first, 0.0, SCROLL_DOWN_A_LITTLE)?;
+    let band = until_space_folded(&app)?;
+    let header = app.element(COLUMN_HEADER)?;
     assert_sixteen_by_nine(&band);
     assert_spans_the_column(&band, &header);
     assert!(
-        (band.y - (header.y + header.height)).abs() < LEEWAY,
-        "the banner starts at {}, under the header ending at {}",
+        (band.y - (header.y + header.height + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY,
+        "the folded banner starts at {}, the header ends at {}",
         band.y,
         header.y + header.height
     );
+    let moved = app.reread(&first)?;
     assert!(
-        (first.y - (band.y + band.height)).abs() < LEEWAY,
-        "the first room starts at {}, the banner ends at {}",
+        (moved.y - (first.y + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY,
+        "the first room moved from {} to {}, not by the wheel alone",
         first.y,
-        band.y + band.height
+        moved.y
     );
-    app.golden_of("social", SIDEBAR)?;
+    app.golden_of("folded", SIDEBAR)?;
 
-    app.scroll_over(&first, 0.0, SCROLL_DOWN_A_LITTLE)?;
-    app.until_inspected("the banner and the rooms moved up together", |app| {
-        let Some(moved) = shown_of(app, SPACE_BAND)?.into_iter().next() else {
-            return Ok(None);
-        };
-        let row = app.reread(&first)?;
-        Ok(((moved.y - (band.y + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY
-            && (row.y - (first.y + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY)
-            .then_some(()))
-    })?;
-
-    app.scroll_over(&app.reread(&first)?, 0.0, SCROLL_DOWN_TO_THE_END)?;
+    app.scroll_over(&moved, 0.0, SCROLL_DOWN_TO_THE_END)?;
     app.until_inspected("the banner scrolled out of the list", |app| {
-        Ok(shown_of(app, SPACE_BAND)?
+        Ok(list_bands(app)?
             .iter()
-            .all(|moved| moved.y + moved.height <= band.y + LEEWAY)
+            .all(|gone| gone.y + gone.height <= header.y + header.height + LEEWAY)
             .then_some(()))
     })?;
+    for _ in 0..2 {
+        app.scroll_over(&first_of(&app, ROOM_ROW)?, 0.0, -SCROLL_DOWN_TO_THE_END)?;
+    }
+    until_space_unfolded(&app, SOCIAL_NAME)?;
     Ok(())
 }
 
 #[test]
-fn a_subspace_shows_its_own_banner_under_its_tabs_and_a_space_without_one_none() -> Outcome {
+fn a_subspace_shows_its_own_banner_above_its_tabs_and_a_space_without_one_none() -> Outcome {
     let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
     list_space(&app, SPACE_RUST)?;
@@ -702,15 +781,15 @@ fn a_subspace_shows_its_own_banner_under_its_tabs_and_a_space_without_one_none()
         lists_banner(view, SPACE_RUST_INFRA, "ready").then(|| view.directory.listed_space.clone())
     })?;
     assert_eq!(infra.banner.mxc.as_deref(), Some(INFRA_BANNER));
-    let band = until_pictured(&app, SPACE_BAND)?;
-    assert_sixteen_by_nine(&band);
+    let band = until_space_unfolded(&app, "Infra")?;
     assert_spans_the_column(&band, &app.element(COLUMN_HEADER)?);
     let tabs = shown_of(&app, SUBSPACE_TAB)?;
     assert!(!tabs.is_empty());
     assert!(
-        tabs.iter().all(|tab| tab.y + tab.height <= band.y + LEEWAY),
-        "the banner starts at {} among the tabs",
-        band.y
+        tabs.iter()
+            .all(|tab| tab.y >= band.y + band.height - LEEWAY),
+        "the banner ends at {} under the tabs",
+        band.y + band.height
     );
 
     app.op(Op::SelectSubspace {
@@ -757,9 +836,7 @@ fn the_space_menu_adds_a_banner_to_the_listed_space_and_removes_it() -> Outcome 
     );
     assert_eq!(chosen.toast.kind, "none");
     assert_eq!(app.logged_times(CHANGED), 1);
-    let band = until_pictured(&app, SPACE_BAND)?;
-    let first = first_of(&app, ROOM_ROW)?;
-    assert!((first.y - (band.y + band.height)).abs() < LEEWAY);
+    until_space_unfolded(&app, RUST_SPACE_NAME)?;
 
     open_space_menu(&app, RUST_SPACE_NAME)?;
     until_button(&app, CHOOSE_BANNER)?;
@@ -774,6 +851,56 @@ fn the_space_menu_adds_a_banner_to_the_listed_space_and_removes_it() -> Outcome 
     app.until_inspected("the band gone", |app| {
         Ok(shown_of(app, SPACE_BAND)?.is_empty().then_some(()))
     })?;
+    Ok(())
+}
+
+#[test]
+fn a_banner_over_subspace_tabs_unfolds_above_them_and_folds_under_them() -> Outcome {
+    let (width, height) = SHORT_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    list_space(&app, SPACE_RUST)?;
+    app.until("Rust without a banner", |view| {
+        lists_banner(view, SPACE_RUST, "none").then_some(())
+    })?;
+    app.op(Op::ChooseRoomBanner {
+        room_id: Some(SPACE_RUST.to_owned()),
+    })?;
+    app.until("Rust's chosen banner", |view| {
+        (lists_banner(view, SPACE_RUST, "ready") && !view.directory.listed_space.banner.busy)
+            .then_some(())
+    })?;
+    let unfolded = until_space_unfolded(&app, RUST_SPACE_NAME)?;
+    let tabs = shown_of(&app, SUBSPACE_TAB)?;
+    assert!(!tabs.is_empty());
+    assert!(
+        tabs.iter()
+            .all(|tab| tab.y >= unfolded.y + unfolded.height - LEEWAY),
+        "the unfolded banner ends at {} among the tabs",
+        unfolded.y + unfolded.height
+    );
+
+    let first = first_of(&app, ROOM_ROW)?;
+    app.scroll_over(&first, 0.0, SCROLL_DOWN_A_LITTLE)?;
+    let folded = until_space_folded(&app)?;
+    assert_sixteen_by_nine(&folded);
+    assert!(
+        shown_of(&app, SUBSPACE_TAB)?
+            .iter()
+            .all(|tab| tab.y + tab.height <= folded.y - SCROLL_DOWN_A_LITTLE + LEEWAY),
+        "the folded banner starts at {} among the tabs",
+        folded.y
+    );
+    let moved = app.reread(&first)?;
+    assert!(
+        (moved.y - (first.y + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY,
+        "the first room moved from {} to {}, not by the wheel alone",
+        first.y,
+        moved.y
+    );
     Ok(())
 }
 
@@ -880,7 +1007,7 @@ fn without_the_power_to_change_it_the_space_menu_offers_no_banner_rows() -> Outc
 }
 
 #[test]
-fn a_new_space_without_rooms_shows_the_banner_it_is_given_alone() -> Outcome {
+fn a_new_space_without_rooms_shows_the_banner_it_is_given_behind_its_header() -> Outcome {
     let (width, height) = SHEET_WINDOW;
     let app = App::launch(
         Demo::new()
@@ -917,11 +1044,8 @@ fn a_new_space_without_rooms_shows_the_banner_it_is_given_alone() -> Outcome {
             .then(|| view.directory.listed_space.clone())
     })?;
     assert_eq!(given.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
-    let band = until_pictured(&app, SPACE_BAND)?;
-    let header = app.element(COLUMN_HEADER)?;
-    assert_sixteen_by_nine(&band);
-    assert_spans_the_column(&band, &header);
-    assert!((band.y - (header.y + header.height)).abs() < LEEWAY);
+    let band = until_space_unfolded(&app, CREATED_SPACE_NAME)?;
+    assert_spans_the_column(&band, &app.element(COLUMN_HEADER)?);
     assert!(shown_of(&app, ROOM_ROW)?.is_empty());
     Ok(())
 }

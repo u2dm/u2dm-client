@@ -13,6 +13,8 @@ export component HeaderTitle inherits VerticalLayout {
     in property <string> presence;
     in property <PresenceLine> presence-line: PresenceLine.hidden;
     in property <bool> opens-menu;
+    in property <color> ink: Palette.foreground;
+    in property <color> detail-ink: AppStyle.foreground-muted;
     out property <length> title-width: title-row.preferred-width;
 
     alignment: center;
@@ -28,13 +30,14 @@ export component HeaderTitle inherits VerticalLayout {
             font-size: Fonts.title;
             font-weight: Weight.bold;
             overflow: elide;
+            color: root.ink;
         }
 
         if root.encrypted: IconDisplay {
             cross-axis-self-alignment: center;
             icon: IconSet.LockKeyhole;
             size: IconSize.xs;
-            stroke: AppStyle.foreground-muted;
+            stroke: root.detail-ink;
             accessible-role: image;
             accessible-label: @tr("End-to-end encrypted");
         }
@@ -43,7 +46,7 @@ export component HeaderTitle inherits VerticalLayout {
             cross-axis-self-alignment: center;
             icon: IconSet.Globe;
             size: IconSize.xs;
-            stroke: AppStyle.foreground-muted;
+            stroke: root.detail-ink;
             accessible-role: image;
             accessible-label: @tr("Anyone can read this room");
         }
@@ -52,7 +55,7 @@ export component HeaderTitle inherits VerticalLayout {
             cross-axis-self-alignment: center;
             icon: IconSet.ChevronDown;
             size: IconSize.sm;
-            stroke: AppStyle.foreground-muted;
+            stroke: root.detail-ink;
         }
     }
 
@@ -71,7 +74,7 @@ export component HeaderTitle inherits VerticalLayout {
     if root.typing == "" && root.presence == "" && root.members > 0: Text {
         text: @tr("{n} member" | "{n} members" % root.members);
         font-size: Fonts.body-small;
-        color: AppStyle.foreground-muted;
+        color: root.detail-ink;
         overflow: elide;
     }
 }
