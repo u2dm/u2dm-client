@@ -6,6 +6,7 @@ use super::lists::{RoomOverrides, created_space};
 use super::people::room_members;
 use crate::adapters::demo::dto::{DemoData, InviteDto, RoomDto, SpaceDto, UnjoinedDto};
 use crate::domain::room::{RoomId, Space};
+use crate::domain::room_banner::RoomBanner;
 use crate::domain::room_info::RoomAbout;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::space_index::{ChildKind, SpaceChild};
@@ -46,6 +47,23 @@ pub fn room_about(room_id: &RoomId) -> Option<RoomAbout> {
         link: room_link(room_id, entry.alias()),
         topic: entry.rich_topic(),
     })
+}
+
+pub fn fixture_banner(room_id: &RoomId) -> Option<RoomBanner> {
+    let data = data();
+    let room = data
+        .rooms
+        .iter()
+        .find(|room| room.id == room_id.as_ref())
+        .map(|room| room.banner.as_ref());
+    let space = || {
+        data.spaces
+            .iter()
+            .find(|space| space.id() == room_id.as_ref())
+            .and_then(|space| space.banner.as_ref())
+    };
+    room.unwrap_or_else(space)
+        .map(|mxc| RoomBanner { mxc: mxc.clone() })
 }
 
 pub fn event_link(room_id: &RoomId, event_id: &str) -> String {

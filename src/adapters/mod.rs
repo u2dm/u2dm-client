@@ -24,6 +24,7 @@ pub mod notifier;
 pub mod poll_content;
 pub mod private_fs;
 pub mod profile_fallback;
+pub mod room_banner;
 pub mod room_log;
 pub mod sent_profile;
 pub mod settings;

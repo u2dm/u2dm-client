@@ -53,6 +53,7 @@
       "id": "!matrixhq:demo.local",
       "name": "Matrix HQ",
       "avatar": "matrix-hq",
+      "banner": "matrix-hq",
       "members": 892,
       "topic": "Talk about Matrix, the open protocol for decentralised communication, and everything built on it. Spec: https://spec.matrix.org",
       "alias": "#matrix:demo.local",
@@ -230,6 +231,7 @@
       "name": "Book Club 📚",
       "encrypted": true,
       "avatar": "book-club",
+      "banner": "book-club",
       "members": 12,
       "days_ago": 3,
       "minutes_ago": 30,
@@ -2069,6 +2071,26 @@
           "kind": "role",
           "target": "Kai",
           "change": "made_moderator"
+        }
+      },
+      {
+        "id": "demo-square-svc-banner",
+        "sender": "@sarah:matrix.org",
+        "name": "Sarah Chen",
+        "days_ago": 4,
+        "minutes_ago": 44,
+        "service": {
+          "kind": "room-banner"
+        }
+      },
+      {
+        "id": "demo-square-svc-banner-removed",
+        "sender": "@sarah:matrix.org",
+        "name": "Sarah Chen",
+        "days_ago": 4,
+        "minutes_ago": 44,
+        "service": {
+          "kind": "room-banner-removed"
         }
       },
       {

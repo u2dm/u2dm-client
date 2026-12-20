@@ -25,8 +25,8 @@ pub(super) use self::sent::{
     quote_of, sent_text, sticker_asset_in,
 };
 pub(super) use self::spaces::{
-    alias_target, event_link, is_member, is_unjoined_avatar, predecessor_of, room_about, room_card,
-    room_link_of, space_children, spaces_with, successor_of,
+    alias_target, event_link, fixture_banner, is_member, is_unjoined_avatar, predecessor_of,
+    room_about, room_card, room_link_of, space_children, spaces_with, successor_of,
 };
 use super::dto::DemoData;
 use super::media;

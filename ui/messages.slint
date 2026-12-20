@@ -749,6 +749,12 @@ export global ServiceLabel {
         if kind == ServiceKind.room-avatar {
             return @tr("{} changed the room avatar", actor);
         }
+        if kind == ServiceKind.room-banner {
+            return @tr("{} changed the room banner", actor);
+        }
+        if kind == ServiceKind.room-banner-removed {
+            return @tr("{} removed the room banner", actor);
+        }
         if kind == ServiceKind.room-created {
             return @tr("{} created the room", actor);
         }

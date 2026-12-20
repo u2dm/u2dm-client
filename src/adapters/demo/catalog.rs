@@ -8,8 +8,8 @@ use super::{
     account, attachments, audio, background, calls, create_room, departures, encryption, frames,
     identity, invite_people, invites, links, login, logout, message_menu, motion, msgtypes, names,
     notifications, pace, pinned, polls, powers, presence, profiles, reactions, receipts, richtext,
-    room_info, settings, shields, space_index, stickers, sync, timeline, tray, typing, upgrades,
-    user_info, verification, videos,
+    room_banners, room_info, settings, shields, space_index, stickers, sync, timeline, tray,
+    typing, upgrades, user_info, verification, videos,
 };
 
 pub struct Flag {
@@ -54,6 +54,7 @@ pub fn all() -> &'static [&'static Scenarios] {
         &calls::CATALOG,
         &notifications::CATALOG,
         &room_info::CATALOG,
+        &room_banners::CATALOG,
         &user_info::CATALOG,
         &identity::CATALOG,
         &encryption::CATALOG,

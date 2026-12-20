@@ -659,6 +659,7 @@ macro_rules! bool_props {
         RoomInfoHasMore RoomInfoView "RoomInfoView" "has-more" set_has_more get_has_more;
         RoomInfoMayInvite RoomInfoView "RoomInfoView" "may-invite" set_may_invite get_may_invite;
         RoomInfoReadableByAnyone RoomInfoView "RoomInfoView" "readable-by-anyone" set_readable_by_anyone get_readable_by_anyone;
+        RoomInfoHasBanner RoomInfoView "RoomInfoView" "has-banner" set_has_banner get_has_banner;
         RoomMenuUnread RoomMenuView "RoomMenuView" "unread" set_unread get_unread;
         RoomMenuNotifyBusy RoomMenuView "RoomMenuView" "notify-busy" set_notify_busy get_notify_busy;
         RoomMenuLeaving RoomMenuView "RoomMenuView" "leaving" set_leaving get_leaving;
@@ -1062,6 +1063,7 @@ macro_rules! image_props {
             "selected-room-avatar" set_selected_room_avatar
             "selected-room-has-avatar" set_selected_room_has_avatar;
         RoomInfoAvatar RoomInfoView "RoomInfoView" "avatar" set_avatar "has-avatar" set_has_avatar;
+        RoomInfoBanner RoomInfoView "RoomInfoView" "banner" set_banner "banner-ready" set_banner_ready;
         RingAvatar CallView "CallView"
             "ring-avatar" set_ring_avatar "ring-has-avatar" set_ring_has_avatar;
         CallPreview CallView "CallView"
@@ -2572,6 +2574,8 @@ macro_rules! service_kinds {
         RoomNameRemoved    RoomNameRemoved    "room-name-removed";
         RoomTopic          RoomTopic          "room-topic";
         RoomAvatar         RoomAvatar         "room-avatar";
+        RoomBanner         RoomBanner         "room-banner";
+        RoomBannerRemoved  RoomBannerRemoved  "room-banner-removed";
         RoomCreated        RoomCreated        "room-created";
         UpgradedRoomCreated UpgradedRoomCreated "upgraded-room-created";
         RoomUpgraded       RoomUpgraded       "room-upgraded";

@@ -85,6 +85,8 @@ pub struct RoomDto {
     name: String,
     avatar: Option<String>,
     #[serde(default)]
+    pub banner: Option<String>,
+    #[serde(default)]
     topic: Option<String>,
     #[serde(default)]
     topic_html: Option<String>,
@@ -164,6 +166,8 @@ pub struct SpaceDto {
     id: String,
     name: String,
     avatar: Option<String>,
+    #[serde(default)]
+    pub banner: Option<String>,
     #[serde(default)]
     members: u64,
     #[serde(default)]

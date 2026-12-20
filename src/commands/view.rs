@@ -17,12 +17,13 @@ pub(crate) use self::call::{
     ServerDetails, ShareNews, SheetPreview, SheetTests, TestPhase, TileKey, TileKind, TileState,
 };
 pub(crate) use self::rooms::{
-    CardStatus, ChildAccess, CreateRoomStatus, CreateRoomView, DirectChat, DirectoryView,
-    InvitePeopleView, InviteTarget, InviteView, InviteeRow, InviteeState, InvitesSection,
-    LeaveSpaceView, PendingAnswer, PendingModeration, PeopleSearchStatus, RemovalView, RoomCard,
-    RoomInfoPlacement, RoomInfoView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RoomScope,
-    RosterRow, RosterStatus, ShownPreview, SpaceHeading, SpaceIndexRow, SpaceIndexStatus,
-    SpaceIndexView, SpaceMatch, SpaceToLeave, UserCard, UserInfoView, VerifyOffer,
+    BannerShown, BannerView, CardStatus, ChildAccess, CreateRoomStatus, CreateRoomView, DirectChat,
+    DirectoryView, InvitePeopleView, InviteTarget, InviteView, InviteeRow, InviteeState,
+    InvitesSection, LeaveSpaceView, PendingAnswer, PendingModeration, PeopleSearchStatus,
+    RemovalView, RoomBannersView, RoomCard, RoomInfoPlacement, RoomInfoView, RoomMenuTarget,
+    RoomPreviewSheet, RoomPreviewView, RoomScope, RosterRow, RosterStatus, ShownPreview,
+    SpaceHeading, SpaceIndexRow, SpaceIndexStatus, SpaceIndexView, SpaceMatch, SpaceToLeave,
+    UserCard, UserInfoView, VerifyOffer,
 };
 pub(crate) use self::security::{
     AccountActivity, AccountAuth, AccountDialog, AccountStep, AccountView, AuthPrompt, AuthStage,
@@ -67,6 +68,7 @@ pub struct AppViewState {
     pub create_room: CreateRoomView,
     pub invite_people: InvitePeopleView,
     pub room_info: RoomInfoView,
+    pub room_banners: RoomBannersView,
     pub room_menu: Option<RoomMenuTarget>,
     pub user_info: UserInfoView,
     pub pagination: PaginationView,

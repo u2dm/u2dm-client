@@ -30,6 +30,7 @@ pub trait MediaCache: Send + Sync {
     fn encrypted_avatar_path(&self, content: &ContentKey) -> Option<PathBuf>;
     fn room_avatar_path(&self, mxc: &str) -> Option<PathBuf>;
     fn space_avatar_path(&self, mxc: &str) -> Option<PathBuf>;
+    fn banner_path(&self, mxc: &str) -> Option<PathBuf>;
     fn sticker_path(&self, mxc: &str) -> Option<PathBuf>;
     fn sticker_failed(&self, mxc: &str) -> bool;
     fn custom_emoji_path(&self, mxc: &str) -> Option<PathBuf>;

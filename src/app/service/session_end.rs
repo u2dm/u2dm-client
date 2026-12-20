@@ -51,6 +51,7 @@ macro_rules! wind_controllers {
             $service.typing.$wind(),
             $service.sending_profiles.$wind(),
             $service.room_info.$wind(),
+            $service.room_banners.$wind(),
             $service.user_info.$wind(),
             $service.readers.$wind(),
             $service.mentions.$wind(),

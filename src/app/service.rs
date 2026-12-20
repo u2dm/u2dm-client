@@ -1,3 +1,4 @@
+mod banners;
 mod call_flow;
 mod departures;
 mod joins;
@@ -39,6 +40,7 @@ use super::presence::Presence;
 use super::readers::ReaderList;
 use super::recover::Recovery;
 use super::removals::Removals;
+use super::room_banners::RoomBanners;
 use super::room_creation::RoomCreation;
 use super::room_directory::{InvitesFold, RoomDirectory, RoomMeta};
 use super::room_info::RoomInfo;
@@ -184,6 +186,7 @@ pub struct AppService {
     calls: Calls,
     notifications: DesktopNotifications,
     room_info: RoomInfo,
+    room_banners: RoomBanners,
     user_info: UserInfo,
     message_actions: MessageActions,
     event_source: EventSourceViewer,
@@ -275,6 +278,7 @@ impl AppService {
             ),
             notifications: DesktopNotifications::new(Arc::clone(&output), events.clone()),
             room_info: RoomInfo::new(Arc::clone(&output), events.clone()),
+            room_banners: RoomBanners::new(Arc::clone(&output), events.clone()),
             user_info: UserInfo::new(Arc::clone(&output), events.clone()),
             message_actions: MessageActions::new(Arc::clone(&output), events.clone()),
             event_source: EventSourceViewer::new(Arc::clone(&output)),
@@ -381,6 +385,7 @@ impl AppService {
                 }
             }
             self.sync_call_room();
+            self.follow_banners();
             self.standby.follow(self.lifecycle.phase());
         }
     }
@@ -898,6 +903,7 @@ impl AppService {
             AppEvent::RoomCreation(settled) => self.settle_room_creation(settled).await,
             AppEvent::InvitePeople(event) => self.handle_invite_people(event),
             AppEvent::RoomInfo(event) => self.handle_room_info(event),
+            AppEvent::RoomBanner(event) => self.handle_room_banner(event),
             AppEvent::RoomAction(event) => self.handle_room_action(event),
             AppEvent::MessageAction(event) => self.handle_message_action(event),
             AppEvent::UserInfo(event) => self.handle_user_info(event).await,

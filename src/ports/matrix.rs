@@ -38,6 +38,7 @@ use crate::domain::presence::{Availability, BeaconResult, LookupResult};
 use crate::domain::profile_book::{DefaultProfile, ProfileBook, ProfileWrite, SavedProfile};
 use crate::domain::push::PushNotice;
 use crate::domain::room::{NotifyMode, RoomId};
+use crate::domain::room_banner::RoomBanner;
 use crate::domain::room_creation::{CreateResult, RoomBlueprint};
 use crate::domain::room_info::{Reader, RoomAbout, RosterMember};
 use crate::domain::room_preview::PreviewResult;
@@ -186,6 +187,7 @@ pub struct AuthenticatedSession {
     pub rtc_membership: Arc<dyn RtcMembershipPort>,
     pub push: Arc<dyn PushPort>,
     pub room_info: Arc<dyn RoomInfoPort>,
+    pub room_banners: Arc<dyn RoomBannerPort>,
     pub user_info: Arc<dyn UserInfoPort>,
     pub image_packs: Arc<dyn ImagePackPort>,
     pub account: Arc<dyn AccountPort>,
@@ -376,6 +378,16 @@ pub trait RoomInfoPort: Send + Sync {
     async fn fetch_avatars(&self, mxcs: &[String]) -> usize;
     async fn room_link(&self, room_id: &RoomId) -> Result<String>;
     async fn event_link(&self, room_id: &RoomId, event_id: &str) -> Result<String>;
+}
+
+#[async_trait]
+pub trait RoomBannerPort: Send + Sync {
+    async fn follow_banner(
+        &self,
+        room_id: &RoomId,
+        banner_tx: mpsc::Sender<Option<RoomBanner>>,
+    ) -> Result<()>;
+    async fn fetch_banner(&self, banner: &RoomBanner) -> bool;
 }
 
 #[async_trait]

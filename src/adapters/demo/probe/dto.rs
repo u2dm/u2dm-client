@@ -35,7 +35,7 @@ pub fn view(source: &AppViewState) -> ViewDto {
         room_preview: room_preview(&source.room_preview),
         create_room: create_room(&source.create_room),
         invite_people: invite_people(&source.invite_people),
-        room_info: room_info(&source.room_info),
+        room_info: room_info(&source.room_info, &source.room_banners),
         room_menu: source.room_menu.as_ref().map(room_menu),
         user_info: user_info(&source.user_info),
         pagination: pagination(source.pagination),

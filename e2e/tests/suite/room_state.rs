@@ -9,12 +9,14 @@ use u2dm_probe::command::ProbeCommand as Op;
 const GLOBE: &str = "Anyone can read this room";
 const INFO_LINE: &str = "Anyone can read this room, even without joining it.";
 const LAST_CHANGE: &str = "demo-square-svc-39";
-const CHANGES: [(&str, &str); 39] = [
+const CHANGES: [(&str, &str); 41] = [
     ("room-created", ""),
     ("join-invite", ""),
     ("history-joined", ""),
     ("guests-forbidden", ""),
     ("made-moderator", "Kai"),
+    ("room-banner", ""),
+    ("room-banner-removed", ""),
     ("join-knock", ""),
     ("knocked", ""),
     ("knock-retracted", ""),

@@ -39,6 +39,7 @@ mod reactions;
 mod receipts;
 mod revisions;
 mod richtext;
+mod room_banners;
 mod room_info;
 mod saved_profiles;
 mod settings;

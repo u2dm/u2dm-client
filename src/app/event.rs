@@ -13,7 +13,7 @@ pub(super) use self::people::{
 };
 pub(super) use self::rooms::{
     CreationSettled, DepartureEvent, MessageActionEvent, PacksEvent, PreviewEvent, RoomActionEvent,
-    RoomInfoEvent, SpaceIndexEvent,
+    RoomBannerEvent, RoomInfoEvent, SpaceIndexEvent,
 };
 pub(super) use self::security::{AccountEvent, EncryptionEvent, IdentityEvent};
 pub(super) use self::session::SessionEvent;
@@ -130,6 +130,7 @@ pub(super) enum AppEvent {
     RoomCreation(CreationSettled),
     InvitePeople(InvitePeopleEvent),
     RoomInfo(RoomInfoEvent),
+    RoomBanner(RoomBannerEvent),
     RoomAction(RoomActionEvent),
     MessageAction(MessageActionEvent),
     UserInfo(UserInfoEvent),
@@ -181,6 +182,7 @@ impl AppEvent {
             Self::RoomCreation(_) => "RoomCreationSettled",
             Self::InvitePeople(event) => event.label(),
             Self::RoomInfo(event) => event.label(),
+            Self::RoomBanner(event) => event.label(),
             Self::RoomAction(event) => event.label(),
             Self::MessageAction(event) => event.label(),
             Self::UserInfo(event) => event.label(),

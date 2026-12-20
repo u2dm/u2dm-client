@@ -15,6 +15,8 @@ export component SheetCover inherits VerticalLayout {
     in property <image> avatar;
     in property <string> initial;
     in property <string> name;
+    in property <length> ring-width;
+    in property <brush> ring-color;
 
     padding-left: Space.xl;
     padding-right: Space.xl;
@@ -23,16 +25,25 @@ export component SheetCover inherits VerticalLayout {
     HorizontalLayout {
         alignment: center;
 
-        Avatar {
-            width: root.avatar-size;
-            height: root.avatar-size;
-            color-index: root.color-index;
-            has-image: root.has-avatar;
-            image: root.avatar;
-            initial: root.initial;
-            initial-size: Glyph.xxl;
-            initial-weight: Weight.bold;
-            initial-font-family: "";
+        Rectangle {
+            width: root.avatar-size + 2 * root.ring-width;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.ring-width > 0 ? root.ring-color : transparent;
+
+            Avatar {
+                x: root.ring-width;
+                y: root.ring-width;
+                width: root.avatar-size;
+                height: root.avatar-size;
+                color-index: root.color-index;
+                has-image: root.has-avatar;
+                image: root.avatar;
+                initial: root.initial;
+                initial-size: Glyph.xxl;
+                initial-weight: Weight.bold;
+                initial-font-family: "";
+            }
         }
     }
 

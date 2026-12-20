@@ -148,6 +148,12 @@ pub struct SpaceChildDto {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct BannerDto {
+    pub state: String,
+    pub mxc: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct RoomInfoDto {
     pub open: bool,
@@ -166,6 +172,7 @@ pub struct RoomInfoDto {
     pub leaving: bool,
     pub may_invite: bool,
     pub readable_by_anyone: bool,
+    pub banner: BannerDto,
     pub roster: String,
     pub has_more: bool,
     pub pages_landed: i32,

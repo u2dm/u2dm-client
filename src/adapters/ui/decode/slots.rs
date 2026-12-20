@@ -61,6 +61,7 @@ pub enum AvatarSlot {
     Invitee(String),
     SelectedRoom,
     RoomInfo,
+    RoomInfoBanner,
     UserInfo,
     Invite,
     Removal,

@@ -53,6 +53,8 @@ pub enum ServiceEvent {
     RoomNameRemoved,
     RoomTopicChanged,
     RoomAvatarChanged,
+    RoomBannerChanged,
+    RoomBannerRemoved,
     RoomCreated,
     UpgradedRoomCreated,
     RoomUpgraded,

@@ -8,6 +8,7 @@ import { DialogCard, ModalHost, PickerCard, Placement } from "../../../component
 import { ErrorBanner } from "../../../components/banner.slint";
 import { NoticeLine } from "../../../components/notice-line.slint";
 import { RetryNotice } from "../../../components/retry-notice.slint";
+import { RoomBannerImage } from "../../../components/room-banner.slint";
 import { ActionTile } from "./action-tile.slint";
 import { DetailLine } from "./detail-line.slint";
 import { ChipClearance, CopyLinkTile, SheetCloseChip, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
@@ -587,6 +588,8 @@ component RoomInfoSheet inherits Rectangle {
     callback dismissed();
 
     property <bool> roomy: root.height >= Metrics.room-info-roomy;
+    property <bool> shows-banner: root.roomy && RoomInfoView.has-banner;
+    property <length> banner-height: scroll.visible-width * Metrics.banner-ratio-height / Metrics.banner-ratio-width;
 
     property <string> shown-room: RoomInfoView.room-id;
     property <bool> asking-leave: false;
@@ -705,9 +708,20 @@ component RoomInfoSheet inherits Rectangle {
             content-width: self.visible-width;
             content-height: body.preferred-height;
 
+            if root.shows-banner: RoomBannerImage {
+                x: 0;
+                y: 0;
+                width: scroll.visible-width;
+                image: RoomInfoView.banner;
+                ready: RoomInfoView.banner-ready;
+                color-index: RoomInfoView.color-index;
+            }
+
             body := VerticalLayout {
                 width: scroll.visible-width;
-                padding-top: Space.xl;
+                padding-top: root.shows-banner
+                    ? root.banner-height - Metrics.room-info-avatar / 2 - Metrics.banner-avatar-ring
+                    : Space.xl;
                 padding-bottom: Space.md;
                 spacing: Space.lg;
 
@@ -716,6 +730,8 @@ component RoomInfoSheet inherits Rectangle {
 
                     if root.roomy: SheetCover {
                         avatar-size: Metrics.room-info-avatar;
+                        ring-width: root.shows-banner ? Metrics.banner-avatar-ring : 0px;
+                        ring-color: root.surface;
                         color-index: RoomInfoView.color-index;
                         has-avatar: RoomInfoView.has-avatar;
                         avatar: RoomInfoView.avatar;

@@ -1,7 +1,7 @@
 use u2dm_probe::view::rooms::sheets::{
-    CreateRoomDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto, MemberRowDto,
-    PreviewedRoomDto, RemovalSheetDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto,
-    SpaceChildDto, SpaceIndexDto, UpgradeDto,
+    BannerDto, CreateRoomDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto,
+    MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoomInfoDto, RoomLogDto, RoomMenuDto,
+    RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
 };
 
 use super::{invite, removal};
@@ -9,11 +9,12 @@ use crate::adapters::demo::probe::dto::message;
 use crate::adapters::demo::probe::names;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
-    CreateRoomView, InvitePeopleView, InviteView, InviteeRow, LeaveSpaceView, RemovalView,
-    RoomInfoView, RoomLogView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RosterRow,
-    SpaceIndexRow, SpaceIndexView, UpgradeView,
+    BannerShown, BannerView, CreateRoomView, InvitePeopleView, InviteView, InviteeRow,
+    LeaveSpaceView, RemovalView, RoomBannersView, RoomInfoView, RoomLogView, RoomMenuTarget,
+    RoomPreviewSheet, RoomPreviewView, RosterRow, SpaceIndexRow, SpaceIndexView, UpgradeView,
 };
 use crate::domain::departure::AdminStanding;
+use crate::domain::room::RoomId;
 use crate::domain::room_info::RosterSection;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_state::HistoryVisibility;
@@ -207,7 +208,26 @@ pub(in crate::adapters::demo::probe::dto) fn space_index(source: &SpaceIndexView
     }
 }
 
-pub(in crate::adapters::demo::probe::dto) fn room_info(source: &RoomInfoView) -> RoomInfoDto {
+pub(in crate::adapters::demo::probe::dto) fn banner(
+    source: &BannerView,
+    room_id: Option<&RoomId>,
+) -> BannerDto {
+    let (state, banner) = match source.of(room_id) {
+        BannerShown::None => ("none", None),
+        BannerShown::Loading(banner) => ("loading", Some(banner)),
+        BannerShown::Ready(banner) => ("ready", Some(banner)),
+        BannerShown::Failed(banner) => ("failed", Some(banner)),
+    };
+    BannerDto {
+        state: state.to_owned(),
+        mxc: banner.map(|banner| banner.mxc.clone()),
+    }
+}
+
+pub(in crate::adapters::demo::probe::dto) fn room_info(
+    source: &RoomInfoView,
+    banners: &RoomBannersView,
+) -> RoomInfoDto {
     let card = source.card.as_ref();
     let about = source.about.as_ref();
     RoomInfoDto {
@@ -229,6 +249,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(source: &RoomInfoView) ->
         leaving: source.leaving,
         may_invite: card.is_some_and(|card| card.may_invite),
         readable_by_anyone: card.is_some_and(|card| card.readable_by_anyone),
+        banner: banner(&banners.sheet, card.map(|card| &card.id)),
         roster: names::roster_status(source.roster).to_owned(),
         has_more: source.has_more,
         pages_landed: source.pages_landed,

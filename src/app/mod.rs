@@ -27,6 +27,7 @@ mod presence;
 mod readers;
 mod recover;
 mod removals;
+mod room_banners;
 mod room_creation;
 mod room_directory;
 mod room_info;

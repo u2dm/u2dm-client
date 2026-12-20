@@ -5,6 +5,7 @@ use crate::domain::departure::{AdminStanding, Removal, RemovalList};
 use crate::domain::invite::{Invite, InviteList};
 use crate::domain::invite_people::Person;
 use crate::domain::room::{NotifyMode, RoomId, RoomList, Space, UnreadFlags};
+use crate::domain::room_banner::RoomBanner;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_info::{RoomAbout, RosterMember};
 use crate::domain::room_preview::RoomPreview;
@@ -348,6 +349,50 @@ pub struct UserInfoView {
     pub moderating: PendingModeration,
     pub avatars_ready: usize,
     pub error: UserMessage,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum BannerShown {
+    #[default]
+    None,
+    Loading(RoomBanner),
+    Ready(RoomBanner),
+    Failed(RoomBanner),
+}
+
+impl BannerShown {
+    pub const fn drawn(&self) -> Option<&RoomBanner> {
+        match self {
+            Self::Loading(banner) | Self::Ready(banner) => Some(banner),
+            Self::None | Self::Failed(_) => None,
+        }
+    }
+
+    pub const fn takes_room(&self) -> bool {
+        self.drawn().is_some()
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct BannerView {
+    pub room_id: Option<RoomId>,
+    pub shown: BannerShown,
+}
+
+impl BannerView {
+    pub fn of(&self, room_id: Option<&RoomId>) -> &BannerShown {
+        const NONE: &BannerShown = &BannerShown::None;
+        if room_id.is_some() && self.room_id.as_ref() == room_id {
+            &self.shown
+        } else {
+            NONE
+        }
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct RoomBannersView {
+    pub sheet: BannerView,
 }
 
 #[derive(Clone, Default)]

@@ -578,6 +578,8 @@ pub fn service_kind(event: &ServiceEvent) -> ServiceKind {
         ServiceEvent::RoomNameRemoved => ServiceKind::RoomNameRemoved,
         ServiceEvent::RoomTopicChanged => ServiceKind::RoomTopic,
         ServiceEvent::RoomAvatarChanged => ServiceKind::RoomAvatar,
+        ServiceEvent::RoomBannerChanged => ServiceKind::RoomBanner,
+        ServiceEvent::RoomBannerRemoved => ServiceKind::RoomBannerRemoved,
         ServiceEvent::RoomCreated => ServiceKind::RoomCreated,
         ServiceEvent::UpgradedRoomCreated => ServiceKind::UpgradedRoomCreated,
         ServiceEvent::RoomUpgraded => ServiceKind::RoomUpgraded,

@@ -23,7 +23,7 @@ use self::bodies::{
 pub(super) use self::revealed::RevealedMessage;
 use super::TimelineContext;
 use super::members::{Arrived, MemberCache, Need};
-use super::state_rows::{other_state_to_service, unparsed_state};
+use super::state_rows::{banner_change, other_state_to_service, unparsed_state};
 use crate::adapters::matrix::media::EventMedia;
 use crate::adapters::matrix::message_profile::{encrypted_avatar_of_event, profile_of_event};
 use crate::adapters::matrix::preview;
@@ -399,6 +399,7 @@ pub(super) fn classify(content: &TimelineItemContent) -> Option<Renderable<'_>> 
 fn classify_event(event: &EventTimelineItem, rows: RowFilter) -> Option<Renderable<'_>> {
     classify(event.content())
         .or_else(|| unparsed_state(event).map(Renderable::Service))
+        .or_else(|| banner_change(event).map(Renderable::Service))
         .filter(|renderable| renderable.passes(rows))
 }
 

@@ -1,0 +1,19 @@
+import { Avatars, Metrics } from "../theme.slint";
+
+export component RoomBannerImage inherits Rectangle {
+    in property <image> image;
+    in property <bool> ready;
+    in property <int> color-index;
+
+    height: self.width * Metrics.banner-ratio-height / Metrics.banner-ratio-width;
+    background: Avatars.color(root.color-index);
+    clip: true;
+
+    if root.ready: Image {
+        width: 100%;
+        height: 100%;
+        source: root.image;
+        image-fit: cover;
+        accessible-role: none;
+    }
+}

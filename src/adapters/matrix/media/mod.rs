@@ -31,6 +31,7 @@ use crate::ports::media::MediaCache;
 use crate::util::hex_encode;
 
 pub(super) const AVATARS_DIR: &str = "avatars";
+pub(super) const BANNERS_DIR: &str = "banners";
 pub(super) const STICKERS_DIR: &str = "stickers";
 pub(super) const VIDEOS_DIR: &str = "videos";
 pub(super) const VIDEO_KEY_PREFIX: &str = "video:";
@@ -39,8 +40,11 @@ pub(super) const AUDIO_KEY_PREFIX: &str = "audio:";
 pub(super) const AVATAR_KEY_PREFIX: &str = "mxc-avatar:";
 pub(super) const ENCRYPTED_AVATAR_KEY_PREFIX: &str = "encrypted-avatar:";
 pub(super) const STICKER_KEY_PREFIX: &str = "sticker:";
+const BANNER_KEY_PREFIX: &str = "banner:";
 const MAX_INFLIGHT_AVATARS: usize = 8;
 const THUMBNAIL_EXTENT: u32 = 400;
+const BANNER_THUMBNAIL_WIDTH: u32 = 640;
+const BANNER_THUMBNAIL_HEIGHT: u32 = 480;
 const ANIMATED_MIMETYPES: &[&str] = &["image/gif", "image/webp", "image/apng"];
 const SVG_MIMETYPE: &str = "image/svg+xml";
 
@@ -159,6 +163,10 @@ fn sticker_key(mxc: &str) -> String {
     format!("{STICKER_KEY_PREFIX}{mxc}")
 }
 
+fn banner_key(mxc: &str) -> String {
+    format!("{BANNER_KEY_PREFIX}{mxc}")
+}
+
 pub(super) struct MaterializedMedia {
     service: Arc<MediaService>,
 }
@@ -196,6 +204,10 @@ impl MediaCache for MaterializedMedia {
 
     fn space_avatar_path(&self, mxc: &str) -> Option<PathBuf> {
         self.service.cache_get(&mxc_avatar_key(mxc))
+    }
+
+    fn banner_path(&self, mxc: &str) -> Option<PathBuf> {
+        self.service.cache_get(&banner_key(mxc))
     }
 
     fn sticker_path(&self, mxc: &str) -> Option<PathBuf> {
@@ -239,6 +251,13 @@ pub(super) fn thumbnail_format() -> MediaFormat {
     MediaFormat::Thumbnail(MediaThumbnailSettings::new(
         THUMBNAIL_EXTENT.into(),
         THUMBNAIL_EXTENT.into(),
+    ))
+}
+
+fn banner_thumbnail_format() -> MediaFormat {
+    MediaFormat::Thumbnail(MediaThumbnailSettings::new(
+        BANNER_THUMBNAIL_WIDTH.into(),
+        BANNER_THUMBNAIL_HEIGHT.into(),
     ))
 }
 

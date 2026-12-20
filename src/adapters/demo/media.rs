@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::{env, fs};
 
-use super::{attachments, data, profiles, room_info, saved_profiles, space_index, stickers};
+use super::{
+    attachments, data, profiles, room_banners, room_info, saved_profiles, space_index, stickers,
+};
 use crate::adapters::body_emoji;
 use crate::domain::media::{ContentKey, MediaFailure, MediaUsage, Waveform};
 use crate::domain::message::{CustomEmoji, MessageBody};
@@ -104,6 +106,12 @@ impl MediaCache for DemoMediaCache {
             return None;
         }
         asset(&format!("space-{mxc}.png"))
+    }
+
+    fn banner_path(&self, mxc: &str) -> Option<PathBuf> {
+        room_banners::was_fetched(mxc)
+            .then(|| banner_asset(mxc))
+            .flatten()
     }
 
     fn sticker_path(&self, mxc: &str) -> Option<PathBuf> {
@@ -347,6 +355,10 @@ fn audio_asset_path(event_id: &str) -> Option<PathBuf> {
 
 fn sticker_asset_path(asset: &str) -> Option<PathBuf> {
     probe("sticker", asset).or_else(|| probe("thumbnail", asset))
+}
+
+pub(super) fn banner_asset(mxc: &str) -> Option<PathBuf> {
+    asset(&format!("banner-{mxc}.png"))
 }
 
 fn asset(name: &str) -> Option<PathBuf> {

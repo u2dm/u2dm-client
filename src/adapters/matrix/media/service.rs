@@ -22,9 +22,9 @@ use self::downloads::{
 use super::cache::{CacheHandle, Cleared, FailureTracker};
 use super::flight::SingleFlight;
 use super::{
-    AUDIO_DIR, AVATARS_DIR, AvatarRequest, EventMedia, STICKERS_DIR, ThumbnailRequest, VIDEOS_DIR,
-    audio_key, avatar_key, encrypted_avatar_key, mxc_avatar_key, sticker_key, thumb_key,
-    thumbnail_format, video_key,
+    AUDIO_DIR, AVATARS_DIR, AvatarRequest, BANNERS_DIR, EventMedia, STICKERS_DIR, ThumbnailRequest,
+    VIDEOS_DIR, audio_key, avatar_key, banner_key, banner_thumbnail_format, encrypted_avatar_key,
+    mxc_avatar_key, sticker_key, thumb_key, thumbnail_format, video_key,
 };
 use crate::adapters::matrix::store::purge_dir;
 use crate::adapters::{container, private_fs, video};
@@ -409,6 +409,21 @@ impl MediaService {
             noun: "avatar",
             cache_key,
             fetch: Fetch::rendered(thumbnail_format()),
+        };
+        self.fetch_mxc_into(client, mxc, into).await
+    }
+
+    pub(crate) async fn fetch_banner_by_mxc(
+        &self,
+        client: &Client,
+        mxc: OwnedMxcUri,
+    ) -> Option<PathBuf> {
+        let cache_key = banner_key(mxc.as_str());
+        let into = CacheTarget {
+            dir: BANNERS_DIR,
+            noun: "banner",
+            cache_key: &cache_key,
+            fetch: Fetch::rendered(banner_thumbnail_format()),
         };
         self.fetch_mxc_into(client, mxc, into).await
     }

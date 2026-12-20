@@ -7,6 +7,7 @@ use crate::domain::departure::AdminStanding;
 use crate::domain::image_pack::PackId;
 use crate::domain::matrix_link::RoomAddress;
 use crate::domain::room::RoomId;
+use crate::domain::room_banner::RoomBanner;
 use crate::domain::room_creation::CreateResult;
 use crate::domain::room_info::RoomAbout;
 use crate::domain::room_preview::{PreviewFailure, RoomPreview};
@@ -142,6 +143,27 @@ impl RoomInfoEvent {
             Self::RosterFetched { .. } => "RoomRosterFetched",
             Self::AboutFetched { .. } => "RoomAboutFetched",
             Self::AvatarsReady { .. } => "RoomInfoAvatarsReady",
+        }
+    }
+}
+
+pub(in crate::app) enum RoomBannerEvent {
+    Followed {
+        watch: u64,
+        banner: Option<RoomBanner>,
+    },
+    Fetched {
+        watch: u64,
+        banner: RoomBanner,
+        landed: bool,
+    },
+}
+
+impl RoomBannerEvent {
+    pub(in crate::app) fn label(&self) -> &'static str {
+        match self {
+            Self::Followed { .. } => "RoomBannerFollowed",
+            Self::Fetched { .. } => "RoomBannerFetched",
         }
     }
 }

@@ -19,7 +19,7 @@ use super::opened_client::OpenedClient;
 use super::profile::PronounCache;
 use super::profiles::MatrixProfiles;
 use super::rooms::{
-    MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixPresence, MatrixPush,
+    MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixPresence, MatrixPush, MatrixRoomBanners,
     MatrixRoomCreation, MatrixRoomInfo, MatrixRoomPreviews, MatrixServerRules, MatrixSpaceIndex,
     MatrixSpaceOrder, MatrixSync, MatrixTyping, MatrixUpgrades,
 };
@@ -230,6 +230,7 @@ pub(super) async fn authenticate(
         rtc_membership: Arc::new(MatrixRtcMembership::new(Arc::clone(&matrix))),
         push,
         room_info: Arc::new(MatrixRoomInfo::new(Arc::clone(&matrix))),
+        room_banners: Arc::new(MatrixRoomBanners::new(Arc::clone(&matrix))),
         user_info: Arc::new(MatrixUserInfo::new(Arc::clone(&matrix), pronouns)),
         image_packs: Arc::new(MatrixImagePacks::new(Arc::clone(&matrix))),
         account: Arc::new(MatrixAccount::new(Arc::clone(&matrix))),

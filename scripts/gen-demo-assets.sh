@@ -14,6 +14,8 @@ refetch_existing=0
 [[ ${1:-} == "--force" ]] && refetch_existing=1
 
 readonly AVATAR_SIZE=256
+readonly BANNER_WIDTH=1280
+readonly BANNER_HEIGHT=720
 readonly SPACE_TILE_SIZE=192
 readonly STICKER_SIZE=512
 readonly PASTEL_DARKEST=160
@@ -101,6 +103,10 @@ room_avatars() {
 space_avatars() {
   jq -r '(.spaces[], (.unjoined[]? | select(.space)), (.invites[]? | select(.space)))
          | select(.avatar) | .avatar' "$data"
+}
+
+banners() {
+  jq -r '(.rooms[], .spaces[]) | .banner // empty' "$data"
 }
 
 photo_messages() {
@@ -201,6 +207,13 @@ fetch_space_tiles() {
   while read -r space; do
     fetch "$(space_tile_url "$space")" "$assets/space-$space.png"
   done < <(space_avatars)
+}
+
+fetch_banners() {
+  local banner
+  while read -r banner; do
+    fetch "$(photo_url "banner-$banner" "$BANNER_WIDTH" "$BANNER_HEIGHT")" "$assets/banner-$banner.png"
+  done < <(banners)
 }
 
 jpeg_frame_header_offset() {
@@ -455,6 +468,7 @@ echo "fetching demo images into $assets"
 fetch_avatars
 fetch_room_tiles
 fetch_space_tiles
+fetch_banners
 fetch_photos
 fetch_video_posters
 generate_demo_videos

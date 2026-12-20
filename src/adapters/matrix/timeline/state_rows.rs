@@ -18,9 +18,11 @@ use matrix_sdk_ui::timeline::{
     AnyOtherStateEventContentChange, EventTimelineItem, RoomPinnedEventsChange, TimelineItemContent,
 };
 use serde::Deserialize;
-use serde_json::to_value;
+use serde::de::IgnoredAny;
+use serde_json::{Value, to_value};
 
 use crate::adapters::matrix::room_state::{guest_access, history_visibility, join_rule};
+use crate::adapters::room_banner::{BANNER_STATE_KEY, BannerType, banner_in};
 use crate::domain::message::ServiceEvent;
 use crate::domain::room_state::PowerChange;
 
@@ -290,4 +292,44 @@ fn revoked_invite(event: &EventTimelineItem) -> Option<ServiceEvent> {
 
 fn named(display_name: Option<&str>) -> bool {
     display_name.is_some_and(|name| !name.trim().is_empty())
+}
+
+#[derive(Deserialize)]
+struct BannerJson {
+    #[serde(default)]
+    content: Option<Value>,
+    #[serde(default)]
+    unsigned: BannerUnsignedJson,
+}
+
+#[derive(Default, Deserialize)]
+struct BannerUnsignedJson {
+    #[serde(default)]
+    prev_content: Option<Value>,
+    #[serde(default)]
+    redacted_because: Option<IgnoredAny>,
+}
+
+pub(super) fn banner_change(event: &EventTimelineItem) -> Option<ServiceEvent> {
+    let TimelineItemContent::OtherState(state) = event.content() else {
+        return None;
+    };
+    BannerType::of(&state.content().event_type().to_string())?;
+    if state.state_key() != BANNER_STATE_KEY {
+        return None;
+    }
+    let banner = event
+        .original_json()?
+        .deserialize_as_unchecked::<BannerJson>()
+        .ok()?;
+    if banner.unsigned.redacted_because.is_some() {
+        return None;
+    }
+    let shown = banner_in(banner.content.as_ref());
+    let before = banner_in(banner.unsigned.prev_content.as_ref());
+    match shown {
+        Some(shown) if before.as_ref() != Some(&shown) => Some(ServiceEvent::RoomBannerChanged),
+        None if before.is_some() => Some(ServiceEvent::RoomBannerRemoved),
+        Some(_) | None => None,
+    }
 }

@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::data;
+use crate::adapters::room_banner::{UNSTABLE_BANNER_TYPE, URL_FIELD};
 use crate::domain::location::Location;
 use crate::domain::media::FileMeta;
 use crate::domain::message::{
@@ -169,6 +170,7 @@ fn service_type(service: &ServiceEvent) -> &'static str {
         ServiceEvent::RoomNameChanged { .. } | ServiceEvent::RoomNameRemoved => "m.room.name",
         ServiceEvent::RoomTopicChanged => "m.room.topic",
         ServiceEvent::RoomAvatarChanged => "m.room.avatar",
+        ServiceEvent::RoomBannerChanged | ServiceEvent::RoomBannerRemoved => UNSTABLE_BANNER_TYPE,
         ServiceEvent::RoomCreated | ServiceEvent::UpgradedRoomCreated => "m.room.create",
         ServiceEvent::RoomUpgraded => "m.room.tombstone",
         ServiceEvent::EncryptionEnabled => "m.room.encryption",
@@ -225,6 +227,8 @@ fn state_key<'a>(service: &ServiceEvent, sender: &'a str) -> Option<&'a str> {
         | ServiceEvent::RoomNameRemoved
         | ServiceEvent::RoomTopicChanged
         | ServiceEvent::RoomAvatarChanged
+        | ServiceEvent::RoomBannerChanged
+        | ServiceEvent::RoomBannerRemoved
         | ServiceEvent::RoomCreated
         | ServiceEvent::UpgradedRoomCreated
         | ServiceEvent::RoomUpgraded
@@ -289,6 +293,10 @@ fn service_content(service: &ServiceEvent) -> Value {
         ServiceEvent::RoomNameRemoved => json!({ "name": "" }),
         ServiceEvent::RoomTopicChanged => json!({ "topic": "" }),
         ServiceEvent::RoomAvatarChanged => json!({ "url": DEMO_MEDIA }),
+        ServiceEvent::RoomBannerChanged => json!({
+            URL_FIELD: DEMO_MEDIA,
+            "info": { "mimetype": "image/png" },
+        }),
         ServiceEvent::RoomCreated | ServiceEvent::UpgradedRoomCreated => {
             json!({ "room_version": "11" })
         }
@@ -320,9 +328,9 @@ fn service_content(service: &ServiceEvent) -> Value {
             json!({ "allow": ["*"], "deny": ["spam.example"], "allow_ip_literals": false })
         }
         ServiceEvent::MainAddressSet { alias } => json!({ "alias": alias }),
-        ServiceEvent::MainAddressRemoved | ServiceEvent::ThirdPartyInviteRevoked { .. } => {
-            json!({})
-        }
+        ServiceEvent::MainAddressRemoved
+        | ServiceEvent::ThirdPartyInviteRevoked { .. }
+        | ServiceEvent::RoomBannerRemoved => json!({}),
         ServiceEvent::AlternativeAddressesChanged => {
             json!({ "alt_aliases": ["#demo-alternative:demo.local"] })
         }

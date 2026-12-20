@@ -301,6 +301,10 @@ impl RoomInfo {
         changed
     }
 
+    pub(super) fn shown_room(&self) -> Option<&RoomId> {
+        self.open.as_ref().map(|open| &open.card.id)
+    }
+
     fn shows(&self, room_id: &RoomId) -> bool {
         self.open
             .as_ref()
