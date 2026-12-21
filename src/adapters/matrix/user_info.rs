@@ -7,27 +7,35 @@ use futures_util::{Stream, StreamExt};
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::encryption::identities::{Device, UserIdentity};
 use matrix_sdk::room::RoomMember;
+use matrix_sdk::ruma::api::Metadata;
 use matrix_sdk::ruma::api::client::config::{get_global_account_data, set_global_account_data};
 use matrix_sdk::ruma::api::client::membership::{ban_user, kick_user, unban_user};
+use matrix_sdk::ruma::api::client::profile::{delete_profile_field, set_profile_field};
 use matrix_sdk::ruma::api::client::room::create_room;
 use matrix_sdk::ruma::events::direct::DirectEventContent;
 use matrix_sdk::ruma::events::ignored_user_list::{IgnoredUser, IgnoredUserListEventContent};
 use matrix_sdk::ruma::events::room::encryption::RoomEncryptionEventContent;
 use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::{GlobalAccountDataEventType, InitialStateEvent};
-use matrix_sdk::ruma::profile::{AvatarUrl, DisplayName};
+use matrix_sdk::ruma::profile::{AvatarUrl, DisplayName, ProfileFieldName, ProfileFieldValue};
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
 use matrix_sdk::{Client, Room};
+use serde_json::Value as JsonValue;
 use tokio::sync::{Semaphore, mpsc};
 
+use super::account::capabilities;
 use super::encryption::names;
 use super::member_name::member_name;
 use super::permissions::{member_role, moderation_powers};
-use super::profile::{CachedProfile, GlobalProfileCache};
+use super::profile::{
+    CachedProfile, GlobalProfileCache, PROFILE_BANNER_FIELD, PROFILE_BANNER_FIELD_UNSTABLE,
+};
 use super::requests::absent_as_none;
+use super::rooms::uploaded_banner;
 use super::session::ClientHandle;
 use crate::domain::banner::Banner;
+use crate::domain::media::PickedAttachment;
 use crate::domain::member_name::MemberName;
 use crate::domain::room::RoomId;
 use crate::domain::room_info::MemberRole;
@@ -37,6 +45,8 @@ use crate::domain::user_info::{
 };
 use crate::error::{AppError, Result};
 use crate::ports::matrix::UserInfoPort;
+
+const BANNER_FIELDS_STABLE_FIRST: [&str; 2] = [PROFILE_BANNER_FIELD, PROFILE_BANNER_FIELD_UNSTABLE];
 
 pub(super) struct MatrixUserInfo {
     matrix: Arc<ClientHandle>,
@@ -209,6 +219,57 @@ impl UserInfoPort for MatrixUserInfo {
             .fetch_profile_banner_by_mxc(&client, banner.mxc.as_str().into())
             .await
             .is_some()
+    }
+
+    async fn may_change_own_banner(&self) -> bool {
+        let Ok(client) = self.matrix.client().await else {
+            return false;
+        };
+        let routes = speaks_extended_profiles(&client).await;
+        let allowed = capabilities(&client)
+            .await
+            .profile_fields
+            .can_set(PROFILE_BANNER_FIELD_UNSTABLE);
+        tracing::debug!(routes, allowed, "asked whether your banner can be changed");
+        routes && allowed
+    }
+
+    async fn set_own_banner(&self, picked: &PickedAttachment) -> Result<Banner> {
+        let client = self.matrix.client().await?;
+        let own = own_user(&client)?;
+        let banner = uploaded_banner(&client, picked).await?;
+        tracing::debug!(mxc = banner.mxc, "uploaded your new banner");
+        let value = ProfileFieldValue::new(
+            PROFILE_BANNER_FIELD_UNSTABLE,
+            JsonValue::from(banner.mxc.as_str()),
+        )
+        .map_err(AppError::other)?;
+        client
+            .send(set_profile_field::v3::Request::new(own.clone(), value))
+            .with_request_config(RequestConfig::short_retry())
+            .await
+            .map_err(AppError::other)?;
+        self.profiles
+            .change_banner(own.as_str(), Some(banner.clone()));
+        Ok(banner)
+    }
+
+    async fn remove_own_banner(&self) -> Result<()> {
+        let client = self.matrix.client().await?;
+        let own = own_user(&client)?;
+        let profile = client
+            .account()
+            .fetch_user_profile_of(&own)
+            .await
+            .map_err(AppError::other)?;
+        for field in BANNER_FIELDS_STABLE_FIRST {
+            if profile.get(field).is_some() {
+                delete_own_field(&client, &own, field).await?;
+                tracing::debug!(field, "deleted a banner field of your profile");
+            }
+        }
+        self.profiles.change_banner(own.as_str(), None);
+        Ok(())
     }
 
     async fn start_dm(&self, user_id: &UserId) -> Result<RoomId> {
@@ -525,6 +586,26 @@ pub(super) fn own_user(client: &Client) -> Result<OwnedUserId> {
         .user_id()
         .map(ToOwned::to_owned)
         .ok_or_else(|| AppError::Other("the session has no user id".to_owned()))
+}
+
+async fn speaks_extended_profiles(client: &Client) -> bool {
+    match client.supported_versions().await {
+        Ok(supported) => delete_profile_field::v3::Request::PATH_BUILDER.is_supported(&supported),
+        Err(e) => {
+            tracing::debug!("could not read the homeserver's versions: {e}");
+            false
+        }
+    }
+}
+
+async fn delete_own_field(client: &Client, own: &OwnedUserId, field: &str) -> Result<()> {
+    let request =
+        delete_profile_field::v3::Request::new(own.clone(), ProfileFieldName::from(field));
+    let deleted = client
+        .send(request)
+        .with_request_config(RequestConfig::short_retry())
+        .await;
+    absent_as_none(deleted).map(drop)
 }
 
 async fn cached_own_avatar(client: &Client) -> Option<String> {

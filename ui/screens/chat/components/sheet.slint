@@ -113,6 +113,16 @@ export component SheetCloseChip inherits SheetChip {
     icon: IconSet.X;
 }
 
+export component BannerChip inherits SheetChip {
+    in property <bool> banner-set;
+
+    icon: root.banner-set ? IconSet.Pencil : IconSet.ImagePlus;
+    label: root.banner-set ? @tr("Edit banner") : @tr("Add a banner...");
+    tip: self.label;
+    tip-below: true;
+    expandable: root.banner-set;
+}
+
 export component SheetCard inherits Rectangle {
     in property <length> max-card-height;
     in property <length> body-padding-top: Space.xl;
@@ -126,12 +136,25 @@ export component SheetCard inherits Rectangle {
     in property <length> band-overlap;
     in property <length> cover-bottom;
     in property <length> name-top;
+    in property <bool> offers-banner;
+    in property <bool> banner-set;
+    in property <bool> banner-busy;
     out property <float> unfold: root.shows-band ? root.unfolded : 0;
+    out property <bool> banner-menu-open: false;
+    out property <length> banner-menu-x;
+    out property <length> banner-menu-y;
+    out property <bool> banner-menu-by-keys;
 
     callback close-clicked();
+    callback add-banner();
 
     public function focus-close() {
         close-chip.take-focus();
+    }
+
+    public function close-banner-menu() {
+        root.banner-menu-open = false;
+        banner-chip.take-focus();
     }
 
     public function scroll-to-top() {
@@ -163,6 +186,23 @@ export component SheetCard inherits Rectangle {
         }
     }
 
+    changed offers-banner => {
+        if !root.offers-banner {
+            root.banner-menu-open = false;
+        }
+    }
+
+    function banner-clicked() {
+        if !root.banner-set {
+            root.add-banner();
+            return;
+        }
+        root.banner-menu-x = banner-chip.absolute-position.x;
+        root.banner-menu-y = banner-chip.absolute-position.y + banner-chip.height;
+        root.banner-menu-by-keys = banner-chip.has-focus;
+        root.banner-menu-open = true;
+    }
+
     width: 100%;
     height: 100%;
 
@@ -189,6 +229,22 @@ export component SheetCard inherits Rectangle {
                 color-index: root.band-color-index;
                 veil: max(0px, self.height - root.name-top + Metrics.banner-veil-fade);
                 veiled: root.unfold;
+            }
+
+            banner-chip := BannerChip {
+                x: Space.md;
+                y: Space.md;
+                visible: root.offers-banner;
+                enabled: root.offers-banner;
+                surface: AppStyle.elevated;
+                banner-set: root.banner-set;
+                busy: root.banner-busy;
+                above-modal: true;
+                over-picture: root.unfold;
+                expanded: root.banner-menu-open;
+                clicked => {
+                    root.banner-clicked();
+                }
             }
 
             body := VerticalLayout {

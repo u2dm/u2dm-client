@@ -99,6 +99,7 @@ pub struct UserInfoDto {
     pub moderating: String,
     pub avatars_ready: usize,
     pub banner: BannerDto,
+    pub may_change_banner: bool,
     pub error: MessageDto,
 }
 

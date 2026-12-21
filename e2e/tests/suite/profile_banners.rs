@@ -1,8 +1,10 @@
+use serde_json::Value;
 use u2dm_e2e::app::App;
-use u2dm_e2e::demo::{Demo, PROFILE_BANNERS, USER_INFO};
+use u2dm_e2e::demo::{ATTACHMENTS, Demo, PROFILE_BANNERS, USER_INFO};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{KAI, MATRIX_HQ, SQUARE, VERA};
+use u2dm_e2e::fixture::{ALEX, KAI, MATRIX_HQ, SQUARE, VERA};
+use u2dm_e2e::key::{DOWN, ENTER, TAB};
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::people::UserInfoDto;
@@ -25,6 +27,19 @@ const NAME_INSET: f64 = 16.0;
 const OPAQUE: f64 = 0.99;
 const SCROLL_DOWN_A_LITTLE: f64 = -60.0;
 const PROFILE_READ: &str = "demo: read the person's profile";
+const ALEX_NAME: &str = "\u{2068}Alex\u{2069}";
+const ALEX_BANNER: &str = "alex";
+const ADD_A_BANNER: &str = "Add a banner...";
+const EDIT_BANNER: &str = "Edit banner";
+const CHOOSE_BANNER: &str = "Choose banner...";
+const REMOVE_BANNER: &str = "Remove banner";
+const BUTTON: &str = "Button";
+const FOCUS_RING: &str = "FocusRing";
+const PICK_A_BANNER: &str = "pick=assets/demo/profile-banner-nina.png";
+const FIRST_UPLOAD: &str = "mxc://demo.local/banner-upload-1";
+const CHANGED: &str = "demo: your banner is changed";
+const PERMISSION_READ: &str = "read whether your banner can be changed";
+const NOT_YOURS_TO_CHANGE: &str = "your banner cannot be changed on this homeserver";
 
 fn sheet_of<'a>(view: &'a ViewDto, user_id: &str) -> Option<&'a UserInfoDto> {
     let sheet = &view.user_info;
@@ -46,6 +61,10 @@ fn open_sheet(app: &App, room_id: &str, user_id: &str) -> Result<UserInfoDto, Fa
     app.until(&format!("{user_id}'s sheet"), |view| {
         sheet_of(view, user_id).cloned()
     })
+}
+
+fn open_own_sheet(app: &App) -> Result<UserInfoDto, Failure> {
+    open_sheet(app, MATRIX_HQ, ALEX)
 }
 
 fn close_sheet(app: &App) -> Outcome {
@@ -81,6 +100,36 @@ fn until_pictured(app: &App, type_name: &str) -> Result<Element, Failure> {
         }
         Ok(None)
     })
+}
+
+fn shown_buttons(app: &App, label: &str) -> Result<Vec<Element>, Failure> {
+    Ok(app
+        .labelled(label)?
+        .into_iter()
+        .filter(|element| element.shown() && element.role.as_deref() == Some(BUTTON))
+        .collect())
+}
+
+fn until_button(app: &App, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("the {label:?} button"), |app| {
+        Ok(shown_buttons(app, label)?.into_iter().next())
+    })
+}
+
+fn until_ringed(app: &App, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("the focus ring on {label:?}"), |app| {
+        let rings = app.elements(FOCUS_RING)?;
+        Ok(shown_buttons(app, label)?
+            .into_iter()
+            .find(|button| rings.iter().any(|ring| ring.shown() && ring.covers(button))))
+    })
+}
+
+fn until_permission_read(app: &App) -> Result<bool, Failure> {
+    let read = app.until_logged("whether your banner can be changed", PERMISSION_READ)?;
+    read.get("may_change")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| Failure::new(format!("no may_change in {read}")))
 }
 
 fn cover_name(app: &App, cover: &Element, name: &str) -> Result<Option<Element>, Failure> {
@@ -264,5 +313,219 @@ fn a_banner_whose_picture_does_not_download_leaves_the_sheet_without_one() -> Ou
     assert_eq!(sheet.banner.mxc.as_deref(), Some(VERA_BANNER));
     until_pictured(&app, PLAIN_COVER)?;
     assert!(shown_of(&app, BAND)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn add_a_banner_chooses_a_picture_that_unfolds_over_your_profile_and_nobody_elses_sheet_offers_it()
+-> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(PROFILE_BANNERS, "slow")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    open_own_sheet(&app)?;
+    assert!(until_permission_read(&app)?);
+    let sheet = app.until("your profile read without a banner", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.banner.state == "none" && sheet.may_change_banner)
+            .cloned()
+    })?;
+    assert!(sheet.is_self);
+    assert!(shown_buttons(&app, EDIT_BANNER)?.is_empty());
+    let add = until_button(&app, ADD_A_BANNER)?;
+    app.click_element(&add)?;
+    app.until("the change under way", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.banner.state == "none" && sheet.banner.busy)
+            .map(|_| ())
+    })?;
+    let chosen = app.until("your chosen banner shown", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.banner.state == "ready" && !sheet.banner.busy)
+            .cloned()
+    })?;
+    assert_eq!(chosen.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
+    assert_eq!(chosen.error.kind, "none");
+    assert_eq!(app.logged_times(CHANGED), 1);
+    until_pictured(&app, BAND)?;
+    until_unfolded(&app, ALEX_NAME)?;
+    until_button(&app, EDIT_BANNER)?;
+    assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
+
+    close_sheet(&app)?;
+    let vera = open_sheet(&app, MATRIX_HQ, VERA)?;
+    assert!(!vera.may_change_banner);
+    app.until("Vera's banner", |view| {
+        shows_banner(view, VERA, "ready").then_some(())
+    })?;
+    until_pictured(&app, BAND)?;
+    assert!(shown_buttons(&app, EDIT_BANNER)?.is_empty());
+    assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn edit_banner_removes_your_banner_by_keyboard_and_its_chip_keeps_the_focus() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(PROFILE_BANNERS, "own")
+            .window(width, height),
+    )?;
+    open_own_sheet(&app)?;
+    let sheet = app.until("your banner", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.banner.state == "ready" && sheet.may_change_banner)
+            .cloned()
+    })?;
+    assert_eq!(sheet.banner.mxc.as_deref(), Some(ALEX_BANNER));
+    until_pictured(&app, BAND)?;
+    until_button(&app, EDIT_BANNER)?;
+    app.key(TAB)?;
+    until_ringed(&app, EDIT_BANNER)?;
+
+    app.key(ENTER)?;
+    until_ringed(&app, CHOOSE_BANNER)?;
+    app.key(DOWN)?;
+    until_ringed(&app, REMOVE_BANNER)?;
+    app.key(ENTER)?;
+    let removed = app.until("your banner removed", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.banner.state == "none" && !sheet.banner.busy)
+            .cloned()
+    })?;
+    assert_eq!(removed.error.kind, "none");
+    app.until_inspected("the band gone", |app| {
+        Ok(shown_of(app, BAND)?.is_empty().then_some(()))
+    })?;
+    until_pictured(&app, PLAIN_COVER)?;
+    until_ringed(&app, ADD_A_BANNER)?;
+    assert!(shown_buttons(&app, REMOVE_BANNER)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_change_that_outlives_your_sheet_shows_at_once_when_it_opens_again() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(PROFILE_BANNERS, "slow")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    open_own_sheet(&app)?;
+    app.until("your profile read without a banner", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.banner.state == "none" && sheet.may_change_banner)
+            .map(|_| ())
+    })?;
+    app.op(Op::ChooseProfileBanner)?;
+    app.until("the change under way", |view| {
+        view.user_info.banner.busy.then_some(())
+    })?;
+    close_sheet(&app)?;
+    app.until_logged("your banner sent with the sheet closed", CHANGED)?;
+    let reopened = open_own_sheet(&app)?;
+    assert_eq!(reopened.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
+    assert!(!reopened.banner.busy);
+    app.until("its picture", |view| {
+        shows_banner(view, ALEX, "ready").then_some(())
+    })?;
+    until_pictured(&app, BAND)?;
+    Ok(())
+}
+
+#[test]
+fn a_change_or_removal_of_your_banner_the_homeserver_refuses_says_so_in_your_sheet() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(PROFILE_BANNERS, "own,change-fails,remove-fails")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    open_own_sheet(&app)?;
+    app.until("your banner", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.banner.state == "ready" && sheet.may_change_banner)
+            .map(|_| ())
+    })?;
+    app.click_element(&until_button(&app, EDIT_BANNER)?)?;
+    app.click_element(&until_button(&app, CHOOSE_BANNER)?)?;
+    let refused = app.until("the change refused", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.error.kind == "profile-banner-change-failed")
+            .cloned()
+    })?;
+    assert_eq!(refused.banner.state, "ready");
+    assert_eq!(refused.banner.mxc.as_deref(), Some(ALEX_BANNER));
+    assert!(!refused.banner.busy);
+    app.until_labelled("Could not change your banner")?;
+
+    app.click_element(&until_button(&app, EDIT_BANNER)?)?;
+    app.click_element(&until_button(&app, REMOVE_BANNER)?)?;
+    let kept = app.until("the removal refused", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.error.kind == "profile-banner-remove-failed")
+            .cloned()
+    })?;
+    assert_eq!(kept.banner.state, "ready");
+    assert!(!kept.banner.busy);
+    app.until_labelled("Could not remove your banner")?;
+    until_pictured(&app, BAND)?;
+    Ok(())
+}
+
+#[test]
+fn a_picture_over_the_homeservers_upload_limit_is_refused_with_the_limit() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ATTACHMENTS, &format!("{PICK_A_BANNER},too-large"))
+            .window(width, height),
+    )?;
+    open_own_sheet(&app)?;
+    app.until("your profile read without a banner", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.banner.state == "none" && sheet.may_change_banner)
+            .map(|_| ())
+    })?;
+    app.op(Op::ChooseProfileBanner)?;
+    let refused = app.until("the picture refused", |view| {
+        sheet_of(view, ALEX)
+            .filter(|sheet| sheet.error.kind == "attachment-too-large")
+            .cloned()
+    })?;
+    assert_eq!(refused.error.detail, "1.0 KB");
+    assert_eq!(refused.banner.state, "none");
+    assert!(!refused.banner.busy);
+    Ok(())
+}
+
+#[test]
+fn without_the_homeservers_permission_your_sheet_offers_no_banner_controls() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(PROFILE_BANNERS, "own,no-permission")
+            .with(ATTACHMENTS, PICK_A_BANNER)
+            .window(width, height),
+    )?;
+    open_own_sheet(&app)?;
+    assert!(!until_permission_read(&app)?);
+    let sheet = app.until("your banner", |view| {
+        shows_banner(view, ALEX, "ready").then(|| view.user_info.clone())
+    })?;
+    assert!(!sheet.may_change_banner);
+    until_pictured(&app, BAND)?;
+    assert!(shown_buttons(&app, EDIT_BANNER)?.is_empty());
+    assert!(shown_buttons(&app, ADD_A_BANNER)?.is_empty());
+
+    app.op(Op::ChooseProfileBanner)?;
+    app.until_logged("the change refused before any pick", NOT_YOURS_TO_CHANGE)?;
+    assert!(!app.view()?.user_info.banner.busy);
     Ok(())
 }

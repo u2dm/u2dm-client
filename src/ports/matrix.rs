@@ -398,6 +398,9 @@ pub trait UserInfoPort: Send + Sync {
     async fn global_profile(&self, user_id: &UserId) -> Result<GlobalProfile>;
     async fn fetch_avatars(&self, mxcs: &[String]) -> usize;
     async fn fetch_banner(&self, banner: &Banner) -> bool;
+    async fn may_change_own_banner(&self) -> bool;
+    async fn set_own_banner(&self, picked: &PickedAttachment) -> Result<Banner>;
+    async fn remove_own_banner(&self) -> Result<()>;
     async fn start_dm(&self, user_id: &UserId) -> Result<RoomId>;
     async fn set_ignored(&self, user_id: &UserId, change: IgnoreChange) -> Result<()>;
     async fn follow_ignored(&self, ignored_tx: mpsc::Sender<Vec<UserId>>) -> Result<()>;

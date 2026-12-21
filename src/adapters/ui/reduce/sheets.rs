@@ -571,6 +571,8 @@ pub(super) fn apply_user_info<B: UiBackend>(
         moderating,
         avatars_ready,
         banner: _,
+        banner_busy: _,
+        may_change_banner,
         error,
     } = user_info;
 
@@ -595,6 +597,9 @@ pub(super) fn apply_user_info<B: UiBackend>(
     }
     if last.is_none_or(|l| l.moderating != *moderating) {
         w.set_user_info_moderating(*moderating);
+    }
+    if last.is_none_or(|l| l.may_change_banner != *may_change_banner) {
+        w.set_bool(BoolProp::UserInfoMayChangeBanner, *may_change_banner);
     }
     if last.is_none_or(|l| l.card != *card) {
         apply_user_card(w, card.as_ref(), media);

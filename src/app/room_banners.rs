@@ -106,14 +106,20 @@ struct BannerWrite {
     change: BannerChange,
 }
 
-fn change_failure(error: &AppError, name: &str) -> UserMessage {
+pub(super) fn upload_failure(error: &AppError) -> Option<UserMessage> {
     match error {
-        AppError::AttachmentTooLarge { limit } => {
-            UserMessage::about(UserMessageKind::AttachmentTooLarge, &format_bytes(*limit))
-        }
-        AppError::Io(_) => UserMessage::new(UserMessageKind::AttachmentUnreadable),
-        _ => UserMessage::about(UserMessageKind::BannerChangeFailed, &name),
+        AppError::AttachmentTooLarge { limit } => Some(UserMessage::about(
+            UserMessageKind::AttachmentTooLarge,
+            &format_bytes(*limit),
+        )),
+        AppError::Io(_) => Some(UserMessage::new(UserMessageKind::AttachmentUnreadable)),
+        _ => None,
     }
+}
+
+fn change_failure(error: &AppError, name: &str) -> UserMessage {
+    upload_failure(error)
+        .unwrap_or_else(|| UserMessage::about(UserMessageKind::BannerChangeFailed, &name))
 }
 
 pub(super) struct RoomBanners {

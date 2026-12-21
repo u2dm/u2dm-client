@@ -229,7 +229,7 @@ async fn account_api(client: &Client) -> AccountApi {
     }
 }
 
-async fn capabilities(client: &Client) -> Capabilities {
+pub(super) async fn capabilities(client: &Client) -> Capabilities {
     let response = client
         .send(get_capabilities::v3::Request::new())
         .with_request_config(RequestConfig::short_retry())

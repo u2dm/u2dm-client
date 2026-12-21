@@ -78,6 +78,28 @@ impl AppService {
         }
     }
 
+    pub(super) fn choose_profile_banner(&mut self) {
+        let owner = self
+            .held_session
+            .running()
+            .map(|a| UserId::new(a.session.user_id.clone()));
+        if let Some(owner) = owner {
+            self.user_info.choose_banner(owner);
+        }
+    }
+
+    pub(super) fn remove_profile_banner(&mut self) {
+        let remover = self.held_session.running().map(|a| {
+            (
+                Arc::clone(&a.user_info),
+                UserId::new(a.session.user_id.clone()),
+            )
+        });
+        if let Some((port, owner)) = remover {
+            self.user_info.remove_banner(port, owner);
+        }
+    }
+
     pub(super) fn set_ignored(&mut self, user_id: &UserId, change: IgnoreChange) {
         if let Some(port) = self.port(|a| &a.user_info) {
             self.user_info.set_ignored(port, user_id, change);
@@ -139,9 +161,11 @@ impl AppService {
             }
             UserInfoEvent::ProfileFetched {
                 generation,
+                banner_writes,
                 profile,
             } => {
-                self.user_info.profile_landed(port, generation, profile);
+                self.user_info
+                    .profile_landed(port, generation, banner_writes, profile);
             }
             UserInfoEvent::BannerFetched {
                 generation,
@@ -149,6 +173,15 @@ impl AppService {
                 landed,
             } => {
                 self.user_info.banner_fetched(generation, &banner, landed);
+            }
+            UserInfoEvent::BannerPermission { may_change } => {
+                self.user_info.banner_permission_read(may_change);
+            }
+            UserInfoEvent::BannerPicked { request, picked } => {
+                self.user_info.banner_picked(port, request, picked);
+            }
+            UserInfoEvent::BannerWritten { request, written } => {
+                self.user_info.banner_written(port, request, written);
             }
             UserInfoEvent::AvatarReady { generation } => {
                 self.user_info.avatar_ready(generation);

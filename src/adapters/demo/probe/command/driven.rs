@@ -303,6 +303,8 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::OpenUserInfo { user_id } => return person(user_id, UiCommand::OpenUserInfo),
         ProbeCommand::CloseUserInfo => UiCommand::CloseUserInfo,
         ProbeCommand::RetryUserInfo => UiCommand::RetryUserInfo,
+        ProbeCommand::ChooseProfileBanner => UiCommand::ChooseProfileBanner,
+        ProbeCommand::RemoveProfileBanner => UiCommand::RemoveProfileBanner,
         ProbeCommand::MessageUser { user_id } => return person(user_id, UiCommand::MessageUser),
         ProbeCommand::VerifyUser { user_id } => return person(user_id, UiCommand::VerifyUser),
         ProbeCommand::IgnoreUser { user_id } => return person(user_id, UiCommand::IgnoreUser),

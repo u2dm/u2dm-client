@@ -5,7 +5,7 @@ mod moderation;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use self::banner::BannerFile;
+use self::banner::{BannerFile, OwnBanner};
 use self::direct_chat::{DmStart, direct_with};
 use self::moderation::{pending_moderation, settle_accepted_ignore, settle_accepted_membership};
 use super::event::{AppEvent, UserInfoEvent};
@@ -22,6 +22,7 @@ use crate::domain::user_info::{
     UserProfile, UserTrust,
 };
 use crate::ports::matrix::UserInfoPort;
+use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
 
 const TRUST_CHANNEL_CAP: usize = 8;
@@ -63,6 +64,8 @@ struct SheetActions {
     verify: VerifyOffer,
     ignore_busy: bool,
     moderating: PendingModeration,
+    may_change_banner: bool,
+    banner_busy: bool,
 }
 
 struct OpenSheet {
@@ -133,6 +136,8 @@ impl OpenSheet {
             moderating: actions.moderating,
             avatars_ready: self.avatars_ready,
             banner,
+            banner_busy: actions.banner_busy,
+            may_change_banner: actions.may_change_banner,
             error: self.error.clone(),
         }
     }
@@ -153,6 +158,7 @@ impl OpenSheet {
 pub(super) struct UserInfo {
     output: Arc<dyn AppOutputPort>,
     events: EventSender,
+    files: Arc<dyn MediaFilePort>,
     tasks: TaskGroup,
     actions: TaskGroup,
     generation: u64,
@@ -164,13 +170,19 @@ pub(super) struct UserInfo {
     accepted_ignores: HashMap<UserId, bool>,
     moderating: HashMap<Seat, Moderation>,
     accepted_moderation: HashMap<Seat, RoomMembership>,
+    own_banner: OwnBanner,
 }
 
 impl UserInfo {
-    pub(super) fn new(output: Arc<dyn AppOutputPort>, events: EventSender) -> Self {
+    pub(super) fn new(
+        output: Arc<dyn AppOutputPort>,
+        events: EventSender,
+        files: Arc<dyn MediaFilePort>,
+    ) -> Self {
         Self {
             output,
             events,
+            files,
             tasks: TaskGroup::new("user-info"),
             actions: TaskGroup::new("user-actions"),
             generation: 0,
@@ -182,6 +194,7 @@ impl UserInfo {
             accepted_ignores: HashMap::new(),
             moderating: HashMap::new(),
             accepted_moderation: HashMap::new(),
+            own_banner: OwnBanner::default(),
         }
     }
 
@@ -220,6 +233,7 @@ impl UserInfo {
             banner_file: BannerFile::Fetching,
             error: UserMessage::default(),
         });
+        self.settle_banner_write();
         self.publish();
         self.spawn_read(port, room_id, user_id, generation);
     }
@@ -234,6 +248,7 @@ impl UserInfo {
         }
         self.tasks.cancel_and_detach();
         self.forget_awaited_chats();
+        self.settle_banner_write();
         self.publish();
     }
 
@@ -288,11 +303,16 @@ impl UserInfo {
         if let Some(identity) = open.identity() {
             profile.trust = identity;
         }
-        let follows_trust = !profile.is_self && !open.following_trust;
+        let is_self = profile.is_self;
+        let follows_trust = !is_self && !open.following_trust;
         open.following_trust |= follows_trust;
         open.card = Card::Loaded(profile);
         open.error = UserMessage::default();
+        self.settle_banner_write();
         self.publish();
+        if is_self {
+            self.ask_banner_permission(Arc::clone(&port));
+        }
         if follows_trust {
             self.spawn_trust_follow(Arc::clone(&port), user_id.clone(), generation);
         }
@@ -309,8 +329,10 @@ impl UserInfo {
         &mut self,
         port: Arc<dyn UserInfoPort>,
         generation: u64,
+        banner_writes: u64,
         global: Option<GlobalProfile>,
     ) {
+        let writes = self.own_banner.writes();
         let Some(open) = self.current(generation) else {
             return;
         };
@@ -318,13 +340,17 @@ impl UserInfo {
         let Some(profile) = open.loaded_mut() else {
             return;
         };
-        let Some(global) = global else {
+        let Some(mut global) = global else {
             if profile.banner == ProfileBanner::Unknown {
                 profile.banner = ProfileBanner::Known(None);
+                self.settle_banner_write();
                 self.publish();
             }
             return;
         };
+        if profile.is_self && banner_writes != writes {
+            global.banner = profile.banner().cloned();
+        }
         let had_avatar = profile.avatar_mxc.is_some();
         let had_banner = profile.banner.clone();
         profile.adopt_global(global);
@@ -337,6 +363,7 @@ impl UserInfo {
             tracing::debug!(user = %user_id, mxc = banner.mxc, "showing the person's banner");
             open.banner_file = BannerFile::Fetching;
         }
+        self.settle_banner_write();
         self.publish();
         if let Some(mxc) = fresh_avatar {
             self.spawn_avatar(Arc::clone(&port), mxc, generation);
@@ -384,6 +411,7 @@ impl UserInfo {
         self.accepted_ignores.clear();
         self.moderating.clear();
         self.accepted_moderation.clear();
+        self.own_banner = OwnBanner::default();
     }
 
     pub(super) async fn shutdown(&mut self) {
@@ -441,6 +469,7 @@ impl UserInfo {
         user_id: UserId,
         generation: u64,
     ) {
+        let banner_writes = self.own_banner.writes();
         self.tasks.spawn_reporting(&self.events, async move {
             let profile = port
                 .global_profile(&user_id)
@@ -451,6 +480,7 @@ impl UserInfo {
                 .ok();
             AppEvent::UserInfo(UserInfoEvent::ProfileFetched {
                 generation,
+                banner_writes,
                 profile,
             })
         });
@@ -494,6 +524,7 @@ impl UserInfo {
             .open
             .as_ref()
             .map_or_else(UserInfoView::default, |open| {
+                let own = open.profile().is_some_and(|profile| profile.is_self);
                 open.view(SheetActions {
                     direct: self.direct_chat(open),
                     verify: self.verify_offer(open),
@@ -501,6 +532,8 @@ impl UserInfo {
                     moderating: pending_moderation(
                         open.seat().and_then(|seat| self.moderating.get(&seat)),
                     ),
+                    may_change_banner: own && self.own_banner.may_change(),
+                    banner_busy: own && self.own_banner.busy(),
                 })
             });
         self.output

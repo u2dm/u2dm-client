@@ -10,6 +10,7 @@ import { MenuRow } from "../../../components/menu-row.slint";
 import { TextField } from "../../../components/text-field.slint";
 import { SectionLabel } from "../../../components/text-roles.slint";
 import { ActionTile } from "./action-tile.slint";
+import { BannerChoice, BannerMenuHost } from "./banner-menu.slint";
 import { DetailLine } from "./detail-line.slint";
 import { MemberRoles } from "./member-roles.slint";
 import { PresenceLabel } from "./presence-label.slint";
@@ -20,7 +21,7 @@ import { UserDeviceEntry } from "../../../types.slint";
 import { PresenceView, UserInfoView } from "../../../views.slint";
 import { PresenceWords } from "../../../messages.slint";
 import { Actions } from "../../../actions.slint";
-import { MetaTip, Reactions } from "../../../local.slint";
+import { MetaTip, Overlays, Reactions } from "../../../local.slint";
 
 enum Asking {
     none,
@@ -486,8 +487,11 @@ export component UserInfoDialog inherits ModalHost {
 
     dim-opacity: AppStyle.dialog-scrim;
     label: @tr("Profile of {}", UserInfoView.name);
+    defers: sheet.banner-menu-open;
     dismissed => {
-        if root.asking != Asking.none {
+        if sheet.banner-menu-open {
+            sheet.close-banner-menu();
+        } else if root.asking != Asking.none {
             root.cancel-asking();
         } else {
             Actions.close-user-info();
@@ -590,6 +594,15 @@ export component UserInfoDialog inherits ModalHost {
         }
     }
 
+    function banner-chosen(choice: BannerChoice) {
+        sheet.close-banner-menu();
+        if choice == BannerChoice.choose {
+            Actions.choose-profile-banner();
+        } else {
+            Actions.remove-profile-banner();
+        }
+    }
+
     function confirm() {
         let asking = root.asking;
         let reason = root.reason;
@@ -617,8 +630,14 @@ export component UserInfoDialog inherits ModalHost {
         band-overlap: Metrics.user-info-avatar / 2 + Metrics.banner-avatar-ring;
         cover-bottom: head.y + tiles.y + tiles.height + Space.md;
         name-top: head.y + Metrics.user-info-avatar + 2 * Metrics.banner-avatar-ring + Space.sm;
+        offers-banner: UserInfoView.may-change-banner && UserInfoView.banner-known;
+        banner-set: UserInfoView.banner-set;
+        banner-busy: UserInfoView.banner-busy;
         close-clicked => {
             Actions.close-user-info();
+        }
+        add-banner => {
+            Actions.choose-profile-banner();
         }
 
         head := VerticalLayout {
@@ -760,6 +779,19 @@ export component UserInfoDialog inherits ModalHost {
             ban-clicked => {
                 root.ban-clicked();
             }
+        }
+    }
+
+    if sheet.banner-menu-open: BannerMenuHost {
+        layer: Overlays.user-info;
+        anchor-x: sheet.banner-menu-x;
+        anchor-y: sheet.banner-menu-y;
+        by-keys: sheet.banner-menu-by-keys;
+        dismissed => {
+            sheet.close-banner-menu();
+        }
+        chose(choice) => {
+            root.banner-chosen(choice);
         }
     }
 }

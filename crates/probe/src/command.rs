@@ -231,6 +231,8 @@ pub enum ProbeCommand {
     },
     CloseUserInfo,
     RetryUserInfo,
+    ChooseProfileBanner,
+    RemoveProfileBanner,
     MessageUser {
         user_id: String,
     },

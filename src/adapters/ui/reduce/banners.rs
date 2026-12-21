@@ -94,7 +94,7 @@ fn profile_shown(user_info: &UserInfoView) -> Shown<'_> {
         .card
         .as_ref()
         .map(|card| card.profile.user_id.as_ref());
-    (user_id, &user_info.banner, false)
+    (user_id, &user_info.banner, user_info.banner_busy)
 }
 
 pub(super) fn apply_room_banners(

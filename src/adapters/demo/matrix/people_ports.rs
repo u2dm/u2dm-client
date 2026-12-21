@@ -4,13 +4,15 @@ use tokio::sync::mpsc;
 use super::{DemoAuthed, current_lists, unavailable, unavailable_if};
 use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
-    data, invite_people, media, message_menu, profile_banners, room_info, typing, user_info,
+    attachments, data, invite_people, media, message_menu, profile_banners, room_banners,
+    room_info, typing, user_info,
 };
 use crate::domain::banner::Banner;
 use crate::domain::invite_people::{
     InviteFailure, InviteResult, PEOPLE_SEARCH_LIMIT, PeopleFound, PeopleSearchFailure, Person,
     SearchResult,
 };
+use crate::domain::media::PickedAttachment;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::mention::is_user_tag;
 use crate::domain::presence::{Availability, BeaconResult, LookupResult};
@@ -23,7 +25,7 @@ use crate::domain::user_info::{
     GlobalProfile, IdentityTrust, IgnoreChange, Moderation, RoomMembership, UserId, UserProfile,
     UserTrust, localpart,
 };
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::ports::matrix::{
     InvitePeoplePort, PresencePort, RoomInfoPort, TypingPort, UserInfoPort,
 };
@@ -391,6 +393,40 @@ impl UserInfoPort for DemoAuthed {
         }
         profile_banners::remember_fetched(&banner.mxc);
         true
+    }
+
+    async fn may_change_own_banner(&self) -> bool {
+        profile_banners::may_change_own_banner()
+    }
+
+    async fn set_own_banner(&self, picked: &PickedAttachment) -> Result<Banner> {
+        profile_banners::pause().await;
+        if attachments::scenario().refuses_size {
+            return Err(AppError::AttachmentTooLarge {
+                limit: attachments::PRETEND_UPLOAD_LIMIT,
+            });
+        }
+        unavailable_if(
+            profile_banners::scenario().change_fails,
+            "changing your banner",
+        )?;
+        let banner = Banner {
+            mxc: room_banners::uploaded(picked.path.clone()),
+        };
+        tracing::info!(mxc = banner.mxc, "demo: your banner is changed");
+        profile_banners::write_own(Some(banner.clone()));
+        Ok(banner)
+    }
+
+    async fn remove_own_banner(&self) -> Result<()> {
+        profile_banners::pause().await;
+        unavailable_if(
+            profile_banners::scenario().remove_fails,
+            "removing your banner",
+        )?;
+        tracing::info!("demo: your banner is removed");
+        profile_banners::write_own(None);
+        Ok(())
     }
 
     async fn start_dm(&self, user_id: &UserId) -> Result<RoomId> {

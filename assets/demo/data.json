@@ -17,6 +17,7 @@
     "@leo:matrix.org": ["he/him"]
   },
   "profile_banners": {
+    "@alex:matrix.org": "alex",
     "@nina:matrix.org": "nina",
     "@vera:matrix.org": "vera"
   },

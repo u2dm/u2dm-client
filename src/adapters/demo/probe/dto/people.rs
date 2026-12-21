@@ -148,7 +148,8 @@ pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
         may_unban: profile.is_some_and(|profile| profile.offers(Moderation::Unban)),
         moderating: names::pending_moderation(source.moderating).to_owned(),
         avatars_ready: source.avatars_ready,
-        banner: shown_banner(&source.banner, false),
+        banner: shown_banner(&source.banner, source.banner_busy),
+        may_change_banner: source.may_change_banner,
         error: message(&source.error),
     }
 }

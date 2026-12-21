@@ -39,7 +39,7 @@ use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use self::avatars::AvatarFetcher;
-pub(super) use self::banners::MatrixRoomBanners;
+pub(super) use self::banners::{MatrixRoomBanners, uploaded_banner};
 pub(super) use self::creation::MatrixRoomCreation;
 use self::directory::Directory;
 use self::health::{SyncHealth, endpoint_missing, session_loss};

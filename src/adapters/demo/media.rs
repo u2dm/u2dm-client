@@ -369,7 +369,7 @@ pub(super) fn banner_asset(mxc: &str) -> Option<PathBuf> {
 }
 
 pub(super) fn profile_banner_asset(mxc: &str) -> Option<PathBuf> {
-    asset(&format!("profile-banner-{mxc}.png"))
+    room_banners::uploaded_banner(mxc).or_else(|| asset(&format!("profile-banner-{mxc}.png")))
 }
 
 fn asset(name: &str) -> Option<PathBuf> {

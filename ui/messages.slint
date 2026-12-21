@@ -221,6 +221,12 @@ export global UserMessages {
         if kind == UserMessageKind.banner-remove-failed {
             return @tr("Could not remove the banner of {}", detail);
         }
+        if kind == UserMessageKind.profile-banner-change-failed {
+            return @tr("Could not change your banner");
+        }
+        if kind == UserMessageKind.profile-banner-remove-failed {
+            return @tr("Could not remove your banner");
+        }
         if kind == UserMessageKind.mark-read-failed {
             return @tr("Could not mark {} as read", detail);
         }

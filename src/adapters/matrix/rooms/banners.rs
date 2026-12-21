@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use matrix_sdk::Room;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::Request as StateRequest;
 use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
 use matrix_sdk::ruma::events::{AnySyncStateEvent, StateEventType};
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedRoomId, UInt};
+use matrix_sdk::{Client, Room};
 use mime::Mime;
 use serde::Deserialize;
 use serde_json::{Map, Value, to_value};
@@ -218,9 +218,11 @@ async fn refuse_unpermitted_banner(room: &Room) -> Result<()> {
     }
 }
 
-async fn uploaded_banner(room: &Room, picked: &PickedAttachment) -> Result<Banner> {
-    let client = room.client();
-    if let Some(limit) = upload_limit(&client).await
+pub(in crate::adapters::matrix) async fn uploaded_banner(
+    client: &Client,
+    picked: &PickedAttachment,
+) -> Result<Banner> {
+    if let Some(limit) = upload_limit(client).await
         && picked.size > limit
     {
         return Err(AppError::AttachmentTooLarge { limit });
@@ -250,7 +252,7 @@ async fn send_banner_state(room: &Room, content: Map<String, Value>) -> Result<(
 
 async fn set_banner_of(room: &Room, picked: &PickedAttachment) -> Result<Banner> {
     refuse_unpermitted_banner(room).await?;
-    let banner = uploaded_banner(room, picked).await?;
+    let banner = uploaded_banner(&room.client(), picked).await?;
     tracing::debug!(room = %room.room_id(), mxc = banner.mxc, "uploaded the room's new banner");
     send_banner_state(room, banner_content(&banner, picked)?).await?;
     Ok(banner)

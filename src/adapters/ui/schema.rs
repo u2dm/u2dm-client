@@ -441,6 +441,10 @@ macro_rules! simple_callbacks {
         on_open_user_info "open-user-info" open_user_info user OpenUserInfo;
         on_close_user_info "close-user-info" close_user_info plain CloseUserInfo;
         on_retry_user_info "retry-user-info" retry_user_info plain RetryUserInfo;
+        on_choose_profile_banner "choose-profile-banner" choose_profile_banner plain
+            ChooseProfileBanner;
+        on_remove_profile_banner "remove-profile-banner" remove_profile_banner plain
+            RemoveProfileBanner;
         on_message_user "message-user" message_user user MessageUser;
         on_verify_user "verify-user" verify_user user VerifyUser;
         on_ignore_user "ignore-user" ignore_user user IgnoreUser;
@@ -692,6 +696,7 @@ macro_rules! bool_props {
         UserInfoBannerKnown UserInfoView "UserInfoView" "banner-known" set_banner_known get_banner_known;
         UserInfoBannerSet UserInfoView "UserInfoView" "banner-set" set_banner_set get_banner_set;
         UserInfoBannerBusy UserInfoView "UserInfoView" "banner-busy" set_banner_busy get_banner_busy;
+        UserInfoMayChangeBanner UserInfoView "UserInfoView" "may-change-banner" set_may_change_banner get_may_change_banner;
         RoomLogVisible RoomLogView "RoomLogView" "visible" set_visible get_visible;
         ReadersHasMore ReadersView "ReadersView" "has-more" set_has_more get_has_more;
         MentionsOfferRoom MentionsView "MentionsView" "offers-room" set_offers_room get_offers_room;
@@ -1439,6 +1444,8 @@ macro_rules! user_message_kinds {
         NotifyChangeFailed        NotifyChangeFailed      "notify-change-failed";
         BannerChangeFailed        BannerChangeFailed      "banner-change-failed";
         BannerRemoveFailed        BannerRemoveFailed      "banner-remove-failed";
+        ProfileBannerChangeFailed ProfileBannerChangeFailed "profile-banner-change-failed";
+        ProfileBannerRemoveFailed ProfileBannerRemoveFailed "profile-banner-remove-failed";
         MarkReadFailed            MarkReadFailed          "mark-read-failed";
         RoomLinkFailed            RoomLinkFailed          "room-link-failed";
         UserInfoFailed            UserInfoFailed          "user-info-failed";

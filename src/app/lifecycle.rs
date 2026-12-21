@@ -292,6 +292,8 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::OpenUserInfo(_)
         | UiCommand::CloseUserInfo
         | UiCommand::RetryUserInfo
+        | UiCommand::ChooseProfileBanner
+        | UiCommand::RemoveProfileBanner
         | UiCommand::MessageUser(_)
         | UiCommand::VerifyUser(_)
         | UiCommand::IgnoreUser(_)

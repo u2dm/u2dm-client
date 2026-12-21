@@ -143,6 +143,8 @@ pub enum UiCommand {
     OpenUserInfo(UserId),
     CloseUserInfo,
     RetryUserInfo,
+    ChooseProfileBanner,
+    RemoveProfileBanner,
     #[strum(to_string = "MessageUser({0})")]
     MessageUser(UserId),
     #[strum(to_string = "VerifyUser({0})")]
@@ -485,6 +487,8 @@ impl UiCommand {
             | Self::OpenUserInfo(_)
             | Self::CloseUserInfo
             | Self::RetryUserInfo
+            | Self::ChooseProfileBanner
+            | Self::RemoveProfileBanner
             | Self::MessageUser(_)
             | Self::VerifyUser(_)
             | Self::IgnoreUser(_)

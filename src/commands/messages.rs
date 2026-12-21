@@ -97,6 +97,8 @@ pub enum UserMessageKind {
     NotifyChangeFailed,
     BannerChangeFailed,
     BannerRemoveFailed,
+    ProfileBannerChangeFailed,
+    ProfileBannerRemoveFailed,
     MarkReadFailed,
     RoomLinkFailed,
     UserInfoFailed,

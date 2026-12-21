@@ -352,6 +352,8 @@ pub struct UserInfoView {
     pub moderating: PendingModeration,
     pub avatars_ready: usize,
     pub banner: BannerShown,
+    pub banner_busy: bool,
+    pub may_change_banner: bool,
     pub error: UserMessage,
 }
 

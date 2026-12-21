@@ -283,7 +283,11 @@ impl AppService {
                 events.clone(),
                 Arc::clone(&media_files),
             ),
-            user_info: UserInfo::new(Arc::clone(&output), events.clone()),
+            user_info: UserInfo::new(
+                Arc::clone(&output),
+                events.clone(),
+                Arc::clone(&media_files),
+            ),
             message_actions: MessageActions::new(Arc::clone(&output), events.clone()),
             event_source: EventSourceViewer::new(Arc::clone(&output)),
             readers: ReaderList::new(Arc::clone(&output), events.clone()),
@@ -593,6 +597,8 @@ impl AppService {
             UiCommand::RetryUserInfo => {
                 self.retry_user_info();
             }
+            UiCommand::ChooseProfileBanner => self.choose_profile_banner(),
+            UiCommand::RemoveProfileBanner => self.remove_profile_banner(),
             UiCommand::MessageUser(user_id) => {
                 self.message_user(&user_id).await;
             }

@@ -1,7 +1,9 @@
 use super::ActionOutcome;
 use crate::app::user_info::{DmOutcome, ReadOutcome, VerifyOutcome};
+use crate::commands::messages::UserMessage;
 use crate::domain::banner::Banner;
 use crate::domain::invite_people::{InviteResult, SearchResult};
+use crate::domain::media::PickedAttachment;
 use crate::domain::presence::LookupResult;
 use crate::domain::room::RoomId;
 use crate::domain::room_info::{Reader, RosterMember};
@@ -95,12 +97,24 @@ pub(in crate::app) enum UserInfoEvent {
     },
     ProfileFetched {
         generation: u64,
+        banner_writes: u64,
         profile: Option<GlobalProfile>,
     },
     BannerFetched {
         generation: u64,
         banner: Banner,
         landed: bool,
+    },
+    BannerPermission {
+        may_change: bool,
+    },
+    BannerPicked {
+        request: u64,
+        picked: Option<Box<PickedAttachment>>,
+    },
+    BannerWritten {
+        request: u64,
+        written: Result<Option<Banner>, UserMessage>,
     },
     AvatarReady {
         generation: u64,
@@ -140,6 +154,9 @@ impl UserInfoEvent {
             Self::Read { .. } => "UserInfoRead",
             Self::ProfileFetched { .. } => "UserProfileFetched",
             Self::BannerFetched { .. } => "UserBannerFetched",
+            Self::BannerPermission { .. } => "UserBannerPermission",
+            Self::BannerPicked { .. } => "UserBannerPicked",
+            Self::BannerWritten { .. } => "UserBannerWritten",
             Self::AvatarReady { .. } => "UserInfoAvatarReady",
             Self::DmStarted { .. } => "DmStarted",
             Self::TrustChanged { .. } => "UserTrustChanged",

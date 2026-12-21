@@ -14,8 +14,8 @@ use crate::domain::user_info::ProfileBanner;
 
 const PRONOUNS_FIELD: &str = "m.pronouns";
 const PRONOUNS_FIELD_UNSTABLE: &str = "io.fsky.nyx.pronouns";
-const PROFILE_BANNER_FIELD: &str = "m.banner_url";
-const PROFILE_BANNER_FIELD_UNSTABLE: &str = "chat.commet.profile_banner";
+pub(super) const PROFILE_BANNER_FIELD: &str = "m.banner_url";
+pub(super) const PROFILE_BANNER_FIELD_UNSTABLE: &str = "chat.commet.profile_banner";
 const MAX_CACHED_SENDERS: usize = 512;
 const FAILURE_COOLDOWN: Duration = Duration::from_mins(5);
 
@@ -134,6 +134,12 @@ impl GlobalProfileCache {
     pub(super) fn remember(&self, user: &str, profile: CachedProfile) {
         if let Ok(mut store) = self.store.lock() {
             store.insert(user, SenderEntry::read(profile));
+        }
+    }
+
+    pub(super) fn change_banner(&self, user: &str, banner: Option<Banner>) {
+        if let Some(read) = self.read(user) {
+            self.remember(user, CachedProfile { banner, ..read });
         }
     }
 
