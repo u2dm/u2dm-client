@@ -63,6 +63,12 @@ fn logical_size(window: &Window) -> LogicalSize {
     window.size().to_logical(window.scale_factor())
 }
 
+pub fn keep_size_before_stretching(window: &Window) {
+    if !is_stretched(window) {
+        SIZE_BEFORE_STRETCHING.set(Some(logical_size(window)));
+    }
+}
+
 pub fn note_size_before_stretching(window: &Window, event: &WinitEvent) {
     if !matches!(event, WinitEvent::Resized(_)) || is_stretched(window) {
         return;

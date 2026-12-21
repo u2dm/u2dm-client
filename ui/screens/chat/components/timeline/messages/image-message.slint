@@ -9,6 +9,7 @@ export component ImageMessage inherits MediaFrame {
     opens-externally: root.msg.event-id != "" && root.msg.media-failure != MediaFailure.no-source;
     external-label: @tr("Try opening this image in another application");
     activated => {
-        Actions.open-media(root.msg.event-id);
+        root.offer-to-viewer();
+        Actions.open-viewer(root.msg.event-id);
     }
 }

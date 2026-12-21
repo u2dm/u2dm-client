@@ -99,6 +99,7 @@ export global Opacity {
     out property <float> call-voice-least: 0.6;
     out property <float> banner-scrim: 0.6;
     out property <float> banner-glass: 0.45;
+    out property <float> viewer-backdrop: 0.94;
 }
 
 export global Tracking {
@@ -242,6 +243,12 @@ export global AppStyle {
         root.banner-scrim.transparentize(1) 0%,
         root.banner-scrim 100%);
     out property <color> banner-glass: Colors.black.transparentize(1 - Opacity.banner-glass);
+    out property <brush> viewer-shade-top: @linear-gradient(180deg,
+        root.banner-scrim 0%,
+        root.banner-scrim.transparentize(1) 100%);
+    out property <brush> viewer-shade-bottom: @linear-gradient(180deg,
+        root.banner-scrim.transparentize(1) 0%,
+        root.banner-scrim 100%);
 
     out property <color> login-bracket: Palette.foreground.mix(Palette.background, 0.32);
 
@@ -530,6 +537,12 @@ export global Metrics {
     out property <length> video-scrub-track: 4px;
     out property <length> video-scrub-knob: 12px;
     out property <length> video-stage-inset: 48px;
+
+    out property <length> viewer-bar: Size.target + 2 * Space.md;
+    out property <length> viewer-inset: Space.xxl;
+    out property <length> viewer-caption-width: 720px;
+    out property <length> viewer-caption-height: 60px;
+    out property <length> viewer-menu-width: root.room-menu-width;
 
     out property <length> media-button: Size.target;
     out property <length> audio-wave-height: Size.xs;

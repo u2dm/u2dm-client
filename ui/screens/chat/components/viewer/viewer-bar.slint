@@ -1,0 +1,87 @@
+import { IconSet } from "@lucide";
+import { IconButton } from "../../../../components/button.slint";
+import { AuthorWords, ViewerWords } from "../../../../messages.slint";
+import { AppStyle, Fonts, Metrics, Size, Space, Weight } from "../../../../theme.slint";
+import { Actions } from "../../../../actions.slint";
+import { ViewerView } from "../../../../views.slint";
+
+component BarButton inherits IconButton {
+    size: Size.target;
+    tint: AppStyle.on-banner;
+    fill: AppStyle.banner-glass;
+    ring-halo: true;
+    above-modal: true;
+    tip: self.label;
+    tip-below: true;
+}
+
+export component ViewerBar inherits Rectangle {
+    in property <bool> menu-open;
+    out property <length> menu-right: more.absolute-position.x + more.width;
+    out property <length> menu-top: more.absolute-position.y + more.height;
+    out property <bool> more-focused: more.has-focus;
+
+    callback more-clicked();
+
+    public function focus-more() {
+        more.take-focus();
+    }
+
+    height: Metrics.viewer-bar;
+    background: AppStyle.viewer-shade-top;
+
+    HorizontalLayout {
+        padding-left: Metrics.viewer-inset;
+        padding-right: Space.md;
+        padding-top: Space.md;
+        padding-bottom: Space.md;
+        spacing: Space.md;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+
+            Text {
+                text: AuthorWords.named(ViewerView.title, ViewerView.profile);
+                font-size: Fonts.label;
+                font-weight: Weight.semibold;
+                color: AppStyle.on-banner;
+                overflow: elide;
+            }
+
+            Text {
+                text: ViewerView.subtitle;
+                font-size: Fonts.caption;
+                color: AppStyle.on-banner-muted;
+                overflow: elide;
+            }
+        }
+
+        BarButton {
+            icon: ViewerView.full-screen ? IconSet.Minimize : IconSet.Maximize;
+            label: ViewerWords.full-screen(ViewerView.full-screen);
+            tip-keys: "F11";
+            clicked => {
+                Actions.toggle-viewer-full-screen();
+            }
+        }
+
+        more := BarButton {
+            icon: IconSet.EllipsisVertical;
+            label: @tr("More options");
+            expandable: true;
+            expanded: root.menu-open;
+            clicked => {
+                root.more-clicked();
+            }
+        }
+
+        BarButton {
+            icon: IconSet.X;
+            label: @tr("Close");
+            clicked => {
+                Actions.close-viewer();
+            }
+        }
+    }
+}

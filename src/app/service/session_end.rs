@@ -39,6 +39,7 @@ macro_rules! wind_controllers {
             $service.media.$media(),
             $service.audio.$wind(),
             $service.video.$wind(),
+            $service.viewer.$wind(),
             $service.packs.$wind(),
             $service.space_index.$wind(),
             $service.invites.$wind(),

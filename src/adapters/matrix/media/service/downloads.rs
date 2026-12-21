@@ -8,7 +8,9 @@ use tokio::time::{sleep, timeout};
 
 use super::{DownloadLimits, Fetch, Materialized, MediaService, Playable};
 use crate::adapters::image_codecs::{self, svg};
-use crate::adapters::matrix::media::{MediaLane, bounded, file_content, source};
+use crate::adapters::matrix::media::{
+    MediaLane, bounded, file_content, picture_key, source, thumb_key,
+};
 use crate::adapters::{container, private_fs};
 use crate::domain::media::{MediaFailure, MediaRendition, MediaResult};
 use crate::error::{AppError, Result};
@@ -108,6 +110,32 @@ impl MediaService {
             )
             .await?;
         Ok(Materialized { content, path })
+    }
+
+    pub(crate) async fn materialize_picture(
+        &self,
+        room: &Room,
+        event_id: &str,
+    ) -> MediaResult<PathBuf> {
+        let source = self.source(room, event_id, MediaLane::FullFile).await?;
+        let content = file_content(&source);
+        if let Some(shown) = self.cache_get(&thumb_key(&content)) {
+            return Ok(shown);
+        }
+        let dir = self.pictures_dir().ok_or(MediaFailure::Storage)?;
+        if let Err(e) = private_fs::create_dir(&dir).await {
+            tracing::warn!("failed to create the pictures dir: {e}");
+            return Err(MediaFailure::Storage);
+        }
+        let cache_stem = dir.join(content.as_str());
+        self.fetch_and_materialize(
+            &room.client(),
+            source,
+            &picture_key(&content),
+            &cache_stem,
+            Fetch::viewable(),
+        )
+        .await
     }
 
     pub(crate) async fn fetch_and_materialize(

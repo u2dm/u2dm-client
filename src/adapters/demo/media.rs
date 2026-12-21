@@ -9,7 +9,7 @@ use super::{
     space_index, stickers,
 };
 use crate::adapters::body_emoji;
-use crate::domain::media::{ContentKey, MediaFailure, MediaUsage, Waveform};
+use crate::domain::media::{ContentKey, MediaFailure, MediaResult, MediaUsage, Waveform};
 use crate::domain::message::{CustomEmoji, MessageBody};
 use crate::domain::user_info::localpart;
 use crate::ports::media::MediaCache;
@@ -343,6 +343,12 @@ pub(super) fn video_asset_path(event_id: &str) -> Option<PathBuf> {
     VIDEO_ASSET_EXTENSIONS
         .iter()
         .find_map(|extension| asset(&format!("video-{event_id}.{extension}")))
+}
+
+pub(super) fn picture_file(event_id: &str) -> MediaResult<PathBuf> {
+    attachments::sent_file_path(event_id)
+        .or_else(|| probe("thumbnail", event_id))
+        .ok_or_else(|| demo_failure(event_id).unwrap_or(MediaFailure::NoSource))
 }
 
 pub(super) fn full_file_path(event_id: &str) -> Option<PathBuf> {

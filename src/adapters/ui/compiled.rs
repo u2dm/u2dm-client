@@ -24,8 +24,8 @@ use u2dm_ui::{
     SessionView, SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts,
     SourceView, SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice,
     TouchpadView, TrayText, TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
-    UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, WindowTitle,
-    WindowView,
+    UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, ViewerView,
+    WindowTitle, WindowView,
 };
 #[cfg(feature = "demo")]
 use u2dm_ui::{Probe, RoomMenu};
@@ -84,7 +84,7 @@ use super::standby::{self, Opening};
 use super::video::{self, millis_to_duration};
 use super::{
     about, audio, drafts, emoji, emote, list_keys, mention, motion, reduce, router, sending,
-    settings_search, shortcuts, tray,
+    settings_search, shortcuts, tray, viewer,
 };
 use crate::app::input::CommandSender;
 use crate::commands::effects::{Effect, VerificationActivity};
@@ -177,6 +177,14 @@ macro_rules! impl_image_setter {
                     }
                     None => view.$set_has(false),
                 }
+            })* }
+        }
+
+        fn forget_image(&self, prop: ImageProp) {
+            match prop { $(ImageProp::$v => {
+                let view = self.global::<$g>();
+                view.$set_has(false);
+                view.$set_image(Image::default());
             })* }
         }
     };
@@ -906,6 +914,10 @@ impl SlintUiAdapter {
                 video::seek(&window, millis_to_duration(usize::try_from(ms).ok()));
             }
         });
+        actions(win).on_toggle_viewer_full_screen(on_main::<CompiledBackend>(
+            win,
+            viewer::toggle_full_screen,
+        ));
     }
 
     fn bind_edit_callbacks(win: &AppWindow, cmd_tx: &CommandSender) {

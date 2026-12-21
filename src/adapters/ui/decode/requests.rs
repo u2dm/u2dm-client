@@ -149,6 +149,10 @@ pub fn rows_showing_custom_emoji(mxc: &str) -> Vec<String> {
     })
 }
 
+pub fn forget_viewed() {
+    with_media(|media| media.needs.expect_media(&MediaSlot::Viewer, None));
+}
+
 pub fn forget_all_media_needs() {
     with_media(|media| media.needs.forget_timeline());
 }

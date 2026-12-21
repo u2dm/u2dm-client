@@ -22,14 +22,14 @@ use super::invites::Answer;
 use super::upgrades::UpgradeJoined;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::domain::event_size::Oversize;
-use crate::domain::media::PickedAttachment;
+use crate::domain::media::{MediaResult, PickedAttachment};
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessageEdit, PinnedMessage};
 use crate::domain::push::PushNotice;
 use crate::domain::room::RoomId;
 use crate::domain::timeline::{
     AudioTrack, EventSource, MessageReaders, PaginationDirection, PaginationOutcome,
-    TimelineAdvance, TimelineFocus,
+    TimelineAdvance, TimelineFocus, ViewedMedia,
 };
 use crate::domain::verification::VerificationEvent;
 use crate::error::AppError;
@@ -94,6 +94,10 @@ pub(super) enum AppEvent {
     VideoFetched {
         request: u64,
         outcome: Result<PathBuf, UserMessageKind>,
+    },
+    ViewerFetched {
+        request: u64,
+        outcome: MediaResult<PathBuf>,
     },
     SubmissionSettled {
         submission: i32,
@@ -167,6 +171,7 @@ impl AppEvent {
             Self::AttachmentSettled { .. } => "AttachmentSettled",
             Self::AudioFetched { .. } => "AudioFetched",
             Self::VideoFetched { .. } => "VideoFetched",
+            Self::ViewerFetched { .. } => "ViewerFetched",
             Self::SubmissionSettled { .. } => "SubmissionSettled",
             Self::EditUnsaved { .. } => "EditUnsaved",
             Self::PinnedChanged { .. } => "PinnedChanged",
@@ -222,6 +227,12 @@ pub(super) enum TimelineEvent {
         request: u64,
         track: Option<Box<AudioTrack>>,
     },
+    MediaLocated {
+        room_id: RoomId,
+        generation: i32,
+        request: u64,
+        media: Option<Box<ViewedMedia>>,
+    },
     SourceLocated {
         room_id: RoomId,
         generation: i32,
@@ -247,6 +258,7 @@ impl TimelineEvent {
             Self::PaginationCompleted { .. } => "TimelinePaginationCompleted",
             Self::Refocus { .. } => "RefocusTimeline",
             Self::AudioLocated { .. } => "AudioLocated",
+            Self::MediaLocated { .. } => "MediaLocated",
             Self::SourceLocated { .. } => "SourceLocated",
             Self::ReadersLocated { .. } => "ReadersLocated",
             Self::Unshowable { .. } => "UnshowableEvent",

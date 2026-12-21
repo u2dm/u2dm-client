@@ -48,7 +48,7 @@ use super::reconcile::RoomListing;
 use super::rows::{NO_ROW, row_index};
 use super::session::{begin_session, from_snapshot, with_session};
 use super::standby::apply_standby;
-use super::{call_window, emote, sending};
+use super::{call_window, emote, sending, viewer};
 use crate::commands::effects::Effect;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{AppViewState, CallView, DirectoryView, NotificationsView, Toast};
@@ -311,6 +311,7 @@ fn apply_snapshot<B: UiBackend>(
         image_packs: stickers,
         attachment,
         video,
+        viewer,
         audio,
         unsent,
         identity_alert,
@@ -377,6 +378,9 @@ fn apply_snapshot<B: UiBackend>(
     apply_attachment(w, last.map(|l| &l.attachment), attachment);
     if last.is_none_or(|l| l.video != *video) {
         apply_video::<B>(w, video);
+    }
+    if last.is_none_or(|l| l.viewer != *viewer) {
+        viewer::apply::<B>(w, viewer, ctx.media);
     }
     if last.is_none_or(|l| l.audio != *audio) {
         apply_audio::<B>(w, last.map(|l| &l.audio), audio, audio_start(video), ctx);

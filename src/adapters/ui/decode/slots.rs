@@ -24,6 +24,7 @@ pub enum MediaSlot {
     Thumbnail(TimelineItemKey),
     PackCell(String),
     CustomEmoji(String),
+    Viewer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -35,13 +36,13 @@ pub(super) enum Surface {
 impl MediaSlot {
     pub(super) fn surface(&self) -> Surface {
         match self {
-            Self::Thumbnail(_) | Self::CustomEmoji(_) => Surface::Timeline,
+            Self::Thumbnail(_) | Self::CustomEmoji(_) | Self::Viewer => Surface::Timeline,
             Self::PackCell(_) => Surface::Picker,
         }
     }
 
     pub(super) fn belongs_to_timeline(&self) -> bool {
-        self.surface() == Surface::Timeline
+        matches!(self, Self::Thumbnail(_) | Self::CustomEmoji(_))
     }
 }
 

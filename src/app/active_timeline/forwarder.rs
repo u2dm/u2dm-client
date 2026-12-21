@@ -88,6 +88,7 @@ impl Forwarder {
             | TimelineUpdate::Pagination { .. }
             | TimelineUpdate::JumpOutcome { .. }
             | TimelineUpdate::AudioLocated { .. }
+            | TimelineUpdate::MediaLocated { .. }
             | TimelineUpdate::SourceLocated { .. }
             | TimelineUpdate::ReadersLocated { .. }
             | TimelineUpdate::ShowRefusedFailed => {}
@@ -131,6 +132,14 @@ impl Forwarder {
                     generation,
                     request,
                     track,
+                });
+            }
+            TimelineUpdate::MediaLocated { request, media } => {
+                return self.tell(|room_id, generation| TimelineEvent::MediaLocated {
+                    room_id,
+                    generation,
+                    request,
+                    media,
                 });
             }
             TimelineUpdate::SourceLocated { request, source } => {

@@ -169,6 +169,7 @@ impl AppService {
         self.upgrades.retarget(&room_id);
         self.retarget_room_info(&room_id);
         self.user_info.close();
+        self.viewer.close();
         self.event_source.close();
         self.readers.close();
         self.mentions.reset();
@@ -359,6 +360,7 @@ impl AppService {
     async fn drop_selected_room(&mut self) {
         self.room_info.close();
         self.user_info.close();
+        self.viewer.close();
         self.event_source.close();
         self.readers.close();
         self.mentions.reset();

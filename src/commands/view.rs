@@ -41,7 +41,7 @@ use crate::domain::auth::Session;
 use crate::domain::event_size::Oversize;
 use crate::domain::identity::IdentityAlert;
 use crate::domain::image_pack::ImagePacks;
-use crate::domain::media::AudioMeta;
+use crate::domain::media::{AudioMeta, MediaFailure};
 use crate::domain::message::{PinnedMessage, TimelineMessage};
 use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::ProfileShelf;
@@ -51,7 +51,7 @@ use crate::domain::room_info::{Reader, RosterMember};
 use crate::domain::room_log::RoomLog;
 use crate::domain::settings::Settings;
 use crate::domain::sync::{ConnectionStatus, ReauthReason};
-use crate::domain::timeline::{EventSource, OlderHistory};
+use crate::domain::timeline::{EventSource, OlderHistory, ViewedMedia};
 use crate::domain::typing::Typists;
 use crate::domain::user_info::UserId;
 
@@ -77,6 +77,7 @@ pub struct AppViewState {
     pub image_packs: PackView,
     pub attachment: AttachmentView,
     pub video: VideoView,
+    pub viewer: ViewerView,
     pub audio: AudioView,
     pub unsent: Option<UnsentMessage>,
     pub identity_alert: IdentityAlertView,
@@ -224,6 +225,22 @@ pub struct VideoView {
     pub loading: bool,
     pub path: Option<PathBuf>,
     pub error: UserMessageKind,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ViewerView {
+    pub visible: bool,
+    pub event_id: String,
+    pub media: Option<ViewedMedia>,
+    pub file: ViewerFile,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub enum ViewerFile {
+    #[default]
+    Fetching,
+    Ready(PathBuf),
+    Failed(MediaFailure),
 }
 
 #[derive(Clone, PartialEq, Eq)]

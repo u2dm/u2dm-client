@@ -1,0 +1,213 @@
+import { Spinner } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+import { FocusRing } from "../../../../components/a11y.slint";
+import { Pill } from "../../../../components/pill.slint";
+import { MediaFailure } from "../../../../enums.slint";
+import { MediaFailures } from "../../../../messages.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../../theme.slint";
+import { Actions } from "../../../../actions.slint";
+import { ViewerView, WindowView } from "../../../../views.slint";
+import { AnchorRect, Viewer } from "../../../../local.slint";
+
+component FailurePanel inherits Rectangle {
+    background: AppStyle.banner-glass;
+    border-radius: Radius.lg;
+    height: panel.preferred-height;
+
+    TouchArea { }
+
+    panel := VerticalLayout {
+        padding: Space.xl;
+        spacing: Space.md;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            IconDisplay {
+                icon: IconSet.ImageOff;
+                size: IconSize.xl;
+                stroke: AppStyle.on-banner-muted;
+            }
+        }
+
+        Text {
+            text: @tr("Image unavailable");
+            font-size: Fonts.label;
+            font-weight: Weight.semibold;
+            color: AppStyle.on-banner;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: MediaFailures.reason(ViewerView.failure, false);
+            font-size: Fonts.body-small;
+            color: AppStyle.on-banner-muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            accessible-live-region: assertive;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+
+            Pill {
+                height: Size.md;
+                pad: Space.lg;
+                fill: AppStyle.banner-glass;
+                label: @tr("Try opening this image in another application");
+                above-modal: true;
+                clicked => {
+                    Actions.open-viewed-externally();
+                }
+
+                IconDisplay {
+                    icon: IconSet.ExternalLink;
+                    size: IconSize.sm;
+                    stroke: AppStyle.on-banner;
+                }
+
+                Text {
+                    text: @tr("Open externally");
+                    font-size: Fonts.body-small;
+                    font-weight: Weight.semibold;
+                    color: AppStyle.on-banner;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+export component ViewerStage inherits Rectangle {
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    in property <string> label;
+    in property <string> description;
+
+    public function focus-keys() {
+        keys.focus();
+    }
+
+    property <image> no-picture;
+    property <image> opener-preview;
+    property <AnchorRect> opener: { row: -1 };
+    property <bool> from-opener: root.opener.width > 0 && root.opener.event-id == ViewerView.event-id;
+    property <bool> failed: ViewerView.failure != MediaFailure.none;
+    property <image> shown: ViewerView.has-picture ? ViewerView.picture
+        : ViewerView.has-preview ? ViewerView.preview
+        : root.from-opener ? root.opener-preview
+        : root.no-picture;
+    property <bool> showing: !root.failed
+        && (ViewerView.has-picture || ViewerView.has-preview || root.from-opener);
+
+    property <length> box-x: Metrics.viewer-inset;
+    property <length> box-y: root.top-inset;
+    property <length> box-width: max(0px, root.width - 2 * Metrics.viewer-inset);
+    property <length> box-height: max(0px, root.height - root.top-inset - root.bottom-inset);
+    property <float> source-width: ViewerView.source-width > 0 ? ViewerView.source-width : root.shown.width;
+    property <float> source-height: ViewerView.source-height > 0 ? ViewerView.source-height : root.shown.height;
+    property <bool> rests: root.showing && root.source-width > 0 && root.source-height > 0;
+    property <float> fit: root.rests
+        ? min(1, root.box-width / 1phx / root.source-width, root.box-height / 1phx / root.source-height)
+        : 1;
+    property <length> rest-width: root.rests ? root.source-width * root.fit * 1phx : 0;
+    property <length> rest-height: root.rests ? root.source-height * root.fit * 1phx : 0;
+    property <length> rest-x: root.box-x + (root.box-width - root.rest-width) / 2;
+    property <length> rest-y: root.box-y + (root.box-height - root.rest-height) / 2;
+
+    property <float> grown: 0;
+    property <float> rising: root.from-opener ? 1 - root.grown : 0;
+    property <length> opener-x: root.opener.x - root.absolute-position.x;
+    property <length> opener-y: root.opener.y - root.absolute-position.y;
+    property <float> cover: root.rests
+        ? max(root.opener.width / max(1px, root.rest-width), root.opener.height / max(1px, root.rest-height))
+        : 1;
+    property <length> from-width: root.rest-width * root.cover;
+    property <length> from-height: root.rest-height * root.cover;
+    property <length> from-x: root.opener-x + (root.opener.width - root.from-width) / 2;
+    property <length> from-y: root.opener-y + (root.opener.height - root.from-height) / 2;
+    property <length> picture-x: root.rest-x + (root.from-x - root.rest-x) * root.rising;
+    property <length> picture-y: root.rest-y + (root.from-y - root.rest-y) * root.rising;
+    property <length> picture-width: root.rest-width + (root.from-width - root.rest-width) * root.rising;
+    property <length> picture-height: root.rest-height + (root.from-height - root.rest-height) * root.rising;
+    property <length> frame-x: root.rest-x + (root.opener-x - root.rest-x) * root.rising;
+    property <length> frame-y: root.rest-y + (root.opener-y - root.rest-y) * root.rising;
+    property <length> frame-width: root.rest-width + (root.opener.width - root.rest-width) * root.rising;
+    property <length> frame-height: root.rest-height + (root.opener.height - root.rest-height) * root.rising;
+
+    animate grown {
+        duration: Motion.travel(Motion.slow);
+        easing: ease-out;
+    }
+
+    init => {
+        root.opener = Viewer.origin;
+        root.opener-preview = Viewer.preview;
+        Viewer.forget();
+        root.grown = 1;
+    }
+
+    pure function on-picture(at-x: length, at-y: length) -> bool {
+        return root.rests && at-x >= root.rest-x && at-x < root.rest-x + root.rest-width
+            && at-y >= root.rest-y && at-y < root.rest-y + root.rest-height;
+    }
+
+    TouchArea {
+        clicked => {
+            if !root.on-picture(self.mouse-x, self.mouse-y) {
+                Actions.close-viewer();
+            }
+        }
+    }
+
+    keys := FocusScope {
+        x: root.rest-x;
+        y: root.rest-y;
+        width: root.rest-width;
+        height: root.rest-height;
+        focus-on-click: false;
+        accessible-role: image;
+        accessible-label: root.label;
+        accessible-description: root.description;
+    }
+
+    if root.rests: Rectangle {
+        x: root.frame-x;
+        y: root.frame-y;
+        width: root.frame-width;
+        height: root.frame-height;
+        clip: true;
+
+        Image {
+            x: root.picture-x - parent.x;
+            y: root.picture-y - parent.y;
+            width: root.picture-width;
+            height: root.picture-height;
+            source: root.shown;
+            image-fit: fill;
+            accessible-role: none;
+        }
+    }
+
+    if !ViewerView.has-picture && !root.failed: Spinner {
+        x: root.box-x + (root.box-width - self.width) / 2;
+        y: root.box-y + (root.box-height - self.height) / 2;
+        indeterminate: true;
+    }
+
+    if root.failed: FailurePanel {
+        width: min(Metrics.media-failure-width-min + 2 * Space.xxl, root.box-width);
+        x: root.box-x + (root.box-width - self.width) / 2;
+        y: root.box-y + (root.box-height - self.height) / 2;
+    }
+
+    if root.rests && keys.has-focus && WindowView.keyboard-in-use: FocusRing {
+        x: root.rest-x - Metrics.ring-outset;
+        y: root.rest-y - Metrics.ring-outset;
+        width: root.rest-width + 2 * Metrics.ring-outset;
+        height: root.rest-height + 2 * Metrics.ring-outset;
+        radius: Metrics.ring-outset;
+        halo: true;
+    }
+}

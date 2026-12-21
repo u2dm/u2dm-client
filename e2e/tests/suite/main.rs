@@ -50,4 +50,5 @@ mod typing;
 mod ui_shell;
 mod user_info;
 mod verification;
+mod viewer;
 mod visual_system;

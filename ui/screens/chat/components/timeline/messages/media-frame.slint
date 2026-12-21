@@ -6,7 +6,7 @@ import { Pill } from "../../../../../components/pill.slint";
 import { MediaState, MessageKind, SendState, Shield } from "../../../../../enums.slint";
 import { MediaFailures } from "../../../../../messages.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../../../theme.slint";
-import { FocusHome, FocusRegion } from "../../../../../local.slint";
+import { FocusHome, FocusRegion, Viewer } from "../../../../../local.slint";
 import { Actions } from "../../../../../actions.slint";
 import { SettingsView } from "../../../../../views.slint";
 import { TextMessage } from "./text-message.slint";
@@ -231,6 +231,18 @@ export component MediaFrame inherits VerticalLayout {
     out property <bool> ready: root.msg.media-state == MediaState.ready;
 
     callback activated();
+
+    public function offer-to-viewer() {
+        Viewer.offer(root.msg.thumbnail, {
+            event-id: root.msg.event-id,
+            row: root.timeline-row,
+            on-right: root.msg.is-own,
+            x: media-click.absolute-position.x,
+            y: media-click.absolute-position.y,
+            width: media-click.width,
+            height: media-click.height,
+        });
+    }
 
     property <bool> is-video: root.msg.message-type == MessageKind.video;
     property <bool> sending: root.msg.send-state == SendState.sending

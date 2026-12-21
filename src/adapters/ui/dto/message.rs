@@ -51,7 +51,7 @@ link_kinds!(define_ui_enum LinkKind;);
 
 pub const REVEALABLE: Spoilers = Spoilers::Covered(Cover::Link);
 
-fn failure_kind(failure: MediaFailure) -> MediaFailureKind {
+pub(in crate::adapters::ui) fn failure_kind(failure: MediaFailure) -> MediaFailureKind {
     match failure {
         MediaFailure::NoSource => MediaFailureKind::NoSource,
         MediaFailure::Download => MediaFailureKind::Download,

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use image::{DynamicImage, ImageError, ImageReader, ImageResult};
+use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, ImageResult};
 use slint::Image;
 
 use super::animation::Peek;
@@ -138,7 +138,10 @@ pub(super) fn decode_rgba(path: &Path, max_dimension: u32) -> Result<Rgba, Decod
         tracing::debug!("could not decode {}: {e}", path.display());
         DecodeFailure::of(&e)
     })?;
+    fit_rgba(decoded, max_dimension)
+}
 
+fn fit_rgba(decoded: DynamicImage, max_dimension: u32) -> Result<Rgba, DecodeFailure> {
     let decoded = if decoded.width() > max_dimension || decoded.height() > max_dimension {
         decoded.thumbnail(max_dimension, max_dimension)
     } else {
@@ -154,6 +157,54 @@ pub(super) fn decode_rgba(path: &Path, max_dimension: u32) -> Result<Rgba, Decod
     (Some(raw.len()) == expected_len)
         .then_some((raw, width, height))
         .ok_or(DecodeFailure::Unreadable)
+}
+
+pub(super) struct Upright {
+    pub(super) rgba: Vec<u8>,
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) source_width: u32,
+    pub(super) source_height: u32,
+}
+
+fn read_upright(path: &Path, max_dimension: u32) -> ImageResult<DynamicImage> {
+    if svg::is_svg_file(path)? {
+        return svg::rasterize_in_a_confined_process(path, max_dimension);
+    }
+    let mut limits = decode_limits();
+    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
+    reader.limits(limits.clone());
+    let mut decoder = reader.into_decoder()?;
+    limits.reserve(decoder.total_bytes())?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    Ok(image)
+}
+
+pub(super) fn decode_upright(path: &Path, max_dimension: u32) -> Result<Upright, DecodeFailure> {
+    let decoded = read_upright(path, max_dimension).map_err(|e| {
+        tracing::debug!("could not decode {} upright: {e}", path.display());
+        DecodeFailure::of(&e)
+    })?;
+    let (source_width, source_height) = (decoded.width(), decoded.height());
+    let (rgba, width, height) = fit_rgba(decoded, max_dimension)?;
+    Ok(Upright {
+        rgba,
+        width,
+        height,
+        source_width,
+        source_height,
+    })
+}
+
+pub fn picture_dimensions(path: &Path) -> Option<(u32, u32)> {
+    ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
 }
 
 pub(super) fn on_decoded(path: &Path, decoded: Result<Rgba, DecodeFailure>, epoch: Epoch) {

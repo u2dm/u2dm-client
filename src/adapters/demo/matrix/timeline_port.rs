@@ -32,8 +32,9 @@ use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
 use crate::domain::timeline::{
-    AudioLookup, AudioTrack, EnrichmentDelta, EventSource, MessageReaders, PaginationDirection,
-    PaginationOutcome, TimelineCommand, TimelineFocus, TimelinePatch, TimelineUpdate, locate_audio,
+    AudioLookup, AudioTrack, EnrichmentDelta, EventSource, MediaLookup, MessageReaders,
+    PaginationDirection, PaginationOutcome, TimelineCommand, TimelineFocus, TimelinePatch,
+    TimelineUpdate, ViewedMedia, locate_audio, locate_media,
 };
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{AttachmentHandoff, TimelinePort};
@@ -129,6 +130,17 @@ impl DemoAuthed {
                         .send(TimelineUpdate::AudioLocated {
                             request,
                             track: track.map(Box::new),
+                        })
+                        .await,
+                );
+            }
+            TimelineCommand::LocateMedia { request, lookup } => {
+                let media = self.locate_media(&lookup);
+                drop(
+                    timeline_tx
+                        .send(TimelineUpdate::MediaLocated {
+                            request,
+                            media: media.map(Box::new),
                         })
                         .await,
                 );
@@ -292,6 +304,12 @@ impl DemoAuthed {
         let guard = self.active.lock().ok()?;
         let active = guard.as_ref()?;
         locate_audio(lookup, active.messages.iter().cloned())
+    }
+
+    fn locate_media(&self, lookup: &MediaLookup) -> Option<ViewedMedia> {
+        let guard = self.active.lock().ok()?;
+        let active = guard.as_ref()?;
+        locate_media(lookup, active.messages.iter().cloned())
     }
 
     async fn run_timeline(

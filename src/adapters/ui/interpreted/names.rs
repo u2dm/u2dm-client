@@ -38,6 +38,7 @@ pub mod callback {
     pub const TOGGLE_VIDEO: &str = "toggle-video";
     pub const TOGGLE_VIDEO_MUTED: &str = "toggle-video-muted";
     pub const SEEK_VIDEO: &str = "seek-video";
+    pub const TOGGLE_VIEWER_FULL_SCREEN: &str = "toggle-viewer-full-screen";
     pub const TOGGLE_AUDIO: &str = "toggle-audio";
     pub const SEEK_AUDIO: &str = "seek-audio";
     pub const BROWSE_PACKS: &str = "browse-packs";

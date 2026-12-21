@@ -24,6 +24,7 @@ import {
     VerificationView,
     AttachmentView,
     VideoView,
+    ViewerView,
     AudioView,
     UnsentView,
     IdentityAlertView,
@@ -77,6 +78,7 @@ import { VideoPlayer } from "./screens/chat/components/timeline/video-player.sli
 import { RoomInfoDialog } from "./screens/chat/components/room-info.slint";
 import { EventSourceDialog } from "./screens/chat/components/event-source.slint";
 import { UserInfoDialog } from "./screens/chat/components/user-info.slint";
+import { MediaViewer } from "./screens/chat/components/viewer/media-viewer.slint";
 import { InviteDialog } from "./screens/chat/components/invite.slint";
 import { RemovalDialog } from "./screens/chat/components/removal.slint";
 import { LeaveSpaceDialog } from "./screens/chat/components/leave-space.slint";
@@ -98,7 +100,7 @@ export { EmojiStore }
 export { LoginPhase, ConnectionState, TimelineState, VerificationPhase, MediaState, MediaFailure }
 export { MessageKind, PreviewKind, ServiceKind, LoginMethodKind, AudioKind }
 export { LoginView, SessionView, DirectoryView, SpaceIndexView, RoomView, PackView, VerificationView }
-export { AttachmentView, VideoView, AudioView, UnsentView, IdentityAlertView, UpgradeView, TouchpadView, TypingView, SendAsView, PresenceView, CallView, EncryptionView, AccountView, AboutView, AppearanceView, SettingsView, LogoutView, WindowView, RoomInfoView, SourceView, RoomMenuView, RoomLogView, UserInfoView, InviteView, RemovalView, LeaveSpaceView, RoomPreviewView, CreateRoomView, InvitePeopleView, ReadersView, MentionsView }
+export { AttachmentView, VideoView, ViewerView, AudioView, UnsentView, IdentityAlertView, UpgradeView, TouchpadView, TypingView, SendAsView, PresenceView, CallView, EncryptionView, AccountView, AboutView, AppearanceView, SettingsView, LogoutView, WindowView, RoomInfoView, SourceView, RoomMenuView, RoomLogView, UserInfoView, InviteView, RemovalView, LeaveSpaceView, RoomPreviewView, CreateRoomView, InvitePeopleView, ReadersView, MentionsView }
 export { Actions }
 export { Shortcuts }
 export { FocusKeeper, Probe, ReplySwipe, RoomMenu }
@@ -241,6 +243,9 @@ export component AppWindow inherits Window {
     }
     if Shell.user-info-open: UserInfoDialog {
         layer: Overlays.user-info;
+    }
+    if Shell.viewer-open: MediaViewer {
+        layer: Overlays.viewer;
     }
     if Shell.invite-open: InviteDialog {
         layer: Overlays.invite;

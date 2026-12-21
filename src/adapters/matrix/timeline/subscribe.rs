@@ -22,7 +22,7 @@ use tracing::Instrument;
 
 use self::enrichment::{REPLY_FETCH_INFLIGHT, spawn_quote_fetches};
 pub(super) use self::enrichment::{enrich_message, enrich_messages};
-use self::lookups::{report_audio, report_jump, report_readers, report_source};
+use self::lookups::{report_audio, report_jump, report_media, report_readers, report_source};
 use self::opening::{ItemUpdates, OpenedTimeline, open_timeline};
 use self::reactions::toggle_reaction;
 use self::rejoin::{Rejoins, drops_every_row};
@@ -243,6 +243,10 @@ async fn handle_timeline_command(
         }
         TimelineCommand::LocateAudio { request, lookup } => {
             report_audio(request, &lookup, items, ctx).await;
+            return;
+        }
+        TimelineCommand::LocateMedia { request, lookup } => {
+            report_media(request, &lookup, items, ctx).await;
             return;
         }
         TimelineCommand::LocateSource { request, event_id } => {

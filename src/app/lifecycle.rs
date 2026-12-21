@@ -367,6 +367,10 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::ShowRefused { .. }
         | UiCommand::OpenVideo { .. }
         | UiCommand::CloseVideo
+        | UiCommand::OpenViewer { .. }
+        | UiCommand::CloseViewer
+        | UiCommand::SaveViewed
+        | UiCommand::OpenViewedExternally
         | UiCommand::PlayAudio { .. }
         | UiCommand::CloseAudio
         | UiCommand::AudioEnded { .. }

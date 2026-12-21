@@ -29,6 +29,7 @@ use crate::adapters::ui::schema::simple_callbacks;
 use crate::adapters::ui::video::{self, millis_to_duration};
 use crate::adapters::ui::{
     audio, drafts, emote, list_keys, mention, notices, router, sending, settings_search, tray,
+    viewer,
 };
 use crate::app::input::CommandSender;
 use crate::commands::ui::{ComposerActivity, TimelineVisibility, ViewportChanged, WindowAttention};
@@ -398,7 +399,16 @@ impl SlintUiAdapter {
             if let Some(window) = weak.upgrade() {
                 video::seek(&window, millis_to_duration(usize_arg(args, 0)));
             }
-        })
+        })?;
+
+        let full_screen = on_main::<InterpretedBackend>(&self.instance, viewer::toggle_full_screen);
+        bind_void(
+            &self.instance,
+            callback::TOGGLE_VIEWER_FULL_SCREEN,
+            move |_| {
+                full_screen();
+            },
+        )
     }
 
     pub fn register_callbacks(

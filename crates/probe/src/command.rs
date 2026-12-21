@@ -468,6 +468,10 @@ pub enum ProbeCommand {
         event_id: String,
     },
     CloseVideo,
+    OpenViewer {
+        event_id: String,
+    },
+    CloseViewer,
     PlayAudio {
         event_id: String,
     },

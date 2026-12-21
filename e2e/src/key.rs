@@ -11,6 +11,7 @@ pub const DOWN: &str = "\u{F701}";
 pub const LEFT: &str = "\u{F702}";
 pub const RIGHT: &str = "\u{F703}";
 pub const F6: &str = "\u{F709}";
+pub const F11: &str = "\u{F70E}";
 pub const HOME: &str = "\u{F729}";
 pub const END: &str = "\u{F72B}";
 pub const PAGE_UP: &str = "\u{F72C}";

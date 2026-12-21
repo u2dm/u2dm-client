@@ -626,6 +626,8 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             UiCommand::OpenVideo { event_id }
         }
         ProbeCommand::CloseVideo => UiCommand::CloseVideo,
+        ProbeCommand::OpenViewer { event_id } => UiCommand::OpenViewer { event_id },
+        ProbeCommand::CloseViewer => UiCommand::CloseViewer,
         ProbeCommand::PlayAudio { event_id } => {
             if !cfg!(feature = "video") {
                 return Err(Rejected(

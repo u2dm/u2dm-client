@@ -1,6 +1,6 @@
 use crate::domain::media::{AudioKind, AudioMeta, AvatarImage, ContentKey, ThumbnailOutcome};
 use crate::domain::member_name::isolated;
-use crate::domain::message::{Highlight, MessageEdit, TimelineMessage};
+use crate::domain::message::{Highlight, MessageBody, MessageEdit, TimelineMessage};
 use crate::domain::poll::{PollAction, PollDraft};
 use crate::domain::settings::{ReceiptVisibility, RowFilter};
 
@@ -235,6 +235,10 @@ pub enum TimelineCommand {
         request: u64,
         lookup: AudioLookup,
     },
+    LocateMedia {
+        request: u64,
+        lookup: MediaLookup,
+    },
     LocateSource {
         request: u64,
         event_id: String,
@@ -265,6 +269,7 @@ impl TimelineCommand {
             | Self::MarkRead(_)
             | Self::JumpTo(_)
             | Self::LocateAudio { .. }
+            | Self::LocateMedia { .. }
             | Self::LocateSource { .. }
             | Self::LocateReaders { .. }
             | Self::LoadMedia { .. }
@@ -325,6 +330,65 @@ where
             .filter_map(AudioTrack::of)
             .find(|track| track.meta.kind == AudioKind::Voice),
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MediaLookup {
+    Event(String),
+}
+
+impl MediaLookup {
+    pub fn anchor(&self) -> &str {
+        match self {
+            Self::Event(event_id) => event_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewedMedia {
+    pub event_id: String,
+    pub sender: String,
+    pub profile: String,
+    pub timestamp: u64,
+    pub caption: Option<String>,
+    pub filename: Option<String>,
+    pub mimetype: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub thumbnail: Option<ContentKey>,
+}
+
+impl ViewedMedia {
+    fn of(message: TimelineMessage) -> Option<Self> {
+        let profile = message.profile_name().map(isolated).unwrap_or_default();
+        let sender = message.sender_name.shown(&message.sender);
+        let MessageBody::Image { caption, meta } = message.body else {
+            return None;
+        };
+        Some(Self {
+            event_id: message.event_id?,
+            sender,
+            profile,
+            timestamp: message.timestamp,
+            caption: caption.map(|caption| caption.plain),
+            filename: meta.filename,
+            mimetype: meta.mimetype,
+            width: meta.width,
+            height: meta.height,
+            thumbnail: meta.thumbnail,
+        })
+    }
+}
+
+pub fn locate_media<I>(lookup: &MediaLookup, messages: I) -> Option<ViewedMedia>
+where
+    I: IntoIterator<Item = TimelineMessage>,
+{
+    messages
+        .into_iter()
+        .find(|message| message.event_id.as_deref() == Some(lookup.anchor()))
+        .and_then(ViewedMedia::of)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -475,6 +539,10 @@ pub enum TimelineUpdate {
         request: u64,
         track: Option<Box<AudioTrack>>,
     },
+    MediaLocated {
+        request: u64,
+        media: Option<Box<ViewedMedia>>,
+    },
     SourceLocated {
         request: u64,
         source: Option<Box<EventSource>>,
@@ -513,6 +581,7 @@ impl TimelineUpdate {
             Self::Pagination { .. } => "Pagination",
             Self::JumpOutcome { .. } => "JumpOutcome",
             Self::AudioLocated { .. } => "AudioLocated",
+            Self::MediaLocated { .. } => "MediaLocated",
             Self::SourceLocated { .. } => "SourceLocated",
             Self::ReadersLocated { .. } => "ReadersLocated",
             Self::PollSendFailed(_) => "PollSendFailed",

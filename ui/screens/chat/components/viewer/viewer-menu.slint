@@ -1,0 +1,101 @@
+import { IconSet } from "@lucide";
+
+import { RovingKeys } from "../../../../components/a11y.slint";
+import { ModalHost, Placement } from "../../../../components/overlay.slint";
+import { MenuCard } from "../../../../components/menu.slint";
+import { MenuRow } from "../../../../components/menu-row.slint";
+import { Metrics, Space } from "../../../../theme.slint";
+
+export enum ViewerChoice { save, open-externally }
+
+component ViewerMenuCard inherits MenuCard {
+    out property <bool> keys-focused: keys.has-focus;
+    out property <int> spoken-index: root.cursor;
+
+    callback chose(ViewerChoice);
+
+    property <int> cursor: -1;
+
+    public function open(by-keys: bool) {
+        root.cursor = by-keys ? 0 : -1;
+        keys.focus();
+    }
+
+    pure function choice-at(index: int) -> ViewerChoice {
+        return index == 0 ? ViewerChoice.save : ViewerChoice.open-externally;
+    }
+
+    width: Metrics.viewer-menu-width;
+    row-count: 2;
+    row-height: Metrics.room-menu-row;
+
+    keys := RovingKeys {
+        count: root.row-count;
+        cursor <=> root.cursor;
+        intercept(event) => {
+            if event.text == Key.Tab || event.text == Key.Backtab {
+                return accept;
+            }
+            return reject;
+        }
+        activated(index) => {
+            root.chose(root.choice-at(index));
+        }
+    }
+
+    VerticalLayout {
+        padding: root.pad;
+
+        MenuRow {
+            height: root.row-height;
+            icon: IconSet.Download;
+            label: @tr("Save as...");
+            index: 0;
+            above-modal: true;
+            focusable: false;
+            roving-focus: root.keys-focused && root.cursor == 0;
+            clicked => {
+                root.chose(ViewerChoice.save);
+            }
+        }
+
+        MenuRow {
+            height: root.row-height;
+            icon: IconSet.ExternalLink;
+            label: @tr("Open externally");
+            index: 1;
+            above-modal: true;
+            focusable: false;
+            roving-focus: root.keys-focused && root.cursor == 1;
+            clicked => {
+                root.chose(ViewerChoice.open-externally);
+            }
+        }
+    }
+}
+
+export component ViewerMenuHost inherits ModalHost {
+    in property <length> anchor-right;
+    in property <length> anchor-y;
+    in property <bool> by-keys;
+
+    callback chose(ViewerChoice);
+
+    dim: false;
+    label: @tr("More options");
+    accessible-delegate-focus: card.spoken-index;
+    accessible-item-count: card.row-count;
+    opened => {
+        card.open(root.by-keys);
+    }
+
+    card := ViewerMenuCard {
+        x: Placement.fit(root.anchor-right - root.absolute-position.x - self.width, self.width, root.width, Space.md);
+        y: min(
+            root.anchor-y - root.absolute-position.y + Space.sm,
+            max(Space.md, root.height - self.height - Space.md));
+        chose(choice) => {
+            root.chose(choice);
+        }
+    }
+}

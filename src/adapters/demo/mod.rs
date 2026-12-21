@@ -57,6 +57,7 @@ mod upgrades;
 mod user_info;
 mod verification;
 mod videos;
+mod viewer;
 
 use std::env;
 use std::path::PathBuf;

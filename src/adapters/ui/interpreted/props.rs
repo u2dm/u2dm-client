@@ -13,7 +13,8 @@ use super::values::{enum_value, flag_of, int_of, model_value, struct_value, text
 use super::{set_global, set_prop};
 use crate::adapters::ui::call_window;
 use crate::adapters::ui::dto::{
-    CallNoticeMark, CallOfferMark, CallScreenMark, PackSurface, SheetPreviewMark, TestPhaseMark,
+    CallNoticeMark, CallOfferMark, CallScreenMark, MediaFailureKind, PackSurface, SheetPreviewMark,
+    TestPhaseMark,
 };
 use crate::adapters::ui::present::{IdentityAlertKind, PeerKind, ServiceKind, VerifyStep};
 #[cfg(feature = "demo")]
@@ -74,6 +75,12 @@ macro_rules! impl_image_setter {
                 }
                 None => set_global(self, global, has, Value::Bool(false)),
             }
+        }
+
+        fn forget_image(&self, prop: ImageProp) {
+            let (global, shown, has) = match prop { $(ImageProp::$v => ($gname, $image, $has),)* };
+            set_global(self, global, has, Value::Bool(false));
+            set_global(self, global, shown, Value::Image(Image::default()));
         }
     };
 }

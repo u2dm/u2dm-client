@@ -1,5 +1,3 @@
-import { Palette } from "std-widgets.slint";
-import { IconSet } from "@lucide";
 import { Sidebar } from "./components/sidebar.slint";
 import { Drawer } from "./components/drawer.slint";
 import { TimelineView } from "./components/timeline/timeline-view.slint";
@@ -11,46 +9,13 @@ import { CallDock } from "./components/call/call-dock.slint";
 import { CallDockMenus } from "./components/call/call-dock-menus.slint";
 import { ResizeEdge, ResizeHandle } from "../../components/resize-handle.slint";
 import { RoomInfoPlacement, RoomScope, SettingsPage, UserMessageKind } from "../../enums.slint";
-import { UserMessages } from "../../messages.slint";
-import { AppStyle, IconSize, Metrics, Motion, Radius, Size, Space } from "../../theme.slint";
-import { IconButton } from "../../components/button.slint";
+import { AppStyle, Metrics, Motion, Space } from "../../theme.slint";
+import { Toast } from "../../components/toast.slint";
 import { CallView, DirectoryView, RoomInfoView, RoomView, SpaceIndexView, WindowView } from "../../views.slint";
 import { Actions } from "../../actions.slint";
 import { CallDrag, CallMode, CallPanel, CallSize, FocusHome, FocusKeeper, FocusRegion, LocalState, MessageMenu, Overlays, Probe, QuitKey, RoomMenu, RoomSearch, ScreenKey, ScreenKeys, SettingsEntry, Shell, Subspaces } from "../../local.slint";
 import { Announcer, RegionScope } from "../../components/a11y.slint";
 import { Shortcuts } from "../../shortcuts.slint";
-
-component Toast inherits Rectangle {
-    property <bool> is-file-saved: RoomView.toast-message == UserMessageKind.file-saved;
-
-    height: toast-layout.preferred-height;
-    border-radius: Radius.md;
-    background: AppStyle.elevated;
-
-    toast-layout := HorizontalLayout {
-        padding: Space.lg;
-        spacing: Space.md;
-        alignment: space-between;
-
-        Text {
-            text: UserMessages.text(RoomView.toast-message, RoomView.toast-detail);
-            color: root.is-file-saved ? Palette.foreground : AppStyle.danger-muted;
-            wrap: word-wrap;
-            vertical-alignment: center;
-            accessible-live-region: root.is-file-saved ? AccessibleLiveness.polite : AccessibleLiveness.assertive;
-        }
-
-        IconButton {
-            size: Size.target-min;
-            icon-size: IconSize.sm;
-            icon: IconSet.X;
-            label: @tr("Dismiss");
-            clicked => {
-                Actions.dismiss-toast();
-            }
-        }
-    }
-}
 
 export component ChatScreen inherits FocusScope {
     in-out property <string> input-message: "";
@@ -111,7 +76,7 @@ export component ChatScreen inherits FocusScope {
         : 0;
     property <length> timeline-width: root.width - root.timeline-x - root.room-info-pane-inset;
 
-    property <bool> has-toast: RoomView.toast-message != UserMessageKind.none;
+    property <bool> has-toast: RoomView.toast-message != UserMessageKind.none && !Shell.viewer-open;
     property <bool> shows-dock: CallView.active || CallView.failed;
     property <bool> devices-open: CallPanel.devices-open && CallView.active;
     property <bool> details-shown: CallPanel.details-open && CallView.active;

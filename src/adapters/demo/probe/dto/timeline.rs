@@ -1,16 +1,17 @@
 use u2dm_probe::view::timeline::{
     AttachmentDto, LinkDto, NotificationDto, NowPlayingDto, PackDto, PacksDto, PaginationDto,
-    PinnedDto, PinnedMessageDto, SourceDto, UnseenMentionsDto, UnsentDto, VideoDto,
+    PinnedDto, PinnedMessageDto, SourceDto, UnseenMentionsDto, UnsentDto, VideoDto, ViewerDto,
 };
 
 use crate::adapters::demo::probe::names;
 use crate::commands::ui::Draft;
 use crate::commands::view::{
     AttachmentView, AudioView, CopiedLink, NotificationsView, PackView, PaginationView, PinnedView,
-    SourceState, TrackFile, UnseenMentionsView, UnsentMessage, VideoView,
+    SourceState, TrackFile, UnseenMentionsView, UnsentMessage, VideoView, ViewerFile, ViewerView,
 };
 use crate::domain::event_size::Oversize;
 use crate::domain::image_pack::{ImagePack, ImageUsage, PackOrigin, PackTitle};
+use crate::domain::media::MediaFailure;
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{EditKind, PinnedMessage};
 use crate::domain::push::{NoticeButton, NoticeContent};
@@ -206,6 +207,31 @@ pub(super) fn video(source: &VideoView) -> VideoDto {
         loading: source.loading,
         has_path: source.path.is_some(),
         error: names::user_message_kind(source.error).to_owned(),
+    }
+}
+
+pub(super) fn viewer(source: &ViewerView) -> ViewerDto {
+    let media = source.media.as_ref();
+    ViewerDto {
+        visible: source.visible,
+        event_id: source.event_id.clone(),
+        sender: media.map(|media| media.sender.clone()).unwrap_or_default(),
+        caption: media
+            .and_then(|media| media.caption.clone())
+            .unwrap_or_default(),
+        file: viewer_file(&source.file).to_owned(),
+    }
+}
+
+const fn viewer_file(file: &ViewerFile) -> &'static str {
+    match file {
+        ViewerFile::Fetching => "fetching",
+        ViewerFile::Ready(_) => "ready",
+        ViewerFile::Failed(MediaFailure::NoSource) => "no-source",
+        ViewerFile::Failed(MediaFailure::Download) => "download",
+        ViewerFile::Failed(MediaFailure::TooLarge) => "too-large",
+        ViewerFile::Failed(MediaFailure::Storage) => "storage",
+        ViewerFile::Failed(MediaFailure::Unreadable) => "unreadable",
     }
 }
 

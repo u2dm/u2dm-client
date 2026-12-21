@@ -16,7 +16,7 @@ use crate::domain::media::AttachmentPick;
 use crate::domain::message::{MessageEdit, PinChange};
 use crate::domain::poll::PollDraft;
 use crate::domain::room::RoomId;
-use crate::domain::timeline::{AudioTrack, FailedSend, MessageReaders};
+use crate::domain::timeline::{AudioTrack, FailedSend, MessageReaders, ViewedMedia};
 use crate::domain::user_info::UserId;
 use crate::ports::matrix::AuthenticatedSession;
 
@@ -163,6 +163,12 @@ impl AppService {
                 request,
                 track,
             } => self.settle_audio_lookup(&room_id, generation, request, track),
+            TimelineEvent::MediaLocated {
+                room_id,
+                generation,
+                request,
+                media,
+            } => self.settle_media_lookup(&room_id, generation, request, media),
             TimelineEvent::SourceLocated {
                 room_id,
                 generation,
@@ -432,6 +438,56 @@ impl AppService {
             .filter(|_| self.active_timeline.is_current(room_id, generation))
             .map(|track| *track);
         self.audio.located(media, request, track);
+    }
+
+    fn settle_media_lookup(
+        &mut self,
+        room_id: &RoomId,
+        generation: i32,
+        request: u64,
+        media: Option<Box<ViewedMedia>>,
+    ) {
+        let Some(port) = self.port(|a| &a.media) else {
+            return;
+        };
+        let media = media
+            .filter(|_| self.active_timeline.is_current(room_id, generation))
+            .map(|media| *media);
+        self.viewer.located(port, request, media);
+    }
+
+    pub(super) fn save_viewed(&mut self) {
+        let Some(target) = self.viewer.target() else {
+            return;
+        };
+        match target.path {
+            Some(path) => self.media.save_copy(path, target.filename, target.mimetype),
+            None => {
+                if let Some(port) = self.port(|a| &a.media) {
+                    self.media.save_file(
+                        port,
+                        target.room_id,
+                        target.event_id,
+                        target.filename,
+                        target.mimetype,
+                    );
+                }
+            }
+        }
+    }
+
+    pub(super) fn open_viewed_externally(&mut self) {
+        let Some(target) = self.viewer.target() else {
+            return;
+        };
+        match target.path {
+            Some(path) => self.media.open_copy(path, target.event_id),
+            None => {
+                if let Some(port) = self.port(|a| &a.media) {
+                    self.media.open_media(port, target.room_id, target.event_id);
+                }
+            }
+        }
     }
 
     pub(super) fn save_file(

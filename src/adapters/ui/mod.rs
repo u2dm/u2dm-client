@@ -54,6 +54,7 @@ mod touchpad_pinch;
 mod tray;
 mod typed_word;
 mod video;
+mod viewer;
 #[cfg(target_os = "linux")]
 mod wayland;
 mod window_events;

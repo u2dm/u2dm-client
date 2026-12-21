@@ -13,6 +13,7 @@ use super::focus::keeper::{FocusKeeper, step_focus};
 use super::focus::{call_input_modality, focus_mirror, input_modality};
 use super::standby::note_size_before_stretching;
 use super::swipe::reply_swipe;
+use super::viewer::follow_full_screen;
 
 type Activity = Rc<RefCell<dyn FnMut(&WindowEvent)>>;
 
@@ -40,6 +41,7 @@ pub fn install_window_events<B: UiBackend>(window: &B::Window) {
         .on_winit_window_event(move |slint_window, event| {
             mirror(slint_window);
             note_size_before_stretching(slint_window, event);
+            follow_full_screen::<B>(&main, slint_window, event);
             modality(event);
             (activity.borrow_mut())(event);
             take_token::<B>(event, &main);

@@ -22,10 +22,10 @@ use self::downloads::{
 use super::cache::{CacheHandle, Cleared, FailureTracker};
 use super::flight::SingleFlight;
 use super::{
-    AUDIO_DIR, AVATARS_DIR, AvatarRequest, BANNERS_DIR, EventMedia, STICKERS_DIR, ThumbnailRequest,
-    VIDEOS_DIR, audio_key, avatar_key, banner_key, banner_thumbnail_format, encrypted_avatar_key,
-    mxc_avatar_key, profile_banner_key, profile_banner_thumbnail_format, sticker_key, thumb_key,
-    thumbnail_format, video_key,
+    AUDIO_DIR, AVATARS_DIR, AvatarRequest, BANNERS_DIR, EventMedia, PICTURES_DIR, STICKERS_DIR,
+    ThumbnailRequest, VIDEOS_DIR, audio_key, avatar_key, banner_key, banner_thumbnail_format,
+    encrypted_avatar_key, mxc_avatar_key, profile_banner_key, profile_banner_thumbnail_format,
+    sticker_key, thumb_key, thumbnail_format, video_key,
 };
 use crate::adapters::matrix::store::purge_dir;
 use crate::adapters::{container, private_fs, video};
@@ -109,6 +109,14 @@ impl Fetch {
         Self {
             format,
             limits: DownloadLimits::thumbnail(),
+            naming: Naming::FromMagic,
+        }
+    }
+
+    pub(crate) fn viewable() -> Self {
+        Self {
+            format: MediaFormat::File,
+            limits: DownloadLimits::full_file(),
             naming: Naming::FromMagic,
         }
     }
@@ -270,6 +278,7 @@ impl MediaService {
             session.media_dir.join(STICKERS_DIR),
             session.media_dir.join(VIDEOS_DIR),
             session.media_dir.join(AUDIO_DIR),
+            session.media_dir.join(PICTURES_DIR),
         ] {
             if let Err(e) = private_fs::create_dir(&dir).await {
                 tracing::warn!(path = %dir.display(), "failed to create media dir: {e}");
@@ -557,6 +566,10 @@ impl MediaService {
 
     fn playable_dir(&self, playable: Playable) -> Option<PathBuf> {
         Some(self.session()?.media_dir.join(playable.dir()))
+    }
+
+    fn pictures_dir(&self) -> Option<PathBuf> {
+        Some(self.session()?.media_dir.join(PICTURES_DIR))
     }
 }
 

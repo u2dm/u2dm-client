@@ -30,7 +30,7 @@ use crate::domain::invite_people::{InviteResult, SearchResult};
 use crate::domain::link::LauncherSafeUrl;
 use crate::domain::matrix_link::RoomAddress;
 use crate::domain::media::{
-    MediaRendition, MediaUsage, OutgoingAttachment, PickedAttachment, WaveformNeed,
+    MediaRendition, MediaResult, MediaUsage, OutgoingAttachment, PickedAttachment, WaveformNeed,
 };
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessageEdit, PinChange, PinnedMessage};
@@ -475,6 +475,7 @@ pub trait MediaPort: Send + Sync {
         event_id: &str,
         rendition: MediaRendition,
     ) -> Result<Vec<u8>>;
+    async fn materialize_picture(&self, room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf>;
     async fn materialize_video(&self, room_id: &RoomId, event_id: &str) -> Result<PathBuf>;
     async fn materialize_audio(
         &self,

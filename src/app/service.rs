@@ -62,6 +62,7 @@ use super::upgrades::{RoomUpgrades, Toward};
 use super::user_info::UserInfo;
 use super::verification::{VerificationAction, VerificationController};
 use super::video::VideoController;
+use super::viewer::ViewerController;
 use super::{lifecycle, show_toast};
 use crate::commands::messages::UserMessage;
 use crate::commands::sync::DirectoryUpdate;
@@ -171,6 +172,7 @@ pub struct AppService {
     media: MediaActions,
     audio: AudioController,
     video: VideoController,
+    viewer: ViewerController,
     packs: Packs,
     space_index: SpaceIndex,
     invites: Invites,
@@ -258,6 +260,7 @@ impl AppService {
             media: MediaActions::new(Arc::clone(&media_files), Arc::clone(&output)),
             audio: AudioController::new(Arc::clone(&output), events.clone()),
             video: VideoController::new(Arc::clone(&output), events.clone()),
+            viewer: ViewerController::new(Arc::clone(&output), events.clone()),
             packs: Packs::new(Arc::clone(&output), events.clone()),
             space_index: SpaceIndex::new(Arc::clone(&output), events.clone()),
             invites: Invites::new(Arc::clone(&output), events.clone()),
@@ -798,6 +801,12 @@ impl AppService {
             UiCommand::CloseVideo => {
                 self.video.close();
             }
+            UiCommand::OpenViewer { event_id } => {
+                self.viewer.open(&self.active_timeline, event_id);
+            }
+            UiCommand::CloseViewer => self.viewer.close(),
+            UiCommand::SaveViewed => self.save_viewed(),
+            UiCommand::OpenViewedExternally => self.open_viewed_externally(),
             UiCommand::PlayAudio { event_id } => {
                 self.play_audio(event_id);
             }
@@ -880,6 +889,9 @@ impl AppService {
             }
             AppEvent::VideoFetched { request, outcome } => {
                 self.video.fetched(request, outcome);
+            }
+            AppEvent::ViewerFetched { request, outcome } => {
+                self.viewer.fetched(request, outcome);
             }
             AppEvent::SubmissionSettled {
                 submission,

@@ -64,6 +64,11 @@ macro_rules! string_props {
         AudioSender AudioView "AudioView" "sender" set_sender get_sender;
         AudioProfile AudioView "AudioView" "profile" set_profile get_profile;
         AudioTitle AudioView "AudioView" "title" set_title get_title;
+        ViewerEventId ViewerView "ViewerView" "event-id" set_event_id get_event_id;
+        ViewerTitle ViewerView "ViewerView" "title" set_title get_title;
+        ViewerProfile ViewerView "ViewerView" "profile" set_profile get_profile;
+        ViewerSubtitle ViewerView "ViewerView" "subtitle" set_subtitle get_subtitle;
+        ViewerCaption ViewerView "ViewerView" "caption" set_caption get_caption;
         AttachmentDuration AttachmentView "AttachmentView" "duration" set_duration get_duration;
         UnsentRoomId UnsentView "UnsentView" "room-id" set_room_id get_room_id;
         UnsentBody UnsentView "UnsentView" "body" set_body get_body;
@@ -487,6 +492,11 @@ macro_rules! simple_callbacks {
         on_show_refused "show-refused" show_refused event ShowRefused;
         on_open_video "open-video" open_video event OpenVideo;
         on_close_video "close-video" close_video plain CloseVideo;
+        on_open_viewer "open-viewer" open_viewer event OpenViewer;
+        on_close_viewer "close-viewer" close_viewer plain CloseViewer;
+        on_save_viewed "save-viewed" save_viewed plain SaveViewed;
+        on_open_viewed_externally "open-viewed-externally" open_viewed_externally plain
+            OpenViewedExternally;
         on_play_audio "play-audio" play_audio event PlayAudio;
         on_close_audio "close-audio" close_audio plain CloseAudio;
         on_open_link "open-link" open_link manual_string OpenLink;
@@ -648,6 +658,8 @@ macro_rules! bool_props {
         VideoLoading VideoView "VideoView" "loading" set_loading get_loading;
         VideoPlaying VideoView "VideoView" "playing" set_playing get_playing;
         VideoMuted VideoView "VideoView" "muted" set_muted get_muted;
+        ViewerVisible ViewerView "ViewerView" "visible" set_visible get_visible;
+        ViewerFullScreen ViewerView "ViewerView" "full-screen" set_full_screen get_full_screen;
         AudioVisible AudioView "AudioView" "visible" set_visible get_visible;
         AudioLoading AudioView "AudioView" "loading" set_loading get_loading;
         AudioPlaying AudioView "AudioView" "playing" set_playing get_playing;
@@ -735,6 +747,8 @@ macro_rules! int_props {
         AttachmentHeight AttachmentView "AttachmentView" "height" set_height get_height;
         VideoPositionMs VideoView "VideoView" "position-ms" set_position_ms get_position_ms;
         VideoDurationMs VideoView "VideoView" "duration-ms" set_duration_ms get_duration_ms;
+        ViewerSourceWidth ViewerView "ViewerView" "source-width" set_source_width get_source_width;
+        ViewerSourceHeight ViewerView "ViewerView" "source-height" set_source_height get_source_height;
         AudioPositionMs AudioView "AudioView" "position-ms" set_position_ms get_position_ms;
         AudioDurationMs AudioView "AudioView" "duration-ms" set_duration_ms get_duration_ms;
         UnsentSubmission UnsentView "UnsentView" "submission" set_submission get_submission;
@@ -892,6 +906,8 @@ macro_rules! enum_props {
             AttachmentView "AttachmentView" "error" set_error get_error;
         VideoError set_video_error(UserMessageKind)
             VideoView "VideoView" "error" set_error get_error;
+        ViewerFailure set_viewer_failure(MediaFailureKind)
+            ViewerView "ViewerView" "failure" set_failure get_failure;
         AudioKind set_audio_kind(AudioKind)
             AudioView "AudioView" "kind" set_kind get_kind;
         SpaceIndexStatus set_space_index_status(SpaceIndexStatus)
@@ -1102,6 +1118,8 @@ macro_rules! image_props {
         PickedProfileAvatar SettingsView "SettingsView"
             "picked-profile-avatar" set_picked_profile_avatar
             "has-picked-profile-avatar" set_has_picked_profile_avatar;
+        ViewerPicture ViewerView "ViewerView" "picture" set_picture "has-picture" set_has_picture;
+        ViewerPreview ViewerView "ViewerView" "preview" set_preview "has-preview" set_has_preview;
     } };
 }
 pub(crate) use image_props;

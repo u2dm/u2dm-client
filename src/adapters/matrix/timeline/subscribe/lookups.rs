@@ -9,7 +9,9 @@ use crate::adapters::matrix::timeline::convert::renders;
 use crate::adapters::matrix::timeline::filter::TimelineItems;
 use crate::adapters::matrix::timeline::{TimelineContext, source};
 use crate::domain::settings::RowFilter;
-use crate::domain::timeline::{AudioLookup, JumpTarget, TimelineUpdate, locate_audio};
+use crate::domain::timeline::{
+    AudioLookup, JumpTarget, MediaLookup, TimelineUpdate, locate_audio, locate_media,
+};
 
 pub(super) async fn report_jump(
     event_id: String,
@@ -43,6 +45,24 @@ pub(super) async fn report_audio(
             .send(TimelineUpdate::AudioLocated {
                 request,
                 track: track.map(Box::new),
+            })
+            .await,
+    );
+}
+
+pub(super) async fn report_media(
+    request: u64,
+    lookup: &MediaLookup,
+    items: &TimelineItems,
+    ctx: &TimelineContext<'_>,
+) {
+    let media = locate_media(lookup, items.messages_from(0).cloned());
+    tracing::debug!(request, found = media.is_some(), "resolved a media lookup");
+    drop(
+        ctx.timeline_tx
+            .send(TimelineUpdate::MediaLocated {
+                request,
+                media: media.map(Box::new),
             })
             .await,
     );

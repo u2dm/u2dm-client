@@ -17,7 +17,7 @@ use crate::domain::poll::{PollAction, PollDraft};
 use crate::domain::room::RoomId;
 use crate::domain::settings::{ReceiptVisibility, RowFilter};
 use crate::domain::timeline::{
-    AudioLookup, FailedSend, PaginationDirection, PaginationOutcome, TimelineAdvance,
+    AudioLookup, FailedSend, MediaLookup, PaginationDirection, PaginationOutcome, TimelineAdvance,
     TimelineCommand, TimelineFocus, TimelinePatch, TimelineStatus, TimelineUpdate,
 };
 use crate::domain::viewport::ViewportController;
@@ -414,6 +414,14 @@ impl ActiveTimeline {
         let room_id = self.active_room_id.clone()?;
         let tx = self.timeline_cmd_tx.as_ref()?;
         tx.send(TimelineCommand::LocateAudio { request, lookup })
+            .ok()
+            .map(|()| room_id)
+    }
+
+    pub(super) fn locate_media(&self, request: u64, lookup: MediaLookup) -> Option<RoomId> {
+        let room_id = self.active_room_id.clone()?;
+        let tx = self.timeline_cmd_tx.as_ref()?;
+        tx.send(TimelineCommand::LocateMedia { request, lookup })
             .ok()
             .map(|()| room_id)
     }

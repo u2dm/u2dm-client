@@ -8,11 +8,11 @@ use tokio::task::spawn_blocking;
 use super::{DemoAuthed, unavailable_if};
 use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
-    audio, data, media, message_menu, pinned, powers, settings, stickers, videos,
+    audio, data, media, message_menu, pinned, powers, settings, stickers, videos, viewer,
 };
 use crate::adapters::video;
 use crate::domain::image_pack::PackId;
-use crate::domain::media::{MediaRendition, MediaUsage, WaveformNeed};
+use crate::domain::media::{MediaRendition, MediaResult, MediaUsage, WaveformNeed};
 use crate::domain::message::{PinChange, PinnedMessage};
 use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
@@ -161,6 +161,11 @@ impl MediaPort for DemoAuthed {
         let path = media::full_file_path(event_id)
             .ok_or_else(|| AppError::Other(format!("no demo asset for event {event_id}")))?;
         Ok(fs::read(path)?)
+    }
+
+    async fn materialize_picture(&self, _room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf> {
+        viewer::fetch_picture(event_id).await;
+        media::picture_file(event_id)
     }
 
     async fn materialize_video(&self, _room_id: &RoomId, event_id: &str) -> Result<PathBuf> {

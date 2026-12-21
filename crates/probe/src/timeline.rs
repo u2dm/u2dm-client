@@ -20,6 +20,20 @@ pub struct AudioDump {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ViewerDump {
+    pub visible: bool,
+    pub event_id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub caption: String,
+    pub failure: String,
+    pub shows: String,
+    pub source_width: i32,
+    pub source_height: i32,
+    pub full_screen: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct PinnedDump {
     pub count: i32,
     pub index: i32,
@@ -98,6 +112,7 @@ pub struct TimelineDump {
     pub rows: Vec<TimelineRowDump>,
     pub playing_animations: usize,
     pub audio: AudioDump,
+    pub viewer: ViewerDump,
     pub room_menu: RoomMenuDump,
     pub room_log: RoomLogDump,
     pub call: CallDump,

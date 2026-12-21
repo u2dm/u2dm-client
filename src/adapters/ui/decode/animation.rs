@@ -388,6 +388,10 @@ fn plays(path: &Path) -> bool {
     is_animatable(path) && !ANIMATIONS_PAUSED.get()
 }
 
+pub fn animates(path: &Path) -> bool {
+    plays(path)
+}
+
 pub fn set_animations_paused(paused: bool) {
     let was_paused = ANIMATIONS_PAUSED.replace(paused);
     if paused && !was_paused && slint::invoke_from_event_loop(on_deadline).is_err() {
@@ -586,7 +590,7 @@ pub(super) fn decode_raw(path: &Path) -> Option<RawAnimation> {
 }
 
 fn surface_paying_for(slots: &[MediaSlot]) -> Surface {
-    if slots.iter().any(MediaSlot::belongs_to_timeline) {
+    if slots.iter().any(|slot| slot.surface() == Surface::Timeline) {
         Surface::Timeline
     } else {
         Surface::Picker

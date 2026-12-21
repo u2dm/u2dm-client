@@ -50,7 +50,7 @@ use super::session::begin_session;
 use super::splice_model::SpliceModel;
 use super::spoilers::mark_row;
 use super::window_events::install_window_events;
-use super::{call_video, standby};
+use super::{call_video, standby, viewer};
 use crate::commands::effects::Effect;
 use crate::commands::view::AppViewState;
 use crate::config::APP_ID;
@@ -247,12 +247,15 @@ fn post_effect<B: UiBackend>(
 }
 
 fn install_render_hooks<B: UiBackend>(weak: slint::Weak<B::Window>) {
-    set_animation_tick(tick_animations::<B>);
+    set_animation_tick({
+        let weak = weak.clone();
+        move || tick_animations::<B>(&weak)
+    });
 
     set_image_ready({
         let weak = weak.clone();
         move |slot, outcome| {
-            apply_thumbnail_ready::<B>(slot, outcome);
+            apply_thumbnail_ready::<B>(&weak, slot, outcome);
             if let Some(w) = weak.upgrade() {
                 w.window().request_redraw();
             }
@@ -315,13 +318,14 @@ fn show_media_failure<B: UiBackend>(entry: &mut B::Message, reason: MediaFailure
     entry.set_media_failure(reason);
 }
 
-fn tick_animations<B: UiBackend>() {
+fn tick_animations<B: UiBackend>(weak: &slint::Weak<B::Window>) {
     advance_animations(&mut |slot, hint, frame| match slot {
         MediaSlot::Thumbnail(item) => patch_timeline_row::<B>(item.unique_id(), hint, |entry| {
             show_thumbnail::<B>(entry, frame);
         }),
         MediaSlot::PackCell(key) => place_pack_cell::<B>(key, Some(&frame)),
         MediaSlot::CustomEmoji(mxc) => place_custom_emoji::<B>(mxc, Ok(&frame)),
+        MediaSlot::Viewer => viewer::place_frame::<B>(weak, frame),
     });
 }
 
@@ -369,7 +373,11 @@ fn link_rows<B: UiBackend>(links: &[BodyLink]) -> ModelRc<B::MessageLink> {
     )
 }
 
-pub(super) fn apply_thumbnail_ready<B: UiBackend>(slot: &MediaSlot, outcome: DecodeOutcome<'_>) {
+fn apply_thumbnail_ready<B: UiBackend>(
+    weak: &slint::Weak<B::Window>,
+    slot: &MediaSlot,
+    outcome: DecodeOutcome<'_>,
+) {
     let art = match outcome {
         DecodeOutcome::Ready(image) => Ok(image),
         DecodeOutcome::Failed(failure) => Err(failure),
@@ -395,5 +403,6 @@ pub(super) fn apply_thumbnail_ready<B: UiBackend>(slot: &MediaSlot, outcome: Dec
                 tracing::debug!("dropped a decoded custom emoji with no live row showing it");
             }
         }
+        MediaSlot::Viewer => viewer::frame_decoded::<B>(weak, art),
     }
 }

@@ -45,6 +45,7 @@ pub const STICKERS: Flag = Flag("U2DM_DEMO_STICKERS");
 pub const ATTACHMENTS: Flag = Flag("U2DM_DEMO_ATTACHMENTS");
 pub const AUDIO: Flag = Flag("U2DM_DEMO_AUDIO");
 pub const VIDEO: Flag = Flag("U2DM_DEMO_VIDEO");
+pub const VIEWER: Flag = Flag("U2DM_DEMO_VIEWER");
 pub const SPACE_INDEX: Flag = Flag("U2DM_DEMO_SPACE_INDEX");
 pub const INVITES: Flag = Flag("U2DM_DEMO_INVITES");
 pub const DEPARTURES: Flag = Flag("U2DM_DEMO_DEPARTURES");

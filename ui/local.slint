@@ -1,5 +1,5 @@
 import { CallLayout, Delivery, LoginPhase, MessageKind, PollPhase, ReactionSend, RoomInfoPlacement, SettingKey, Shield, Shortcut } from "./enums.slint";
-import { AccountView, AttachmentView, CallView, CreateRoomView, DirectoryView, EncryptionView, InvitePeopleView, InviteView, LeaveSpaceView, LoginView, LogoutView, ReadersView, RemovalView, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SettingsView, SourceView, UserInfoView, VerificationView, VideoView, WindowView } from "./views.slint";
+import { AccountView, AttachmentView, CallView, CreateRoomView, DirectoryView, EncryptionView, InvitePeopleView, InviteView, LeaveSpaceView, LoginView, LogoutView, ReadersView, RemovalView, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SettingsView, SourceView, UserInfoView, VerificationView, VideoView, ViewerView, WindowView } from "./views.slint";
 import { Actions } from "./actions.slint";
 import { CallSheetRequest, EditedMessage, MessageEntry, ReactionEntry, ReplyDraft } from "./types.slint";
 import { AuthorWords, MessagePreview } from "./messages.slint";
@@ -443,6 +443,8 @@ export global Shell {
         && LoginView.step == LoginPhase.logged-in;
     out property <bool> video-open: VideoView.visible
         && LoginView.step == LoginPhase.logged-in;
+    out property <bool> viewer-open: ViewerView.visible
+        && LoginView.step == LoginPhase.logged-in;
     out property <bool> room-info-open: RoomInfoView.placement == RoomInfoPlacement.dialog
         && LoginView.step == LoginPhase.logged-in;
     out property <bool> source-open: SourceView.visible
@@ -475,6 +477,7 @@ export global Shell {
         || root.logout-open
         || root.attachment-open
         || root.video-open
+        || root.viewer-open
         || root.poll-open
         || root.room-info-open
         || root.user-info-open
@@ -505,6 +508,23 @@ export global Shell {
         CallPanel.reactions-open = false;
         CallPanel.more-open = false;
         CallPanel.people-open = false;
+    }
+}
+
+export global Viewer {
+    out property <image> preview;
+    out property <AnchorRect> origin: { row: -1 };
+
+    property <image> no-preview;
+
+    public function offer(preview: image, origin: AnchorRect) {
+        root.preview = preview;
+        root.origin = origin;
+    }
+
+    public function forget() {
+        root.preview = root.no-preview;
+        root.origin = { row: -1 };
     }
 }
 
@@ -1032,21 +1052,22 @@ export global Overlays {
     out property <int> room-info: 104;
     out property <int> readers: 105;
     out property <int> user-info: 106;
-    out property <int> invite: 107;
-    out property <int> removal: 108;
-    out property <int> leave-space: 109;
-    out property <int> invite-people: 110;
-    out property <int> room-preview: 111;
-    out property <int> source: 112;
-    out property <int> call-details: 113;
-    out property <int> room-log: 114;
-    out property <int> settings: 115;
-    out property <int> account: 116;
-    out property <int> encryption: 117;
-    out property <int> logout: 118;
-    out property <int> call-sheet: 119;
-    out property <int> ring-devices: 120;
-    out property <int> verification: 121;
+    out property <int> viewer: 107;
+    out property <int> invite: 108;
+    out property <int> removal: 109;
+    out property <int> leave-space: 110;
+    out property <int> invite-people: 111;
+    out property <int> room-preview: 112;
+    out property <int> source: 113;
+    out property <int> call-details: 114;
+    out property <int> room-log: 115;
+    out property <int> settings: 116;
+    out property <int> account: 117;
+    out property <int> encryption: 118;
+    out property <int> logout: 119;
+    out property <int> call-sheet: 120;
+    out property <int> ring-devices: 121;
+    out property <int> verification: 122;
 
     out property <bool> logged-in: LoginView.step == LoginPhase.logged-in;
     out property <bool> popup-open: Shell.picker-open
@@ -1074,6 +1095,7 @@ export global Overlays {
         : Shell.leave-space-open ? root.leave-space
         : Shell.removal-open ? root.removal
         : Shell.invite-open ? root.invite
+        : Shell.viewer-open ? root.viewer
         : Shell.user-info-open ? root.user-info
         : Shell.readers-open ? root.readers
         : Shell.room-info-open ? root.room-info
@@ -1137,6 +1159,7 @@ export global FocusKeeper {
 export global LocalState {
     public function forget-session() {
         FocusHome.forget();
+        Viewer.forget();
         Composer.clear();
         Shell.close-overlays();
         Shell.room-info-pane-open = false;

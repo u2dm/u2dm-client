@@ -3,7 +3,8 @@ use slint::{Image, SharedString, StyledText};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
 
 use super::dto::{
-    CallNoticeMark, CallOfferMark, CallScreenMark, PackSurface, SheetPreviewMark, TestPhaseMark,
+    CallNoticeMark, CallOfferMark, CallScreenMark, MediaFailureKind, PackSurface, SheetPreviewMark,
+    TestPhaseMark,
 };
 use super::present::{IdentityAlertKind, PeerKind, ServiceKind, VerifyStep};
 use super::schema::{bool_props, enum_props, image_props, int_props, message_props, string_props};
@@ -130,6 +131,7 @@ pub trait UiProps {
     #[cfg(feature = "demo")]
     fn get_enum(&self, prop: EnumProp) -> SharedString;
     fn set_image(&self, prop: ImageProp, image: Option<Image>);
+    fn forget_image(&self, prop: ImageProp);
     message_props!(declare_message_setter);
     fn apply_room_info_topic(&self, topic: StyledText);
     fn apply_login_messages(&self, messages: &[UserMessage]);

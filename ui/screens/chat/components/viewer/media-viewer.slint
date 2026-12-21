@@ -1,0 +1,133 @@
+import { Toast } from "../../../../components/toast.slint";
+import { ModalHost } from "../../../../components/overlay.slint";
+import { UserMessageKind } from "../../../../enums.slint";
+import { AuthorWords, ViewerWords } from "../../../../messages.slint";
+import { AppStyle, Fonts, Metrics, Opacity, Space } from "../../../../theme.slint";
+import { Actions } from "../../../../actions.slint";
+import { RoomView, ViewerView } from "../../../../views.slint";
+import { Overlays } from "../../../../local.slint";
+import { ViewerBar } from "./viewer-bar.slint";
+import { ViewerChoice, ViewerMenuHost } from "./viewer-menu.slint";
+import { ViewerStage } from "./viewer-stage.slint";
+
+export component MediaViewer inherits ModalHost {
+    dim-opacity: Opacity.viewer-backdrop;
+    label: @tr("Media viewer");
+    defers: root.menu-open;
+    dismissed => {
+        if root.menu-open {
+            root.close-menu();
+        } else {
+            Actions.close-viewer();
+        }
+    }
+    opened => {
+        stage.focus-keys();
+    }
+    reclaimed => {
+        stage.focus-keys();
+    }
+
+    property <bool> menu-open: false;
+    property <bool> menu-by-keys;
+    property <bool> has-caption: ViewerView.caption != "";
+    property <length> caption-width: min(Metrics.viewer-caption-width, root.width - 2 * Metrics.viewer-inset);
+
+    function open-menu() {
+        root.menu-by-keys = bar.more-focused;
+        root.menu-open = true;
+    }
+
+    function close-menu() {
+        root.menu-open = false;
+        bar.focus-more();
+    }
+
+    function chosen(choice: ViewerChoice) {
+        root.close-menu();
+        if choice == ViewerChoice.save {
+            Actions.save-viewed();
+        } else {
+            Actions.open-viewed-externally();
+        }
+    }
+
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.F11 && !event.modifiers.control && !event.modifiers.alt
+                && !event.modifiers.meta && !event.modifiers.shift {
+                Actions.toggle-viewer-full-screen();
+                return accept;
+            }
+            return reject;
+        }
+
+        stage := ViewerStage {
+            width: 100%;
+            height: 100%;
+            top-inset: Metrics.viewer-bar;
+            bottom-inset: max(Metrics.viewer-inset, caption.height);
+            label: ViewerWords.photo(AuthorWords.named(ViewerView.title, ViewerView.profile));
+            description: ViewerView.caption;
+        }
+
+        caption := Rectangle {
+            x: 0;
+            y: root.height - self.height;
+            width: root.width;
+            height: root.has-caption ? lines.preferred-height : 0;
+            background: AppStyle.viewer-shade-bottom;
+            visible: root.has-caption;
+
+            lines := VerticalLayout {
+                x: (parent.width - root.caption-width) / 2;
+                width: root.caption-width;
+                padding-top: Space.md;
+                padding-bottom: Space.lg;
+
+                Text {
+                    text: ViewerView.caption;
+                    max-height: Metrics.viewer-caption-height;
+                    font-size: Fonts.body;
+                    color: AppStyle.on-banner;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+        }
+
+        bar := ViewerBar {
+            x: 0;
+            y: 0;
+            width: root.width;
+            menu-open: root.menu-open;
+            more-clicked => {
+                root.open-menu();
+            }
+        }
+
+        if RoomView.toast-message != UserMessageKind.none: Toast {
+            above-modal: true;
+            width: clamp(root.width - 2 * Space.xl, Metrics.toast-min-width, Metrics.toast-max-width);
+            x: (root.width - self.width) / 2;
+            y: root.height - caption.height - self.height - Space.xl;
+        }
+    }
+
+    if root.menu-open: ViewerMenuHost {
+        layer: Overlays.viewer;
+        anchor-right: bar.menu-right;
+        anchor-y: bar.menu-top;
+        by-keys: root.menu-by-keys;
+        dismissed => {
+            root.close-menu();
+        }
+        chose(choice) => {
+            root.chosen(choice);
+        }
+    }
+}

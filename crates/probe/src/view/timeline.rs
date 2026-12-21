@@ -104,6 +104,15 @@ pub struct VideoDto {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ViewerDto {
+    pub visible: bool,
+    pub event_id: String,
+    pub sender: String,
+    pub caption: String,
+    pub file: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct UnsentDto {
     pub submission: i32,
     pub room_id: String,

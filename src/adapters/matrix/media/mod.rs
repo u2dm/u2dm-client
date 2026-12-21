@@ -20,8 +20,8 @@ use tokio::task::JoinSet;
 
 use super::session::ClientHandle;
 use crate::domain::media::{
-    AvatarImage, ContentKey, ImageMeta, MediaFailure, MediaKind, MediaRendition, MediaUsage,
-    Waveform, WaveformNeed,
+    AvatarImage, ContentKey, ImageMeta, MediaFailure, MediaKind, MediaRendition, MediaResult,
+    MediaUsage, Waveform, WaveformNeed,
 };
 use crate::domain::message::TimelineMessage;
 use crate::domain::room::RoomId;
@@ -37,6 +37,8 @@ pub(super) const VIDEOS_DIR: &str = "videos";
 pub(super) const VIDEO_KEY_PREFIX: &str = "video:";
 pub(super) const AUDIO_DIR: &str = "audio";
 pub(super) const AUDIO_KEY_PREFIX: &str = "audio:";
+pub(super) const PICTURES_DIR: &str = "pictures";
+pub(super) const PICTURE_KEY_PREFIX: &str = "picture:";
 pub(super) const AVATAR_KEY_PREFIX: &str = "mxc-avatar:";
 pub(super) const ENCRYPTED_AVATAR_KEY_PREFIX: &str = "encrypted-avatar:";
 pub(super) const STICKER_KEY_PREFIX: &str = "sticker:";
@@ -135,6 +137,10 @@ pub(super) fn video_key(content: &ContentKey) -> String {
 
 pub(super) fn audio_key(content: &ContentKey) -> String {
     format!("{AUDIO_KEY_PREFIX}{}", content.as_str())
+}
+
+pub(super) fn picture_key(content: &ContentKey) -> String {
+    format!("{PICTURE_KEY_PREFIX}{}", content.as_str())
 }
 
 pub(super) fn content_key(source: &MediaSource, format: &MediaFormat) -> ContentKey {
@@ -413,6 +419,17 @@ impl MediaPort for MatrixMedia {
         self.matrix
             .media()
             .download_media(&room, event_id, rendition)
+            .await
+    }
+
+    async fn materialize_picture(&self, room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf> {
+        let room = self.matrix.room(room_id).await.map_err(|e| {
+            tracing::debug!(%room_id, "no room to find a viewed picture in: {e}");
+            MediaFailure::Download
+        })?;
+        self.matrix
+            .media()
+            .materialize_picture(&room, event_id)
             .await
     }
 

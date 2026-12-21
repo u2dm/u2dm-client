@@ -680,6 +680,19 @@ export global AuthorWords {
     }
 }
 
+export global ViewerWords {
+    public pure function photo(author: string) -> string {
+        if author == "" {
+            return @tr("Photo");
+        }
+        return @tr("Photo from {}", author);
+    }
+
+    public pure function full-screen(full: bool) -> string {
+        return full ? @tr("Leave full screen") : @tr("Full screen");
+    }
+}
+
 export global ReactionKeys {
     public pure function label(art: EmojiArt, text: string) -> string {
         if art == EmojiArt.text {

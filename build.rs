@@ -275,6 +275,7 @@ const SCENARIO_SOURCES: &[(&str, &[&str])] = &[
     ("src/adapters/demo/stickers.rs", &[]),
     ("src/adapters/demo/audio.rs", &[]),
     ("src/adapters/demo/videos.rs", &[]),
+    ("src/adapters/demo/viewer.rs", &[]),
     ("src/adapters/demo/space_index.rs", &[]),
     ("src/adapters/demo/invites.rs", &[]),
     ("src/adapters/demo/departures.rs", &[]),

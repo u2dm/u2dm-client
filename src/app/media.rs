@@ -1,6 +1,8 @@
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use tokio::fs;
 
 use super::show_toast;
 use super::task_group::TaskGroup;
@@ -97,6 +99,25 @@ impl MediaActions {
         );
     }
 
+    pub(super) fn open_copy(&mut self, path: PathBuf, event_id: String) {
+        let media_files = Arc::clone(&self.media_files);
+        let output = Arc::clone(&self.output);
+        self.spawn_cancellable(async move {
+            let opened = match fs::read(&path).await {
+                Ok(data) => media_files.open_media(&event_id, &data).await,
+                Err(e) => Err(AppError::from(e)),
+            };
+            if let Err(e) = opened {
+                tracing::warn!("failed to open the viewed file: {e}");
+                let kind = match e {
+                    AppError::UnviewableMedia => UserMessageKind::MediaNotViewable,
+                    _ => UserMessageKind::MediaOpenFailed,
+                };
+                show_toast(output.as_ref(), Toast::Error(UserMessage::new(kind)));
+            }
+        });
+    }
+
     pub(super) fn play_video_externally(
         &mut self,
         media: Arc<dyn MediaPort>,
@@ -175,6 +196,25 @@ impl MediaActions {
         });
     }
 
+    pub(super) fn save_copy(&mut self, from: PathBuf, filename: String, mimetype: Option<String>) {
+        let media_files = Arc::clone(&self.media_files);
+        let output = Arc::clone(&self.output);
+        self.spawn_cancellable(async move {
+            let saved = match media_files
+                .choose_save_path(&filename, mimetype.as_deref())
+                .await
+            {
+                Ok(Some(path)) => copy_into(media_files.as_ref(), &from, path).await,
+                Ok(None) => return,
+                Err(e) => {
+                    tracing::warn!("the save chooser failed: {e}");
+                    SaveOutcome::WriteFailed
+                }
+            };
+            show_toast(output.as_ref(), saved.toast());
+        });
+    }
+
     pub(super) async fn cancel_and_drain(&mut self) {
         self.tasks.restart().await;
     }
@@ -202,6 +242,23 @@ impl SaveOutcome {
                 Toast::Error(UserMessage::new(UserMessageKind::FileDownloadFailed))
             }
             Self::WriteFailed => Toast::Error(UserMessage::new(UserMessageKind::FileSaveFailed)),
+        }
+    }
+}
+
+async fn copy_into(media_files: &dyn MediaFilePort, from: &Path, path: PathBuf) -> SaveOutcome {
+    let data = match fs::read(from).await {
+        Ok(data) => data,
+        Err(e) => {
+            tracing::warn!("the viewed file could not be read to save: {e}");
+            return SaveOutcome::DownloadFailed;
+        }
+    };
+    match media_files.save_to(&path, data).await {
+        Ok(()) => SaveOutcome::Written(path),
+        Err(e) => {
+            tracing::warn!("failed to save file: {e}");
+            SaveOutcome::WriteFailed
         }
     }
 }

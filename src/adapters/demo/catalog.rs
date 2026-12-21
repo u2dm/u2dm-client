@@ -9,7 +9,7 @@ use super::{
     identity, invite_people, invites, links, login, logout, message_menu, motion, msgtypes, names,
     notifications, pace, pinned, polls, powers, presence, profile_banners, profiles, reactions,
     receipts, richtext, room_banners, room_info, settings, shields, space_index, stickers, sync,
-    timeline, tray, typing, upgrades, user_info, verification, videos,
+    timeline, tray, typing, upgrades, user_info, verification, videos, viewer,
 };
 
 pub struct Flag {
@@ -42,6 +42,7 @@ pub fn all() -> &'static [&'static Scenarios] {
         &attachments::CATALOG,
         &audio::CATALOG,
         &videos::CATALOG,
+        &viewer::CATALOG,
         &space_index::CATALOG,
         &invites::CATALOG,
         &departures::CATALOG,

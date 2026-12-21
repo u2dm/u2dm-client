@@ -10,7 +10,7 @@ use slint::{ComponentHandle, LogicalSize, Model, Timer, TimerMode};
 use tokio::sync::oneshot;
 use u2dm_probe::timeline::{
     AudioDump, MessagePermissionsDump, PinnedDump, PollPermissionsDump, RoomLogDump, RoomMenuDump,
-    TimelineDump, TrayDump, WindowDump,
+    TimelineDump, TrayDump, ViewerDump, WindowDump,
 };
 
 use self::call::call_view;
@@ -20,7 +20,7 @@ use super::decode::playing_animations;
 use super::fields::LogLineFields;
 use super::props::{BoolProp, EnumProp, IntProp, StringProp, UiProps};
 use super::tray::shown_tray;
-use super::{activity, audio, call_window, context_press, touchpad_pinch};
+use super::{activity, audio, call_window, context_press, touchpad_pinch, viewer};
 use crate::ports::tray::{TrayLook, TrayStatus};
 
 fn tray_dump(look: Option<TrayLook>) -> TrayDump {
@@ -180,6 +180,7 @@ fn collect<B: UiBackend>(window: &B::Window) -> TimelineDump {
         rows,
         playing_animations: playing_animations(),
         audio: audio_view(window),
+        viewer: viewer_view(window),
         room_menu: room_menu_view(window),
         room_log: room_log_view::<B>(window),
         call: call_view::<B>(window),
@@ -213,6 +214,21 @@ fn room_log_view<B: UiBackend>(window: &B::Window) -> RoomLogDump {
         dropped: window.get_int(IntProp::RoomLogDropped),
         lines_landed: window.get_int(IntProp::RoomLogLinesLanded),
         newest,
+    }
+}
+
+fn viewer_view<W: UiProps + ComponentHandle>(window: &W) -> ViewerDump {
+    ViewerDump {
+        visible: window.get_bool(BoolProp::ViewerVisible),
+        event_id: window.get_string(StringProp::ViewerEventId).to_string(),
+        title: window.get_string(StringProp::ViewerTitle).to_string(),
+        subtitle: window.get_string(StringProp::ViewerSubtitle).to_string(),
+        caption: window.get_string(StringProp::ViewerCaption).to_string(),
+        failure: window.get_enum(EnumProp::ViewerFailure).to_string(),
+        shows: viewer::shows().name().to_owned(),
+        source_width: window.get_int(IntProp::ViewerSourceWidth),
+        source_height: window.get_int(IntProp::ViewerSourceHeight),
+        full_screen: window.window().is_fullscreen(),
     }
 }
 
