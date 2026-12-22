@@ -3,6 +3,7 @@ use std::{fmt, io, result};
 use thiserror::Error;
 
 use crate::domain::event_size::Oversize;
+use crate::domain::keyring::KeyringTrouble;
 use crate::domain::link::InsecureSignInPage;
 use crate::domain::timeline::TimelineFocus;
 
@@ -18,11 +19,8 @@ pub enum AppError {
     #[error(transparent)]
     Matrix(#[from] matrix_sdk::Error),
 
-    #[error("Keyring ({key}): {source}")]
-    Keyring {
-        key: String,
-        source: keyring_core::Error,
-    },
+    #[error("keyring: {0}")]
+    Keyring(#[from] KeyringTrouble),
 
     #[error(transparent)]
     Serde(#[from] serde_json::Error),
@@ -63,6 +61,9 @@ pub enum AppError {
     #[error("{0}")]
     LoginUnresolved(String),
 
+    #[error("{account}")]
+    Explained { account: String, cause: Box<Self> },
+
     #[error("{0}")]
     Other(String),
 }
@@ -70,6 +71,21 @@ pub enum AppError {
 impl AppError {
     pub fn other(error: impl fmt::Display) -> Self {
         Self::Other(error.to_string())
+    }
+
+    pub fn explained(self, account: impl FnOnce(&Self) -> String) -> Self {
+        Self::Explained {
+            account: account(&self),
+            cause: Box::new(self),
+        }
+    }
+
+    pub fn keyring_trouble(&self) -> Option<&KeyringTrouble> {
+        match self {
+            Self::Keyring(trouble) => Some(trouble),
+            Self::Explained { cause, .. } => cause.keyring_trouble(),
+            _ => None,
+        }
     }
 }
 

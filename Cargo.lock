@@ -9106,6 +9106,7 @@ dependencies = [
  "ruma",
  "rustix 1.1.6",
  "rustls",
+ "secret-service",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -9130,7 +9131,6 @@ dependencies = [
  "wl-clipboard-rs",
  "xdg",
  "zbus",
- "zbus-secret-service-keyring-store",
 ]
 
 [[package]]
@@ -10722,17 +10722,6 @@ dependencies = [
  "zbus-lockstep",
  "zbus_xml",
  "zvariant",
-]
-
-[[package]]
-name = "zbus-secret-service-keyring-store"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74801d001b9e7729adb4f1825b67b398185fed424749aa3d8bacf70417137d9a"
-dependencies = [
- "keyring-core",
- "secret-service",
- "zbus",
 ]
 
 [[package]]

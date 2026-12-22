@@ -68,6 +68,7 @@ pub const MESSAGE_MENU: Flag = Flag("U2DM_DEMO_MESSAGE_MENU");
 pub const POWERS: Flag = Flag("U2DM_DEMO_POWERS");
 pub const LOGIN: Flag = Flag("U2DM_DEMO_LOGIN");
 pub const LOGOUT: Flag = Flag("U2DM_DEMO_LOGOUT");
+pub const KEYRING: Flag = Flag("U2DM_DEMO_KEYRING");
 pub const SYNC: Flag = Flag("U2DM_DEMO_SYNC");
 pub const MOTION: Flag = Flag("U2DM_DEMO_MOTION");
 pub const SETTINGS: Flag = Flag("U2DM_DEMO_SETTINGS");

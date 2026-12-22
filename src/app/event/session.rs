@@ -37,6 +37,10 @@ pub(in crate::app) enum SessionEvent {
         attempt: u64,
         capability: Box<AuthenticatedSession>,
     },
+    EndingActivity {
+        session: u64,
+        activity: LoginActivity,
+    },
     ErasingLocalState {
         session: u64,
     },
@@ -80,6 +84,7 @@ impl SessionEvent {
             Self::LoggedIn { .. } => "LoggedIn",
             Self::LoginUnresolved(_) => "LoginUnresolved",
             Self::Resumed { .. } => "Resumed",
+            Self::EndingActivity { .. } => "EndingActivity",
             Self::ErasingLocalState { .. } => "ErasingLocalState",
             Self::LocalStateCleared { .. } => "LocalStateCleared",
             Self::TokensNotPersisted { .. } => "TokensNotPersisted",

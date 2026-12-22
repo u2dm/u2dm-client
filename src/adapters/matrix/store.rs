@@ -183,6 +183,62 @@ impl StoreLayout {
         self.purge(&self.account(account)).await
     }
 
+    pub(super) async fn keeps_account_data(&self) -> bool {
+        match self.data_names().await {
+            Ok(names) => names.iter().any(|name| belongs_to_an_account(name)),
+            Err(e) => {
+                tracing::warn!("the account stores could not be listed: {e}");
+                true
+            }
+        }
+    }
+
+    pub(super) async fn keyed_accounts(&self) -> Vec<AccountScope> {
+        let first_logins = self.first_logins_under_way().await;
+        self.data_names()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|name| AccountScope::from_store_name(name))
+            .filter(|account| !first_logins.contains(account))
+            .collect()
+    }
+
+    async fn first_logins_under_way(&self) -> Vec<AccountScope> {
+        let mut accounts = Vec::new();
+        for entry in journal::load_all(&self.roots().data)
+            .await
+            .unwrap_or_default()
+        {
+            if let JournalEntry::Readable(journal) = entry
+                && !journal.wrote_credentials()
+                && self.displaced_no_store(&journal).await
+            {
+                accounts.push(journal.account());
+            }
+        }
+        accounts
+    }
+
+    async fn displaced_no_store(&self, journal: &LoginJournal) -> bool {
+        entry_at(&self.child(&journal.displaced()).data)
+            .await
+            .is_ok_and(|held| held.is_none())
+    }
+
+    async fn data_names(&self) -> io::Result<Vec<String>> {
+        let mut entries = match fs::read_dir(self.roots().data).await {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let mut names = Vec::new();
+        while let Some(entry) = entries.next_entry().await? {
+            names.extend(entry.file_name().into_string());
+        }
+        Ok(names)
+    }
+
     pub(super) async fn sweep_stale(&self) {
         let roots = self.roots();
         let protected = match self.protected_names().await {
@@ -345,6 +401,12 @@ impl StoreLayout {
             cache: roots.cache.join(name),
         }
     }
+}
+
+fn belongs_to_an_account(name: &str) -> bool {
+    AccountScope::from_store_name(name).is_some()
+        || name.starts_with(BACKUP_PREFIX)
+        || journal::txn_of(name).is_some()
 }
 
 fn unreadable_journal(txn: &str, error: &AppError) -> CleanupReport {

@@ -36,7 +36,7 @@ pub enum UiCommand {
     #[strum(to_string = "LoginPassword(...)")]
     LoginPassword(LoginCredentials),
     LoginOAuth,
-    CancelOAuth,
+    CancelSignIn,
     BackToHomeserver,
     #[strum(to_string = "ReauthPassword(...)")]
     ReauthPassword(String),
@@ -453,7 +453,7 @@ impl UiCommand {
             | Self::CheckServer(_)
             | Self::LoginPassword(_)
             | Self::LoginOAuth
-            | Self::CancelOAuth
+            | Self::CancelSignIn
             | Self::BackToHomeserver
             | Self::ReauthPassword(_)
             | Self::ReauthOAuth

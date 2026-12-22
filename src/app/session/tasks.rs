@@ -4,18 +4,23 @@ use std::time::Duration;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
+use super::keyring::{closed_notice, not_saved_notice, unreadable_notice};
 use super::{EndingSession, left_behind_notice, send, unconfirmed_device};
 use crate::app::establish::{EstablishedSession, Establishing, LoginFailure};
 use crate::app::event::{EndReason, SessionEvent};
 use crate::app::input::EventSender;
+use crate::app::lifecycle::RestoreTrigger;
+use crate::app::recover::{self, Recovery};
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::LoginActivity;
 use crate::domain::account::AccountScope;
 use crate::domain::auth::{LoginCredentials, ServerInfo, Session};
+use crate::domain::keyring::{ClosedKeyring, KeyringTrouble};
 use crate::domain::link::LauncherSafeUrl;
 use crate::domain::sync::SyncSupport;
 use crate::error::{AppError, AuthFailure, Result};
 use crate::ports::browser::BrowserPort;
+use crate::ports::keyring::KeyringPort;
 use crate::ports::matrix::{
     AuthPort, AuthenticatedSession, CleanupReport, DeviceRemoval, RestoreOutcome, RestoreStep,
     SessionPort,
@@ -40,7 +45,11 @@ fn unusable_server(homeserver: &str, info: &ServerInfo) -> Option<UserMessage> {
     None
 }
 
-fn login_failure(err: &AppError) -> UserMessageKind {
+fn login_failure(err: &AppError) -> UserMessage {
+    not_saved_notice(err).unwrap_or_else(|| UserMessage::new(refusal_of(err)))
+}
+
+fn refusal_of(err: &AppError) -> UserMessageKind {
     let AppError::Auth { kind, .. } = err else {
         return UserMessageKind::LoginFailed;
     };
@@ -56,13 +65,6 @@ fn login_failure(err: &AppError) -> UserMessageKind {
         AuthFailure::InsecureSignInPage => UserMessageKind::InsecureSignInPage,
         AuthFailure::Unknown => UserMessageKind::LoginFailed,
     }
-}
-
-fn keyring_unreadable(kind: UserMessageKind, cause: &AppError) -> UserMessage {
-    if let AppError::Keyring { source, .. } = cause {
-        return UserMessage::about(kind, source);
-    }
-    UserMessage::about(kind, cause)
 }
 
 fn restore_activity(step: RestoreStep) -> LoginActivity {
@@ -86,33 +88,57 @@ async fn end_server_session(
     }
 }
 
-fn classify_unusable_session(loaded: Result<StoredSession>) -> (&'static str, Option<AppError>) {
-    match loaded {
-        Ok(StoredSession::Absent) => ("no saved session found", None),
-        Ok(StoredSession::Incomplete) => ("saved session incomplete, re-login required", None),
-        Ok(StoredSession::CredentialsUnavailable(e)) => ("credential store unavailable", Some(e)),
-        Err(e) => ("failed to load session", Some(e)),
-        Ok(StoredSession::Present(_)) => ("session present", None),
-    }
-}
-
 #[derive(Clone)]
 pub(super) struct SessionTasks {
     pub(super) auth: Arc<dyn AuthPort>,
     pub(super) storage: Arc<dyn StoragePort>,
+    pub(super) keyring: Arc<dyn KeyringPort>,
     pub(super) browser: Arc<dyn BrowserPort>,
     pub(super) events: EventSender,
 }
 
 impl SessionTasks {
-    fn send(&self, event: SessionEvent) {
+    pub(super) fn send(&self, event: SessionEvent) {
         send(&self.events, event);
     }
 
-    pub(super) async fn restore_session(&self) {
+    pub(super) async fn restore_session(&self, trigger: RestoreTrigger, quit: &CancellationToken) {
+        if let Some(refusal) = recover::claim_refused(self.auth.as_ref()) {
+            self.send(SessionEvent::LoginUnresolved(refusal));
+            return;
+        }
+        self.send(SessionEvent::RestoreProgress(LoginActivity::LoadingSession));
+        let keeps_data = self.auth.keeps_account_data().await;
+        if let Err(closed) = self.open_for_restore(trigger, keeps_data, quit).await {
+            self.report_closed_keyring(&closed, keeps_data);
+            return;
+        }
+        let recovery =
+            recover::recover_interrupted_logins(self.auth.as_ref(), self.storage.as_ref()).await;
+        match recovery {
+            Recovery::Clean => {}
+            Recovery::Paused(e) => {
+                self.report_restore_paused::<()>(&e);
+                return;
+            }
+            Recovery::Blocked(message) => {
+                self.send(SessionEvent::LoginUnresolved(message));
+                return;
+            }
+        }
         if let Some(capability) = self.try_restore_session().await {
             self.send(SessionEvent::Restored(Box::new(capability)));
         }
+    }
+
+    fn report_closed_keyring(&self, closed: &ClosedKeyring, keeps_data: bool) {
+        if closed.waits_for_unlock() && !keeps_data {
+            tracing::info!("{closed}, and no account has data here, showing login");
+            self.send(SessionEvent::RestoreFailed(Vec::new()));
+            return;
+        }
+        tracing::warn!("{closed}, so the saved session waits");
+        self.send(SessionEvent::RestorePaused(closed_notice(closed)));
     }
 
     async fn try_restore_session(&self) -> Option<AuthenticatedSession> {
@@ -160,8 +186,8 @@ impl SessionTasks {
         }
     }
 
-    fn report_restore_paused<T>(&self, kind: UserMessageKind, cause: &AppError) -> Option<T> {
-        self.send(SessionEvent::RestorePaused(keyring_unreadable(kind, cause)));
+    fn report_restore_paused<T>(&self, cause: &AppError) -> Option<T> {
+        self.send(SessionEvent::RestorePaused(unreadable_notice(cause)));
         None
     }
 
@@ -171,16 +197,42 @@ impl SessionTasks {
                 tracing::info!(user_id = %session.user_id, "found saved session");
                 Some(session)
             }
-            unusable => {
-                let (reason, error) = classify_unusable_session(unusable);
-                let Some(e) = error else {
-                    tracing::info!("{reason}, showing login");
-                    return self.report_restore_failed(Vec::new());
-                };
-                tracing::warn!("{reason}, preserving local data: {e}");
-                self.report_restore_paused(UserMessageKind::SessionUnreadable, &e)
+            Ok(StoredSession::Absent) => self.report_no_session().await,
+            Ok(StoredSession::Incomplete) => {
+                tracing::info!("saved session incomplete, showing login");
+                self.report_restore_failed(Vec::new())
+            }
+            Ok(StoredSession::CredentialsUnavailable(e)) | Err(e) => {
+                tracing::warn!("failed to load the session, preserving local data: {e}");
+                self.report_restore_paused(&e)
             }
         }
+    }
+
+    async fn report_no_session<T>(&self) -> Option<T> {
+        match self.finds_every_store_key().await {
+            Ok(true) => {
+                tracing::info!("no saved session found, showing login");
+                self.report_restore_failed(Vec::new())
+            }
+            Ok(false) => {
+                tracing::warn!("no saved session found, and no key to a store kept here");
+                self.report_restore_failed(vec![self.key_missing_notice()])
+            }
+            Err(e) => {
+                tracing::warn!("failed to look for the store keys, preserving local data: {e}");
+                self.report_restore_paused(&e)
+            }
+        }
+    }
+
+    async fn finds_every_store_key(&self) -> Result<bool> {
+        for account in self.auth.keyed_accounts().await {
+            if self.storage.load_passphrase(&account).await?.is_none() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     async fn stored_passphrase(&self, account: &AccountScope) -> Option<String> {
@@ -188,11 +240,11 @@ impl SessionTasks {
             Ok(Some(passphrase)) => Some(passphrase),
             Ok(None) => {
                 tracing::warn!("no store key for the saved session, preserving local data");
-                self.report_restore_failed(vec![UserMessage::new(UserMessageKind::StoreKeyMissing)])
+                self.report_restore_failed(vec![self.key_missing_notice()])
             }
             Err(e) => {
                 tracing::warn!("failed to read the store key, preserving local data: {e}");
-                self.report_restore_paused(UserMessageKind::StoreKeyUnreadable, &e)
+                self.report_restore_paused(&e)
             }
         }
     }
@@ -230,28 +282,53 @@ impl SessionTasks {
             },
             Err(e) => {
                 tracing::warn!(homeserver, "server discovery failed: {e}");
-                self.reject(attempt, UserMessageKind::ServerUnreachable);
+                self.reject(
+                    attempt,
+                    UserMessage::new(UserMessageKind::ServerUnreachable),
+                );
             }
         }
     }
 
     pub(super) async fn login_password(
         &self,
+        cancel: CancellationToken,
         creds: LoginCredentials,
         passphrase: Option<String>,
         attempt: u64,
     ) {
-        let outcome = match self.auth.login_password(creds).await {
-            Ok(session) => self.establish_session(session, passphrase).await,
-            Err(e) => Err(e.into()),
-        };
-        match outcome {
-            Ok(established) => self.send(SessionEvent::LoggedIn {
-                attempt,
-                established: Box::new(established),
-            }),
-            Err(failure) => self.report_login_failure("password login", attempt, failure),
+        let result = self
+            .run_password_flow(&cancel, creds, passphrase, attempt)
+            .await;
+        self.report_login("password login", attempt, result);
+    }
+
+    async fn run_password_flow(
+        &self,
+        cancel: &CancellationToken,
+        creds: LoginCredentials,
+        passphrase: Option<String>,
+        attempt: u64,
+    ) -> Establishing<Option<EstablishedSession>> {
+        let open = self.open_or_refuse(attempt, LoginActivity::LoggingIn, cancel);
+        if unless_cancelled(cancel, open).await?.is_none() {
+            return Ok(None);
         }
+        let session = self.auth.login_password(creds).await?;
+        self.reopen_for_saving(attempt, LoginActivity::LoggingIn, cancel)
+            .await;
+        self.establish_session(session, passphrase).await.map(Some)
+    }
+
+    async fn open_or_refuse(
+        &self,
+        attempt: u64,
+        next: LoginActivity,
+        cancel: &CancellationToken,
+    ) -> Result<()> {
+        self.open_for_sign_in(attempt, next, cancel)
+            .await
+            .map_err(|closed| AppError::Keyring(KeyringTrouble::Closed(closed)))
     }
 
     pub(super) async fn login_oauth(
@@ -262,16 +339,25 @@ impl SessionTasks {
     ) {
         let result = self.run_oauth_flow(&cancel, passphrase, attempt).await;
         self.auth.cancel_oauth().await;
+        self.report_login("OAuth login", attempt, result);
+    }
+
+    fn report_login(
+        &self,
+        method: &str,
+        attempt: u64,
+        result: Establishing<Option<EstablishedSession>>,
+    ) {
         match result {
             Ok(Some(established)) => self.send(SessionEvent::LoggedIn {
                 attempt,
                 established: Box::new(established),
             }),
             Ok(None) => {
-                tracing::info!("OAuth login cancelled");
+                tracing::info!("{method} cancelled");
                 self.send(SessionEvent::AuthCancelled { attempt });
             }
-            Err(failure) => self.report_login_failure("OAuth login", attempt, failure),
+            Err(failure) => self.report_login_failure(method, attempt, failure),
         }
     }
 
@@ -279,7 +365,7 @@ impl SessionTasks {
         match failure {
             LoginFailure::Rejected { error, left_behind } => {
                 tracing::warn!("{method} failed: {error}");
-                let mut messages = vec![UserMessage::new(login_failure(&error))];
+                let mut messages = vec![login_failure(&error)];
                 messages.extend(left_behind.as_deref().map(left_behind_notice));
                 self.send(SessionEvent::AuthRejected { attempt, messages });
             }
@@ -295,14 +381,28 @@ impl SessionTasks {
         passphrase: Option<String>,
         attempt: u64,
     ) -> Establishing<Option<EstablishedSession>> {
-        let Some(session) = unless_cancelled(cancel, self.browser_sign_in(attempt)).await? else {
+        let sign_in = async {
+            self.open_or_refuse(attempt, LoginActivity::OpeningBrowser, cancel)
+                .await?;
+            self.browser_sign_in(attempt).await
+        };
+        let Some(session) = unless_cancelled(cancel, sign_in).await? else {
             return Ok(None);
         };
-        self.send(SessionEvent::AuthActivity {
-            attempt,
-            activity: LoginActivity::OpeningStore,
-        });
+        self.reopen_for_saving(attempt, LoginActivity::OpeningStore, cancel)
+            .await;
         self.establish_session(session, passphrase).await.map(Some)
+    }
+
+    async fn reopen_for_saving(
+        &self,
+        attempt: u64,
+        next: LoginActivity,
+        cancel: &CancellationToken,
+    ) {
+        if let Err(closed) = self.open_for_sign_in(attempt, next, cancel).await {
+            tracing::warn!("{closed}, so the new session cannot be saved and its login is undone");
+        }
     }
 
     async fn browser_sign_in(&self, attempt: u64) -> Result<Session> {
@@ -353,35 +453,56 @@ impl SessionTasks {
         .await
     }
 
-    fn reject(&self, attempt: u64, kind: UserMessageKind) {
+    fn reject(&self, attempt: u64, message: UserMessage) {
         self.send(SessionEvent::AuthRejected {
             attempt,
-            messages: vec![UserMessage::new(kind)],
+            messages: vec![message],
         });
     }
 
-    async fn preserved_passphrase(&self, account: &AccountScope, attempt: u64) -> Option<String> {
-        match self.storage.load_passphrase(account).await {
-            Ok(Some(passphrase)) => Some(passphrase),
-            Ok(None) => {
+    async fn preserved_passphrase(
+        &self,
+        prior: &Session,
+        attempt: u64,
+        next: LoginActivity,
+        cancel: &CancellationToken,
+    ) -> Option<String> {
+        let account = AccountScope::from_session(prior);
+        let load = async {
+            self.open_or_refuse(attempt, next, cancel).await?;
+            self.storage.load_passphrase(&account).await
+        };
+        match unless_cancelled(cancel, load).await {
+            Ok(Some(Some(passphrase))) => Some(passphrase),
+            Ok(Some(None)) => {
                 tracing::warn!("no store key for the suspended session, preserving local data");
-                self.reject(attempt, UserMessageKind::StoreKeyMissing);
+                self.reject(attempt, self.key_missing_notice());
+                None
+            }
+            Ok(None) => {
+                tracing::info!("re-authentication cancelled before the store key was read");
+                self.send(SessionEvent::AuthCancelled { attempt });
                 None
             }
             Err(e) => {
                 tracing::warn!("failed to read the store key: {e}");
-                self.send(SessionEvent::AuthRejected {
-                    attempt,
-                    messages: vec![keyring_unreadable(UserMessageKind::StoreKeyUnreadable, &e)],
-                });
+                self.reject(attempt, unreadable_notice(&e));
                 None
             }
         }
     }
 
-    pub(super) async fn reauth_password(&self, prior: Session, password: String, attempt: u64) {
-        let account = AccountScope::from_session(&prior);
-        let Some(passphrase) = self.preserved_passphrase(&account, attempt).await else {
+    pub(super) async fn reauth_password(
+        &self,
+        prior: Session,
+        cancel: CancellationToken,
+        password: String,
+        attempt: u64,
+    ) {
+        let Some(passphrase) = self
+            .preserved_passphrase(&prior, attempt, LoginActivity::LoggingIn, &cancel)
+            .await
+        else {
             return;
         };
         let creds = LoginCredentials {
@@ -403,8 +524,10 @@ impl SessionTasks {
         cancel: CancellationToken,
         attempt: u64,
     ) {
-        let account = AccountScope::from_session(&prior);
-        let Some(passphrase) = self.preserved_passphrase(&account, attempt).await else {
+        let Some(passphrase) = self
+            .preserved_passphrase(&prior, attempt, LoginActivity::OpeningBrowser, &cancel)
+            .await
+        else {
             return;
         };
         let result = unless_cancelled(
@@ -454,6 +577,24 @@ impl SessionTasks {
         ending: &EndingSession,
         reason: EndReason,
         left_behind: Option<String>,
+        quit: &CancellationToken,
+    ) {
+        match reason {
+            EndReason::UserLogout | EndReason::Deactivated => {
+                self.open_for_erasure(session, LoginActivity::CleaningUp, quit)
+                    .await;
+            }
+            EndReason::Expired => {}
+        }
+        self.erase(session, ending, reason, left_behind).await;
+    }
+
+    async fn erase(
+        &self,
+        session: u64,
+        ending: &EndingSession,
+        reason: EndReason,
+        left_behind: Option<String>,
     ) {
         let report = self
             .clear_local_state(session, &ending.account, ending.lifecycle.as_ref())
@@ -473,9 +614,11 @@ impl SessionTasks {
         quit: &CancellationToken,
     ) {
         tracing::info!("user initiated logout");
+        self.open_for_erasure(session, LoginActivity::SigningOut, quit)
+            .await;
         let removal = end_server_session(ending.lifecycle.as_ref(), quit).await;
         let left_behind = unconfirmed_device(removal, &ending.device_id);
-        self.erase_session(session, ending, EndReason::UserLogout, left_behind)
+        self.erase(session, ending, EndReason::UserLogout, left_behind)
             .await;
     }
 

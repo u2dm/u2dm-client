@@ -3,11 +3,13 @@ use crate::error::{AppError, Result};
 use crate::ports::matrix::CleanupReport;
 use crate::ports::storage::{DisplacedCredentials, StoragePort, StoredSession};
 
-fn unreadable_displaced(what: &str, err: &AppError) -> AppError {
-    AppError::Other(format!(
-        "The {what} this login would replace could not be read, so the login was not started. \
-         Undoing it later would have destroyed the previous session's local data: {err}"
-    ))
+fn unreadable_displaced(what: &str, err: AppError) -> AppError {
+    err.explained(|e| {
+        format!(
+            "The {what} this login would replace could not be read, so the login was not started. \
+             Undoing it later would have destroyed the previous session's local data: {e}"
+        )
+    })
 }
 
 pub(super) async fn read_displaced(
@@ -18,14 +20,14 @@ pub(super) async fn read_displaced(
         Ok(StoredSession::Present(session)) => Some(session),
         Ok(StoredSession::Absent | StoredSession::Incomplete) => None,
         Ok(StoredSession::CredentialsUnavailable(e)) | Err(e) => {
-            return Err(unreadable_displaced("session", &e));
+            return Err(unreadable_displaced("session", e));
         }
     };
 
     let passphrase = storage
         .load_passphrase(account)
         .await
-        .map_err(|e| unreadable_displaced("local store key", &e))?;
+        .map_err(|e| unreadable_displaced("local store key", e))?;
 
     Ok(DisplacedCredentials {
         session,

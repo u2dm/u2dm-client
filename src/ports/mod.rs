@@ -3,6 +3,7 @@ pub mod background;
 pub mod browser;
 pub mod call;
 pub mod handoff;
+pub mod keyring;
 pub mod matrix;
 pub mod media;
 pub mod notifier;

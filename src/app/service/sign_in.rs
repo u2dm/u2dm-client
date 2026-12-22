@@ -47,9 +47,9 @@ impl AppService {
         }));
     }
 
-    pub(super) fn cancel_oauth(&mut self) {
+    pub(super) fn cancel_sign_in(&mut self) {
         if self.lifecycle.cancel_auth() {
-            self.session.cancel_oauth();
+            self.session.cancel_sign_in();
         }
     }
 
@@ -107,6 +107,9 @@ impl AppService {
                 established,
             } => self.settle_login(attempt, *established).await,
             SessionEvent::LoginUnresolved(message) => self.block_sign_in(message),
+            SessionEvent::EndingActivity { session, activity } => {
+                self.settle_ending_activity(session, activity);
+            }
             SessionEvent::ErasingLocalState { session } => self.settle_erasure_start(session),
             SessionEvent::LocalStateCleared {
                 session,
@@ -175,7 +178,7 @@ impl AppService {
     }
 
     fn settle_auth_rejection(&mut self, attempt: u64, messages: Vec<UserMessage>) {
-        self.session.finish_oauth();
+        self.session.finish_sign_in();
         match self.lifecycle.settle_auth(attempt) {
             Some(Settled::Awaited) => self.session.fail_login(messages),
             Some(Settled::Cancelled) => self.session.set_activity(LoginActivity::Idle),
@@ -184,7 +187,7 @@ impl AppService {
     }
 
     fn settle_auth_cancel(&mut self, attempt: u64) {
-        self.session.finish_oauth();
+        self.session.finish_sign_in();
         self.return_to_idle(attempt);
     }
 
@@ -226,7 +229,7 @@ impl AppService {
     }
 
     async fn settle_login(&mut self, attempt: u64, established: EstablishedSession) {
-        self.session.finish_oauth();
+        self.session.finish_sign_in();
         self.session.spend_pending_passphrase();
         let Some(session) = self.lifecycle.promote_to_syncing(attempt) else {
             match undo_superseded_login(established).await {
@@ -242,7 +245,7 @@ impl AppService {
     }
 
     async fn settle_resume(&mut self, attempt: u64, capability: AuthenticatedSession) {
-        self.session.finish_oauth();
+        self.session.finish_sign_in();
         let Some(session) = self.lifecycle.resume_syncing(attempt) else {
             tracing::info!("re-authentication superseded, releasing the session it produced");
             capability.lifecycle.suspend().await;
@@ -265,7 +268,7 @@ impl AppService {
         self.held_session = HeldSession::Running(Box::new(capability));
         self.encryption.ask_confirmation(start);
         self.emit_login_success(user_id, device_id);
-        self.start_syncing(session).await;
+        self.start_syncing(session, start).await;
     }
 
     pub(super) fn session_screen(&self) -> LoginStep {

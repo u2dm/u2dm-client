@@ -7,6 +7,21 @@ pub(super) enum SessionStart {
     Resumed,
 }
 
+impl SessionStart {
+    pub(super) const fn begins_saved(self) -> bool {
+        match self {
+            Self::SignedIn | Self::Restored => true,
+            Self::Resumed => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RestoreTrigger {
+    Start,
+    Retry,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum AppPhase {
     Starting,
@@ -74,8 +89,13 @@ impl Lifecycle {
         self.phase == AppPhase::Restoring
     }
 
-    pub(super) fn begin_restore(&mut self) {
+    pub(super) fn begin_restore(&mut self) -> RestoreTrigger {
+        let trigger = match self.phase {
+            AppPhase::Starting => RestoreTrigger::Start,
+            _ => RestoreTrigger::Retry,
+        };
         self.phase = AppPhase::Restoring;
+        trigger
     }
 
     pub(super) fn pause_restore(&mut self) -> bool {
@@ -197,6 +217,10 @@ impl Lifecycle {
         }
     }
 
+    pub(super) fn ends(&self, session: u64) -> bool {
+        matches!(self.phase, AppPhase::LoggingOut | AppPhase::CleaningUp) && self.session == session
+    }
+
     pub(super) fn begin_cleanup(&mut self, session: u64) -> bool {
         if self.phase == AppPhase::LoggingOut && self.session == session {
             self.phase = AppPhase::CleaningUp;
@@ -207,8 +231,7 @@ impl Lifecycle {
     }
 
     pub(super) fn finish_logout(&mut self, session: u64) -> bool {
-        let ending = self.phase == AppPhase::LoggingOut || self.phase == AppPhase::CleaningUp;
-        if ending && self.session == session {
+        if self.ends(session) {
             self.phase = AppPhase::LoggedOut;
             true
         } else {
@@ -228,7 +251,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::LoginOAuth
         | UiCommand::BackToHomeserver => phase == AppPhase::LoggedOut,
         UiCommand::ReauthPassword(_) | UiCommand::ReauthOAuth => phase == AppPhase::SoftLoggedOut,
-        UiCommand::CancelOAuth => {
+        UiCommand::CancelSignIn => {
             matches!(phase, AppPhase::Authenticating | AppPhase::Reauthenticating)
         }
         UiCommand::Logout => matches!(phase, AppPhase::Syncing | AppPhase::SoftLoggedOut),

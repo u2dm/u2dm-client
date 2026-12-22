@@ -33,6 +33,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
+use futures_util::FutureExt;
 use matrix_sdk::Client;
 use matrix_sdk::ruma::OwnedDeviceId;
 use matrix_sdk::utils::local_server::LocalServerRedirectHandle;
@@ -43,6 +44,7 @@ use self::opened_client::OpenedClient;
 use self::session::authenticate;
 use self::store::{AdoptedStore, StoreLayout, StorePaths};
 use crate::adapters::instance::InstanceClaim;
+use crate::adapters::keyring::KeyedAccounts;
 use crate::domain::account::AccountScope;
 use crate::domain::auth::{LoginCredentials, OAuthLoginData, ServerInfo, Session};
 use crate::error::{AppError, Result};
@@ -85,6 +87,14 @@ impl MatrixAdapter {
             .await
             .clone()
             .ok_or_else(|| AppError::Other("No client, run server discovery first".into()))
+    }
+
+    pub fn keyed_accounts_reader(&self) -> KeyedAccounts {
+        let layout = self.layout.clone();
+        Box::new(move || {
+            let layout = layout.clone();
+            async move { layout.keyed_accounts().await }.boxed()
+        })
     }
 
     pub fn media_cache(&self) -> Arc<dyn MediaCache> {
@@ -359,6 +369,14 @@ impl AuthPort for MatrixAdapter {
 
     fn local_data_ownership(&self) -> LocalDataOwnership {
         self.instance.ownership()
+    }
+
+    async fn keeps_account_data(&self) -> bool {
+        self.layout.keeps_account_data().await
+    }
+
+    async fn keyed_accounts(&self) -> Vec<AccountScope> {
+        self.layout.keyed_accounts().await
     }
 
     async fn interrupted_logins(&self) -> Result<Vec<InterruptedLogin>> {

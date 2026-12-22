@@ -49,11 +49,6 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "the only way to see the loading screen",
         },
         Flag {
-            value: "keyring-locked",
-            effect: "the keyring refuses the saved session at startup and its store key at the first Try again; the second restores it",
-            note: "the only way to see the paused restore",
-        },
-        Flag {
             value: "diverged",
             effect: "keeps the saved session, whose restore finds another signing key published for this device",
             note: "the only way to reach the diverged-identity sign-out; U2DM_DEMO_LOGOUT shapes its answer",
@@ -79,7 +74,6 @@ pub enum OAuthFlow {
 pub enum SavedSession {
     Absent,
     Restorable,
-    BehindLockedKeyring,
     IdentityDiverged,
 }
 
@@ -93,6 +87,10 @@ pub struct LoginDemo {
 pub fn requested() -> Option<&'static LoginDemo> {
     static DEMO: OnceLock<Option<LoginDemo>> = OnceLock::new();
     DEMO.get_or_init(from_env).as_ref()
+}
+
+pub fn keeps_account_data() -> bool {
+    requested().is_none_or(|demo| demo.saved_session != SavedSession::Absent)
 }
 
 pub fn oauth_succeeds() -> bool {
@@ -151,10 +149,6 @@ fn from_env() -> Option<LoginDemo> {
             saved_session: SavedSession::Restorable,
             ..LoginDemo::default()
         },
-        "keyring-locked" => LoginDemo {
-            saved_session: SavedSession::BehindLockedKeyring,
-            ..LoginDemo::default()
-        },
         "diverged" => LoginDemo {
             saved_session: SavedSession::IdentityDiverged,
             ..LoginDemo::default()
@@ -175,9 +169,6 @@ fn announce_start(demo: &LoginDemo) {
         SavedSession::Absent => "starting logged out so the login steps are reachable",
         SavedSession::Restorable => {
             "restoring the saved session slowly so the loading step is visible"
-        }
-        SavedSession::BehindLockedKeyring => {
-            "the keyring refuses the saved session, then its store key, so the restore pauses twice"
         }
         SavedSession::IdentityDiverged => {
             "the saved session's device has another signing key published, so the restore signs it out"

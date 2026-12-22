@@ -11,7 +11,7 @@ pub enum ProbeCommand {
         homeserver: String,
     },
     LoginOauth,
-    CancelOauth,
+    CancelSignIn,
     BackToHomeserver,
     ReauthOauth,
     SelectSpace {
@@ -523,6 +523,13 @@ pub enum ProbeCommand {
     InviteWithdrawn {
         room_id: String,
     },
+    SetKeyring {
+        state: String,
+    },
+    AnswerKeyringPrompt {
+        accept: bool,
+    },
+    RefreshSession,
     DismissToast,
     Logout,
     Quit,

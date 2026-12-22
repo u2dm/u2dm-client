@@ -165,11 +165,7 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
     let enter_guard = rt.enter();
     let backend = Backend::select(&cfg, rt.handle());
     let loaded_settings = load_settings(&backend);
-    let opening = if in_background && loaded_settings.background.keep_running {
-        Opening::InBackground
-    } else {
-        Opening::Shown
-    };
+    let opening = opening_of(in_background, &loaded_settings);
     ui.seed_settings(&loaded_settings);
     let (view_out_tx, view_out_rx) =
         watch::channel::<Arc<AppViewState>>(Arc::new(AppViewState::seeded(&loaded_settings)));
@@ -196,6 +192,7 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
     let mut service = AppService::new(
         backend.auth,
         backend.storage,
+        backend.keyring,
         media_files,
         browser,
         room_logs,
@@ -237,6 +234,14 @@ fn launch_link() -> Option<String> {
 
 fn asks_for_background() -> bool {
     env::args_os().skip(1).any(|arg| arg == START_IN_BACKGROUND)
+}
+
+const fn opening_of(in_background: bool, settings: &Settings) -> Opening {
+    if in_background && settings.background.keep_running {
+        Opening::InBackground
+    } else {
+        Opening::Shown
+    }
 }
 
 fn load_settings(backend: &Backend) -> Settings {

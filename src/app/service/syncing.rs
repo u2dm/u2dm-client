@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use super::AppService;
+use crate::app::lifecycle::SessionStart;
 use crate::app::room_directory::RoomDirectory;
 use crate::commands::ui::{ComposerActivity, TimelineVisibility};
 use crate::commands::view::LoginActivity;
@@ -94,8 +95,8 @@ impl AppService {
             .composer_changed(port, self.selection.room.as_ref(), activity);
     }
 
-    pub(super) async fn start_syncing(&mut self, session: u64) {
-        let Some((sync, verification, identity, encryption, push, lifecycle_port)) =
+    pub(super) async fn start_syncing(&mut self, session: u64, start: SessionStart) {
+        let Some((sync, verification, identity, encryption, push, lifecycle_port, saved)) =
             self.held_session.running().map(|a| {
                 (
                     Arc::clone(&a.sync),
@@ -104,6 +105,7 @@ impl AppService {
                     Arc::clone(&a.encryption),
                     Arc::clone(&a.push),
                     Arc::clone(&a.lifecycle),
+                    start.begins_saved().then(|| a.session.clone()),
                 )
             })
         else {
@@ -120,6 +122,7 @@ impl AppService {
             &mut self.background,
             Arc::clone(&lifecycle_port),
             session,
+            saved,
         );
         self.verification
             .spawn_listener(&mut self.background, verification, session);

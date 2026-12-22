@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 
@@ -9,6 +9,8 @@ use super::send;
 use crate::app::event::SessionEvent;
 use crate::app::input::EventSender;
 use crate::domain::auth::Session;
+use crate::domain::keyring::{KeyringStatus, KeyringTrouble};
+use crate::error::AppError;
 use crate::ports::matrix::SessionPort;
 use crate::ports::storage::StoragePort;
 
@@ -18,18 +20,34 @@ const PERSIST_RETRY_CEILING: Duration = Duration::from_mins(1);
 
 pub(super) struct SessionPersister {
     storage: Arc<dyn StoragePort>,
+    keyring: watch::Receiver<KeyringStatus>,
     events: EventSender,
     session: u64,
+    saved: Option<Session>,
     retry_in: Duration,
     reported: bool,
 }
 
+#[derive(Clone, Copy)]
+enum Retry {
+    After(Duration),
+    OnceOpen,
+}
+
 impl SessionPersister {
-    pub(super) fn new(storage: Arc<dyn StoragePort>, events: EventSender, session: u64) -> Self {
+    pub(super) fn new(
+        storage: Arc<dyn StoragePort>,
+        keyring: watch::Receiver<KeyringStatus>,
+        events: EventSender,
+        session: u64,
+        saved: Option<Session>,
+    ) -> Self {
         Self {
             storage,
+            keyring,
             events,
             session,
+            saved,
             retry_in: PERSIST_RETRY_FLOOR,
             reported: false,
         }
@@ -37,21 +55,23 @@ impl SessionPersister {
 
     pub(super) async fn run(mut self, mut session_rx: mpsc::UnboundedReceiver<Session>) {
         let mut dirty: Option<Session> = None;
-        let mut retry_in = None;
+        let mut retry = None;
 
         loop {
-            match next_persist_step(&mut session_rx, retry_in).await {
-                PersistStep::Refreshed(session) => dirty = Some(session),
+            match self.next_step(&mut session_rx, retry).await {
+                PersistStep::Refreshed(session) => dirty = self.unless_saved(session),
                 PersistStep::Retry => {}
                 PersistStep::Closed => break,
             }
-            let Some(session) = dirty.as_ref() else {
+            let Some(session) = dirty.take() else {
+                retry = None;
                 continue;
             };
-            retry_in = self.store(session).await;
-            if retry_in.is_none() {
-                dirty = None;
+            retry = self.store(&session).await;
+            if retry.is_none() {
+                self.saved = Some(session);
             } else {
+                dirty = Some(session);
                 self.report_failure_once();
             }
         }
@@ -61,7 +81,30 @@ impl SessionPersister {
         }
     }
 
-    async fn store(&mut self, session: &Session) -> Option<Duration> {
+    async fn next_step(
+        &mut self,
+        session_rx: &mut mpsc::UnboundedReceiver<Session>,
+        retry: Option<Retry>,
+    ) -> PersistStep {
+        let Some(retry) = retry else {
+            return recv_newest_session(session_rx).await;
+        };
+        tokio::select! {
+            biased;
+            step = recv_newest_session(session_rx) => step,
+            () = wait_out(retry, &mut self.keyring) => PersistStep::Retry,
+        }
+    }
+
+    fn unless_saved(&self, session: Session) -> Option<Session> {
+        if self.saved.as_ref() == Some(&session) {
+            tracing::debug!("the session tokens in hand are already saved");
+            return None;
+        }
+        Some(session)
+    }
+
+    async fn store(&mut self, session: &Session) -> Option<Retry> {
         match self.storage.save_session(session).await {
             Ok(()) => {
                 if self.reported {
@@ -73,16 +116,22 @@ impl SessionPersister {
                 self.reported = false;
                 None
             }
-            Err(e) => {
-                let retry_in = self.retry_in;
-                self.retry_in = retry_in.saturating_mul(2).min(PERSIST_RETRY_CEILING);
-                tracing::warn!(
-                    retry_in = retry_in.as_secs(),
-                    "failed to persist refreshed session, retrying: {e}"
-                );
-                Some(retry_in)
-            }
+            Err(e) => Some(self.plan_retry(&e)),
         }
+    }
+
+    fn plan_retry(&mut self, error: &AppError) -> Retry {
+        if let Some(KeyringTrouble::Closed(closed)) = error.keyring_trouble() {
+            tracing::warn!("{closed}, so the newest session tokens wait until it opens");
+            return Retry::OnceOpen;
+        }
+        let retry_in = self.retry_in;
+        self.retry_in = retry_in.saturating_mul(2).min(PERSIST_RETRY_CEILING);
+        tracing::warn!(
+            retry_in = retry_in.as_secs(),
+            "failed to persist refreshed session, retrying: {error}"
+        );
+        Retry::After(retry_in)
     }
 
     fn report_failure_once(&mut self) {
@@ -126,17 +175,14 @@ pub(super) async fn listen_for_session_changes(
     }
 }
 
-async fn next_persist_step(
-    session_rx: &mut mpsc::UnboundedReceiver<Session>,
-    retry_in: Option<Duration>,
-) -> PersistStep {
-    let Some(delay) = retry_in else {
-        return recv_newest_session(session_rx).await;
-    };
-    tokio::select! {
-        biased;
-        step = recv_newest_session(session_rx) => step,
-        () = sleep(delay) => PersistStep::Retry,
+async fn wait_out(retry: Retry, keyring: &mut watch::Receiver<KeyringStatus>) {
+    match retry {
+        Retry::After(delay) => sleep(delay).await,
+        Retry::OnceOpen => {
+            if keyring.wait_for(KeyringStatus::is_open).await.is_err() {
+                sleep(PERSIST_RETRY_CEILING).await;
+            }
+        }
     }
 }
 

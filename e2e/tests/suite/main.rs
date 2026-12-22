@@ -11,6 +11,7 @@ mod identity_alerts;
 mod images;
 mod invite_people;
 mod invites;
+mod keyring;
 mod links;
 mod login;
 mod mentions;

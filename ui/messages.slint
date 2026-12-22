@@ -38,17 +38,56 @@ export global UserMessages {
         if kind == UserMessageKind.insecure-sign-in-page {
             return @tr("This homeserver's sign-in page does not use HTTPS, so U2DM did not open it.");
         }
-        if kind == UserMessageKind.session-unreadable {
-            return @tr("Could not read the session from the credential store. Unlock the credential store and try again. ({})", detail);
+        if kind == UserMessageKind.keyring-locked {
+            if detail == "" {
+                return @tr("The keyring is locked. Unlock it to continue.");
+            }
+            return @tr("{} is locked. Unlock it to continue.", detail);
+        }
+        if kind == UserMessageKind.keyring-access-needed {
+            if detail == "" {
+                return @tr("The keyring has not allowed U2DM to use its entries. Allow access to continue.");
+            }
+            return @tr("{} has not allowed U2DM to use its entries. Allow access to continue.", detail);
+        }
+        if kind == UserMessageKind.keyring-missing {
+            return @tr("No keyring is running. U2DM keeps your session and encryption keys in one. Start GNOME Keyring, KDE Wallet, or KeePassXC with Secret Service integration enabled.");
+        }
+        if kind == UserMessageKind.keyring-no-default {
+            return @tr("There is no default keyring. Create one to continue.");
+        }
+        if kind == UserMessageKind.keyring-nothing-shared {
+            return @tr("{} has no open database that shares its entries. Open one, then choose the group to share in its Secret Service Integration settings.", detail);
+        }
+        if kind == UserMessageKind.keyring-unreadable {
+            return @tr("Could not read the keyring. Try again. ({})", detail);
+        }
+        if kind == UserMessageKind.keyring-locked-at-login {
+            if detail == "" {
+                return @tr("The keyring is locked, so U2DM cannot save your session. Unlock it and log in again.");
+            }
+            return @tr("{} is locked, so U2DM cannot save your session. Unlock it and log in again.", detail);
+        }
+        if kind == UserMessageKind.keyring-access-needed-at-login {
+            if detail == "" {
+                return @tr("The keyring has not allowed U2DM to use its entries, so your session cannot be saved. Allow access and log in again.");
+            }
+            return @tr("{} has not allowed U2DM to use its entries, so your session cannot be saved. Allow access and log in again.", detail);
+        }
+        if kind == UserMessageKind.session-not-stored {
+            return @tr("Could not save your session in the keyring. Log in again. ({})", detail);
         }
         if kind == UserMessageKind.session-restore-failed {
             return @tr("The saved session could not be restored. Log in again.");
         }
         if kind == UserMessageKind.store-key-missing {
-            return @tr("The key to the local store is missing. Log in again.");
+            if detail == "" {
+                return @tr("The keyring does not have the key to this device's encrypted history. If another keyring has it, restart U2DM with that keyring running. Logging in to the same account deletes the history.");
+            }
+            return @tr("{} does not have the key to this device's encrypted history. If another keyring has it, restart U2DM with that keyring running. Logging in to the same account deletes the history.", detail);
         }
-        if kind == UserMessageKind.store-key-unreadable {
-            return @tr("Could not read the key to this device's encrypted data from the credential store. Unlock the credential store and try again. ({})", detail);
+        if kind == UserMessageKind.store-key-elsewhere {
+            return @tr("The key to this device's encrypted history is in {}, but another keyring is running. To keep the history, switch back and restart U2DM. Logging in to the same account deletes it.", detail);
         }
         if kind == UserMessageKind.identity-diverged {
             return @tr("This session's encryption keys no longer match the ones on the server. Log in again to create a new session.");
@@ -69,7 +108,7 @@ export global UserMessages {
             return @tr("Your homeserver may still list session {}, which U2DM could not sign out. Remove it from the sessions list in another Matrix client.", detail);
         }
         if kind == UserMessageKind.interrupted-login-unresolved {
-            return @tr("An interrupted login cannot be safely undone, so signing in is paused to protect the previous session's encrypted history. Make sure the credential store is unlocked and restart U2DM. ({})", detail);
+            return @tr("An interrupted login cannot be safely undone, so signing in is paused to protect the previous session's encrypted history. Make sure the keyring is unlocked and restart U2DM. ({})", detail);
         }
         if kind == UserMessageKind.another-instance-running {
             return @tr("Another instance of U2DM is already using the local data. Close it and try again. ({})", detail);

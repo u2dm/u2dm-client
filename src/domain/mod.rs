@@ -71,6 +71,7 @@ pub mod identity;
 pub mod image_pack;
 pub mod invite;
 pub mod invite_people;
+pub mod keyring;
 pub mod link;
 pub mod location;
 pub mod matrix_link;

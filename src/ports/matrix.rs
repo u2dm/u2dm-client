@@ -222,6 +222,8 @@ pub trait AuthPort: Send + Sync {
     -> Result<OAuthLoginData>;
     async fn reauth_oauth_finish(&self, prior: &Session) -> Result<AuthenticatedSession>;
     fn local_data_ownership(&self) -> LocalDataOwnership;
+    async fn keeps_account_data(&self) -> bool;
+    async fn keyed_accounts(&self) -> Vec<AccountScope>;
     async fn interrupted_logins(&self) -> Result<Vec<InterruptedLogin>>;
     async fn unwind_login(&self, txn: &str) -> CleanupReport;
     async fn settle_login(&self, txn: &str) -> CleanupReport;

@@ -28,6 +28,13 @@ impl AccountScope {
         Self(id)
     }
 
+    #[cfg(feature = "matrix")]
+    pub fn from_store_name(name: &str) -> Option<Self> {
+        let is_an_id =
+            name.len() == ACCOUNT_ID_BYTES * 2 && name.bytes().all(|byte| byte.is_ascii_hexdigit());
+        is_an_id.then(|| Self(name.to_owned()))
+    }
+
     pub fn id(&self) -> &str {
         &self.0
     }

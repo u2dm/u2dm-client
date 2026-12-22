@@ -1,12 +1,13 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use async_trait::async_trait;
 use tokio::fs;
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
+use super::keyring::{KeyringEntries, SESSION_KEY, SUPERSEDED_KEY, passphrase_key};
 use crate::domain::account::AccountScope;
 use crate::domain::auth::Session;
 use crate::error::{AppError, Result};
@@ -14,9 +15,6 @@ use crate::ports::storage::{
     DisplacedCredentials, StagedCredentials, StoragePort, StoredSession, SupersededLogin,
 };
 
-const KEYRING_SERVICE: &str = "u2dm";
-const SESSION_KEY: &str = "session-credentials";
-const SUPERSEDED_KEY: &str = "superseded-login";
 const SESSION_RECORD_VERSION: u8 = 2;
 const SUPERSEDED_RECORD_VERSION: u8 = 1;
 
@@ -98,10 +96,6 @@ impl SupersededRecord {
     }
 }
 
-fn passphrase_key(account: &AccountScope) -> String {
-    format!("db-passphrase-{}", account.id())
-}
-
 fn combine(operation: &str, failures: &[String]) -> Result<()> {
     if failures.is_empty() {
         Ok(())
@@ -119,9 +113,9 @@ pub struct SecureStorage {
 }
 
 impl SecureStorage {
-    pub fn new(data_dir: &Path, runtime: &Handle) -> Self {
+    pub fn new(data_dir: &Path, entries: Arc<dyn KeyringEntries>, runtime: &Handle) -> Self {
         Self {
-            keyring: KeyringLane::new(runtime),
+            keyring: KeyringLane::new(entries, runtime.clone()),
             superseded_metadata_path: data_dir.join("session.json"),
         }
     }
@@ -279,125 +273,61 @@ fn decode_record(raw: &str) -> Option<StoredSessionRecord> {
     }
 }
 
-type KeyringCall = Box<dyn FnOnce() + Send>;
+type KeyringCall = Box<dyn FnOnce(&Handle) + Send>;
 
 struct KeyringLane {
+    entries: Arc<dyn KeyringEntries>,
     queue: mpsc::Sender<KeyringCall>,
 }
 
 impl KeyringLane {
-    fn new(runtime: &Handle) -> Self {
+    fn new(entries: Arc<dyn KeyringEntries>, runtime: Handle) -> Self {
         let (queue, calls) = mpsc::channel::<KeyringCall>();
-        runtime.spawn_blocking(move || {
+        runtime.clone().spawn_blocking(move || {
             while let Ok(call) = calls.recv() {
-                call();
+                call(&runtime);
             }
             tracing::debug!("the keyring lane drained and closed");
         });
-        Self { queue }
+        Self { entries, queue }
     }
 
     async fn in_order<T: Send + 'static>(
         &self,
         key: &str,
-        call: impl FnOnce(String) -> Result<T> + Send + 'static,
+        call: impl Future<Output = Result<T>> + Send + 'static,
     ) -> Result<T> {
-        let owned = key.to_owned();
         let (finished, settled) = oneshot::channel();
         self.queue
-            .send(Box::new(move || drop(finished.send(call(owned)))))
+            .send(Box::new(move |runtime| {
+                drop(finished.send(runtime.block_on(call)));
+            }))
             .map_err(|_| lane_stopped(key))?;
         settled.await.map_err(|_| lane_stopped(key))?
     }
 
     async fn set(&self, key: &str, secret: String) -> Result<()> {
-        self.in_order(key, move |key| {
-            let entry = open_entry(&key)?;
-            entry
-                .set_password(&secret)
-                .map_err(|source| AppError::Keyring { key, source })
-        })
-        .await
+        let entries = Arc::clone(&self.entries);
+        let entry = key.to_owned();
+        self.in_order(key, async move { entries.write(&entry, &secret).await })
+            .await
     }
 
     async fn get(&self, key: &str) -> Result<Option<String>> {
-        self.in_order(key, move |key| {
-            let entry = open_entry(&key)?;
-            match entry.get_password() {
-                Ok(pw) => Ok(Some(pw)),
-                Err(keyring_core::Error::NoEntry) => Ok(None),
-                Err(source) => Err(AppError::Keyring { key, source }),
-            }
-        })
-        .await
+        let entries = Arc::clone(&self.entries);
+        let entry = key.to_owned();
+        self.in_order(key, async move { entries.read(&entry).await })
+            .await
     }
 
     async fn delete(&self, key: &str) -> Result<()> {
-        self.in_order(key, move |key| {
-            let entry = open_entry(&key)?;
-            match entry.delete_credential() {
-                Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
-                Err(source) => Err(AppError::Keyring { key, source }),
-            }
-        })
-        .await
+        let entries = Arc::clone(&self.entries);
+        let entry = key.to_owned();
+        self.in_order(key, async move { entries.remove(&entry).await })
+            .await
     }
 }
 
 fn lane_stopped(key: &str) -> AppError {
     AppError::Other(format!("the keyring lane stopped before it reached {key}"))
-}
-
-fn open_entry(key: &str) -> Result<keyring_core::Entry> {
-    ensure_default_store();
-    keyring_core::Entry::new(KEYRING_SERVICE, key).map_err(|source| AppError::Keyring {
-        key: key.to_owned(),
-        source,
-    })
-}
-
-fn ensure_default_store() {
-    if keyring_core::get_default_store().is_some() {
-        return;
-    }
-    if let Err(e) = register_default_store() {
-        tracing::warn!("failed to initialize keyring credential store: {e}");
-    }
-}
-
-fn register_default_store() -> Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        let store = apple_native_keyring_store::keychain::Store::new().map_err(store_error)?;
-        keyring_core::set_default_store(store);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let store = windows_native_keyring_store::Store::new().map_err(store_error)?;
-        keyring_core::set_default_store(store);
-    }
-    #[cfg(all(
-        unix,
-        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-    ))]
-    {
-        let store = zbus_secret_service_keyring_store::Store::new().map_err(store_error)?;
-        keyring_core::set_default_store(store);
-    }
-    Ok(())
-}
-
-#[cfg(any(
-    target_os = "macos",
-    target_os = "windows",
-    all(
-        unix,
-        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-    )
-))]
-fn store_error(source: keyring_core::Error) -> AppError {
-    AppError::Keyring {
-        key: "<default-store>".to_owned(),
-        source,
-    }
 }

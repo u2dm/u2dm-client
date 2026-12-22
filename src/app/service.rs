@@ -40,7 +40,6 @@ use super::packs::Packs;
 use super::pinned::{PinDirection, PinnedMessages};
 use super::presence::Presence;
 use super::readers::ReaderList;
-use super::recover::Recovery;
 use super::removals::Removals;
 use super::room_banners::RoomBanners;
 use super::room_creation::RoomCreation;
@@ -81,6 +80,7 @@ use crate::domain::user_info::{IgnoreChange, Moderation};
 use crate::ports::background::BackgroundPort;
 use crate::ports::browser::BrowserPort;
 use crate::ports::call::CallMediaPort;
+use crate::ports::keyring::KeyringPort;
 use crate::ports::matrix::{AuthPort, AuthenticatedSession};
 use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
@@ -211,6 +211,7 @@ impl AppService {
     pub fn new(
         auth: Arc<dyn AuthPort>,
         storage: Arc<dyn StoragePort>,
+        keyring: Arc<dyn KeyringPort>,
         media_files: Arc<dyn MediaFilePort>,
         browser: Arc<dyn BrowserPort>,
         room_logs: Arc<dyn RoomLogPort>,
@@ -248,6 +249,7 @@ impl AppService {
             session: SessionController::new(
                 auth,
                 storage,
+                keyring,
                 browser,
                 Arc::clone(&output),
                 events.clone(),
@@ -329,9 +331,6 @@ impl AppService {
         mut composer_in_rx: watch::Receiver<ComposerActivity>,
         mut attention_in_rx: watch::Receiver<WindowAttention>,
     ) {
-        if let Recovery::Blocked(message) = self.session.recover_interrupted_logins().await {
-            self.block_sign_in(message);
-        }
         let mut dir_done = false;
         let mut scroll_done = false;
         let mut visibility_done = false;
@@ -432,8 +431,9 @@ impl AppService {
         }
         match cmd {
             UiCommand::RestoreSession => {
-                self.lifecycle.begin_restore();
-                self.session.spawn_restore_session(&mut self.operations);
+                let trigger = self.lifecycle.begin_restore();
+                self.session
+                    .spawn_restore_session(&mut self.operations, trigger);
             }
             UiCommand::CheckServer(homeserver) => {
                 let attempt = self.lifecycle.begin_auth();
@@ -450,8 +450,8 @@ impl AppService {
                 self.session
                     .spawn_login_oauth(&mut self.operations, attempt);
             }
-            UiCommand::CancelOAuth => {
-                self.cancel_oauth();
+            UiCommand::CancelSignIn => {
+                self.cancel_sign_in();
             }
             UiCommand::BackToHomeserver => {
                 self.session.back_to_homeserver();

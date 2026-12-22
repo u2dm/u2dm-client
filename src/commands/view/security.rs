@@ -160,6 +160,7 @@ pub enum LoginActivity {
     #[default]
     Idle,
     LoadingSession,
+    OpeningKeyring,
     OpeningStore,
     Connecting,
     RestoringAuth,

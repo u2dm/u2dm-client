@@ -153,6 +153,10 @@ impl LoginJournal {
         self.record.stage.installed_store_is_ours()
     }
 
+    pub(super) fn wrote_credentials(&self) -> bool {
+        self.record.stage.resolution() != LoginResolution::RollBack
+    }
+
     pub(super) async fn mark_credentials_staged(&mut self) -> Result<()> {
         if self.record.staged {
             return Ok(());
@@ -298,7 +302,7 @@ fn journal_path(root: &Path, txn: &str) -> PathBuf {
     root.join(format!("{JOURNAL_PREFIX}{txn}{JOURNAL_SUFFIX}"))
 }
 
-fn txn_of(file_name: &str) -> Option<&str> {
+pub(super) fn txn_of(file_name: &str) -> Option<&str> {
     file_name
         .strip_prefix(JOURNAL_PREFIX)?
         .strip_suffix(JOURNAL_SUFFIX)

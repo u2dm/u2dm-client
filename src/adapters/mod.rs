@@ -15,6 +15,8 @@ pub mod handoff;
 pub mod image_clipboard;
 pub mod image_codecs;
 pub mod instance;
+#[cfg(feature = "matrix")]
+pub mod keyring;
 #[cfg(feature = "calls")]
 pub mod livekit;
 pub mod markdown;

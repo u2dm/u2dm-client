@@ -85,7 +85,7 @@ fn cancelling_while_the_store_opens_undoes_the_login_and_signs_its_device_out() 
     app.until("the store opening", |view| {
         (view.lifecycle.activity == "opening-store").then_some(())
     })?;
-    app.op(Op::CancelOauth)?;
+    app.op(Op::CancelSignIn)?;
     let back = app.until("the credentials step again", |view| {
         (view.lifecycle.step == "credentials" && view.lifecycle.activity == "idle")
             .then(|| view.clone())

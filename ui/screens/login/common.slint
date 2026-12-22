@@ -228,6 +228,9 @@ export component StatusRow inherits HorizontalLayout {
         if root.activity == LoginActivity.loading-session {
             return { label: @tr("Loading saved session..."), icon: IconSet.History };
         }
+        if root.activity == LoginActivity.opening-keyring {
+            return { label: @tr("Waiting for the keyring..."), icon: IconSet.KeyRound };
+        }
         if root.activity == LoginActivity.opening-store {
             return { label: @tr("Opening encrypted store..."), icon: IconSet.LockKeyhole };
         }

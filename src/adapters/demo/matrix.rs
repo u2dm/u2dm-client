@@ -23,11 +23,12 @@ use super::account::AccountBook;
 use super::encryption::EncryptionBook;
 use super::identity::IdentityBook;
 use super::{
-    data, login, logout, media, powers, presence, receipts, saved_profiles, settings, sync, typing,
-    user_info,
+    data, login, logout, media, powers, presence, receipts, saved_profiles, settings, sync, tokens,
+    typing, user_info,
 };
 use crate::adapters::draft_size::RoomFacts;
 use crate::adapters::markdown::RoomMentions;
+use crate::domain::account::AccountScope;
 use crate::domain::auth::{AuthMethod, LoginCredentials, OAuthLoginData, ServerInfo, Session};
 use crate::domain::banner::Banner;
 use crate::domain::departure::Removal;
@@ -67,6 +68,7 @@ impl AuthPort for DemoMatrix {
     }
 
     async fn login_password(&self, _creds: LoginCredentials) -> Result<Session> {
+        tracing::info!("demo: the homeserver checks the password");
         login::pause().await;
         Ok(data::session())
     }
@@ -144,6 +146,18 @@ impl AuthPort for DemoMatrix {
         LocalDataOwnership::Exclusive
     }
 
+    async fn keeps_account_data(&self) -> bool {
+        login::keeps_account_data()
+    }
+
+    async fn keyed_accounts(&self) -> Vec<AccountScope> {
+        if login::keeps_account_data() {
+            vec![AccountScope::from_session(&data::session())]
+        } else {
+            Vec::new()
+        }
+    }
+
     async fn interrupted_logins(&self) -> Result<Vec<InterruptedLogin>> {
         Ok(Vec::new())
     }
@@ -207,7 +221,10 @@ fn oauth_session() -> Session {
 }
 
 fn authenticated(session: Session) -> AuthenticatedSession {
-    let authed = Arc::new(DemoAuthed::default());
+    let authed = Arc::new(DemoAuthed {
+        signed_in: Some(session.clone()),
+        ..DemoAuthed::default()
+    });
     let sync = Arc::clone(&authed);
     let timeline = Arc::clone(&authed);
     let pinned = Arc::clone(&authed);
@@ -346,6 +363,7 @@ enum OutgoingFlow {
 
 #[derive(Default)]
 struct DemoAuthed {
+    signed_in: Option<Session>,
     active: SharedActiveRoom,
     sent: AtomicU64,
     own_sends: Mutex<HashMap<RoomId, Vec<TimelineMessage>>>,
@@ -378,8 +396,11 @@ struct DemoAuthed {
 impl SessionPort for DemoAuthed {
     async fn subscribe_session_changes(
         &self,
-        _session_tx: mpsc::UnboundedSender<Session>,
+        session_tx: mpsc::UnboundedSender<Session>,
     ) -> Result<()> {
+        if let Some(signed_in) = &self.signed_in {
+            tokens::follow(signed_in, &session_tx).await;
+        }
         Ok(())
     }
 

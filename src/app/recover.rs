@@ -9,12 +9,14 @@ use crate::ports::storage::{StagedCredentials, StoragePort, SupersededLogin};
 
 pub(super) enum Recovery {
     Clean,
+    Paused(AppError),
     Blocked(UserMessage),
 }
 
 enum Outcome {
     Resolved,
     Retry,
+    Paused(AppError),
     Blocked(String),
 }
 
@@ -23,16 +25,23 @@ enum CredentialPlan {
     NothingStaged,
 }
 
+enum Unplanned {
+    Unread(AppError),
+    Lost(String),
+}
+
+pub(super) fn claim_refused(auth: &dyn AuthPort) -> Option<UserMessage> {
+    match auth.local_data_ownership() {
+        LocalDataOwnership::Exclusive => None,
+        LocalDataOwnership::AnotherInstance { lock } => Some(another_instance(&lock)),
+        LocalDataOwnership::Undetermined { reason } => Some(unclaimed(&reason)),
+    }
+}
+
 pub(super) async fn recover_interrupted_logins(
     auth: &dyn AuthPort,
     storage: &dyn StoragePort,
 ) -> Recovery {
-    match auth.local_data_ownership() {
-        LocalDataOwnership::Exclusive => {}
-        LocalDataOwnership::AnotherInstance { lock } => return another_instance(&lock),
-        LocalDataOwnership::Undetermined { reason } => return unclaimed(&reason),
-    }
-
     let interrupted = match auth.interrupted_logins().await {
         Ok(interrupted) => interrupted,
         Err(e) => return unlisted(&e),
@@ -53,6 +62,7 @@ pub(super) async fn recover_interrupted_logins(
                 txn = login.txn(),
                 "an interrupted login was left for the next start"
             ),
+            Outcome::Paused(e) => return Recovery::Paused(e),
             Outcome::Blocked(reason) => blocked.push(reason),
         }
     }
@@ -64,22 +74,16 @@ pub(super) async fn recover_interrupted_logins(
     }
 }
 
-fn another_instance(lock: &str) -> Recovery {
+fn another_instance(lock: &str) -> UserMessage {
     tracing::error!(
         "refusing to touch stores and credentials another running instance owns: {lock}"
     );
-    Recovery::Blocked(UserMessage::about(
-        UserMessageKind::AnotherInstanceRunning,
-        &lock,
-    ))
+    UserMessage::about(UserMessageKind::AnotherInstanceRunning, &lock)
 }
 
-fn unclaimed(reason: &str) -> Recovery {
+fn unclaimed(reason: &str) -> UserMessage {
     tracing::error!("refusing to touch stores and credentials nothing guards: {reason}");
-    Recovery::Blocked(UserMessage::about(
-        UserMessageKind::LocalDataClaimFailed,
-        &reason,
-    ))
+    UserMessage::about(UserMessageKind::LocalDataClaimFailed, &reason)
 }
 
 fn unlisted(error: &AppError) -> Recovery {
@@ -148,13 +152,7 @@ async fn roll_back(
 ) -> Outcome {
     let plan = match credential_plan(storage, login).await {
         Ok(plan) => plan,
-        Err(reason) => {
-            tracing::error!(
-                txn = %login.txn,
-                "refusing to undo an interrupted login: {reason}"
-            );
-            return Outcome::Blocked(reason);
-        }
+        Err(unplanned) => return left_as_it_is(login, unplanned),
     };
 
     let mut report = auth.unwind_login(&login.txn).await;
@@ -183,16 +181,30 @@ async fn roll_back(
     }
 }
 
+fn left_as_it_is(login: &PendingLogin, unplanned: Unplanned) -> Outcome {
+    match unplanned {
+        Unplanned::Unread(e) => {
+            tracing::warn!(
+                txn = %login.txn,
+                "an interrupted login waits until the credentials it replaced can be read: {e}"
+            );
+            Outcome::Paused(e)
+        }
+        Unplanned::Lost(reason) => {
+            tracing::error!(
+                txn = %login.txn,
+                "refusing to undo an interrupted login: {reason}"
+            );
+            Outcome::Blocked(reason)
+        }
+    }
+}
+
 async fn credential_plan(
     storage: &dyn StoragePort,
     login: &PendingLogin,
-) -> Result<CredentialPlan, String> {
-    let staged = storage.load_superseded().await.map_err(|e| {
-        format!(
-            "the credentials login {} replaced could not be read back ({e})",
-            login.txn
-        )
-    })?;
+) -> Result<CredentialPlan, Unplanned> {
+    let staged = storage.load_superseded().await.map_err(Unplanned::Unread)?;
 
     match staged {
         StagedCredentials::Present(staged) if staged.txn == login.txn => {
@@ -206,11 +218,11 @@ async fn credential_plan(
             );
             Ok(CredentialPlan::NothingStaged)
         }
-        StagedCredentials::Present(staged) => Err(format!(
-            "login {} staged the previous session's credentials, but the credential store now holds \
-             login {}'s instead, so they cannot be restored",
+        StagedCredentials::Present(staged) => Err(Unplanned::Lost(format!(
+            "login {} staged the previous session's credentials, but the keyring now holds login \
+             {}'s instead, so they cannot be restored",
             login.txn, staged.txn
-        )),
+        ))),
         StagedCredentials::Corrupt if !login.credentials_staged => {
             tracing::warn!(
                 txn = %login.txn,
@@ -218,17 +230,17 @@ async fn credential_plan(
             );
             Ok(CredentialPlan::NothingStaged)
         }
-        StagedCredentials::Corrupt => Err(format!(
+        StagedCredentials::Corrupt => Err(Unplanned::Lost(format!(
             "login {} staged the previous session's credentials, but they are unreadable, so they \
              cannot be restored",
             login.txn
-        )),
+        ))),
         StagedCredentials::Absent if !login.credentials_staged => Ok(CredentialPlan::NothingStaged),
-        StagedCredentials::Absent => Err(format!(
+        StagedCredentials::Absent => Err(Unplanned::Lost(format!(
             "login {} staged the previous session's credentials, but they are gone, so they cannot \
              be restored",
             login.txn
-        )),
+        ))),
     }
 }
 
@@ -242,7 +254,7 @@ async fn apply(
         CredentialPlan::NothingStaged => {
             tracing::info!(
                 txn = %login.txn,
-                "no credentials were staged for this login, leaving the credential store as it is"
+                "no credentials were staged for this login, leaving the keyring as it is"
             );
             return CleanupReport::default();
         }

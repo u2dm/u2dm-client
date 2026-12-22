@@ -78,6 +78,12 @@ impl AppService {
         }
     }
 
+    pub(super) fn settle_ending_activity(&self, session: u64, activity: LoginActivity) {
+        if self.lifecycle.ends(session) {
+            self.session.set_activity(activity);
+        }
+    }
+
     pub(super) fn settle_erasure_start(&mut self, session: u64) {
         if self.lifecycle.begin_cleanup(session) {
             self.session.set_activity(LoginActivity::CleaningUp);

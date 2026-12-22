@@ -218,7 +218,7 @@ macro_rules! simple_callbacks {
         on_login_password "login-password" login_password
             request(username "username" text, password "password" text) LoginPassword;
         on_login_oauth "login-oauth" login_oauth plain LoginOAuth;
-        on_cancel_oauth "cancel-oauth" cancel_oauth plain CancelOAuth;
+        on_cancel_sign_in "cancel-sign-in" cancel_sign_in plain CancelSignIn;
         on_back_to_homeserver "back-to-homeserver" back_to_homeserver plain BackToHomeserver;
         on_reauth_password "reauth-password" reauth_password pass ReauthPassword;
         on_reauth_oauth "reauth-oauth" reauth_oauth plain ReauthOAuth;
@@ -1306,6 +1306,7 @@ macro_rules! login_activities {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         Idle           Idle           "idle";
         LoadingSession LoadingSession "loading-session";
+        OpeningKeyring OpeningKeyring "opening-keyring";
         OpeningStore   OpeningStore   "opening-store";
         Connecting     Connecting     "connecting";
         RestoringAuth  RestoringAuth  "restoring-auth";
@@ -1411,10 +1412,18 @@ macro_rules! user_message_kinds {
         RateLimited               RateLimited             "rate-limited";
         LoginMethodUnsupported    LoginMethodUnsupported  "login-method-unsupported";
         InsecureSignInPage        InsecureSignInPage      "insecure-sign-in-page";
-        SessionUnreadable         SessionUnreadable       "session-unreadable";
+        KeyringLocked             KeyringLocked           "keyring-locked";
+        KeyringAccessNeeded       KeyringAccessNeeded     "keyring-access-needed";
+        KeyringMissing            KeyringMissing          "keyring-missing";
+        KeyringNoDefault          KeyringNoDefault        "keyring-no-default";
+        KeyringNothingShared      KeyringNothingShared    "keyring-nothing-shared";
+        KeyringUnreadable         KeyringUnreadable       "keyring-unreadable";
+        KeyringLockedAtLogin      KeyringLockedAtLogin    "keyring-locked-at-login";
+        KeyringAccessNeededAtLogin KeyringAccessNeededAtLogin "keyring-access-needed-at-login";
+        SessionNotStored          SessionNotStored        "session-not-stored";
         SessionRestoreFailed      SessionRestoreFailed    "session-restore-failed";
         StoreKeyMissing           StoreKeyMissing         "store-key-missing";
-        StoreKeyUnreadable        StoreKeyUnreadable      "store-key-unreadable";
+        StoreKeyElsewhere         StoreKeyElsewhere       "store-key-elsewhere";
         IdentityDiverged          IdentityDiverged        "identity-diverged";
         SessionExpired            SessionExpired          "session-expired";
         ReauthNotPossible         ReauthNotPossible       "reauth-not-possible";

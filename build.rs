@@ -300,6 +300,7 @@ const SCENARIO_SOURCES: &[(&str, &[&str])] = &[
     ("src/adapters/demo/message_menu.rs", &[]),
     ("src/adapters/demo/powers.rs", &[]),
     ("src/adapters/demo/logout.rs", &[]),
+    ("src/adapters/demo/keyring.rs", &[]),
     ("src/adapters/demo/sync.rs", &[]),
     ("src/adapters/demo/motion.rs", &[]),
     ("src/adapters/demo/settings.rs", &["file=<path>"]),

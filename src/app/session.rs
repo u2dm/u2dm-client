@@ -1,3 +1,4 @@
+mod keyring;
 mod persister;
 mod tasks;
 
@@ -10,7 +11,7 @@ use self::persister::{SessionPersister, listen_for_session_changes};
 use self::tasks::SessionTasks;
 use super::event::{AppEvent, EndReason, SessionEvent};
 use super::input::EventSender;
-use super::recover::Recovery;
+use super::lifecycle::RestoreTrigger;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{LoginActivity, LoginStep};
@@ -18,6 +19,7 @@ use crate::domain::account::AccountScope;
 use crate::domain::auth::{LoginCredentials, LoginMethod, ServerInfo, Session};
 use crate::domain::link::LauncherSafeUrl;
 use crate::ports::browser::BrowserPort;
+use crate::ports::keyring::KeyringPort;
 use crate::ports::matrix::{AuthPort, CleanupReport, DeviceRemoval, SessionPort};
 use crate::ports::output::AppOutputPort;
 use crate::ports::storage::StoragePort;
@@ -73,13 +75,14 @@ pub(super) struct SessionController {
     tasks: SessionTasks,
     output: Arc<dyn AppOutputPort>,
     pending_passphrase: Option<String>,
-    oauth_cancel: Option<CancellationToken>,
+    sign_in_cancel: Option<CancellationToken>,
 }
 
 impl SessionController {
     pub(super) fn new(
         auth: Arc<dyn AuthPort>,
         storage: Arc<dyn StoragePort>,
+        keyring: Arc<dyn KeyringPort>,
         browser: Arc<dyn BrowserPort>,
         output: Arc<dyn AppOutputPort>,
         events: EventSender,
@@ -88,30 +91,24 @@ impl SessionController {
             tasks: SessionTasks {
                 auth,
                 storage,
+                keyring,
                 browser,
                 events,
             },
             output,
             pending_passphrase: None,
-            oauth_cancel: None,
+            sign_in_cancel: None,
         }
     }
 
-    pub(super) async fn recover_interrupted_logins(&self) -> Recovery {
-        super::recover::recover_interrupted_logins(
-            self.tasks.auth.as_ref(),
-            self.tasks.storage.as_ref(),
-        )
-        .await
-    }
-
-    pub(super) fn spawn_restore_session(&self, group: &mut TaskGroup) {
+    pub(super) fn spawn_restore_session(&self, group: &mut TaskGroup, trigger: RestoreTrigger) {
         self.output.publish(Box::new(|view| {
             view.lifecycle.step = LoginStep::Loading;
             view.lifecycle.messages.clear();
         }));
         let tasks = self.tasks.clone();
-        group.spawn(async move { tasks.restore_session().await });
+        let quit = group.token();
+        group.spawn(async move { tasks.restore_session(trigger, &quit).await });
     }
 
     pub(super) fn spawn_check_server(
@@ -134,15 +131,25 @@ impl SessionController {
         attempt: u64,
     ) {
         self.begin_login(LoginActivity::LoggingIn);
+        let cancel = self.arm_cancel(group);
         let passphrase = self.pending_passphrase.clone();
         let tasks = self.tasks.clone();
-        group.spawn(async move { tasks.login_password(creds, passphrase, attempt).await });
+        group.spawn(async move {
+            tasks
+                .login_password(cancel, creds, passphrase, attempt)
+                .await;
+        });
+    }
+
+    fn arm_cancel(&mut self, group: &TaskGroup) -> CancellationToken {
+        let cancel = group.token().child_token();
+        self.sign_in_cancel = Some(cancel.clone());
+        cancel
     }
 
     pub(super) fn spawn_login_oauth(&mut self, group: &mut TaskGroup, attempt: u64) {
         self.begin_login(LoginActivity::OpeningBrowser);
-        let cancel = CancellationToken::new();
-        self.oauth_cancel = Some(cancel.clone());
+        let cancel = self.arm_cancel(group);
         let passphrase = self.pending_passphrase.clone();
         let tasks = self.tasks.clone();
         group.spawn(async move { tasks.login_oauth(cancel, passphrase, attempt).await });
@@ -156,8 +163,13 @@ impl SessionController {
         attempt: u64,
     ) {
         self.begin_login(LoginActivity::LoggingIn);
+        let cancel = self.arm_cancel(group);
         let tasks = self.tasks.clone();
-        group.spawn(async move { tasks.reauth_password(prior, password, attempt).await });
+        group.spawn(async move {
+            tasks
+                .reauth_password(prior, cancel, password, attempt)
+                .await;
+        });
     }
 
     pub(super) fn spawn_reauth_oauth(
@@ -167,8 +179,7 @@ impl SessionController {
         attempt: u64,
     ) {
         self.begin_login(LoginActivity::OpeningBrowser);
-        let cancel = CancellationToken::new();
-        self.oauth_cancel = Some(cancel.clone());
+        let cancel = self.arm_cancel(group);
         let tasks = self.tasks.clone();
         group.spawn(async move { tasks.reauth_oauth(prior, cancel, attempt).await });
     }
@@ -182,16 +193,16 @@ impl SessionController {
         });
     }
 
-    pub(super) fn cancel_oauth(&mut self) {
+    pub(super) fn cancel_sign_in(&mut self) {
         self.set_activity(LoginActivity::Cancelling);
-        if let Some(token) = self.oauth_cancel.take() {
-            tracing::info!("cancelling OAuth login");
+        if let Some(token) = self.sign_in_cancel.take() {
+            tracing::info!("cancelling the sign-in");
             token.cancel();
         }
     }
 
-    pub(super) fn finish_oauth(&mut self) {
-        self.oauth_cancel = None;
+    pub(super) fn finish_sign_in(&mut self) {
+        self.sign_in_cancel = None;
     }
 
     pub(super) fn spend_pending_passphrase(&mut self) {
@@ -213,9 +224,10 @@ impl SessionController {
         left_behind: Option<String>,
     ) {
         let tasks = self.tasks.clone();
+        let quit = group.token();
         group.spawn(async move {
             tasks
-                .erase_session(session, &ending, reason, left_behind)
+                .erase_session(session, &ending, reason, left_behind, &quit)
                 .await;
         });
     }
@@ -225,11 +237,14 @@ impl SessionController {
         group: &mut TaskGroup,
         lifecycle_port: Arc<dyn SessionPort>,
         session: u64,
+        saved: Option<Session>,
     ) {
         let persister = SessionPersister::new(
             Arc::clone(&self.tasks.storage),
+            self.tasks.keyring.status(),
             self.tasks.events.clone(),
             session,
+            saved,
         );
         let token = group.token();
         group.spawn(async move {

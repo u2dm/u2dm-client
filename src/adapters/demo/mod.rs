@@ -18,6 +18,7 @@ mod handoff;
 mod identity;
 mod invite_people;
 mod invites;
+mod keyring;
 mod links;
 mod login;
 mod logout;
@@ -51,6 +52,7 @@ mod stickers;
 mod storage;
 mod sync;
 mod timeline;
+mod tokens;
 mod tray;
 mod typing;
 mod upgrades;
@@ -69,6 +71,7 @@ use crate::ports::background::BackgroundPort;
 use crate::ports::browser::BrowserPort;
 use crate::ports::call::{CallMediaPort, CallVideoPort};
 use crate::ports::handoff::HandoffPort;
+use crate::ports::keyring::KeyringPort;
 use crate::ports::matrix::AuthPort;
 use crate::ports::media::{MediaCache, MediaFilePort};
 use crate::ports::notifier::NotifierPort;
@@ -100,8 +103,10 @@ pub fn log_data_source() {
     }
 }
 
-pub fn storage() -> Arc<dyn StoragePort> {
-    Arc::new(storage::DemoStorage::from_env())
+pub fn keyring() -> (Arc<dyn KeyringPort>, Arc<dyn StoragePort>) {
+    let keyring = keyring::shared();
+    let storage = storage::DemoStorage::new(Arc::clone(&keyring));
+    (keyring, Arc::new(storage))
 }
 
 pub fn media_cache() -> Arc<dyn MediaCache> {

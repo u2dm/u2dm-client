@@ -69,7 +69,7 @@ pub struct OAuthLoginData {
     pub auth_url: LauncherSafeUrl,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Session {
     pub user_id: String,
     pub device_id: String,

@@ -14,8 +14,8 @@ use super::targets::{
     one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_default,
     room_notify, send_as, setting_change, settings_page, shortcut_change, target,
 };
-use crate::adapters::demo::attachments;
 use crate::adapters::demo::invites::Cue;
+use crate::adapters::demo::{attachments, keyring};
 use crate::adapters::ui::dump::Poke;
 use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
 use crate::commands::ui::{
@@ -57,6 +57,8 @@ pub enum Driven {
     },
     HandOff(Handoff),
     Invite(Cue),
+    Keyring(keyring::Cue),
+    TokenRefresh,
     Publication,
 }
 
@@ -90,6 +92,11 @@ impl fmt::Display for Driven {
             Self::TrayClick { action, .. } => write!(f, "ClickTray({action:?})"),
             Self::Invite(Cue::Arrival(room_id)) => write!(f, "InviteArrived({room_id})"),
             Self::Invite(Cue::Withdrawal(room_id)) => write!(f, "InviteWithdrawn({room_id})"),
+            Self::Keyring(keyring::Cue::SwitchTo(state)) => write!(f, "SetKeyring({state:?})"),
+            Self::Keyring(keyring::Cue::AnswerPrompt { accept }) => {
+                write!(f, "AnswerKeyringPrompt({accept})")
+            }
+            Self::TokenRefresh => f.write_str("RefreshSession"),
             Self::Publication => f.write_str("ReleasePublication"),
         }
     }
@@ -101,7 +108,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::RetryRestore => UiCommand::RestoreSession,
         ProbeCommand::CheckServer { homeserver } => UiCommand::CheckServer(homeserver),
         ProbeCommand::LoginOauth => UiCommand::LoginOAuth,
-        ProbeCommand::CancelOauth => UiCommand::CancelOAuth,
+        ProbeCommand::CancelSignIn => UiCommand::CancelSignIn,
         ProbeCommand::BackToHomeserver => UiCommand::BackToHomeserver,
         ProbeCommand::ReauthOauth => UiCommand::ReauthOAuth,
         ProbeCommand::SelectSpace { space_id } => UiCommand::SelectSpace(space_id.map(RoomId::new)),
@@ -698,6 +705,15 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::InviteWithdrawn { room_id } => {
             return Ok(Driven::Invite(Cue::Withdrawal(room_id)));
         }
+        ProbeCommand::SetKeyring { state } => {
+            let state = keyring::State::named(&state)
+                .ok_or_else(|| Rejected(format!("the keyring has no state named {state}")))?;
+            return Ok(Driven::Keyring(keyring::Cue::SwitchTo(state)));
+        }
+        ProbeCommand::AnswerKeyringPrompt { accept } => {
+            return Ok(Driven::Keyring(keyring::Cue::AnswerPrompt { accept }));
+        }
+        ProbeCommand::RefreshSession => return Ok(Driven::TokenRefresh),
         ProbeCommand::DismissToast => UiCommand::DismissToast,
         ProbeCommand::Logout => UiCommand::Logout,
         ProbeCommand::Quit => UiCommand::Quit,

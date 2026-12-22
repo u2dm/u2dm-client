@@ -16,6 +16,8 @@ use crate::adapters::demo;
 #[cfg(feature = "matrix")]
 use crate::adapters::handoff::{DesktopHandoff, SilentHandoff, socket_in};
 #[cfg(feature = "matrix")]
+use crate::adapters::keyring::{self, Keyring};
+#[cfg(feature = "matrix")]
 use crate::adapters::matrix::MatrixAdapter;
 #[cfg(feature = "matrix")]
 use crate::adapters::media::DesktopMediaFiles;
@@ -33,6 +35,7 @@ use crate::ports::background::BackgroundPort;
 use crate::ports::browser::BrowserPort;
 use crate::ports::call::{CallMediaPort, CallVideoPort};
 use crate::ports::handoff::HandoffPort;
+use crate::ports::keyring::KeyringPort;
 use crate::ports::matrix::AuthPort;
 #[cfg(feature = "matrix")]
 use crate::ports::matrix::LocalDataOwnership;
@@ -48,6 +51,7 @@ compile_error!("enable the `matrix` or `demo` feature");
 pub struct Backend {
     pub auth: Arc<dyn AuthPort>,
     pub storage: Arc<dyn StoragePort>,
+    pub keyring: Arc<dyn KeyringPort>,
     pub media_cache: Arc<dyn MediaCache>,
     pub media_files: Arc<dyn MediaFilePort>,
     pub browser: Arc<dyn BrowserPort>,
@@ -99,9 +103,11 @@ impl Backend {
         tracing::info!("demo mode: serving fake rooms, spaces and timeline");
         demo::log_data_source();
         let (call_media, call_video) = demo::call_media();
+        let (keyring, storage) = demo::keyring();
         Self {
             auth: demo::matrix(),
-            storage: demo::storage(),
+            storage,
+            keyring,
             media_cache: demo::media_cache(),
             media_files: demo::media_files(),
             browser: demo::browser(),
@@ -128,9 +134,12 @@ impl Backend {
             | LocalDataOwnership::Undetermined { .. } => Arc::new(SilentHandoff),
         };
         let calls = call_media::production();
+        let Keyring { port, entries } =
+            keyring::desktop(&cfg.data_dir, adapter.keyed_accounts_reader());
         Self {
             auth: Arc::new(adapter),
-            storage: Arc::new(SecureStorage::new(&cfg.data_dir, runtime)),
+            storage: Arc::new(SecureStorage::new(&cfg.data_dir, entries, runtime)),
+            keyring: port,
             media_cache,
             media_files: Arc::new(DesktopMediaFiles::new()),
             browser: Arc::new(DesktopBrowser::new()),

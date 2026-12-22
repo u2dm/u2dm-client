@@ -73,9 +73,9 @@ fn also_failed_to_roll_back(err: AppError, report: &CleanupReport) -> AppError {
     }
     let detail = report.summary();
     tracing::warn!("the previous session was not fully restored: {detail}");
-    AppError::Other(format!(
-        "{err} The previous session could not be fully restored either: {detail}"
-    ))
+    err.explained(|e| {
+        format!("{e} The previous session could not be fully restored either: {detail}")
+    })
 }
 
 async fn finish_rollback(
@@ -220,11 +220,16 @@ impl EstablishedSession {
             txn: self.adoption.transaction().to_owned(),
             displaced: self.displaced.clone(),
         };
-        self.storage.save_superseded(&superseded).await.map_err(|e| {
-            AppError::Other(format!(
-                "The credentials this login replaces could not be staged, so the login was not started: {e}"
-            ))
-        })
+        self.storage
+            .save_superseded(&superseded)
+            .await
+            .map_err(|e| {
+                e.explained(|e| {
+                    format!(
+                        "The credentials this login replaces could not be staged, so the login was not started: {e}"
+                    )
+                })
+            })
     }
 
     async fn write_records(&self, session: &Session, passphrase: &str) -> Result<()> {
@@ -232,15 +237,17 @@ impl EstablishedSession {
             .save_passphrase(&self.account, passphrase)
             .await
             .map_err(|e| {
-                AppError::Other(format!(
-                    "The key to the local store could not be saved, so the session would not survive a restart: {e}"
-                ))
+                e.explained(|e| {
+                    format!(
+                        "The key to the local store could not be saved, so the session would not survive a restart: {e}"
+                    )
+                })
             })?;
 
         self.storage.save_session(session).await.map_err(|e| {
-            AppError::Other(format!(
-                "The session could not be saved, so it would not survive a restart: {e}"
-            ))
+            e.explained(|e| {
+                format!("The session could not be saved, so it would not survive a restart: {e}")
+            })
         })
     }
 }
