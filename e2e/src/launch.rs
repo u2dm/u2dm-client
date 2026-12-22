@@ -5,8 +5,8 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{env, thread};
+use std::time::{Duration, Instant, SystemTime};
+use std::{env, io, thread};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -21,16 +21,13 @@ use crate::run_dir::{self, XDG_CACHE, XDG_CONFIG, XDG_DATA, XDG_RUNTIME, XDG_STA
 pub(crate) const BIN_VAR: &str = "U2DM_E2E_BIN";
 const DEFAULT_BINARY: &str = "target/inspect/u2dm";
 const BUILD_HINT: &str = "run `scripts/u2dm-drive build` (`just e2e` does)";
-const COMPILED_SOURCES: [&str; 4] = ["src", "ui", "crates", "build.rs"];
+const SOURCES_RECORD: &str = "d";
 const STARTUP: Duration = Duration::from_secs(60);
 const STARTUP_POLL: Duration = Duration::from_millis(100);
 const LOG: &str = "app.log";
 const LAUNCH_RECORD: &str = "app.json";
 const STORED_SETTINGS: &str = "settings.json";
 const LOG_TAIL_LINES: usize = 30;
-const SECONDS_PER_HOUR: u64 = 3600;
-const HOURS_PER_DAY: u64 = 24;
-const NOON: i64 = 12;
 
 const DROPPED: [&str; 8] = [
     "DISPLAY",
@@ -203,49 +200,42 @@ fn find_binary() -> Result<PathBuf, String> {
             ))
         };
     }
-    let root = run_dir::repo_root();
-    let binary = root.join(DEFAULT_BINARY);
-    let built = fs::metadata(&binary)
-        .and_then(|metadata| metadata.modified())
-        .map_err(|_| {
-            format!(
-                "there is no demo build at {}: {BUILD_HINT}",
-                binary.display()
-            )
-        })?;
-    let mut newest: Option<(SystemTime, PathBuf)> = None;
-    for source in COMPILED_SOURCES {
-        newest_under(&root.join(source), &mut newest);
-    }
-    match newest {
-        Some((changed, file)) if changed > built => Err(format!(
-            "the demo build at {} is older than {}: {BUILD_HINT}",
-            binary.display(),
-            file.display()
+    let binary = run_dir::repo_root().join(DEFAULT_BINARY);
+    let built = modified(&binary).map_err(|_| {
+        format!(
+            "there is no demo build at {}: {BUILD_HINT}",
+            binary.display()
+        )
+    })?;
+    let changed = compiled_sources(&binary)?
+        .into_iter()
+        .find(|source| modified(source).map_or(true, |at| at > built));
+    match changed {
+        Some(source) => Err(format!(
+            "{} changed after the demo build at {}: {BUILD_HINT}",
+            source.display(),
+            binary.display()
         )),
-        _ => Ok(binary),
+        None => Ok(binary),
     }
 }
 
-fn newest_under(path: &Path, newest: &mut Option<(SystemTime, PathBuf)>) {
-    let Ok(metadata) = fs::metadata(path) else {
-        return;
-    };
-    if metadata.is_dir() {
-        let Ok(entries) = fs::read_dir(path) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            newest_under(&entry.path(), newest);
-        }
-        return;
-    }
-    let Ok(modified) = metadata.modified() else {
-        return;
-    };
-    if newest.as_ref().is_none_or(|(seen, _)| modified > *seen) {
-        *newest = Some((modified, path.to_owned()));
-    }
+fn compiled_sources(binary: &Path) -> Result<Vec<PathBuf>, String> {
+    let record = binary.with_extension(SOURCES_RECORD);
+    let text = fs::read_to_string(&record)
+        .map_err(|e| format!("cannot read {}: {e}: {BUILD_HINT}", record.display()))?;
+    let escaped_spaces_hidden = text.replace("\\ ", "\0");
+    let (_, sources) = escaped_spaces_hidden
+        .split_once(": ")
+        .ok_or_else(|| format!("{} names no sources: {BUILD_HINT}", record.display()))?;
+    Ok(sources
+        .split_ascii_whitespace()
+        .map(|source| PathBuf::from(source.replace('\0', " ")))
+        .collect())
+}
+
+fn modified(path: &Path) -> io::Result<SystemTime> {
+    fs::metadata(path)?.modified()
 }
 
 fn catalog(binary: &Path) -> Result<&'static Catalog, Failure> {
@@ -324,19 +314,11 @@ fn harness_variables(dir: &Path, probe_port: u16, mcp_port: u16) -> Vec<(String,
         ("SLINT_EMIT_DEBUG_INFO".to_owned(), "1".to_owned()),
         ("LANG".to_owned(), "en_US.UTF-8".to_owned()),
         ("LC_TIME".to_owned(), "POSIX".to_owned()),
-        ("TZ".to_owned(), noon_zone()),
+        ("TZ".to_owned(), "UTC0".to_owned()),
         ("XDG_DATA_HOME".to_owned(), within(XDG_DATA)),
         ("XDG_CACHE_HOME".to_owned(), within(XDG_CACHE)),
         ("XDG_CONFIG_HOME".to_owned(), within(XDG_CONFIG)),
         ("XDG_STATE_HOME".to_owned(), within(XDG_STATE)),
         ("XDG_RUNTIME_DIR".to_owned(), within(XDG_RUNTIME)),
     ]
-}
-
-fn noon_zone() -> String {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let hour = i64::try_from(seconds / SECONDS_PER_HOUR % HOURS_PER_DAY).unwrap_or(NOON);
-    format!("NOON{}", hour - NOON)
 }

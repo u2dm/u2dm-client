@@ -1,5 +1,12 @@
 use std::fmt::Write;
+#[cfg(feature = "demo")]
+use std::sync::OnceLock;
+#[cfg(feature = "demo")]
+use std::time::Instant;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+#[cfg(feature = "demo")]
+static SET_CLOCK: OnceLock<(SystemTime, Instant)> = OnceLock::new();
 
 pub fn hex_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -19,12 +26,29 @@ pub fn random_hex(bytes: usize) -> String {
     hex_encode(&buf)
 }
 
-pub fn unix_now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| {
-            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+#[cfg(feature = "demo")]
+pub fn set_clock(to: SystemTime) {
+    SET_CLOCK.set((to, Instant::now())).ok();
+}
+
+#[cfg(feature = "demo")]
+pub fn now() -> SystemTime {
+    SET_CLOCK
+        .get()
+        .map_or_else(SystemTime::now, |(set_to, set_at)| {
+            *set_to + set_at.elapsed()
         })
+}
+
+#[cfg(not(feature = "demo"))]
+pub fn now() -> SystemTime {
+    SystemTime::now()
+}
+
+pub fn unix_now_ms() -> u64 {
+    now().duration_since(UNIX_EPOCH).map_or(0, |since| {
+        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+    })
 }
 
 const BYTE_UNITS: &[&str] = &["B", "KB", "MB", "GB", "TB"];

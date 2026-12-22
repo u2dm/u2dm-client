@@ -28,6 +28,7 @@ use crate::domain::settings::ClockChoice;
 use crate::domain::space_index::JoinRule;
 use crate::domain::verification::VerificationCancellation;
 use crate::locale::{self, LocaleRequest};
+use crate::util::now;
 
 pub fn sender_initial(name: &str) -> &str {
     match name.chars().next() {
@@ -253,7 +254,7 @@ pub fn message_day(timestamp: u64) -> i32 {
 }
 
 pub fn today() -> i32 {
-    chrono::Local::now().date_naive().num_days_from_ce()
+    local_now().date_naive().num_days_from_ce()
 }
 
 fn known_day(day: i32) -> Option<NaiveDate> {
@@ -314,6 +315,10 @@ const LOG_TIME_FORMAT: &str = "%H:%M:%S%.3f";
 
 fn local_time(at: SystemTime) -> chrono::DateTime<chrono::Local> {
     chrono::DateTime::from(at)
+}
+
+pub fn local_now() -> chrono::DateTime<chrono::Local> {
+    local_time(now())
 }
 
 pub fn log_time_label(at: SystemTime) -> String {
@@ -403,7 +408,7 @@ fn format_activity_label(last_activity_ts: u64) -> String {
         return String::new();
     };
     let locale = active_locale();
-    let days = chrono::Local::now()
+    let days = local_now()
         .date_naive()
         .signed_duration_since(local.date_naive())
         .num_days();

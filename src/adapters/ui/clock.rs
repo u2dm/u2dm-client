@@ -5,7 +5,7 @@ use chrono::Timelike;
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use super::backend::UiBackend;
-use super::present::{invalidate_activity_labels, today};
+use super::present::{invalidate_activity_labels, local_now, today};
 use super::props::{IntProp, UiProps};
 use super::reconcile::{RoomListing, apply_rooms};
 use super::reduce::latest_directory;
@@ -48,7 +48,7 @@ pub(super) fn refresh_room_labels<B: UiBackend>(directory: &DirectoryView, media
 }
 
 fn duration_until_next_local_midnight() -> Duration {
-    let seconds_into_day = u64::from(chrono::Local::now().num_seconds_from_midnight());
+    let seconds_into_day = u64::from(local_now().num_seconds_from_midnight());
     let seconds_remaining = 86_400_u64.saturating_sub(seconds_into_day).max(1);
     Duration::from_secs(seconds_remaining + 1)
 }

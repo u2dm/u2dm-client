@@ -10,46 +10,6 @@ const IDS: &[&str] = &[
     "CameraPreview::video",
 ];
 
-const CALENDAR_WORDS: &[&str] = &[
-    "mon",
-    "tue",
-    "wed",
-    "thu",
-    "fri",
-    "sat",
-    "sun",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sunday",
-    "jan",
-    "feb",
-    "mar",
-    "apr",
-    "jun",
-    "jul",
-    "aug",
-    "sep",
-    "sept",
-    "oct",
-    "nov",
-    "dec",
-    "january",
-    "february",
-    "march",
-    "april",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-];
-
 pub(crate) fn changes_by_itself(element: &Element) -> bool {
     if TYPES.iter().any(|kind| element.is(kind)) {
         return true;
@@ -64,10 +24,6 @@ pub(crate) fn changes_by_itself(element: &Element) -> bool {
 }
 
 pub(crate) fn tells_the_time(text: &str) -> bool {
-    has_clock_time(text) || has_numeric_date(text) || has_calendar_word(text)
-}
-
-fn has_clock_time(text: &str) -> bool {
     digit_runs(text).windows(2).any(|pair| match pair {
         [hours, minutes] => {
             hours.len <= 2
@@ -76,26 +32,6 @@ fn has_clock_time(text: &str) -> bool {
                 && text.get(hours.end()..minutes.start) == Some(":")
         }
         _ => false,
-    })
-}
-
-fn has_numeric_date(text: &str) -> bool {
-    digit_runs(text).windows(3).any(|triple| match triple {
-        [first, second, third] => {
-            let separator = text.get(first.end()..second.start);
-            matches!(separator, Some("/" | "." | "-"))
-                && second.start == first.end() + 1
-                && third.start == second.end() + 1
-                && text.get(second.end()..third.start) == separator
-        }
-        _ => false,
-    })
-}
-
-fn has_calendar_word(text: &str) -> bool {
-    text.split(|c: char| !c.is_alphabetic()).any(|word| {
-        let word = word.to_lowercase();
-        CALENDAR_WORDS.contains(&word.as_str())
     })
 }
 

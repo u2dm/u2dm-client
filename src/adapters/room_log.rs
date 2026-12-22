@@ -15,6 +15,7 @@ use tracing_subscriber::registry::LookupSpan;
 use crate::domain::room::RoomId;
 use crate::domain::room_log::{LogLevel, LogLine, RoomLog};
 use crate::ports::room_log::RoomLogPort;
+use crate::util::now;
 
 const CAPTURE_ENV: &str = "U2DM_ROOM_LOG";
 const CAPTURED_BY_DEFAULT: &str = "u2dm=debug,matrix_sdk=debug,matrix_sdk_crypto=info,\
@@ -218,7 +219,7 @@ where
     event.record(&mut text);
     let metadata = event.metadata();
     Unnumbered {
-        at: SystemTime::now(),
+        at: now(),
         level: level_of(*metadata.level()),
         target: metadata.target(),
         text: text.finish(&span_path(event, ctx)),

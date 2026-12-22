@@ -5,8 +5,8 @@ use std::process::ExitCode;
 use u2dm_probe::catalog::{Catalog, CatalogEntry, CatalogValue};
 
 use super::{
-    account, attachments, audio, background, calls, create_room, departures, encryption, frames,
-    identity, invite_people, invites, keyring, links, login, logout, message_menu, motion,
+    account, attachments, audio, background, calls, clock, create_room, departures, encryption,
+    frames, identity, invite_people, invites, keyring, links, login, logout, message_menu, motion,
     msgtypes, names, notifications, pace, pinned, polls, powers, presence, profile_banners,
     profiles, reactions, receipts, richtext, room_banners, room_info, settings, shields,
     space_index, stickers, sync, timeline, tray, typing, upgrades, user_info, verification, videos,
@@ -76,6 +76,7 @@ pub fn all() -> &'static [&'static Scenarios] {
         &WINDOW,
         &DATA,
         &HANDOFF,
+        &clock::CATALOG,
         &pace::CATALOG,
         &frames::CATALOG,
     ]

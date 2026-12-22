@@ -337,8 +337,8 @@ fn a_space_index_over_the_call_ends_above_the_dock_which_offers_the_call() -> Ou
     app.until("the Rust index with its avatars", |view| {
         let index = &view.space_index;
         let pictured = index.rows.iter().filter(|row| row.has_avatar_mxc).count();
-        let pages = usize::try_from(index.pages_landed).unwrap_or(usize::MAX);
-        (index.status == "complete" && pictured > 0 && index.avatars_ready >= pages).then_some(())
+        (index.status == "complete" && pictured > 0 && index.avatars_ready >= pictured)
+            .then_some(())
     })?;
     app.until_labelled("Show the call")?;
     let index = app.element("SpaceIndexPane")?;

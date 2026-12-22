@@ -7,6 +7,7 @@ mod call_devices;
 mod call_media;
 mod calls;
 pub mod catalog;
+pub mod clock;
 mod create_room;
 mod data;
 mod departures;

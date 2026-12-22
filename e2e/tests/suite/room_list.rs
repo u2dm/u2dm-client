@@ -7,6 +7,12 @@ use u2dm_probe::command::ProbeCommand as Op;
 
 const WEB_ROOMS: [&str; 2] = ["Design Team", "Frontend Guild"];
 const TAB: &str = "SubspaceTab";
+const LAST_MESSAGES: [(&str, &str); 4] = [
+    ("Sarah Chen", "11:"),
+    ("Design Team", "Fri"),
+    ("devops on-call", "Sun"),
+    ("Retro Gaming", "12/11/26"),
+];
 
 fn tab_labels(app: &App) -> Result<Vec<String>, Failure> {
     let mut tabs: Vec<Element> = app
@@ -16,6 +22,33 @@ fn tab_labels(app: &App) -> Result<Vec<String>, Failure> {
         .collect();
     tabs.sort_by(|left, right| left.x.total_cmp(&right.x));
     Ok(tabs.into_iter().filter_map(|tab| tab.label).collect())
+}
+
+fn texts_of_rows(app: &App) -> Result<Vec<Vec<String>>, Failure> {
+    app.elements("RoomRow")?
+        .iter()
+        .map(|row| {
+            let texts = app.descendants(row, "Text")?;
+            Ok(texts.into_iter().filter_map(|text| text.label).collect())
+        })
+        .collect()
+}
+
+#[test]
+fn a_row_dates_its_last_message_by_time_today_by_weekday_this_week_and_by_date_before() -> Outcome {
+    let app = App::launch(Demo::new().window(900, 1600))?;
+    for (room, when) in LAST_MESSAGES {
+        let row = app.until_inspected(&format!("{room}'s row"), |app| {
+            Ok(texts_of_rows(app)?
+                .into_iter()
+                .find(|texts| texts.iter().any(|text| text == room)))
+        })?;
+        assert!(
+            row.iter().any(|text| text.starts_with(when)),
+            "{room}'s row says {row:?}, not {when}"
+        );
+    }
+    Ok(())
 }
 
 #[test]

@@ -7,6 +7,7 @@ use crate::failure::Failure;
 
 pub(crate) const PACE_VAR: &str = "U2DM_E2E_PACE";
 const SUITE_PACE: f64 = 0.5;
+const SUITE_CLOCK: &str = "2026-12-19T12:00";
 const FRAME_PERIOD_MS: u32 = 40;
 const SILENT: &str = "silent";
 const IN_BACKGROUND: &str = "--background";
@@ -80,6 +81,7 @@ pub const VERIFY: Flag = Flag("U2DM_DEMO_VERIFY");
 pub const DATA: Flag = Flag("U2DM_DEMO_DATA");
 pub const HANDOFF: Flag = Flag("U2DM_DEMO_HANDOFF");
 const WINDOW: Flag = Flag("U2DM_DEMO_WINDOW");
+const CLOCK: Flag = Flag("U2DM_DEMO_CLOCK");
 const PACE: Flag = Flag("U2DM_DEMO_PACE");
 const FRAMES: Flag = Flag("U2DM_DEMO_FRAMES");
 
@@ -168,6 +170,7 @@ impl Demo {
         if let Some((width, height)) = self.window {
             variables.push((WINDOW.name().to_owned(), format!("{width}x{height}")));
         }
+        variables.push((CLOCK.name().to_owned(), SUITE_CLOCK.to_owned()));
         variables.push((PACE.name().to_owned(), pace.to_string()));
         variables.push((FRAMES.name().to_owned(), FRAME_PERIOD_MS.to_string()));
         for (key, value) in self.env {

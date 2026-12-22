@@ -68,6 +68,7 @@ fn main() -> ExitCode {
     if demo_was_required_but_missing() {
         return ExitCode::FAILURE;
     }
+    set_demo_clock();
     match run(room_logs) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -311,6 +312,14 @@ fn list_demo_scenarios() -> ExitCode {
     );
     ExitCode::FAILURE
 }
+
+#[cfg(feature = "demo")]
+fn set_demo_clock() {
+    demo::clock::set_from_env();
+}
+
+#[cfg(not(feature = "demo"))]
+fn set_demo_clock() {}
 
 #[cfg(feature = "demo")]
 fn size_window_for_demo(ui: &SlintUiAdapter) {
