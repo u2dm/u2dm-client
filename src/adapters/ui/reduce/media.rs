@@ -10,7 +10,7 @@ use crate::adapters::ui::dto::{
     PackArt, PackRowDto, PackTabDto, audio_row_update, pack_art, pack_grid,
 };
 use crate::adapters::ui::fields::MessageFields;
-use crate::adapters::ui::props::{BoolProp, StringProp, UiProps};
+use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
 use crate::adapters::ui::reconcile::{
     RowReplacements, downloading_pack_avatars, index_pack_grid, pack_avatar_downloaded,
     retain_awaited_downloads,
@@ -18,7 +18,9 @@ use crate::adapters::ui::reconcile::{
 use crate::adapters::ui::rows::patch_rows_by_id;
 use crate::adapters::ui::session::with_session;
 use crate::adapters::ui::splice_model::SpliceModel;
-use crate::commands::view::{AudioView, NowPlaying, PackView, TrackFile, ViewerView};
+use crate::commands::view::{
+    AudioView, ImageCopyView, NowPlaying, PackView, TrackFile, ViewerView,
+};
 use crate::domain::timeline::ViewedKind;
 use crate::ports::media::MediaCache;
 
@@ -145,6 +147,14 @@ pub(super) fn audio_start(viewer: Option<&ViewerView>) -> audio::Start {
     } else {
         audio::Start::Playing
     }
+}
+
+pub(super) fn apply_image_copy(w: &impl UiProps, last: Option<ImageCopyView>, copy: ImageCopyView) {
+    if last == Some(copy) {
+        return;
+    }
+    w.set_bool(BoolProp::ViewerCopying, copy.under_way);
+    w.set_int(IntProp::ViewerCopied, copy.copied);
 }
 
 pub(super) fn apply_audio<B: UiBackend>(

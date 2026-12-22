@@ -374,8 +374,10 @@ pub enum UiCommand {
     CloseViewer,
     ViewEarlier,
     ViewLater,
+    CopyViewed,
     SaveViewed,
     OpenViewedExternally,
+    ShowViewedInChat,
     #[strum(to_string = "PlayAudio({event_id})")]
     PlayAudio {
         event_id: String,
@@ -560,8 +562,10 @@ impl UiCommand {
             | Self::CloseViewer
             | Self::ViewEarlier
             | Self::ViewLater
+            | Self::CopyViewed
             | Self::SaveViewed
             | Self::OpenViewedExternally
+            | Self::ShowViewedInChat
             | Self::PlayAudio { .. }
             | Self::CloseAudio
             | Self::AudioEnded { .. }

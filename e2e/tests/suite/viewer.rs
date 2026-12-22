@@ -2,12 +2,14 @@ use std::fs;
 use std::ops::RangeInclusive;
 use std::path::Path;
 
+use serde_json::Value;
 use u2dm_e2e::app::App;
-use u2dm_e2e::demo::{ATTACHMENTS, Demo, VIDEO, VIEWER};
+use u2dm_e2e::calls::{LIVE, call_in, composer_hidden};
+use u2dm_e2e::demo::{ATTACHMENTS, CALLS, Demo, VIDEO, VIEWER};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{ALEX, MATRIX_HQ, MUSIC, RUST, SARAH, SARAH_DM, TRIP, VERA};
-use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, F11, LEFT, RIGHT, TAB};
+use u2dm_e2e::key::{CONTROL, DOWN, ENTER, ESCAPE, F11, LEFT, RIGHT, TAB};
 use u2dm_e2e::lookup::{plain, row};
 use u2dm_e2e::viewer::{
     VIEW_AVATAR, VIEW_BANNER, closed, past_the_opening_double_click, ringed, viewed, viewer_where,
@@ -62,7 +64,17 @@ const TRACK: &str = "demo-music-interlude";
 const PICK_A_PHOTO: &str = "pick=assets/demo/thumbnail-demo-sarah-desk.png";
 const SAVE_CHOSEN: &str = "demo: choosing where to save without a dialog";
 const MORE_OPTIONS: &str = "More options";
+const COPY_IMAGE: &str = "Copy image";
+const COPY_KEYS: &str = "Ctrl+C";
 const SAVE_AS: &str = "Save as...";
+const SAVE_KEYS: &str = "Ctrl+S";
+const SHOW_IN_CHAT: &str = "Show in chat";
+const MENU_CARD: &str = "ViewerMenuCard";
+const IMAGE_COPIED: &str = "demo: an image is copied, but not to the clipboard";
+const COPYING_NOTICE: &str = "Copying the image...";
+const COPIED_NOTICE: &str = "Image copied";
+const COPY_REFUSED: &str = "image-copy-failed";
+const COPY_REFUSED_NOTICE: &str = "Could not copy the image";
 const FULL_SCREEN: &str = "Full screen";
 const LEAVE_FULL_SCREEN: &str = "Leave full screen";
 const OPEN_EXTERNALLY: &str = "Try opening this image in another application";
@@ -96,6 +108,7 @@ const OPEN_VIDEO_EXTERNALLY: &str = "Try opening this video in another applicati
 const VIEW_EARLIER: &str = "ViewEarlier";
 const VIEW_LATER: &str = "ViewLater";
 const CLOSE_VIEWER: &str = "CloseViewer";
+const COPY_VIEWED: &str = "CopyViewed";
 const DISMISS_TOAST: &str = "DismissToast";
 const SARAH_AVATAR: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -115,6 +128,11 @@ const SHEET_BANNER_WIDTH: f64 = 800.0;
 const BANNER_WIDTH: f64 = 1500.0;
 const STEPS_TO_THE_DEEPEST: usize = 8;
 const TABS_FROM_THE_STAGE_TO_NEXT: usize = 5;
+const TABS_FROM_THE_STAGE_TO_MORE: usize = 3;
+const ROWS_FROM_COPY_TO_SHOW_IN_CHAT: usize = 3;
+const CHAT_HEADER: f64 = 52.0;
+const RING_OUTSET: f64 = 4.0;
+const TOO_SHORT_FOR_A_CALL_AND_THE_CHAT: (u32, u32) = (360, 420);
 const DOUBLE_CLICKS_TRIED: usize = 5;
 
 fn jump_to(app: &App, event_id: &str) -> Outcome {
@@ -232,13 +250,21 @@ fn saves_into_the_run_directory_of(test: &str) -> String {
     format!("save-to=target/e2e/viewer/{test}")
 }
 
-fn save(app: &App) -> Result<(String, Vec<u8>), Failure> {
+fn choose(app: &App, option: &str) -> Outcome {
     app.click(MORE_OPTIONS)?;
-    app.click(SAVE_AS)?;
+    app.click(option)
+}
+
+fn save(app: &App) -> Result<(String, Vec<u8>), Failure> {
+    choose(app, SAVE_AS)?;
+    saved_file(app)
+}
+
+fn saved_file(app: &App) -> Result<(String, Vec<u8>), Failure> {
     let fields = app.until_logged("the save path chosen", SAVE_CHOSEN)?;
     let name = fields
         .get("path")
-        .and_then(serde_json::Value::as_str)
+        .and_then(Value::as_str)
         .and_then(|path| Path::new(path).file_name()?.to_str())
         .ok_or_else(|| Failure::new("the save line names no file"))?
         .to_owned();
@@ -254,6 +280,65 @@ fn assert_copied_from(asset: &str, saved: &[u8]) -> Outcome {
     assert_eq!(saved.len(), whole.len());
     assert!(saved.iter().eq(&whole), "the saved bytes are not {asset}'s");
     Ok(())
+}
+
+fn copied(app: &App, copy: i32) -> Outcome {
+    app.until(&format!("copy {copy} on the clipboard"), |view| {
+        (view.image_copy.copied == copy && !view.image_copy.under_way).then_some(())
+    })
+}
+
+fn sizes_copied(app: &App) -> Vec<(i32, i32)> {
+    let side = |fields: &Value, name: &str| i32::try_from(fields.get(name)?.as_i64()?).ok();
+    app.logged_fields(IMAGE_COPIED)
+        .iter()
+        .filter_map(|fields| Some((side(fields, "width")?, side(fields, "height")?)))
+        .collect()
+}
+
+fn lands_on(app: &App, event_id: &str) -> Outcome {
+    closed(app)?;
+    app.until_timeline(&format!("the timeline at {event_id}"), |timeline| {
+        (timeline.focus_event_id == event_id && timeline.anchor_index >= 0).then_some(())
+    })
+}
+
+fn shown_in_the_chat(app: &App, label: &str) -> Outcome {
+    app.until_inspected(
+        &format!("{label:?} between the chat's header and its composer"),
+        |app| {
+            let composer = app.element(COMPOSER)?;
+            let whole = app.labelled(label)?.iter().any(|message| {
+                message.shown()
+                    && message.y >= CHAT_HEADER
+                    && message.y + message.height <= composer.y
+            });
+            Ok(whole.then_some(()))
+        },
+    )
+}
+
+fn message_ringed(app: &App, photo: &str) -> Outcome {
+    app.until_inspected(
+        &format!("the focus ring on the message of {photo:?}"),
+        |app| {
+            let rings = app.elements(FOCUS_RING)?;
+            let ringed = app
+                .labelled(photo)?
+                .iter()
+                .filter(|photo| photo.shown())
+                .any(|photo| {
+                    rings.iter().filter(|ring| ring.shown()).any(|ring| {
+                        let message = Area {
+                            height: ring.height,
+                            ..Area::of(photo).grown(RING_OUTSET)
+                        };
+                        ring.height > photo.height && Area::of(ring).near(&message)
+                    })
+                });
+            Ok(ringed.then_some(()))
+        },
+    )
 }
 
 fn open_sheet(app: &App, room_id: &str, user_id: &str) -> Outcome {
@@ -1194,4 +1279,203 @@ fn a_banner_whose_file_is_a_program_saves_without_an_extension() -> Outcome {
     assert_eq!(name, "banner");
     assert_eq!(saved, PROGRAM);
     Ok(())
+}
+
+#[test]
+fn copy_image_copies_the_photo_at_its_own_size_and_says_so() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    jump_to(&app, DESK)?;
+    open(&app, DESK)?;
+    views_whole(&app, DESK)?;
+    app.click(MORE_OPTIONS)?;
+    let keys_of = |option: &str| -> Result<Option<String>, Failure> {
+        Ok(app
+            .until_labelled(option)?
+            .into_iter()
+            .find_map(|row| row.description.filter(|keys| !keys.is_empty())))
+    };
+    assert_eq!(keys_of(COPY_IMAGE)?.as_deref(), Some(COPY_KEYS));
+    assert_eq!(keys_of(SAVE_AS)?.as_deref(), Some(SAVE_KEYS));
+    assert_eq!(keys_of(SHOW_IN_CHAT)?, None);
+    app.golden_of("viewer-menu", MENU_CARD)?;
+
+    app.click(COPY_IMAGE)?;
+    app.until_labelled(COPIED_NOTICE)?;
+    copied(&app, 1)?;
+    assert_eq!(sizes_copied(&app), [DESK_SIZE]);
+    assert_eq!(app.logged_times(FETCHED), 1);
+    assert!(app.view()?.viewer.is_some());
+    Ok(())
+}
+
+#[test]
+fn control_c_copies_an_avatar_whose_menu_has_no_message_to_show() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    open_sheet(&app, SARAH_DM, SARAH)?;
+    app.click(VIEW_AVATAR)?;
+    let avatar = views_picture(&app, "avatar", "Sarah Chen")?;
+    app.key(TAB)?;
+    app.chord(&[CONTROL], "c")?;
+    copied(&app, 1)?;
+    assert_eq!(
+        sizes_copied(&app),
+        [(avatar.source_width, avatar.source_height)]
+    );
+    assert_eq!(app.logged_times(FETCHED), 1);
+    app.click(MORE_OPTIONS)?;
+    app.until_labelled(COPY_IMAGE)?;
+    assert!(app.labelled(SHOW_IN_CHAT)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_refused_copy_is_said_until_the_next_one_begins() -> Outcome {
+    let app = App::launch(Demo::new().with(VIEWER, "first-copy-fails"))?;
+    jump_to(&app, DESK)?;
+    open(&app, DESK)?;
+    views_whole(&app, DESK)?;
+    app.chord(&[CONTROL], "c")?;
+    app.until("the refused copy", |view| {
+        (view.toast.kind == COPY_REFUSED && !view.image_copy.under_way).then_some(())
+    })?;
+    app.until_labelled(COPY_REFUSED_NOTICE)?;
+    assert_eq!(app.view()?.image_copy.copied, 0);
+
+    app.chord(&[CONTROL], "c")?;
+    copied(&app, 2)?;
+    assert_ne!(app.view()?.toast.kind, COPY_REFUSED);
+    app.until_labelled(COPIED_NOTICE)?;
+    assert_eq!(app.handled_times(DISMISS_TOAST), 0);
+    assert_eq!(sizes_copied(&app), [DESK_SIZE]);
+    Ok(())
+}
+
+#[test]
+fn a_copy_under_way_is_made_once_and_ends_in_the_chat_when_the_viewer_closes() -> Outcome {
+    let app = App::launch(Demo::new().with(VIEWER, "slow"))?;
+    jump_to(&app, DESK)?;
+    open(&app, DESK)?;
+    app.chord(&[CONTROL], "c")?;
+    app.until_labelled(COPYING_NOTICE)?;
+    app.chord(&[CONTROL], "c")?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    app.until_labelled(COPYING_NOTICE)?;
+    app.until_labelled(COPIED_NOTICE)?;
+    copied(&app, 1)?;
+    assert_eq!(app.handled_times(COPY_VIEWED), 2);
+    assert_eq!(sizes_copied(&app), [DESK_SIZE]);
+    Ok(())
+}
+
+#[test]
+fn of_two_photos_copied_at_once_the_later_one_is_kept() -> Outcome {
+    let app = App::launch(Demo::new().with(VIEWER, "slow"))?;
+    jump_to(&app, DESK)?;
+    open(&app, DESK)?;
+    app.chord(&[CONTROL], "c")?;
+    app.key(RIGHT)?;
+    viewer_where(&app, "the phone photo's thumbnail", |viewer| {
+        viewer.event_id == PHONE && viewer.shows == "preview"
+    })?;
+    app.chord(&[CONTROL], "c")?;
+    let phone = viewer_where(&app, "the phone photo shown whole", |viewer| {
+        shows_whole(viewer, PHONE)
+    })?;
+    copied(&app, 2)?;
+    assert_eq!(
+        sizes_copied(&app),
+        [(phone.source_width, phone.source_height)]
+    );
+    Ok(())
+}
+
+#[test]
+fn control_s_saves_the_photo_the_viewer_holds() -> Outcome {
+    let app = App::launch(Demo::new().with(
+        ATTACHMENTS,
+        &saves_into_the_run_directory_of("control_s_saves_the_photo_the_viewer_holds"),
+    ))?;
+    jump_to(&app, DESK)?;
+    open(&app, DESK)?;
+    views_whole(&app, DESK)?;
+    app.chord(&[CONTROL], "s")?;
+    let (_, saved) = saved_file(&app)?;
+    assert_copied_from(DESK_ASSET, &saved)?;
+    assert_eq!(app.logged_times(FETCHED), 1);
+    assert!(app.view()?.viewer.is_some());
+    Ok(())
+}
+
+#[test]
+fn show_in_chat_takes_the_timeline_to_the_photo_stepped_to() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    app.select_room(SARAH_DM)?;
+    app.focus_composer()?;
+    open(&app, GARDEN)?;
+    views_whole(&app, GARDEN)?;
+    app.key(LEFT)?;
+    views_whole(&app, PHONE)?;
+    choose(&app, SHOW_IN_CHAT)?;
+    lands_on(&app, PHONE)?;
+    shown_in_the_chat(&app, OPEN_PHONE)?;
+    app.until_inspected("the composer's ring back", |app| {
+        Ok(composer_ringed(app)?.then_some(()))
+    })
+}
+
+#[test]
+fn show_in_chat_by_keys_puts_the_keyboard_on_the_photo() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    app.select_room(SARAH_DM)?;
+    app.focus_composer()?;
+    open(&app, PHONE)?;
+    views_whole(&app, PHONE)?;
+    for _ in 0..TABS_FROM_THE_STAGE_TO_MORE {
+        app.key(TAB)?;
+    }
+    ringed(&app, MORE_OPTIONS)?;
+    app.key(ENTER)?;
+    ringed(&app, COPY_IMAGE)?;
+    for _ in 0..ROWS_FROM_COPY_TO_SHOW_IN_CHAT {
+        app.key(DOWN)?;
+    }
+    ringed(&app, SHOW_IN_CHAT)?;
+    app.key(ENTER)?;
+    lands_on(&app, PHONE)?;
+    shown_in_the_chat(&app, OPEN_PHONE)?;
+    message_ringed(&app, OPEN_PHONE)
+}
+
+#[test]
+fn a_video_is_shown_in_the_chat_and_never_copied() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    open_the_clip(&app)?;
+    app.chord(&[CONTROL], "c")?;
+    app.click(MORE_OPTIONS)?;
+    app.until_labelled(SAVE_AS)?;
+    assert!(app.labelled(COPY_IMAGE)?.is_empty());
+    app.click(SHOW_IN_CHAT)?;
+    lands_on(&app, CLIP)?;
+    assert_eq!(app.handled_times(COPY_VIEWED), 0);
+    Ok(())
+}
+
+#[test]
+fn show_in_chat_brings_the_chat_back_from_under_the_call() -> Outcome {
+    let (width, height) = TOO_SHORT_FOR_A_CALL_AND_THE_CHAT;
+    let app = App::launch(
+        Demo::new()
+            .with(CALLS, "ring,ring-video")
+            .window(width, height),
+    )?;
+    app.select_room(SARAH_DM)?;
+    app.click("Answer without camera")?;
+    call_in(&app, SARAH_DM, LIVE)?;
+    composer_hidden(&app)?;
+    open(&app, PHONE)?;
+    views_whole(&app, PHONE)?;
+    choose(&app, SHOW_IN_CHAT)?;
+    lands_on(&app, PHONE)?;
+    app.until_shown(COMPOSER).map(drop)
 }

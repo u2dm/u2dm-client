@@ -1,18 +1,20 @@
 import { Toast } from "../../../../components/toast.slint";
 import { IconSet } from "@lucide";
 import { Announcer } from "../../../../components/a11y.slint";
+import { CopyNotice } from "../../../../components/copy-notice.slint";
 import { ModalHost } from "../../../../components/overlay.slint";
 import { UserMessageKind } from "../../../../enums.slint";
 import { AuthorWords, ViewerWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, Metrics, Motion, Opacity, Space } from "../../../../theme.slint";
 import { Actions } from "../../../../actions.slint";
-import { RoomView, VideoView, ViewerView } from "../../../../views.slint";
-import { Overlays } from "../../../../local.slint";
+import { CallView, RoomView, VideoView, ViewerView, WindowView } from "../../../../views.slint";
+import { CallPanel, FocusHome, FocusRegion, Overlays } from "../../../../local.slint";
 import { Shortcuts } from "../../../../shortcuts.slint";
+import { ImageCopyNotifier } from "./image-copy-notifier.slint";
 import { VideoControls } from "./video-controls.slint";
 import { ViewerBar } from "./viewer-bar.slint";
 import { ViewerButton } from "./viewer-button.slint";
-import { ViewerChoice, ViewerMenuHost } from "./viewer-menu.slint";
+import { ViewerChoice, ViewerKeys, ViewerMenuHost } from "./viewer-menu.slint";
 import { ViewerStage } from "./viewer-stage.slint";
 
 export component MediaViewer inherits ModalHost {
@@ -51,13 +53,43 @@ export component MediaViewer inherits ModalHost {
         bar.focus-more();
     }
 
-    function chosen(choice: ViewerChoice) {
+    function chosen(choice: ViewerChoice, by-keys: bool) {
         root.close-menu();
-        if choice == ViewerChoice.save {
+        if choice == ViewerChoice.copy {
+            Actions.copy-viewed();
+        } else if choice == ViewerChoice.save {
             Actions.save-viewed();
-        } else {
+        } else if choice == ViewerChoice.open-externally {
             Actions.open-viewed-externally();
+        } else {
+            root.show-in-chat(by-keys);
         }
+    }
+
+    function show-in-chat(by-keys: bool) {
+        if by-keys {
+            FocusHome.entered(FocusRegion.timeline, ViewerView.event-id);
+        }
+        if CallView.active && !WindowView.call-windowed {
+            CallPanel.show-chat();
+        }
+        Actions.show-viewed-in-chat();
+    }
+
+    function takes-chord(event: KeyEvent) -> bool {
+        if Shortcuts.presses(event, ViewerKeys.copy) && !stage.is-video {
+            if !event.repeat {
+                Actions.copy-viewed();
+            }
+            return true;
+        }
+        if Shortcuts.presses(event, ViewerKeys.save) {
+            if !event.repeat {
+                Actions.save-viewed();
+            }
+            return true;
+        }
+        return false;
     }
 
     changed viewed => {
@@ -76,6 +108,8 @@ export component MediaViewer inherits ModalHost {
 
     news := Announcer { }
 
+    copies := ImageCopyNotifier { }
+
     FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
@@ -88,7 +122,7 @@ export component MediaViewer inherits ModalHost {
             return reject;
         }
         key-pressed(event) => {
-            return stage.take-key(event);
+            return root.takes-chord(event) ? EventResult.accept : stage.take-key(event);
         }
 
         stage := ViewerStage {
@@ -192,11 +226,29 @@ export component MediaViewer inherits ModalHost {
             }
         }
 
-        if RoomView.toast-message != UserMessageKind.none: Toast {
-            above-modal: true;
-            width: clamp(root.width - 2 * Space.xl, Metrics.toast-min-width, Metrics.toast-max-width);
-            x: (root.width - self.width) / 2;
+        VerticalLayout {
+            x: 0;
             y: root.height - foot.height - self.height - Space.xl;
+            width: root.width;
+            height: self.preferred-height;
+            spacing: Space.md;
+
+            if copies.notice != "": HorizontalLayout {
+                alignment: center;
+
+                CopyNotice {
+                    text: copies.notice;
+                }
+            }
+
+            if RoomView.toast-message != UserMessageKind.none: HorizontalLayout {
+                alignment: center;
+
+                Toast {
+                    above-modal: true;
+                    width: clamp(root.width - 2 * Space.xl, Metrics.toast-min-width, Metrics.toast-max-width);
+                }
+            }
         }
     }
 
@@ -208,8 +260,8 @@ export component MediaViewer inherits ModalHost {
         dismissed => {
             root.close-menu();
         }
-        chose(choice) => {
-            root.chosen(choice);
+        chose(choice, by-keys) => {
+            root.chosen(choice, by-keys);
         }
     }
 }

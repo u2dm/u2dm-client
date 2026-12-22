@@ -8,6 +8,7 @@ use crate::failure::{Failure, Outcome};
 
 pub const LIVE: &str = "live";
 const TILE: &str = "CallTileView";
+const COMPOSER: &str = "ComposerField";
 
 pub fn active(view: &ViewDto) -> Option<&ActiveCallDto> {
     view.call.active.as_ref()
@@ -99,4 +100,11 @@ pub fn tile_says(app: &App, label: &str, description: &str) -> Outcome {
             Ok(said.then_some(()))
         },
     )
+}
+
+pub fn composer_hidden(app: &App) -> Outcome {
+    app.until_inspected("the composer hidden", |app| {
+        let hidden = app.elements(COMPOSER)?.iter().all(|field| !field.shown());
+        Ok(hidden.then_some(()))
+    })
 }

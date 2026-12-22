@@ -10,6 +10,7 @@ export component MenuRow inherits Rectangle {
     in property <Icon> icon;
     in property <string> label;
     in property <string> detail;
+    in property <string> keys;
     in property <bool> destructive: false;
     in property <color> tint: root.destructive ? AppStyle.danger-muted : AppStyle.foreground-muted;
     in property <color> text-color: root.destructive ? AppStyle.danger-muted : Palette.foreground;
@@ -50,7 +51,9 @@ export component MenuRow inherits Rectangle {
         enabled: root.enabled;
         above-modal: root.above-modal;
         label: root.label;
-        accessible-description: root.description != "" ? root.description : root.detail;
+        accessible-description: root.description != "" ? root.description
+            : root.detail != "" ? root.detail
+            : root.keys;
         accessible-checkable: root.checkable;
         accessible-checked: root.checked;
         accessible-item-index: root.index;
@@ -102,6 +105,14 @@ export component MenuRow inherits Rectangle {
                 overflow: elide;
                 accessible-role: none;
             }
+        }
+
+        if root.keys != "": Text {
+            text: root.keys;
+            font-size: Fonts.caption;
+            vertical-alignment: center;
+            color: AppStyle.foreground-muted;
+            accessible-role: none;
         }
 
         if root.has-trailing: IconDisplay {

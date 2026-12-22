@@ -27,6 +27,7 @@ use super::encryption::Encryption;
 use super::event::AppEvent;
 use super::event_source::EventSourceViewer;
 use super::identity_alerts::{IdentityAlerts, Resolution};
+use super::image_copies::ImageCopies;
 use super::input::{CommandSender, EventSender, Inbox, Input};
 use super::invite_people::InvitePeople;
 use super::invites::{Answer, Invites};
@@ -172,6 +173,7 @@ pub struct AppService {
     media: MediaActions,
     audio: AudioController,
     viewer: ViewerController,
+    image_copies: ImageCopies,
     packs: Packs,
     space_index: SpaceIndex,
     invites: Invites,
@@ -259,6 +261,11 @@ impl AppService {
             media: MediaActions::new(Arc::clone(&media_files), Arc::clone(&output)),
             audio: AudioController::new(Arc::clone(&output), events.clone()),
             viewer: ViewerController::new(Arc::clone(&output), events.clone()),
+            image_copies: ImageCopies::new(
+                Arc::clone(&media_files),
+                Arc::clone(&output),
+                events.clone(),
+            ),
             packs: Packs::new(Arc::clone(&output), events.clone()),
             space_index: SpaceIndex::new(Arc::clone(&output), events.clone()),
             invites: Invites::new(Arc::clone(&output), events.clone()),
@@ -800,8 +807,10 @@ impl AppService {
             UiCommand::CloseViewer => self.viewer.close(),
             UiCommand::ViewEarlier => self.viewer.step(&self.active_timeline, Step::Earlier),
             UiCommand::ViewLater => self.viewer.step(&self.active_timeline, Step::Later),
+            UiCommand::CopyViewed => self.copy_viewed(),
             UiCommand::SaveViewed => self.save_viewed(),
             UiCommand::OpenViewedExternally => self.open_viewed_externally(),
+            UiCommand::ShowViewedInChat => self.show_viewed_in_chat(),
             UiCommand::PlayAudio { event_id } => {
                 self.play_audio(event_id);
             }
@@ -884,6 +893,9 @@ impl AppService {
             }
             AppEvent::ViewerFetched { request, outcome } => {
                 self.viewer.fetched(request, outcome);
+            }
+            AppEvent::ImageCopied { request, outcome } => {
+                self.image_copies.settled(request, outcome);
             }
             AppEvent::SubmissionSettled {
                 submission,

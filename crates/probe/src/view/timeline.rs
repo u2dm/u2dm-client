@@ -107,6 +107,12 @@ pub struct ViewerDto {
     pub later: bool,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImageCopyDto {
+    pub under_way: bool,
+    pub copied: i32,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct UnsentDto {
     pub submission: i32,

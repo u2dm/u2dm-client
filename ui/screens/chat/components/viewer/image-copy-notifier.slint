@@ -1,0 +1,38 @@
+import { CopyNotifier } from "../../../../components/copier.slint";
+import { Motion } from "../../../../theme.slint";
+import { ViewerView } from "../../../../views.slint";
+
+export component ImageCopyNotifier {
+    in property <bool> here: true;
+    out property <string> notice: !root.here ? ""
+        : root.taking-long ? @tr("Copying the image...")
+        : result.notice;
+
+    property <bool> copying: ViewerView.copying;
+    property <int> copied: ViewerView.copied;
+    property <bool> taking-long: root.copying && root.waited;
+    property <bool> waited: false;
+
+    changed copying => {
+        root.waited = false;
+        if root.copying {
+            result.withdraw();
+        }
+    }
+
+    changed copied => {
+        if root.here && root.copied > 0 {
+            result.say(@tr("Image copied"));
+        }
+    }
+
+    Timer {
+        interval: Motion.reveal-delay;
+        running: root.copying && !root.waited;
+        triggered => {
+            root.waited = true;
+        }
+    }
+
+    result := CopyNotifier { }
+}

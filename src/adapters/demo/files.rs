@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 
-use super::{attachments, encryption};
-use crate::adapters::media::{DesktopMediaFiles, suggested_save_name};
+use super::{attachments, encryption, viewer};
+use crate::adapters::media::{DesktopMediaFiles, image_to_copy, suggested_save_name};
 use crate::domain::media::{AttachmentPick, PickedAttachment};
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::ports::media::MediaFilePort;
 
 const DEMO_KEY_FILE: &str = "demo-room-keys.txt";
@@ -77,6 +77,21 @@ impl MediaFilePort for DemoMediaFiles {
 
     async fn image_extension(&self, path: &Path) -> Option<&'static str> {
         self.inner.image_extension(path).await
+    }
+
+    async fn copy_image(&self, path: &Path) -> Result<()> {
+        if viewer::refuses_copy() {
+            return Err(AppError::Other(
+                "demo: the clipboard refuses an image".into(),
+            ));
+        }
+        let image = image_to_copy(path).await?;
+        tracing::info!(
+            width = image.width(),
+            height = image.height(),
+            "demo: an image is copied, but not to the clipboard"
+        );
+        Ok(())
     }
 
     async fn choose_key_export(&self, default_filename: &str) -> Result<Option<PathBuf>> {

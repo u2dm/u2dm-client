@@ -6,11 +6,15 @@ use std::{env, fs, process};
 
 use async_trait::async_trait;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-use image::{ExtendedColorType, ImageEncoder, ImageFormat, ImageReader, hooks};
+use image::{
+    DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, ImageReader, RgbaImage, hooks,
+};
 use rfd::AsyncFileDialog;
 use tokio::fs as async_fs;
 use tokio::task::spawn_blocking;
 
+use crate::adapters::image_clipboard::ImageClipboard;
+use crate::adapters::image_codecs::upright::read_upright;
 use crate::adapters::{container, image_codecs, private_fs, video};
 use crate::domain::media::{
     AttachmentPick, PastedImage, PastedMedia, PickedAttachment, Waveform, file_extension,
@@ -31,6 +35,7 @@ const POSTER_MAX_EDGE: u32 = 800;
 const POSTER_QUALITY: u8 = 80;
 const PASTED_IMAGE_FILENAME: &str = "image.png";
 const PASTED_IMAGE_COMPRESSION: CompressionType = CompressionType::Level(3);
+const COPIED_SVG_EDGE: u32 = 4096;
 const UNNAMED_SAVE: &str = "attachment";
 const NAME_MAX_BYTES: usize = 255;
 const SNIFFED_HEAD_BYTES: u64 = 8192;
@@ -63,12 +68,14 @@ const HOOKED_IMAGE_TYPES: &[(&str, &str)] = &[
 
 pub struct DesktopMediaFiles {
     session_dir: Option<PathBuf>,
+    image_clipboard: ImageClipboard,
 }
 
 impl DesktopMediaFiles {
     pub fn new() -> Self {
         Self {
             session_dir: open_root().and_then(|root| open_session_dir(&root)),
+            image_clipboard: ImageClipboard::default(),
         }
     }
 
@@ -196,6 +203,15 @@ impl MediaFilePort for DesktopMediaFiles {
         }
     }
 
+    async fn copy_image(&self, path: &Path) -> Result<()> {
+        let copy = self.image_clipboard.next_copy();
+        let image = image_to_copy(path).await?;
+        spawn_blocking(move || copy.hold(image))
+            .await
+            .map_err(|e| AppError::Other(format!("failed to copy an image: {e}")))?
+            .map_err(|e| AppError::Other(format!("the clipboard took no image: {e}")))
+    }
+
     async fn choose_key_export(&self, default_filename: &str) -> Result<Option<PathBuf>> {
         let dialog = AsyncFileDialog::new()
             .set_title("Export room keys")
@@ -227,6 +243,14 @@ impl MediaFilePort for DesktopMediaFiles {
             tracing::debug!("failed to recreate session media directory: {e}");
         }
     }
+}
+
+pub(crate) async fn image_to_copy(path: &Path) -> Result<RgbaImage> {
+    let path = path.to_path_buf();
+    spawn_blocking(move || read_upright(&path, COPIED_SVG_EDGE).map(DynamicImage::into_rgba8))
+        .await
+        .map_err(|e| AppError::Other(format!("failed to decode an image to copy: {e}")))?
+        .map_err(|e| AppError::Other(format!("an image to copy could not be decoded: {e}")))
 }
 
 fn encode_png(image: &PastedImage) -> Result<Vec<u8>> {

@@ -1,6 +1,8 @@
 use serde_json::Value;
 use u2dm_e2e::app::App;
-use u2dm_e2e::calls::{LIVE, call_dump, call_in, call_where, join, staged, tile_says};
+use u2dm_e2e::calls::{
+    LIVE, call_dump, call_in, call_where, composer_hidden, join, staged, tile_says,
+};
 use u2dm_e2e::demo::{CALLS, Demo};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
@@ -130,16 +132,6 @@ fn press_tile(app: &App, name: &str) -> Outcome {
         .find(|element| element.is("ClickArea") && !element.is(TILE))
         .ok_or_else(|| Failure::new(format!("nothing to press on {label:?}")))?;
     app.click_element(&target)
-}
-
-fn composer_hidden(app: &App) -> Outcome {
-    app.until_inspected("the composer hidden", |app| {
-        let hidden = app
-            .elements("ComposerField")?
-            .iter()
-            .all(|field| !field.shown());
-        Ok(hidden.then_some(()))
-    })
 }
 
 fn sheet_for(app: &App, room_id: &str) -> Result<CallSheetDto, Failure> {

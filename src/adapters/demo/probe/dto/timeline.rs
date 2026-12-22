@@ -1,14 +1,15 @@
 use u2dm_probe::view::timeline::{
-    AttachmentDto, LinkDto, NotificationDto, NowPlayingDto, PackDto, PacksDto, PaginationDto,
-    PinnedDto, PinnedMessageDto, SourceDto, UnseenMentionsDto, UnsentDto, ViewerDto,
+    AttachmentDto, ImageCopyDto, LinkDto, NotificationDto, NowPlayingDto, PackDto, PacksDto,
+    PaginationDto, PinnedDto, PinnedMessageDto, SourceDto, UnseenMentionsDto, UnsentDto, ViewerDto,
 };
 
 use crate::adapters::demo::probe::names;
 use crate::adapters::ui::ViewedMark;
 use crate::commands::ui::Draft;
 use crate::commands::view::{
-    AttachmentView, AudioView, CopiedLink, NotificationsView, PackView, PaginationView, PinnedView,
-    SourceState, TrackFile, UnseenMentionsView, UnsentMessage, ViewedItem, ViewerFile, ViewerView,
+    AttachmentView, AudioView, CopiedLink, ImageCopyView, NotificationsView, PackView,
+    PaginationView, PinnedView, SourceState, TrackFile, UnseenMentionsView, UnsentMessage,
+    ViewedItem, ViewerFile, ViewerView,
 };
 use crate::domain::event_size::Oversize;
 use crate::domain::image_pack::{ImagePack, ImageUsage, PackOrigin, PackTitle};
@@ -243,6 +244,13 @@ const fn viewer_file(file: &ViewerFile) -> &'static str {
         ViewerFile::Failed(MediaFailure::TooLarge) => "too-large",
         ViewerFile::Failed(MediaFailure::Storage) => "storage",
         ViewerFile::Failed(MediaFailure::Unreadable) => "unreadable",
+    }
+}
+
+pub(super) const fn image_copy(source: ImageCopyView) -> ImageCopyDto {
+    ImageCopyDto {
+        under_way: source.under_way,
+        copied: source.copied,
     }
 }
 

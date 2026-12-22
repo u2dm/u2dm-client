@@ -12,6 +12,7 @@ pub mod container;
 pub mod demo;
 pub mod draft_size;
 pub mod handoff;
+pub mod image_clipboard;
 pub mod image_codecs;
 pub mod instance;
 #[cfg(feature = "calls")]

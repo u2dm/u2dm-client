@@ -58,6 +58,51 @@ impl AppService {
         }
     }
 
+    pub(super) fn copy_viewed(&mut self) {
+        match self.viewer.target() {
+            Some(ViewedTarget::Message(message)) => self.copy_viewed_photo(message),
+            Some(ViewedTarget::Picture(ViewedPicture { mxc, .. })) => {
+                if let Some(port) = self.port(|a| &a.media) {
+                    self.image_copies.copy(mxc.clone(), async move {
+                        port.materialize_mxc_picture(&mxc).await
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn copy_viewed_photo(&mut self, message: ViewedMessage) {
+        let ViewedMessage {
+            kind,
+            room_id,
+            event_id,
+            path,
+            ..
+        } = message;
+        if kind == ViewedKind::Video {
+            tracing::debug!(event_id, "a video cannot be copied as an image");
+            return;
+        }
+        if let Some(path) = path {
+            self.image_copies.copy(event_id, async move { Ok(path) });
+        } else if let Some(port) = self.port(|a| &a.media) {
+            self.image_copies.copy(event_id.clone(), async move {
+                port.materialize_picture(&room_id, &event_id).await
+            });
+        }
+    }
+
+    pub(super) fn show_viewed_in_chat(&mut self) {
+        let Some(ViewedTarget::Message(ViewedMessage { event_id, .. })) = self.viewer.target()
+        else {
+            tracing::debug!("no message is viewed to show in the chat");
+            return;
+        };
+        self.viewer.close();
+        self.active_timeline.jump_to_event(event_id);
+    }
+
     pub(super) fn save_viewed(&mut self) {
         match self.viewer.target() {
             Some(ViewedTarget::Message(message)) => self.save_viewed_message(message),

@@ -281,6 +281,9 @@ export global UserMessages {
         if kind == UserMessageKind.media-not-viewable {
             return @tr("That attachment is not a viewable image");
         }
+        if kind == UserMessageKind.image-copy-failed {
+            return @tr("Could not copy the image");
+        }
         if kind == UserMessageKind.attachment-unreadable {
             return @tr("That file could not be read");
         }

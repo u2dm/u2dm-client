@@ -11,6 +11,7 @@ mod establish;
 mod event;
 mod event_source;
 mod identity_alerts;
+mod image_copies;
 pub mod input;
 mod invite_people;
 mod invites;

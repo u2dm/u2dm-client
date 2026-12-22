@@ -17,7 +17,7 @@ use slint::SharedString;
 use self::banners::apply_room_banners;
 use self::composer::{apply_attachment, apply_composer_banners, apply_mentions, apply_unsent};
 use self::directory::{apply_directory, apply_room_menu, apply_space_index};
-use self::media::{apply_audio, apply_packs, audio_start, rebuild_pack_grid};
+use self::media::{apply_audio, apply_image_copy, apply_packs, audio_start, rebuild_pack_grid};
 use self::security::{
     apply_account, apply_encryption, apply_lifecycle, apply_logout, apply_verification,
     reset_verification,
@@ -311,6 +311,7 @@ fn apply_snapshot<B: UiBackend>(
         image_packs: stickers,
         attachment,
         viewer,
+        image_copy,
         audio,
         unsent,
         identity_alert,
@@ -378,6 +379,7 @@ fn apply_snapshot<B: UiBackend>(
     if last.is_none_or(|l| l.viewer != *viewer) {
         viewer::apply::<B>(w, viewer.as_ref(), ctx.media);
     }
+    apply_image_copy(w, last.map(|l| l.image_copy), *image_copy);
     if last.is_none_or(|l| l.audio != *audio) {
         apply_audio::<B>(
             w,

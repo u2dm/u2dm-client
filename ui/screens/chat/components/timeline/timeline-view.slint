@@ -24,6 +24,7 @@ import { RoomInfoPane } from "../room-info.slint";
 import { CallOffer } from "../../../../enums.slint";
 import { CallWords } from "../../../../messages.slint";
 import { CallJoinButton } from "../call/call-join-button.slint";
+import { ImageCopyNotifier } from "../viewer/image-copy-notifier.slint";
 
 component RoomHeaderButton inherits HeaderIconButton {
     fill: AppStyle.control;
@@ -99,6 +100,7 @@ export component TimelineView inherits Rectangle {
     property <bool> can-retry: (RoomView.timeline-status == TimelineState.failed && RoomView.timeline-retryable)
         || RoomView.timeline-status == TimelineState.disconnected;
     property <int> link-serial: RoomView.message-link-serial;
+    property <string> copy-notice: notifier.notice != "" ? notifier.notice : image-copies.notice;
 
     background: AppStyle.canvas;
 
@@ -160,6 +162,10 @@ export component TimelineView inherits Rectangle {
     }
 
     notifier := CopyNotifier { }
+
+    image-copies := ImageCopyNotifier {
+        here: !Shell.viewer-open;
+    }
 
     if !root.has-room: Text {
         text: @tr("Select a room");
@@ -651,10 +657,10 @@ export component TimelineView inherits Rectangle {
             timeline-bottom: messages.y + messages.height - root.dock-height - input.height;
         }
 
-        if notifier.notice != "": CopyNotice {
+        if root.copy-notice != "": CopyNotice {
             x: stage.chat-x + (stage.chat-width - self.width) / 2;
             y: parent.height - root.dock-height - input.height - root.spacing - self.height - Space.xl;
-            text: notifier.notice;
+            text: root.copy-notice;
         }
 
         MessageMenuOverlay {

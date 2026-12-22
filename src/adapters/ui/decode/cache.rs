@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, ImageResult, RgbaImage};
+use image::{DynamicImage, ImageError, ImageReader, ImageResult, RgbaImage};
 use slint::Image;
 
 use super::animation::Peek;
@@ -12,11 +12,9 @@ use super::waiters::DecodeOutcome;
 use super::workers::Lane;
 use super::{Epoch, animation, image_from_rgba, waiters, with_media};
 use crate::adapters::image_codecs::svg;
+use crate::adapters::image_codecs::upright::{decode_limits, read_upright};
 
 const IMAGE_CACHE_MAX_BYTES: usize = 64 * 1024 * 1024;
-
-const DECODE_MAX_PIXELS: u64 = 8192 * 8192;
-const DECODE_MAX_ALLOC: u64 = 4 * DECODE_MAX_PIXELS;
 
 type Rgba = (Vec<u8>, u32, u32);
 
@@ -118,12 +116,6 @@ impl ImageCache {
     }
 }
 
-fn decode_limits() -> image::Limits {
-    let mut limits = image::Limits::no_limits();
-    limits.max_alloc = Some(DECODE_MAX_ALLOC);
-    limits
-}
-
 fn read_image(path: &Path, max_dimension: u32) -> ImageResult<DynamicImage> {
     if svg::is_svg_file(path)? {
         return svg::rasterize_in_a_confined_process(path, max_dimension);
@@ -161,21 +153,6 @@ pub(super) struct Upright {
     pub(super) fitted: RgbaImage,
     pub(super) source_width: u32,
     pub(super) source_height: u32,
-}
-
-fn read_upright(path: &Path, max_dimension: u32) -> ImageResult<DynamicImage> {
-    if svg::is_svg_file(path)? {
-        return svg::rasterize_in_a_confined_process(path, max_dimension);
-    }
-    let mut limits = decode_limits();
-    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
-    reader.limits(limits.clone());
-    let mut decoder = reader.into_decoder()?;
-    limits.reserve(decoder.total_bytes())?;
-    let orientation = decoder.orientation()?;
-    let mut image = DynamicImage::from_decoder(decoder)?;
-    image.apply_orientation(orientation);
-    Ok(image)
 }
 
 pub(super) fn decode_upright(path: &Path, max_dimension: u32) -> Result<Upright, DecodeFailure> {

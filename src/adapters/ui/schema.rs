@@ -495,9 +495,11 @@ macro_rules! simple_callbacks {
         on_close_viewer "close-viewer" close_viewer plain CloseViewer;
         on_view_earlier "view-earlier" view_earlier plain ViewEarlier;
         on_view_later "view-later" view_later plain ViewLater;
+        on_copy_viewed "copy-viewed" copy_viewed plain CopyViewed;
         on_save_viewed "save-viewed" save_viewed plain SaveViewed;
         on_open_viewed_externally "open-viewed-externally" open_viewed_externally plain
             OpenViewedExternally;
+        on_show_viewed_in_chat "show-viewed-in-chat" show_viewed_in_chat plain ShowViewedInChat;
         on_play_audio "play-audio" play_audio event PlayAudio;
         on_close_audio "close-audio" close_audio plain CloseAudio;
         on_open_link "open-link" open_link manual_string OpenLink;
@@ -664,6 +666,7 @@ macro_rules! bool_props {
         ViewerLater ViewerView "ViewerView" "later" set_later get_later;
         ViewerPlaysElsewhere ViewerView "ViewerView" "plays-elsewhere" set_plays_elsewhere get_plays_elsewhere;
         ViewerFullScreen ViewerView "ViewerView" "full-screen" set_full_screen get_full_screen;
+        ViewerCopying ViewerView "ViewerView" "copying" set_copying get_copying;
         AudioVisible AudioView "AudioView" "visible" set_visible get_visible;
         AudioLoading AudioView "AudioView" "loading" set_loading get_loading;
         AudioPlaying AudioView "AudioView" "playing" set_playing get_playing;
@@ -753,6 +756,7 @@ macro_rules! int_props {
         VideoDurationMs VideoView "VideoView" "duration-ms" set_duration_ms get_duration_ms;
         ViewerSourceWidth ViewerView "ViewerView" "source-width" set_source_width get_source_width;
         ViewerSourceHeight ViewerView "ViewerView" "source-height" set_source_height get_source_height;
+        ViewerCopied ViewerView "ViewerView" "copied" set_copied get_copied;
         AudioPositionMs AudioView "AudioView" "position-ms" set_position_ms get_position_ms;
         AudioDurationMs AudioView "AudioView" "duration-ms" set_duration_ms get_duration_ms;
         UnsentSubmission UnsentView "UnsentView" "submission" set_submission get_submission;
@@ -1488,6 +1492,7 @@ macro_rules! user_message_kinds {
         FileDownloadFailed        FileDownloadFailed      "file-download-failed";
         MediaOpenFailed           MediaOpenFailed         "media-open-failed";
         MediaNotViewable          MediaNotViewable        "media-not-viewable";
+        ImageCopyFailed           ImageCopyFailed         "image-copy-failed";
         AttachmentUnreadable      AttachmentUnreadable    "attachment-unreadable";
         AttachmentTooLarge        AttachmentTooLarge      "attachment-too-large";
         CaptionTooLong            CaptionTooLong          "caption-too-long";

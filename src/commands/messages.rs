@@ -117,6 +117,7 @@ pub enum UserMessageKind {
     FileDownloadFailed,
     MediaOpenFailed,
     MediaNotViewable,
+    ImageCopyFailed,
     AttachmentUnreadable,
     AttachmentTooLarge,
     CaptionTooLong,

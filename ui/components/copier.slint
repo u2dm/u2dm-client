@@ -24,9 +24,18 @@ export component CopyNotifier {
 
     public function copy(text: string, message: string) {
         copier.copy-text(text);
+        root.say(message);
+    }
+
+    public function say(message: string) {
         root.notice = message;
         timer.running = true;
         timer.restart();
+    }
+
+    public function withdraw() {
+        root.notice = "";
+        timer.running = false;
     }
 
     copier := Copier { }

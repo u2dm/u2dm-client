@@ -95,6 +95,10 @@ pub(super) enum AppEvent {
         request: u64,
         outcome: MediaResult<PathBuf>,
     },
+    ImageCopied {
+        request: i32,
+        outcome: ActionOutcome,
+    },
     SubmissionSettled {
         submission: i32,
         enqueue: Enqueue,
@@ -167,6 +171,7 @@ impl AppEvent {
             Self::AttachmentSettled { .. } => "AttachmentSettled",
             Self::AudioFetched { .. } => "AudioFetched",
             Self::ViewerFetched { .. } => "ViewerFetched",
+            Self::ImageCopied { .. } => "ImageCopied",
             Self::SubmissionSettled { .. } => "SubmissionSettled",
             Self::EditUnsaved { .. } => "EditUnsaved",
             Self::PinnedChanged { .. } => "PinnedChanged",

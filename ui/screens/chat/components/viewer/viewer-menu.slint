@@ -1,32 +1,78 @@
-import { IconSet } from "@lucide";
+import { Icon, IconSet } from "@lucide";
 
 import { RovingKeys } from "../../../../components/a11y.slint";
 import { ModalHost, Placement } from "../../../../components/overlay.slint";
 import { MenuCard } from "../../../../components/menu.slint";
 import { MenuRow } from "../../../../components/menu-row.slint";
+import { ViewedKind } from "../../../../enums.slint";
+import { Shortcuts } from "../../../../shortcuts.slint";
 import { Metrics, Space } from "../../../../theme.slint";
+import { KeyChord } from "../../../../types.slint";
+import { ViewerView } from "../../../../views.slint";
 
-export enum ViewerChoice { save, open-externally }
+export enum ViewerChoice { copy, save, open-externally, show-in-chat }
+
+export global ViewerKeys {
+    out property <KeyChord> copy: { key: "c", control: true };
+    out property <KeyChord> save: { key: "s", control: true };
+}
 
 component ViewerMenuCard inherits MenuCard {
     out property <bool> keys-focused: keys.has-focus;
     out property <int> spoken-index: root.cursor;
 
-    callback chose(ViewerChoice);
+    callback chose(ViewerChoice, bool);
 
     property <int> cursor: -1;
+    property <[ViewerChoice]> choices: ViewerView.kind == ViewedKind.video
+        ? [ViewerChoice.save, ViewerChoice.open-externally, ViewerChoice.show-in-chat]
+        : ViewerView.event-id != ""
+        ? [ViewerChoice.copy, ViewerChoice.save, ViewerChoice.open-externally, ViewerChoice.show-in-chat]
+        : [ViewerChoice.copy, ViewerChoice.save, ViewerChoice.open-externally];
 
     public function open(by-keys: bool) {
         root.cursor = by-keys ? 0 : -1;
         keys.focus();
     }
 
-    pure function choice-at(index: int) -> ViewerChoice {
-        return index == 0 ? ViewerChoice.save : ViewerChoice.open-externally;
+    pure function icon(choice: ViewerChoice) -> Icon {
+        if choice == ViewerChoice.copy {
+            return IconSet.Copy;
+        }
+        if choice == ViewerChoice.save {
+            return IconSet.Download;
+        }
+        if choice == ViewerChoice.open-externally {
+            return IconSet.ExternalLink;
+        }
+        return IconSet.MessageSquareText;
+    }
+
+    pure function label(choice: ViewerChoice) -> string {
+        if choice == ViewerChoice.copy {
+            return @tr("Copy image");
+        }
+        if choice == ViewerChoice.save {
+            return @tr("Save as...");
+        }
+        if choice == ViewerChoice.open-externally {
+            return @tr("Open externally");
+        }
+        return @tr("Show in chat");
+    }
+
+    pure function keys-of(choice: ViewerChoice) -> string {
+        if choice == ViewerChoice.copy {
+            return Shortcuts.keys-label(ViewerKeys.copy);
+        }
+        if choice == ViewerChoice.save {
+            return Shortcuts.keys-label(ViewerKeys.save);
+        }
+        return "";
     }
 
     width: Metrics.viewer-menu-width;
-    row-count: 2;
+    row-count: root.choices.length;
     row-height: Metrics.room-menu-row;
 
     keys := RovingKeys {
@@ -39,36 +85,24 @@ component ViewerMenuCard inherits MenuCard {
             return reject;
         }
         activated(index) => {
-            root.chose(root.choice-at(index));
+            root.chose(root.choices[index], true);
         }
     }
 
     VerticalLayout {
         padding: root.pad;
 
-        MenuRow {
+        for choice[at] in root.choices: MenuRow {
             height: root.row-height;
-            icon: IconSet.Download;
-            label: @tr("Save as...");
-            index: 0;
+            icon: root.icon(choice);
+            label: root.label(choice);
+            keys: root.keys-of(choice);
+            index: at;
             above-modal: true;
             focusable: false;
-            roving-focus: root.keys-focused && root.cursor == 0;
+            roving-focus: root.keys-focused && root.cursor == at;
             clicked => {
-                root.chose(ViewerChoice.save);
-            }
-        }
-
-        MenuRow {
-            height: root.row-height;
-            icon: IconSet.ExternalLink;
-            label: @tr("Open externally");
-            index: 1;
-            above-modal: true;
-            focusable: false;
-            roving-focus: root.keys-focused && root.cursor == 1;
-            clicked => {
-                root.chose(ViewerChoice.open-externally);
+                root.chose(choice, false);
             }
         }
     }
@@ -79,7 +113,7 @@ export component ViewerMenuHost inherits ModalHost {
     in property <length> anchor-y;
     in property <bool> by-keys;
 
-    callback chose(ViewerChoice);
+    callback chose(ViewerChoice, bool);
 
     dim: false;
     label: @tr("More options");
@@ -94,8 +128,8 @@ export component ViewerMenuHost inherits ModalHost {
         y: min(
             root.anchor-y - root.absolute-position.y + Space.sm,
             max(Space.md, root.height - self.height - Space.md));
-        chose(choice) => {
-            root.chose(choice);
+        chose(choice, by-keys) => {
+            root.chose(choice, by-keys);
         }
     }
 }

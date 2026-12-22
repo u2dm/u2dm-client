@@ -81,6 +81,7 @@ pub struct AppViewState {
     pub image_packs: PackView,
     pub attachment: AttachmentView,
     pub viewer: Option<ViewerView>,
+    pub image_copy: ImageCopyView,
     pub audio: AudioView,
     pub unsent: Option<UnsentMessage>,
     pub identity_alert: IdentityAlertView,
@@ -203,6 +204,12 @@ pub struct RoomLogView {
 pub struct CopiedLink {
     pub serial: i32,
     pub url: String,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct ImageCopyView {
+    pub under_way: bool,
+    pub copied: i32,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
