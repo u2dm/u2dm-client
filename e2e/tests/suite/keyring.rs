@@ -1,14 +1,20 @@
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, KEYRING, LOGIN};
 use u2dm_e2e::failure::{Failure, Outcome};
+use u2dm_e2e::key::{ENTER, TAB};
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::account::LifecycleDto;
 
 const KDE_WALLET: &str = "KDE Wallet";
-const KEEPASSXC: &str = "KeePassXC";
 const GNOME_KEYRING: &str = "GNOME Keyring";
 const HOMESERVER: &str = "demo.local";
 const TRY_AGAIN: &str = "Try again";
+const UNLOCK: &str = "Unlock";
+const ALLOW_ACCESS: &str = "Allow access";
+const CREATE_KEYRING: &str = "Create keyring...";
+const LOCKED: &str = "KDE Wallet is locked. Unlock it to continue.";
+const PROMPT_IS_OPEN: &str = "Waiting for KDE Wallet to be unlocked...";
+const NONE_RUNNING: &str = "No keyring is running. U2DM keeps your session and encryption keys in one. Start GNOME Keyring, KDE Wallet, or KeePassXC with Secret Service integration enabled.";
 const LOG_IN: &str = "Log in";
 const CONTINUE_WITH_BROWSER: &str = "Continue with browser";
 const CANCEL: &str = "Cancel";
@@ -21,7 +27,8 @@ const BROWSER_OPENS: &str = "demo mode: not opening a real browser";
 const ALREADY_SAVED: &str = "the session tokens in hand are already saved";
 const SAVED: &str = "demo: the keyring saved the session";
 const COMMAND_REFUSED: &str = "rejecting command illegal in current phase";
-const RESTORE_WAITS: &str = "so the saved session waits";
+const ASKED_IN_VAIN: &str = "after U2DM asked for it";
+const ENTRY_UNREAD: &str = "the saved session cannot be read, preserving local data";
 const SAVE_WAITS: &str = "so the newest session tokens wait until it opens";
 const SAVED_LATER: &str = "persisted the session tokens after earlier failures";
 
@@ -44,10 +51,16 @@ fn signed_in(app: &App) -> Outcome {
     })
 }
 
-fn waits_for_the_keyring(app: &App) -> Outcome {
-    app.until("the wait for the keyring", |view| {
-        (view.lifecycle.activity == "opening-keyring").then_some(())
-    })
+fn waits(app: &App, keyring: &str) -> Outcome {
+    app.until(
+        &format!("the start waiting for a {keyring} keyring"),
+        |view| {
+            (view.lifecycle.step == "awaiting-keyring"
+                && view.keyring.state == keyring
+                && !view.keyring.asking)
+                .then_some(())
+        },
+    )
 }
 
 fn said(lifecycle: &LifecycleDto) -> Vec<(&str, &str)> {
@@ -56,15 +69,6 @@ fn said(lifecycle: &LifecycleDto) -> Vec<(&str, &str)> {
         .iter()
         .map(|message| (message.kind.as_str(), message.detail.as_str()))
         .collect()
-}
-
-fn paused(app: &App, kind: &str, detail: &str) -> Outcome {
-    let pause = app.until("the paused start", |view| {
-        (view.lifecycle.step == "restore-paused" && view.lifecycle.activity == "idle")
-            .then(|| view.lifecycle.clone())
-    })?;
-    assert_eq!(said(&pause), [(kind, detail)]);
-    Ok(())
 }
 
 fn login_form(app: &App) -> Result<LifecycleDto, Failure> {
@@ -97,8 +101,7 @@ fn log_in(app: &App) -> Outcome {
 
 fn cancel_while_it_waits(app: &App) -> Outcome {
     log_in(app)?;
-    waits_for_the_keyring(app)?;
-    app.until_labelled("Waiting for the keyring...")?;
+    app.until_labelled(PROMPT_IS_OPEN)?;
     app.click(CANCEL)?;
     let form = app.until("the credentials again", |view| {
         (view.lifecycle.step == "credentials" && view.lifecycle.activity == "idle")
@@ -124,23 +127,62 @@ fn turn_keyring(app: &App, state: &str) -> Outcome {
     .map(drop)
 }
 
-fn answer_prompt(app: &App, accept: bool) -> Outcome {
-    waits_for_the_keyring(app)?;
-    app.until_logged("the keyring's prompt", PROMPT_OPENS)?;
+fn answer_prompt(app: &App, nth: usize, accept: bool) -> Outcome {
+    app.until_logged_times("the keyring's prompt", PROMPT_OPENS, nth)?;
     app.op(Op::AnswerKeyringPrompt { accept }).map(drop)
 }
 
 #[test]
-fn a_dismissed_unlock_pauses_the_start_and_try_again_asks_once_more() -> Outcome {
+fn a_dismissed_unlock_leaves_the_start_waiting_and_unlock_asks_once_more() -> Outcome {
     let app = launch("locked,held")?;
-    answer_prompt(&app, false)?;
-    paused(&app, "keyring-locked", KDE_WALLET)?;
-    app.until_labelled("KDE Wallet is locked. Unlock it to continue.")?;
-    app.click(TRY_AGAIN)?;
-    answer_prompt(&app, true)?;
+    app.until_labelled(PROMPT_IS_OPEN)?;
+    app.golden("prompt-open")?;
+    answer_prompt(&app, 1, false)?;
+    waits(&app, "locked")?;
+    app.until_labelled(LOCKED)?;
+    app.golden("locked")?;
+    app.click(UNLOCK)?;
+    answer_prompt(&app, 2, true)?;
     signed_in(&app)?;
     assert_eq!(app.logged_times(PROMPT_OPENS), 2);
     assert!(!app.logged(OUT_OF_REACH));
+    Ok(())
+}
+
+#[test]
+fn the_keyboard_reaches_unlock_after_a_dismissed_prompt() -> Outcome {
+    let app = launch("locked,held")?;
+    answer_prompt(&app, 1, false)?;
+    waits(&app, "locked")?;
+    app.key(TAB)?;
+    app.key(ENTER)?;
+    answer_prompt(&app, 2, true)?;
+    signed_in(&app)
+}
+
+#[test]
+fn a_start_that_waits_signs_in_by_itself_once_the_keyring_is_unlocked() -> Outcome {
+    let app = launch("locked,dismissed")?;
+    waits(&app, "locked")?;
+    turn_keyring(&app, "open")?;
+    signed_in(&app)?;
+    assert_eq!(app.logged_times(PROMPT_OPENS), 1);
+    assert!(!app.logged(OUT_OF_REACH));
+    Ok(())
+}
+
+#[test]
+fn a_start_that_waits_with_its_window_closed_signs_in_without_opening_it() -> Outcome {
+    let app = launch("locked,dismissed")?;
+    waits(&app, "locked")?;
+    assert_eq!(app.view()?.standby.without_window, "runs");
+    app.op(Op::CloseWindow)?;
+    app.until_timeline("the window hidden", |timeline| {
+        (!timeline.window.visible).then_some(())
+    })?;
+    turn_keyring(&app, "open")?;
+    signed_in(&app)?;
+    assert!(!app.timeline()?.window.visible);
     Ok(())
 }
 
@@ -156,6 +198,19 @@ fn unlocking_at_the_start_signs_in_after_one_prompt() -> Outcome {
 #[test]
 fn a_locked_keyring_without_an_account_here_shows_the_login_form_and_asks_nothing() -> Outcome {
     let app = launch_logged_out("password", "locked")?;
+    let form = login_form(&app)?;
+    assert!(form.messages.is_empty());
+    assert!(!app.logged(PROMPT_OPENS));
+    Ok(())
+}
+
+#[test]
+fn without_an_account_here_the_login_form_waits_only_until_a_keyring_runs() -> Outcome {
+    let app = launch_logged_out("password", "missing")?;
+    waits(&app, "missing")?;
+    app.until_labelled(NONE_RUNNING)?;
+    assert_eq!(app.view()?.standby.without_window, "needs-window");
+    turn_keyring(&app, "locked")?;
     let form = login_form(&app)?;
     assert!(form.messages.is_empty());
     assert!(!app.logged(PROMPT_OPENS));
@@ -215,7 +270,7 @@ fn logging_in_again_waits_for_the_prompt_that_is_still_open() -> Outcome {
     cancel_while_it_waits(&app)?;
     submit(&app)?;
     app.until_logged("the prompt from before", PROMPT_STILL_OPEN)?;
-    answer_prompt(&app, true)?;
+    answer_prompt(&app, 1, true)?;
     signed_in(&app)?;
     assert_eq!(app.logged_times(PROMPT_OPENS), 1);
     Ok(())
@@ -245,35 +300,52 @@ fn saves_that_find_the_keyring_locked_ask_nothing_and_the_newest_goes_through_on
 }
 
 #[test]
-fn without_a_keyring_the_start_pauses_and_names_the_ones_that_work() -> Outcome {
+fn a_start_without_a_keyring_names_the_one_it_needs_and_follows_it_until_it_opens() -> Outcome {
     let app = launch("missing")?;
-    paused(&app, "keyring-missing", "")?;
-    app.until_labelled("No keyring is running. U2DM keeps your session and encryption keys in one. Start GNOME Keyring, KDE Wallet, or KeePassXC with Secret Service integration enabled.")?;
+    waits(&app, "missing")?;
+    app.until_labelled("No keyring is running. Your session and encryption keys are in KDE Wallet. Start it with Secret Service integration enabled.")?;
+    app.golden("missing")?;
+    turn_keyring(&app, "locked")?;
+    waits(&app, "locked")?;
+    app.until_labelled(LOCKED)?;
+    app.until_labelled(UNLOCK)?;
+    assert!(!app.logged(PROMPT_OPENS));
     turn_keyring(&app, "open")?;
-    app.click(TRY_AGAIN)?;
     signed_in(&app)?;
+    assert!(!app.logged(OUT_OF_REACH));
+    Ok(())
+}
+
+#[test]
+fn a_start_that_does_not_know_which_keyring_it_needs_names_the_ones_that_work() -> Outcome {
+    let app = launch("missing,unnamed")?;
+    waits(&app, "missing")?;
+    app.until_labelled(NONE_RUNNING)?;
+    app.click(TRY_AGAIN)?;
+    app.until_logged("the answer to another try", ASKED_IN_VAIN)?;
+    waits(&app, "missing")?;
     assert!(!app.logged(PROMPT_OPENS));
     Ok(())
 }
 
 #[test]
-fn a_paused_start_lets_no_login_through() -> Outcome {
+fn a_start_that_waits_lets_no_login_through() -> Outcome {
     let app = launch("missing")?;
-    paused(&app, "keyring-missing", "")?;
+    waits(&app, "missing")?;
     app.op(Op::CheckServer {
         homeserver: HOMESERVER.to_owned(),
     })?;
     app.until_logged("the refused server check", COMMAND_REFUSED)?;
-    paused(&app, "keyring-missing", "")
+    waits(&app, "missing")
 }
 
 #[test]
 fn a_default_keyring_is_created_only_when_you_ask_for_it() -> Outcome {
     let app = launch("no-default,gnome")?;
-    paused(&app, "keyring-no-default", "")?;
+    waits(&app, "no-default")?;
     app.until_labelled("There is no default keyring. Create one to continue.")?;
     assert!(!app.logged(PROMPT_OPENS));
-    app.click(TRY_AGAIN)?;
+    app.click(CREATE_KEYRING)?;
     signed_in(&app)?;
     assert_eq!(app.logged_times(PROMPT_OPENS), 1);
     Ok(())
@@ -282,35 +354,58 @@ fn a_default_keyring_is_created_only_when_you_ask_for_it() -> Outcome {
 #[test]
 fn keepassxc_without_a_shared_database_is_never_asked_to_create_one() -> Outcome {
     let app = launch("no-default,keepassxc")?;
-    paused(&app, "keyring-nothing-shared", KEEPASSXC)?;
+    waits(&app, "nothing-shared")?;
     app.until_labelled("KeePassXC has no open database that shares its entries. Open one, then choose the group to share in its Secret Service Integration settings.")?;
     app.click(TRY_AGAIN)?;
-    app.until_logged_times("the refusal of another try", RESTORE_WAITS, 2)?;
-    paused(&app, "keyring-nothing-shared", KEEPASSXC)?;
+    app.until_logged("the answer to another try", ASKED_IN_VAIN)?;
+    waits(&app, "nothing-shared")?;
     assert!(!app.logged(PROMPT_OPENS));
     Ok(())
 }
 
 #[test]
-fn access_that_keepassxc_refuses_pauses_the_start() -> Outcome {
-    let app = launch("access,keepassxc,dismissed")?;
-    paused(&app, "keyring-access-needed", KEEPASSXC)?;
+fn access_that_keepassxc_refuses_leaves_the_start_waiting_until_it_is_allowed() -> Outcome {
+    let app = launch("access,keepassxc,held")?;
+    app.until_labelled("Waiting for KeePassXC to allow access...")?;
+    answer_prompt(&app, 1, false)?;
+    waits(&app, "access-needed")?;
     app.until_labelled(
         "KeePassXC has not allowed U2DM to use its entries. Allow access to continue.",
     )?;
-    Ok(())
+    app.click(ALLOW_ACCESS)?;
+    answer_prompt(&app, 2, true)?;
+    signed_in(&app)
 }
 
 #[test]
-fn a_keyring_that_does_not_answer_pauses_the_start_with_the_reason() -> Outcome {
+fn a_keyring_that_does_not_answer_says_why_and_the_start_goes_on_once_it_does() -> Outcome {
     let app = launch("unreadable")?;
-    paused(
-        &app,
-        "keyring-unreadable",
-        "the demo keyring does not answer",
+    waits(&app, "unreadable")?;
+    app.until_labelled(
+        "Could not read the keyring. Try again. (the demo keyring does not answer)",
     )?;
+    app.golden("unreadable")?;
     assert!(!app.logged(PROMPT_OPENS));
-    Ok(())
+    turn_keyring(&app, "open")?;
+    signed_in(&app)
+}
+
+#[test]
+fn an_entry_that_cannot_be_read_pauses_the_start_until_you_try_again() -> Outcome {
+    let app = launch("broken-entry")?;
+    for tries in 1..=2 {
+        app.until_logged_times("the entry that cannot be read", ENTRY_UNREAD, tries)?;
+        let pause = app.until("the paused start", |view| {
+            (view.lifecycle.step == "restore-paused" && view.lifecycle.activity == "idle")
+                .then(|| view.lifecycle.clone())
+        })?;
+        assert_eq!(
+            said(&pause),
+            [("keyring-unreadable", "session-credentials: 2 entries match")]
+        );
+        app.click(TRY_AGAIN)?;
+    }
+    app.until_logged_times("the third look", ENTRY_UNREAD, 3)
 }
 
 #[test]
@@ -337,7 +432,7 @@ fn logging_out_unlocks_the_keyring_once_and_erases_what_it_keeps() -> Outcome {
     signed_in(&app)?;
     turn_keyring(&app, "locked")?;
     app.op(Op::Logout)?;
-    answer_prompt(&app, true)?;
+    answer_prompt(&app, 1, true)?;
     let form = login_form(&app)?;
     assert!(form.messages.is_empty());
     assert_eq!(app.logged_times(PROMPT_OPENS), 1);
@@ -351,12 +446,13 @@ fn a_logout_whose_unlock_is_dismissed_goes_on_and_says_what_stays() -> Outcome {
     signed_in(&app)?;
     turn_keyring(&app, "locked")?;
     app.op(Op::Logout)?;
-    answer_prompt(&app, false)?;
+    answer_prompt(&app, 1, false)?;
     let form = app.until("what the logout left", |view| {
         (view.lifecycle.step == "homeserver" && !view.lifecycle.messages.is_empty())
             .then(|| view.lifecycle.clone())
     })?;
     assert_eq!(said(&form), [("data-not-erased", "")]);
+    assert_eq!(app.view()?.keyring.state, "locked");
     assert_eq!(app.logged_times(PROMPT_OPENS), 1);
     Ok(())
 }

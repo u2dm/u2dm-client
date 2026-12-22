@@ -7,7 +7,7 @@ mod timeline;
 
 use u2dm_probe::view::{MessageDto, ToastDto, ViewDto};
 
-use self::account::{account, connection, encryption, identity_alert, lifecycle, logout};
+use self::account::{account, connection, encryption, identity_alert, keyring, lifecycle, logout};
 use self::calls::call;
 use self::people::{mentions, presence, readers, typing, user_info};
 use self::rooms::{
@@ -26,6 +26,7 @@ use crate::commands::view::{AppViewState, Toast};
 pub fn view(source: &AppViewState) -> ViewDto {
     ViewDto {
         lifecycle: lifecycle(&source.lifecycle),
+        keyring: keyring(&source.keyring),
         connection: connection(&source.connection),
         directory: directory(&source.directory, &source.room_banners),
         space_index: space_index(&source.space_index),

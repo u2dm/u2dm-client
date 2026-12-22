@@ -1,4 +1,5 @@
 use crate::commands::ui::UiCommand;
+use crate::domain::keyring::KeyringStatus;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SessionStart {
@@ -20,12 +21,30 @@ impl SessionStart {
 pub(super) enum RestoreTrigger {
     Start,
     Retry,
+    KeyringChange,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum KeyringWait {
+    ForSession,
+    ForLogin,
+}
+
+impl KeyringWait {
+    pub(super) const fn is_over(self, keyring: &KeyringStatus) -> bool {
+        match (keyring, self) {
+            (KeyringStatus::Open(_), _) => true,
+            (KeyringStatus::Closed(closed), Self::ForLogin) => closed.waits_for_unlock(),
+            (KeyringStatus::Closed(_), Self::ForSession) | (KeyringStatus::Unchecked, _) => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum AppPhase {
     Starting,
     Restoring,
+    AwaitingKeyring(KeyringWait),
     RestorePaused,
     Blocked,
     LoggedOut,
@@ -42,8 +61,12 @@ pub(super) enum AppPhase {
 impl AppPhase {
     pub(super) const fn runs_unattended(self) -> bool {
         match self {
-            Self::Starting | Self::Restoring | Self::Syncing => true,
-            Self::RestorePaused
+            Self::Starting
+            | Self::Restoring
+            | Self::AwaitingKeyring(KeyringWait::ForSession)
+            | Self::Syncing => true,
+            Self::AwaitingKeyring(KeyringWait::ForLogin)
+            | Self::RestorePaused
             | Self::Blocked
             | Self::LoggedOut
             | Self::Authenticating
@@ -92,6 +115,7 @@ impl Lifecycle {
     pub(super) fn begin_restore(&mut self) -> RestoreTrigger {
         let trigger = match self.phase {
             AppPhase::Starting => RestoreTrigger::Start,
+            AppPhase::AwaitingKeyring(_) => RestoreTrigger::KeyringChange,
             _ => RestoreTrigger::Retry,
         };
         self.phase = AppPhase::Restoring;
@@ -99,8 +123,23 @@ impl Lifecycle {
     }
 
     pub(super) fn pause_restore(&mut self) -> bool {
+        self.stop_restoring(AppPhase::RestorePaused)
+    }
+
+    pub(super) fn await_keyring(&mut self, wait: KeyringWait) -> bool {
+        self.stop_restoring(AppPhase::AwaitingKeyring(wait))
+    }
+
+    pub(super) fn awaited_keyring(&self) -> Option<KeyringWait> {
+        match self.phase {
+            AppPhase::AwaitingKeyring(wait) => Some(wait),
+            _ => None,
+        }
+    }
+
+    fn stop_restoring(&mut self, next: AppPhase) -> bool {
         if self.phase == AppPhase::Restoring {
-            self.phase = AppPhase::RestorePaused;
+            self.phase = next;
             true
         } else {
             false
@@ -200,12 +239,7 @@ impl Lifecycle {
     }
 
     pub(super) fn restore_failed(&mut self) -> bool {
-        if self.phase == AppPhase::Restoring {
-            self.phase = AppPhase::LoggedOut;
-            true
-        } else {
-            false
-        }
+        self.stop_restoring(AppPhase::LoggedOut)
     }
 
     pub(super) fn begin_logout(&mut self) -> Option<u64> {
@@ -246,6 +280,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         UiCommand::Quit => true,
         UiCommand::OpenExternalLink(_) => phase != AppPhase::Blocked,
         UiCommand::RestoreSession => matches!(phase, AppPhase::Starting | AppPhase::RestorePaused),
+        UiCommand::OpenKeyring => matches!(phase, AppPhase::AwaitingKeyring(_)),
         UiCommand::CheckServer(_)
         | UiCommand::LoginPassword(_)
         | UiCommand::LoginOAuth

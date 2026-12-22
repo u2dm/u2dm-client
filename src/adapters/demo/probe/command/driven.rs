@@ -106,6 +106,7 @@ impl fmt::Display for Driven {
 pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Driven, Rejected> {
     Ok(Driven::Command(match command {
         ProbeCommand::RetryRestore => UiCommand::RestoreSession,
+        ProbeCommand::OpenKeyring => UiCommand::OpenKeyring,
         ProbeCommand::CheckServer { homeserver } => UiCommand::CheckServer(homeserver),
         ProbeCommand::LoginOauth => UiCommand::LoginOAuth,
         ProbeCommand::CancelSignIn => UiCommand::CancelSignIn,

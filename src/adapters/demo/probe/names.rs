@@ -4,24 +4,25 @@ use crate::adapters::ui::schema::{
     clock_choices, connection_states, create_room_statuses, device_trusts, direct_chats,
     downloaded_media_states, encryption_activities, encryption_attentions, encryption_standings,
     encryption_steps, enum_names, identity_alert_kinds, identity_trusts, invite_answers,
-    invite_kinds, invitee_states, log_levels, login_activities, login_methods, login_phases,
-    member_roles, motion_choices, notify_modes, pending_moderations, people_search_statuses,
-    presence_lines, preview_kinds, profile_avatar_choices, readers_statuses, receipt_visibilities,
-    recovery_statuses, removal_kinds, room_accesses, room_classes, room_defaults,
-    room_info_placements, room_kinds, room_memberships, room_preview_statuses, room_scopes,
-    roster_statuses, send_keys, setting_flags, settings_layouts, settings_pages, shortcut_commands,
-    source_encryptions, source_statuses, space_index_statuses, theme_choices, upgrade_links,
-    user_message_kinds, variant_named, verify_offers, viewed_kinds,
+    invite_kinds, invitee_states, keyring_states, log_levels, login_activities, login_methods,
+    login_phases, member_roles, motion_choices, notify_modes, pending_moderations,
+    people_search_statuses, presence_lines, preview_kinds, profile_avatar_choices,
+    readers_statuses, receipt_visibilities, recovery_statuses, removal_kinds, room_accesses,
+    room_classes, room_defaults, room_info_placements, room_kinds, room_memberships,
+    room_preview_statuses, room_scopes, roster_statuses, send_keys, setting_flags,
+    settings_layouts, settings_pages, shortcut_commands, source_encryptions, source_statuses,
+    space_index_statuses, theme_choices, upgrade_links, user_message_kinds, variant_named,
+    verify_offers, viewed_kinds,
 };
 use crate::adapters::ui::{IdentityAlertKind, ViewedMark};
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
     AccountActivity, AccountRule, AccountStep, AttachmentKind, AuthStage, ChildAccess,
     CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat, DownloadedMedia, EncryptionActivity,
-    EncryptionStep, InviteeState, LoginActivity, LoginStep, PendingAnswer, PendingModeration,
-    PeopleSearchStatus, ReadersStatus, RoomInfoPlacement, RoomPreviewSheet, RoomScope,
-    RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink,
-    VerifyOffer,
+    EncryptionStep, InviteeState, KeyringState, LoginActivity, LoginStep, PendingAnswer,
+    PendingModeration, PeopleSearchStatus, ReadersStatus, RoomInfoPlacement, RoomPreviewSheet,
+    RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus,
+    UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -47,6 +48,7 @@ use crate::domain::user_info::{DeviceTrust, IdentityTrust, RoomMembership};
 
 login_phases!(enum_names val login_step LoginStep;);
 login_activities!(enum_names val login_activity LoginActivity;);
+keyring_states!(enum_names val keyring_state KeyringState;);
 login_methods!(enum_names val login_method LoginMethod;);
 connection_states!(enum_names ref connection_status ConnectionStatus;);
 user_message_kinds!(enum_names val user_message_kind UserMessageKind;);

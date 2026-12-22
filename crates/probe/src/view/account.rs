@@ -83,6 +83,14 @@ pub struct LogoutDto {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct KeyringDto {
+    pub state: String,
+    pub service: Option<String>,
+    pub kept_by: Option<String>,
+    pub asking: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct LifecycleDto {
     pub step: String,
     pub reauth_reason: Option<String>,

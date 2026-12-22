@@ -4,7 +4,7 @@ use std::time::Duration;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
-use super::keyring::{closed_notice, not_saved_notice, unreadable_notice};
+use super::keyring::{not_saved_notice, unreadable_notice};
 use super::{EndingSession, left_behind_notice, send, unconfirmed_device};
 use crate::app::establish::{EstablishedSession, Establishing, LoginFailure};
 use crate::app::event::{EndReason, SessionEvent};
@@ -15,7 +15,7 @@ use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::LoginActivity;
 use crate::domain::account::AccountScope;
 use crate::domain::auth::{LoginCredentials, ServerInfo, Session};
-use crate::domain::keyring::{ClosedKeyring, KeyringTrouble};
+use crate::domain::keyring::KeyringTrouble;
 use crate::domain::link::LauncherSafeUrl;
 use crate::domain::sync::SyncSupport;
 use crate::error::{AppError, AuthFailure, Result};
@@ -102,77 +102,69 @@ impl SessionTasks {
         send(&self.events, event);
     }
 
-    pub(super) async fn restore_session(&self, trigger: RestoreTrigger, quit: &CancellationToken) {
+    pub(super) async fn restore_session(&self, trigger: RestoreTrigger) {
         if let Some(refusal) = recover::claim_refused(self.auth.as_ref()) {
             self.send(SessionEvent::LoginUnresolved(refusal));
             return;
         }
         self.send(SessionEvent::RestoreProgress(LoginActivity::LoadingSession));
-        let keeps_data = self.auth.keeps_account_data().await;
-        if let Err(closed) = self.open_for_restore(trigger, keeps_data, quit).await {
-            self.report_closed_keyring(&closed, keeps_data);
+        if !self.finds_keyring_open(trigger).await {
             return;
         }
         let recovery =
             recover::recover_interrupted_logins(self.auth.as_ref(), self.storage.as_ref()).await;
         match recovery {
-            Recovery::Clean => {}
-            Recovery::Paused(e) => {
-                self.report_restore_paused::<()>(&e);
-                return;
-            }
-            Recovery::Blocked(message) => {
-                self.send(SessionEvent::LoginUnresolved(message));
-                return;
-            }
-        }
-        if let Some(capability) = self.try_restore_session().await {
-            self.send(SessionEvent::Restored(Box::new(capability)));
+            Recovery::Clean => self.restore_saved_session().await,
+            Recovery::Paused(e) => self.report_unread_entry(&e).await,
+            Recovery::Blocked(message) => self.send(SessionEvent::LoginUnresolved(message)),
         }
     }
 
-    fn report_closed_keyring(&self, closed: &ClosedKeyring, keeps_data: bool) {
-        if closed.waits_for_unlock() && !keeps_data {
-            tracing::info!("{closed}, and no account has data here, showing login");
-            self.send(SessionEvent::RestoreFailed(Vec::new()));
-            return;
+    async fn restore_saved_session(&self) {
+        if let Err(e) = self.try_restore_session().await {
+            self.report_unread_entry(&e).await;
         }
-        tracing::warn!("{closed}, so the saved session waits");
-        self.send(SessionEvent::RestorePaused(closed_notice(closed)));
     }
 
-    async fn try_restore_session(&self) -> Option<AuthenticatedSession> {
-        self.send(SessionEvent::RestoreProgress(LoginActivity::LoadingSession));
-        let session = self.load_saved_session().await?;
+    async fn try_restore_session(&self) -> Result<()> {
+        let Some(session) = self.load_saved_session().await? else {
+            return Ok(());
+        };
         let account = AccountScope::from_session(&session);
 
         self.send(SessionEvent::RestoreProgress(LoginActivity::OpeningStore));
-        let passphrase = self.stored_passphrase(&account).await?;
+        let Some(passphrase) = self.storage.load_passphrase(&account).await? else {
+            tracing::warn!("no store key for the saved session, preserving local data");
+            self.report_restore_failed(vec![self.key_missing_notice()]);
+            return Ok(());
+        };
 
         match self.restore_matrix_session(&session, &passphrase).await {
-            Ok(RestoreOutcome::Restored(capability)) => Some(*capability),
+            Ok(RestoreOutcome::Restored(capability)) => {
+                self.send(SessionEvent::Restored(capability));
+            }
             Ok(RestoreOutcome::Diverged(removal)) => self.report_diverged(&session, removal).await,
             Err(e) => {
                 tracing::warn!("session restore failed, preserving local data: {e}");
                 self.report_restore_failed(vec![UserMessage::new(
                     UserMessageKind::SessionRestoreFailed,
-                )])
+                )]);
             }
         }
+        Ok(())
     }
 
-    fn report_restore_failed<T>(&self, messages: Vec<UserMessage>) -> Option<T> {
+    fn report_restore_failed(&self, messages: Vec<UserMessage>) {
         self.send(SessionEvent::RestoreFailed(messages));
-        None
     }
 
-    async fn report_diverged<T>(&self, session: &Session, removal: DeviceRemoval) -> Option<T> {
+    async fn report_diverged(&self, session: &Session, removal: DeviceRemoval) {
         let mut messages = vec![UserMessage::new(UserMessageKind::IdentityDiverged)];
         match removal {
             DeviceRemoval::Confirmed => self.forget_signed_out_session().await,
             DeviceRemoval::Unconfirmed => messages.push(left_behind_notice(&session.device_id)),
         }
-        self.report_restore_failed(messages)
+        self.report_restore_failed(messages);
     }
 
     async fn forget_signed_out_session(&self) {
@@ -186,44 +178,31 @@ impl SessionTasks {
         }
     }
 
-    fn report_restore_paused<T>(&self, cause: &AppError) -> Option<T> {
-        self.send(SessionEvent::RestorePaused(unreadable_notice(cause)));
-        None
-    }
-
-    async fn load_saved_session(&self) -> Option<Session> {
-        match self.storage.load_session().await {
-            Ok(StoredSession::Present(session)) => {
+    async fn load_saved_session(&self) -> Result<Option<Session>> {
+        match self.storage.load_session().await? {
+            StoredSession::Present(session) => {
                 tracing::info!(user_id = %session.user_id, "found saved session");
-                Some(session)
+                Ok(Some(session))
             }
-            Ok(StoredSession::Absent) => self.report_no_session().await,
-            Ok(StoredSession::Incomplete) => {
+            StoredSession::Absent => self.report_no_session().await.map(|()| None),
+            StoredSession::Incomplete => {
                 tracing::info!("saved session incomplete, showing login");
-                self.report_restore_failed(Vec::new())
+                self.report_restore_failed(Vec::new());
+                Ok(None)
             }
-            Ok(StoredSession::CredentialsUnavailable(e)) | Err(e) => {
-                tracing::warn!("failed to load the session, preserving local data: {e}");
-                self.report_restore_paused(&e)
-            }
+            StoredSession::CredentialsUnavailable(e) => Err(e),
         }
     }
 
-    async fn report_no_session<T>(&self) -> Option<T> {
-        match self.finds_every_store_key().await {
-            Ok(true) => {
-                tracing::info!("no saved session found, showing login");
-                self.report_restore_failed(Vec::new())
-            }
-            Ok(false) => {
-                tracing::warn!("no saved session found, and no key to a store kept here");
-                self.report_restore_failed(vec![self.key_missing_notice()])
-            }
-            Err(e) => {
-                tracing::warn!("failed to look for the store keys, preserving local data: {e}");
-                self.report_restore_paused(&e)
-            }
+    async fn report_no_session(&self) -> Result<()> {
+        if self.finds_every_store_key().await? {
+            tracing::info!("no saved session found, showing login");
+            self.report_restore_failed(Vec::new());
+        } else {
+            tracing::warn!("no saved session found, and no key to a store kept here");
+            self.report_restore_failed(vec![self.key_missing_notice()]);
         }
+        Ok(())
     }
 
     async fn finds_every_store_key(&self) -> Result<bool> {
@@ -233,20 +212,6 @@ impl SessionTasks {
             }
         }
         Ok(true)
-    }
-
-    async fn stored_passphrase(&self, account: &AccountScope) -> Option<String> {
-        match self.storage.load_passphrase(account).await {
-            Ok(Some(passphrase)) => Some(passphrase),
-            Ok(None) => {
-                tracing::warn!("no store key for the saved session, preserving local data");
-                self.report_restore_failed(vec![self.key_missing_notice()])
-            }
-            Err(e) => {
-                tracing::warn!("failed to read the store key, preserving local data: {e}");
-                self.report_restore_paused(&e)
-            }
-        }
     }
 
     async fn restore_matrix_session(

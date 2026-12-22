@@ -14,16 +14,16 @@ use u2dm_ui::{
     CallView, CallWindow, ComposerDraft, CreateRoomView, DirectoryView,
     DraftVerdict as UiDraftVerdict, EmojiEntry, EmojiRow, EmojiStore, EncryptionView, FocusKeeper,
     IdentityAlertView, IgnoredPersonEntry, InvitePeopleView, InviteView, InviteeEntry, KeyChord,
-    KeywordEntry, LeaveSpaceView, LogLineEntry, LoginView, LogoutView, MemberEntry, MentionWord,
-    MentionsView, MessageEntry, MessageLink, Motion, NotificationText, PackCell, PackRow,
-    PackTabEntry, PackView, PollAnswerEntry, PresenceView, ProfileSaveRequest, ProfileTriggerEntry,
-    ReactionEntry, ReactorAvatar, ReadersView, RemovalView, ReplySwipe, RoomEntry, RoomInfoView,
-    RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry, SendAsView,
-    SessionView, SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts,
-    SourceView, SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice,
-    TouchpadView, TrayText, TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
-    UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, ViewerView,
-    WindowTitle, WindowView,
+    KeyringView, KeywordEntry, LeaveSpaceView, LogLineEntry, LoginView, LogoutView, MemberEntry,
+    MentionWord, MentionsView, MessageEntry, MessageLink, Motion, NotificationText, PackCell,
+    PackRow, PackTabEntry, PackView, PollAnswerEntry, PresenceView, ProfileSaveRequest,
+    ProfileTriggerEntry, ReactionEntry, ReactorAvatar, ReadersView, RemovalView, ReplySwipe,
+    RoomEntry, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView,
+    SavedProfileEntry, SendAsView, SessionView, SettingsView, ShortcutBinding,
+    ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry, SpaceEntry,
+    SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView, UnsentView,
+    UpgradeView, UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage, VerificationEmoji,
+    VerificationView, VideoView, ViewerView, WindowTitle, WindowView,
 };
 #[cfg(feature = "demo")]
 use u2dm_ui::{Probe, RoomMenu};
@@ -93,10 +93,10 @@ use crate::commands::view::{
     AccountActivity, AccountRule, AccountStep, AppViewState, AttachmentKind, AuthStage, CallPhase,
     CameraView, ChildAccess, CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat,
     DownloadedMedia, EncryptionActivity, EncryptionStep, HandView, InviteeState, JoinRefusal,
-    LinkView, LoginActivity, LoginStep, MicrophoneView, PendingAnswer, PendingModeration,
-    PeopleSearchStatus, PictureSubject, PreviewTrouble, ReactionView, ReadersStatus,
-    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage,
-    SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView, PendingAnswer,
+    PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble, ReactionView,
+    ReadersStatus, RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout,
+    SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

@@ -7,6 +7,7 @@ pub const ROOM_ACCESS: &str = "invite-only";
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ProbeCommand {
     RetryRestore,
+    OpenKeyring,
     CheckServer {
         homeserver: String,
     },

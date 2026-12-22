@@ -107,8 +107,7 @@ impl SessionController {
             view.lifecycle.messages.clear();
         }));
         let tasks = self.tasks.clone();
-        let quit = group.token();
-        group.spawn(async move { tasks.restore_session(trigger, &quit).await });
+        group.spawn(async move { tasks.restore_session(trigger).await });
     }
 
     pub(super) fn spawn_check_server(
@@ -308,6 +307,13 @@ impl SessionController {
             if !messages.is_empty() {
                 view.lifecycle.messages = messages;
             }
+        }));
+    }
+
+    pub(super) fn show_awaiting_keyring(&self) {
+        self.output.publish(Box::new(|view| {
+            view.lifecycle.step = LoginStep::AwaitingKeyring;
+            view.lifecycle.activity = LoginActivity::Idle;
         }));
     }
 

@@ -1,5 +1,6 @@
 export enum LoginPhase {
     loading,
+    awaiting-keyring,
     restore-paused,
     homeserver,
     credentials,
@@ -23,6 +24,17 @@ export enum LoginActivity {
     syncing,
     signing-out,
     cleaning-up,
+}
+
+export enum KeyringState {
+    unchecked,
+    open,
+    locked,
+    access-needed,
+    missing,
+    no-default,
+    nothing-shared,
+    unreadable,
 }
 
 export enum ConnectionState {
@@ -89,6 +101,7 @@ export enum UserMessageKind {
     keyring-locked,
     keyring-access-needed,
     keyring-missing,
+    keyring-not-running,
     keyring-no-default,
     keyring-nothing-shared,
     keyring-unreadable,

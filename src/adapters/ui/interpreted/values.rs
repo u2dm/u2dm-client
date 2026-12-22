@@ -42,11 +42,11 @@ use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
     AccountActivity, AccountRule, AccountStep, AttachmentKind, AuthStage, CallPhase, CameraView,
     ChildAccess, CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat, DownloadedMedia,
-    EncryptionActivity, EncryptionStep, HandView, InviteeState, JoinRefusal, LinkView,
-    LoginActivity, LoginStep, MicrophoneView, PendingAnswer, PendingModeration, PeopleSearchStatus,
-    PictureSubject, PreviewTrouble, ReactionView, ReadersStatus, RoomInfoPlacement,
-    RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState,
-    SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    EncryptionActivity, EncryptionStep, HandView, InviteeState, JoinRefusal, KeyringState,
+    LinkView, LoginActivity, LoginStep, MicrophoneView, PendingAnswer, PendingModeration,
+    PeopleSearchStatus, PictureSubject, PreviewTrouble, ReactionView, ReadersStatus,
+    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage,
+    SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

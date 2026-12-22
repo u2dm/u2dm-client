@@ -1,6 +1,6 @@
 use u2dm_probe::view::account::{
     AccountDto, AccountFactsDto, AuthDto, ConnectionDto, EncryptionDto, IdentityAlertDto,
-    LifecycleDto, LogoutDto, OwnSessionDto, ThisSessionDto,
+    KeyringDto, LifecycleDto, LogoutDto, OwnSessionDto, ThisSessionDto,
 };
 
 use super::message;
@@ -8,10 +8,11 @@ use crate::adapters::demo::probe::names;
 use crate::adapters::ui::identity_banner;
 use crate::commands::view::{
     AccountStep, AccountView, AuthPrompt, EncryptionStep, EncryptionView, IdentityAlertView,
-    LifecycleView, LoginStep, LogoutView,
+    KeyringView, LifecycleView, LoginStep, LogoutView,
 };
 use crate::domain::capabilities::{AVATAR_FIELD, AccountApi, AccountFacts, DISPLAY_NAME_FIELD};
 use crate::domain::encryption::KeyStorage;
+use crate::domain::keyring::KeyringService;
 use crate::domain::sessions::OwnSessions;
 use crate::domain::sync::{ConnectionStatus, ReauthReason};
 
@@ -138,6 +139,16 @@ pub(super) fn logout(source: LogoutView) -> Option<LogoutDto> {
         keys_at_risk: risks.keys_at_risk,
         unsent: risks.unsent,
     })
+}
+
+pub(super) fn keyring(source: &KeyringView) -> KeyringDto {
+    let named = |service: Option<KeyringService>| service.map(|kept| kept.name().to_owned());
+    KeyringDto {
+        state: names::keyring_state(source.state()).to_owned(),
+        service: named(source.status.service()),
+        kept_by: named(source.kept_by),
+        asking: source.asking,
+    }
 }
 
 pub(super) fn lifecycle(source: &LifecycleView) -> LifecycleDto {

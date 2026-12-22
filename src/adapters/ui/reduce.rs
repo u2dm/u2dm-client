@@ -19,8 +19,8 @@ use self::composer::{apply_attachment, apply_composer_banners, apply_mentions, a
 use self::directory::{apply_directory, apply_room_menu, apply_space_index};
 use self::media::{apply_audio, apply_image_copy, apply_packs, audio_start, rebuild_pack_grid};
 use self::security::{
-    apply_account, apply_encryption, apply_lifecycle, apply_logout, apply_verification,
-    reset_verification,
+    apply_account, apply_encryption, apply_keyring, apply_lifecycle, apply_logout,
+    apply_verification, reset_verification,
 };
 use self::send_as::apply_send_as;
 pub(super) use self::settings::seed_settings;
@@ -292,6 +292,7 @@ fn apply_snapshot<B: UiBackend>(
     let last = previous.as_deref();
     let AppViewState {
         lifecycle,
+        keyring,
         connection,
         directory,
         space_index,
@@ -336,6 +337,7 @@ fn apply_snapshot<B: UiBackend>(
     } = view.as_ref();
 
     apply_lifecycle(w, last.map(|l| &l.lifecycle), lifecycle);
+    apply_keyring(w, last.map(|l| &l.keyring), keyring);
     if last.is_none_or(|l| l.connection != *connection) {
         w.set_connection_state(connection);
     }

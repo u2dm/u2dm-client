@@ -17,6 +17,8 @@ pub(crate) use enum_names;
 macro_rules! string_props {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         ResolvedHomeserver LoginView "LoginView" "resolved-homeserver" set_resolved_homeserver get_resolved_homeserver;
+        KeyringService KeyringView "KeyringView" "service" set_service get_service;
+        KeyringNoticeDetail KeyringView "KeyringView" "notice-detail" set_notice_detail get_notice_detail;
         UserId SessionView "SessionView" "user-id" set_user_id get_user_id;
         UserInitial SessionView "SessionView" "user-initial" set_user_initial get_user_initial;
         ToastDetail RoomView "RoomView" "toast-detail" set_toast_detail get_toast_detail;
@@ -214,6 +216,7 @@ pub(crate) use string_props;
 macro_rules! simple_callbacks {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         on_retry_restore "retry-restore" retry_restore plain RestoreSession;
+        on_open_keyring "open-keyring" open_keyring plain OpenKeyring;
         on_check_server "check-server" check_server pass CheckServer;
         on_login_password "login-password" login_password
             request(username "username" text, password "password" text) LoginPassword;
@@ -532,6 +535,8 @@ pub(crate) use simple_callbacks;
 macro_rules! bool_props {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         SessionRefused LoginView "LoginView" "session-refused" set_session_refused get_session_refused;
+        KeyringAsking KeyringView "KeyringView" "asking" set_asking get_asking;
+        KeyringPrompting KeyringView "KeyringView" "prompting" set_prompting get_prompting;
         RingVisible CallView "CallView" "ring-visible" set_ring_visible get_ring_visible;
         SheetVisible CallView "CallView" "sheet-visible" set_sheet_visible get_sheet_visible;
         SheetDirect CallView "CallView" "sheet-direct" set_sheet_direct get_sheet_direct;
@@ -834,6 +839,10 @@ macro_rules! enum_props {
             LoginView "LoginView" "activity" set_activity get_activity;
         LoginMethodKind set_login_method_kind(LoginMethod)
             LoginView "LoginView" "method" set_method get_method;
+        KeyringState set_keyring_state(KeyringState)
+            KeyringView "KeyringView" "state" set_state get_state;
+        KeyringNotice set_keyring_notice(UserMessageKind)
+            KeyringView "KeyringView" "notice" set_notice get_notice;
         ConnectionState set_connection_state(&ConnectionStatus)
             SessionView "SessionView" "connection-status" set_connection_status get_connection_status;
         RoomScope set_room_scope(RoomScope)
@@ -1153,6 +1162,7 @@ pub(crate) use define_ui_names;
 
 macro_rules! message_props {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        KeyringNotice set_keyring_notice KeyringNoticeDetail;
         InviteError set_invite_error InviteErrorDetail;
         RemovalError set_removal_error RemovalErrorDetail;
         LeaveSpaceError set_leave_space_error LeaveSpaceErrorDetail;
@@ -1176,6 +1186,7 @@ macro_rules! slint_enums {
         $crate::adapters::ui::schema::slint_enums!(@rows $cb;
             login_phases LoginStep LoginPhase;
             login_activities LoginActivity LoginActivity;
+            keyring_states KeyringState KeyringState;
             login_methods LoginMethod LoginMethodKind;
             connection_states ConnectionStatus ConnectionState;
             timeline_states TimelineStatus TimelineState;
@@ -1292,6 +1303,7 @@ pub(crate) use slint_enums;
 macro_rules! login_phases {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         Loading     Loading     "loading";
+        AwaitingKeyring AwaitingKeyring "awaiting-keyring";
         RestorePaused RestorePaused "restore-paused";
         Homeserver  Homeserver  "homeserver";
         Credentials Credentials "credentials";
@@ -1321,6 +1333,20 @@ macro_rules! login_activities {
     } };
 }
 pub(crate) use login_activities;
+
+macro_rules! keyring_states {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Unchecked     Unchecked     "unchecked";
+        Open          Open          "open";
+        Locked        Locked        "locked";
+        AccessNeeded  AccessNeeded  "access-needed";
+        Missing       Missing       "missing";
+        NoDefault     NoDefault     "no-default";
+        NothingShared NothingShared "nothing-shared";
+        Unreadable    Unreadable    "unreadable";
+    } };
+}
+pub(crate) use keyring_states;
 
 macro_rules! login_methods {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
@@ -1415,6 +1441,7 @@ macro_rules! user_message_kinds {
         KeyringLocked             KeyringLocked           "keyring-locked";
         KeyringAccessNeeded       KeyringAccessNeeded     "keyring-access-needed";
         KeyringMissing            KeyringMissing          "keyring-missing";
+        KeyringNotRunning         KeyringNotRunning       "keyring-not-running";
         KeyringNoDefault          KeyringNoDefault        "keyring-no-default";
         KeyringNothingShared      KeyringNothingShared    "keyring-nothing-shared";
         KeyringUnreadable         KeyringUnreadable       "keyring-unreadable";

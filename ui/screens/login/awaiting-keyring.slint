@@ -1,0 +1,57 @@
+import { Icon, IconSet } from "@lucide";
+
+import { LoginPage, BrandHeader } from "./common.slint";
+import { AppButton } from "../../components/button.slint";
+import { ErrorBanner, NoticeBanner } from "../../components/banner.slint";
+import { KeyringState } from "../../enums.slint";
+import { KeyringWords, UserMessages } from "../../messages.slint";
+import { Metrics } from "../../theme.slint";
+import { KeyringView } from "../../views.slint";
+import { Actions } from "../../actions.slint";
+import { FocusHome, FocusRegion } from "../../local.slint";
+
+export component AwaitingKeyringScreen inherits LoginPage {
+    property <int> focus-asks: FocusHome.asks;
+
+    pure function request-icon() -> Icon {
+        if KeyringView.state == KeyringState.locked {
+            return IconSet.LockKeyholeOpen;
+        }
+        if KeyringView.state == KeyringState.access-needed {
+            return IconSet.KeyRound;
+        }
+        if KeyringView.state == KeyringState.no-default {
+            return IconSet.Plus;
+        }
+        return IconSet.RotateCw;
+    }
+
+    changed focus-asks => {
+        if FocusHome.asked == FocusRegion.login && !KeyringView.asking {
+            request.take-focus();
+        }
+    }
+
+    BrandHeader {
+        mark-size: root.dense ? Metrics.login-mark-dense : Metrics.login-mark;
+    }
+
+    if KeyringView.state != KeyringState.unreadable: NoticeBanner {
+        text: KeyringView.prompting
+            ? KeyringWords.waiting(KeyringView.state, KeyringView.service)
+            : UserMessages.text(KeyringView.notice, KeyringView.notice-detail);
+    }
+
+    if KeyringView.state == KeyringState.unreadable: ErrorBanner {
+        messages: [{ kind: KeyringView.notice, detail: KeyringView.notice-detail }];
+    }
+
+    request := AppButton {
+        text: KeyringWords.request(KeyringView.state);
+        icon: root.request-icon();
+        busy: KeyringView.asking;
+        clicked => {
+            Actions.open-keyring();
+        }
+    }
+}

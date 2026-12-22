@@ -1,4 +1,5 @@
 mod call;
+mod keyring;
 mod rooms;
 mod security;
 mod settings;
@@ -17,6 +18,7 @@ pub(crate) use self::call::{
     PeopleNews, PreviewTrouble, ReactionNews, ReactionView, RingView, RoomCallSummary, ScreenView,
     ServerDetails, ShareNews, SheetPreview, SheetTests, TestPhase, TileKey, TileKind, TileState,
 };
+pub(crate) use self::keyring::{KeyringState, KeyringView};
 pub(crate) use self::rooms::{
     BannerShown, BannerView, CardStatus, ChildAccess, CreateRoomStatus, CreateRoomView, DirectChat,
     DirectoryView, InvitePeopleView, InviteTarget, InviteView, InviteeRow, InviteeState,
@@ -62,6 +64,7 @@ use crate::domain::user_info::UserId;
 #[derive(Clone, Default)]
 pub struct AppViewState {
     pub lifecycle: LifecycleView,
+    pub keyring: KeyringView,
     pub connection: ConnectionStatus,
     pub directory: DirectoryView,
     pub space_index: SpaceIndexView,

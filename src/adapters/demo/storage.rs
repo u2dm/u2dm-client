@@ -40,6 +40,11 @@ impl StoragePort for DemoStorage {
         if let Err(e) = self.reach_entries() {
             return Ok(StoredSession::CredentialsUnavailable(e));
         }
+        if let Some(trouble) = keyring::read_trouble() {
+            return Ok(StoredSession::CredentialsUnavailable(AppError::Keyring(
+                trouble,
+            )));
+        }
         Ok(if login::keeps_account_data() && keyring::has_entries() {
             StoredSession::Present(data::session())
         } else {

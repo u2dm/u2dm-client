@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use super::EndReason;
 use crate::app::establish::EstablishedSession;
+use crate::app::lifecycle::KeyringWait;
 use crate::commands::messages::UserMessage;
 use crate::commands::view::LoginActivity;
 use crate::domain::auth::ServerInfo;
@@ -11,6 +12,10 @@ use crate::ports::matrix::{AuthenticatedSession, CleanupReport};
 pub(in crate::app) enum SessionEvent {
     RestoreProgress(LoginActivity),
     RestoreFailed(Vec<UserMessage>),
+    KeyringClosed {
+        wait: KeyringWait,
+        asks: bool,
+    },
     RestorePaused(UserMessage),
     Restored(Box<AuthenticatedSession>),
     ServerDiscovered {
@@ -75,6 +80,7 @@ impl SessionEvent {
         match self {
             Self::RestoreProgress(_) => "RestoreProgress",
             Self::RestoreFailed(_) => "RestoreFailed",
+            Self::KeyringClosed { .. } => "KeyringClosed",
             Self::RestorePaused(_) => "RestorePaused",
             Self::Restored(_) => "Restored",
             Self::ServerDiscovered { .. } => "ServerDiscovered",

@@ -7,12 +7,15 @@ use tokio::sync::watch;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::pace::sleep;
-use crate::domain::keyring::{ClosedKeyring, Keeper, KeyringService, KeyringStatus, WhyClosed};
+use crate::domain::keyring::{
+    ClosedKeyring, Keeper, KeyringService, KeyringStatus, KeyringTrouble, WhyClosed,
+};
 use crate::ports::keyring::KeyringPort;
 
 const ENV_VAR: &str = "U2DM_DEMO_KEYRING";
 const SHAPING: &str = "demo mode: shaping the keyring";
 const NO_ANSWER: &str = "the demo keyring does not answer";
+const TWO_ENTRIES: &str = "session-credentials: 2 entries match";
 const PROMPT_ANSWERED_AFTER: Duration = Duration::from_millis(900);
 
 pub const CATALOG: Scenarios = Scenarios {
@@ -32,8 +35,8 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "missing",
-            effect: "no keyring runs until the probe's set_keyring opens one",
-            note: "",
+            effect: "no keyring runs until the probe's set_keyring starts one",
+            note: "the text names the service that had the entries last, or every one that works with unnamed or without an account",
         },
         Flag {
             value: "no-default",
@@ -44,6 +47,11 @@ pub const CATALOG: Scenarios = Scenarios {
             value: "unreadable",
             effect: "the keyring runs but every call to it fails",
             note: "",
+        },
+        Flag {
+            value: "broken-entry",
+            effect: "the keyring is open, but reading the saved session from it fails every time",
+            note: "the only way to the paused start with Try again; every closed keyring waits by itself instead",
         },
         Flag {
             value: "empty",
@@ -150,8 +158,9 @@ struct Scenario {
     starts: State,
     answers: Answers,
     service: Option<KeyringService>,
-    last_keeper: Option<KeyringService>,
+    kept_elsewhere: Option<KeyringService>,
     has_entries: bool,
+    breaks_on_reading: bool,
 }
 
 impl Default for Scenario {
@@ -160,8 +169,9 @@ impl Default for Scenario {
             starts: State::Open,
             answers: Answers::Accepts,
             service: Some(KeyringService::KdeWallet),
-            last_keeper: None,
+            kept_elsewhere: None,
             has_entries: true,
+            breaks_on_reading: false,
         }
     }
 }
@@ -178,10 +188,11 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "missing" => scenario.starts = State::Missing,
         "no-default" => scenario.starts = State::NoDefault,
         "unreadable" => scenario.starts = State::Unreadable,
+        "broken-entry" => scenario.breaks_on_reading = true,
         "empty" => scenario.has_entries = false,
         "elsewhere" => {
             scenario.has_entries = false;
-            scenario.last_keeper = Some(KeyringService::GnomeKeyring);
+            scenario.kept_elsewhere = Some(KeyringService::GnomeKeyring);
         }
         "dismissed" => scenario.answers = Answers::Dismisses,
         "held" => scenario.answers = Answers::OnCue,
@@ -215,6 +226,12 @@ static KEYRING: LazyLock<Arc<DemoKeyring>> = LazyLock::new(|| {
 
 pub fn has_entries() -> bool {
     scenario().has_entries
+}
+
+pub fn read_trouble() -> Option<KeyringTrouble> {
+    scenario()
+        .breaks_on_reading
+        .then(|| KeyringTrouble::Failed(TWO_ENTRIES.to_owned()))
 }
 
 pub fn shared() -> Arc<DemoKeyring> {
@@ -298,7 +315,8 @@ impl KeyringPort for DemoKeyring {
     }
 
     fn last_keeper(&self) -> Option<KeyringService> {
-        scenario().last_keeper
+        let scenario = scenario();
+        scenario.kept_elsewhere.or(scenario.service)
     }
 
     async fn check(&self) -> Result<(), ClosedKeyring> {

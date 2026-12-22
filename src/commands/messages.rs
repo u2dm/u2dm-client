@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::domain::keyring::{ClosedKeyring, KeyringService, WhyClosed};
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct UserMessage {
     pub kind: UserMessageKind,
@@ -18,6 +20,28 @@ impl UserMessage {
         Self {
             kind,
             detail: detail.to_string(),
+        }
+    }
+
+    pub fn naming(kind: UserMessageKind, service: Option<KeyringService>) -> Self {
+        Self::about(kind, &service.map_or("", KeyringService::name))
+    }
+}
+
+impl From<&ClosedKeyring> for UserMessage {
+    fn from(closed: &ClosedKeyring) -> Self {
+        let service = closed.keeper.service;
+        match &closed.why {
+            WhyClosed::Locked => Self::naming(UserMessageKind::KeyringLocked, service),
+            WhyClosed::AccessNeeded => Self::naming(UserMessageKind::KeyringAccessNeeded, service),
+            WhyClosed::Missing => Self::new(UserMessageKind::KeyringMissing),
+            WhyClosed::NoDefault if closed.can_be_asked() => {
+                Self::new(UserMessageKind::KeyringNoDefault)
+            }
+            WhyClosed::NoDefault => Self::naming(UserMessageKind::KeyringNothingShared, service),
+            WhyClosed::Unreadable(reason) => {
+                Self::about(UserMessageKind::KeyringUnreadable, reason)
+            }
         }
     }
 }
@@ -39,6 +63,7 @@ pub enum UserMessageKind {
     KeyringLocked,
     KeyringAccessNeeded,
     KeyringMissing,
+    KeyringNotRunning,
     KeyringNoDefault,
     KeyringNothingShared,
     KeyringUnreadable,

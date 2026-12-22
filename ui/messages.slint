@@ -1,4 +1,4 @@
-import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind, ViewedKind } from "./enums.slint";
+import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, KeyringState, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind, ViewedKind } from "./enums.slint";
 import { CallStates } from "./call-states.slint";
 import { CallPersonEntry, CallTileEntry, KeyChord, ProfileTriggerEntry, ShortcutBinding, ShortcutVerdict } from "./types.slint";
 import { Shortcuts } from "./shortcuts.slint";
@@ -52,6 +52,9 @@ export global UserMessages {
         }
         if kind == UserMessageKind.keyring-missing {
             return @tr("No keyring is running. U2DM keeps your session and encryption keys in one. Start GNOME Keyring, KDE Wallet, or KeePassXC with Secret Service integration enabled.");
+        }
+        if kind == UserMessageKind.keyring-not-running {
+            return @tr("No keyring is running. Your session and encryption keys are in {}. Start it with Secret Service integration enabled.", detail);
         }
         if kind == UserMessageKind.keyring-no-default {
             return @tr("There is no default keyring. Create one to continue.");
@@ -510,6 +513,40 @@ export global UserMessages {
             return @tr("The file is not a supported room key export.");
         }
         return "";
+    }
+}
+
+export global KeyringWords {
+    public pure function waiting(state: KeyringState, service: string) -> string {
+        if state == KeyringState.locked {
+            if service == "" {
+                return @tr("Waiting for the keyring to be unlocked...");
+            }
+            return @tr("Waiting for {} to be unlocked...", service);
+        }
+        if state == KeyringState.access-needed {
+            if service == "" {
+                return @tr("Waiting for the keyring to allow access...");
+            }
+            return @tr("Waiting for {} to allow access...", service);
+        }
+        if state == KeyringState.no-default {
+            return @tr("Waiting for a keyring to be created...");
+        }
+        return @tr("Waiting for the keyring...");
+    }
+
+    public pure function request(state: KeyringState) -> string {
+        if state == KeyringState.locked {
+            return @tr("Unlock");
+        }
+        if state == KeyringState.access-needed {
+            return @tr("Allow access");
+        }
+        if state == KeyringState.no-default {
+            return @tr("Create keyring...");
+        }
+        return @tr("Try again");
     }
 }
 

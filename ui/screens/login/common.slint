@@ -4,6 +4,8 @@ import { LoginActivity } from "../../enums.slint";
 import { TextField } from "../../components/text-field.slint";
 import { Hairline } from "../../components/divider.slint";
 import { FocusHome, FocusRegion } from "../../local.slint";
+import { KeyringWords } from "../../messages.slint";
+import { KeyringView } from "../../views.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Stroke, Tracking, Weight } from "../../theme.slint";
 
 component MatrixBracket inherits Rectangle {
@@ -229,7 +231,7 @@ export component StatusRow inherits HorizontalLayout {
             return { label: @tr("Loading saved session..."), icon: IconSet.History };
         }
         if root.activity == LoginActivity.opening-keyring {
-            return { label: @tr("Waiting for the keyring..."), icon: IconSet.KeyRound };
+            return { label: KeyringWords.waiting(KeyringView.state, KeyringView.service), icon: IconSet.KeyRound };
         }
         if root.activity == LoginActivity.opening-store {
             return { label: @tr("Opening encrypted store..."), icon: IconSet.LockKeyhole };

@@ -15,6 +15,7 @@ mod image_copies;
 pub mod input;
 mod invite_people;
 mod invites;
+mod keyring;
 mod lifecycle;
 mod link_requests;
 mod media;

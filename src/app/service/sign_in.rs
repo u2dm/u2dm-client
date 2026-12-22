@@ -90,6 +90,7 @@ impl AppService {
         match event {
             SessionEvent::RestoreProgress(activity) => self.settle_restore_progress(activity),
             SessionEvent::RestoreFailed(message) => self.settle_restore_failure(message),
+            SessionEvent::KeyringClosed { wait, asks } => self.settle_closed_keyring(wait, asks),
             SessionEvent::RestorePaused(message) => self.settle_restore_pause(message),
             SessionEvent::Restored(capability) => self.settle_restore(*capability).await,
             SessionEvent::ServerDiscovered { attempt, info } => {

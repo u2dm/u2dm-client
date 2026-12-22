@@ -10,10 +10,11 @@ use crate::commands::effects::{VerificationActivity, VerificationUpdate};
 use crate::commands::messages::UserMessage;
 use crate::commands::view::{
     AccountAuth, AccountDialog, AccountStep, AccountView, AuthPrompt, EncryptionDialog,
-    EncryptionStep, EncryptionView, LifecycleView, LoginStep, LogoutView,
+    EncryptionStep, EncryptionView, KeyringView, LifecycleView, LoginStep, LogoutView,
 };
 use crate::domain::capabilities::{AVATAR_FIELD, AccountApi, AccountFacts, DISPLAY_NAME_FIELD};
 use crate::domain::encryption::KeyStorage;
+use crate::domain::keyring::KeyringService;
 use crate::domain::sessions::{OwnSessions, ThisSession};
 use crate::domain::sync::ReauthReason;
 use crate::domain::verification::{VerificationEvent as DomainVerificationEvent, VerificationPeer};
@@ -63,6 +64,20 @@ pub(super) fn apply_lifecycle(
         let avatar = load_avatar_async(avatar_path.as_deref(), AvatarSlot::User);
         w.set_image(ImageProp::UserAvatar, avatar);
     }
+}
+
+pub(super) fn apply_keyring(w: &impl UiProps, last: Option<&KeyringView>, view: &KeyringView) {
+    if last == Some(view) {
+        return;
+    }
+    w.set_keyring_state(view.state());
+    w.set_text(
+        StringProp::KeyringService,
+        view.status.service().map_or("", KeyringService::name),
+    );
+    w.set_bool(BoolProp::KeyringAsking, view.asking);
+    w.set_bool(BoolProp::KeyringPrompting, view.prompts());
+    w.set_message(MessageProp::KeyringNotice, &view.notice());
 }
 
 pub(super) fn apply_encryption(

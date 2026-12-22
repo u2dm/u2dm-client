@@ -28,10 +28,10 @@ use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{
     AccountActivity, AccountRule, AccountStep, AttachmentKind, AuthStage, CallPhase, CameraView,
     ChildAccess, CreateRoomStatus, DeviceTrouble, DirectChat, DownloadedMedia, EncryptionActivity,
-    EncryptionStep, HandView, JoinRefusal, LoginActivity, LoginStep, MicrophoneView, PendingAnswer,
-    PendingModeration, PeopleSearchStatus, PreviewTrouble, ReactionView, ReadersStatus,
-    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsPage, SourceState,
-    SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    EncryptionStep, HandView, JoinRefusal, KeyringState, LoginActivity, LoginStep, MicrophoneView,
+    PendingAnswer, PendingModeration, PeopleSearchStatus, PreviewTrouble, ReactionView,
+    ReadersStatus, RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsPage,
+    SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

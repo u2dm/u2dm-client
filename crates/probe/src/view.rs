@@ -8,7 +8,7 @@ pub mod timeline;
 use serde::{Deserialize, Serialize};
 
 use crate::view::account::{
-    AccountDto, ConnectionDto, EncryptionDto, IdentityAlertDto, LifecycleDto, LogoutDto,
+    AccountDto, ConnectionDto, EncryptionDto, IdentityAlertDto, KeyringDto, LifecycleDto, LogoutDto,
 };
 use crate::view::calls::CallDto;
 use crate::view::people::{MentionsDto, PresenceDto, ReadersDto, TypingDto, UserInfoDto};
@@ -26,6 +26,7 @@ use crate::view::timeline::{
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct ViewDto {
     pub lifecycle: LifecycleDto,
+    pub keyring: KeyringDto,
     pub connection: ConnectionDto,
     pub directory: DirectoryDto,
     pub space_index: SpaceIndexDto,

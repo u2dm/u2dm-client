@@ -1,4 +1,5 @@
 mod call;
+mod keyring;
 mod people;
 mod rooms;
 mod security;
@@ -8,6 +9,7 @@ mod settings;
 use std::path::PathBuf;
 
 pub(super) use self::call::{CallEvent, RingDeadline};
+pub(super) use self::keyring::KeyringEvent;
 pub(super) use self::people::{
     InvitePeopleEvent, MentionsEvent, PresenceEvent, ReadersEvent, UserInfoEvent,
 };
@@ -68,6 +70,7 @@ pub(super) struct AttachmentPicked {
 
 pub(super) enum AppEvent {
     Session(SessionEvent),
+    Keyring(KeyringEvent),
     Timeline(TimelineEvent),
     SpaceOrderWriteFailed {
         op: u64,
@@ -163,6 +166,7 @@ impl AppEvent {
     pub(super) fn label(&self) -> &'static str {
         match self {
             Self::Session(event) => event.label(),
+            Self::Keyring(event) => event.label(),
             Self::Timeline(event) => event.label(),
             Self::SpaceOrderWriteFailed { .. } => "SpaceOrderWriteFailed",
             Self::VerificationFlow { .. } => "VerificationFlow",

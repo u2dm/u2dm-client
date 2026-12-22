@@ -15,6 +15,7 @@ import {
 } from "./enums.slint";
 import {
     LoginView,
+    KeyringView,
     SessionView,
     DirectoryView,
     SpaceIndexView,
@@ -61,6 +62,7 @@ import { NotificationText, SpoilerCover, TrayText } from "./messages.slint";
 import { CallPanel, FocusHome, FocusKeeper, FocusRegion, Overlays, Polls, Probe, ReplySwipe, RoomMenu, RoomSearch, Shell } from "./local.slint";
 import { Metrics, Motion, Space } from "./theme.slint";
 import { LoadingScreen } from "./screens/login/loading.slint";
+import { AwaitingKeyringScreen } from "./screens/login/awaiting-keyring.slint";
 import { RestorePausedScreen } from "./screens/login/restore-paused.slint";
 import { HomeserverScreen } from "./screens/login/homeserver.slint";
 import { CredentialsScreen } from "./screens/login/credentials.slint";
@@ -98,7 +100,7 @@ import { CallWindow } from "./call-window.slint";
 export { EmojiStore }
 export { LoginPhase, ConnectionState, TimelineState, VerificationPhase, MediaState, MediaFailure }
 export { MessageKind, PreviewKind, ServiceKind, LoginMethodKind, AudioKind }
-export { LoginView, SessionView, DirectoryView, SpaceIndexView, RoomView, PackView, VerificationView }
+export { LoginView, KeyringView, SessionView, DirectoryView, SpaceIndexView, RoomView, PackView, VerificationView }
 export { AttachmentView, VideoView, ViewerView, AudioView, UnsentView, IdentityAlertView, UpgradeView, TouchpadView, TypingView, SendAsView, PresenceView, CallView, EncryptionView, AccountView, AboutView, AppearanceView, SettingsView, LogoutView, WindowView, RoomInfoView, SourceView, RoomMenuView, RoomLogView, UserInfoView, InviteView, RemovalView, LeaveSpaceView, RoomPreviewView, CreateRoomView, InvitePeopleView, ReadersView, MentionsView }
 export { Actions }
 export { Shortcuts }
@@ -196,6 +198,8 @@ export component AppWindow inherits Window {
     ThemeFollower { }
 
     if LoginView.step == LoginPhase.loading: LoadingScreen { }
+
+    if LoginView.step == LoginPhase.awaiting-keyring: AwaitingKeyringScreen { }
 
     if LoginView.step == LoginPhase.restore-paused: RestorePausedScreen { }
 

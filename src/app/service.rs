@@ -2,6 +2,7 @@ mod banners;
 mod call_flow;
 mod departures;
 mod joins;
+mod keyring;
 mod links;
 mod messages;
 mod navigation;
@@ -31,6 +32,7 @@ use super::image_copies::ImageCopies;
 use super::input::{CommandSender, EventSender, Inbox, Input};
 use super::invite_people::InvitePeople;
 use super::invites::{Answer, Invites};
+use super::keyring::Keyring;
 use super::lifecycle::Lifecycle;
 use super::media::MediaActions;
 use super::mentions::MentionSuggestions;
@@ -160,6 +162,7 @@ pub struct AppService {
     operations: TaskGroup,
     send_lanes: SendLanes,
     session: SessionController,
+    keyring: Keyring,
     room_directory: RoomDirectory,
     active_timeline: ActiveTimeline,
     pinned: PinnedMessages,
@@ -246,6 +249,7 @@ impl AppService {
                 loaded_settings,
                 Arc::clone(&media_files),
             ),
+            keyring: Keyring::new(Arc::clone(&output), events.clone(), Arc::clone(&keyring)),
             session: SessionController::new(
                 auth,
                 storage,
@@ -430,11 +434,8 @@ impl AppService {
             return false;
         }
         match cmd {
-            UiCommand::RestoreSession => {
-                let trigger = self.lifecycle.begin_restore();
-                self.session
-                    .spawn_restore_session(&mut self.operations, trigger);
-            }
+            UiCommand::RestoreSession => self.restore_session(),
+            UiCommand::OpenKeyring => self.keyring.ask(),
             UiCommand::CheckServer(homeserver) => {
                 let attempt = self.lifecycle.begin_auth();
                 self.session
@@ -868,6 +869,7 @@ impl AppService {
     async fn handle_event(&mut self, event: AppEvent) {
         match event {
             AppEvent::Session(event) => self.handle_session_event(event).await,
+            AppEvent::Keyring(event) => self.handle_keyring(event),
             AppEvent::Timeline(event) => self.handle_timeline_event(event).await,
             AppEvent::SpaceOrderWriteFailed { op, spaces, error } => {
                 self.revert_space_orders(op, &spaces, &error);

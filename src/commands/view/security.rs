@@ -147,6 +147,7 @@ pub struct LifecycleView {
 pub enum LoginStep {
     #[default]
     Loading,
+    AwaitingKeyring,
     RestorePaused,
     Homeserver,
     Credentials,
