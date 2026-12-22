@@ -615,17 +615,6 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::RetrySend { local_id } => UiCommand::RetrySend { local_id },
         ProbeCommand::DiscardSend { local_id } => UiCommand::DiscardSend { local_id },
         ProbeCommand::RetryTimeline => UiCommand::RetryTimeline,
-        ProbeCommand::OpenVideo { event_id } => {
-            if !cfg!(feature = "video") {
-                return Err(Rejected(
-                    "this build has no video feature, so OpenVideo hands the file to the system \
-                     player instead of opening the in-app overlay"
-                        .to_owned(),
-                ));
-            }
-            UiCommand::OpenVideo { event_id }
-        }
-        ProbeCommand::CloseVideo => UiCommand::CloseVideo,
         ProbeCommand::OpenViewer { event_id } => UiCommand::OpenViewer { event_id },
         ProbeCommand::CloseViewer => UiCommand::CloseViewer,
         ProbeCommand::PlayAudio { event_id } => {

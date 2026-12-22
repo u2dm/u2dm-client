@@ -12,7 +12,7 @@ use crate::adapters::ui::schema::{
     room_info_placements, room_kinds, room_memberships, room_preview_statuses, room_scopes,
     roster_statuses, send_keys, setting_flags, settings_layouts, settings_pages, shortcut_commands,
     source_encryptions, source_statuses, space_index_statuses, theme_choices, upgrade_links,
-    user_message_kinds, variant_named, verify_offers,
+    user_message_kinds, variant_named, verify_offers, viewed_kinds,
 };
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
@@ -42,7 +42,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::ShortcutCommand;
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::SourceEncryption;
+use crate::domain::timeline::{SourceEncryption, ViewedKind};
 use crate::domain::user_info::{DeviceTrust, IdentityTrust, RoomMembership};
 
 login_phases!(enum_names val login_step LoginStep;);
@@ -56,6 +56,7 @@ space_index_statuses!(enum_names val space_index_status SpaceIndexStatus;);
 room_preview_statuses!(enum_names ref room_preview_status RoomPreviewSheet;);
 child_accesses!(enum_names val child_access ChildAccess;);
 audio_kinds!(enum_names val audio_kind AudioKind;);
+viewed_kinds!(enum_names val viewed_kind ViewedKind;);
 preview_kinds!(enum_names val preview_kind MessagePreviewKind;);
 notify_modes!(enum_names val notify_mode NotifyMode;);
 notify_modes!(variant_named notify_mode_named NotifyMode;);

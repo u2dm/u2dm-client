@@ -1,11 +1,9 @@
 use slint::{Image, StyledText};
-#[cfg(feature = "video")]
-use slint::{Rgb8Pixel, SharedPixelBuffer};
 use slint_interpreter::{ComponentInstance, SharedString, Value};
 
 use super::names::{
     key_chord, login_view, room_info_view, settings_view, shortcut_binding, shortcuts,
-    user_message, verification_emoji, verification_view, video_view, viewer_view, window_props,
+    user_message, verification_emoji, verification_view, viewer_view, window_props,
 };
 #[cfg(feature = "demo")]
 use super::values::variant_of;
@@ -53,7 +51,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::{KeyChord, ShortcutCommand, ShortcutTable};
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::{SourceEncryption, TimelineStatus};
+use crate::domain::timeline::{SourceEncryption, TimelineStatus, ViewedKind};
 use crate::domain::user_info::{IdentityTrust, RoomMembership};
 use crate::domain::verification::VerificationEmoji as DomainVerificationEmoji;
 
@@ -144,29 +142,6 @@ impl UiProps for ComponentInstance {
     }
 
     enum_props!(impl_enum_setters);
-
-    #[cfg(feature = "video")]
-    fn apply_video_frame(&self, buffer: SharedPixelBuffer<Rgb8Pixel>) {
-        let frame = Value::Image(Image::from_rgb8(buffer));
-        set_global(self, video_view::NAME, video_view::FRAME, frame);
-        set_global(
-            self,
-            video_view::NAME,
-            video_view::HAS_FRAME,
-            Value::Bool(true),
-        );
-    }
-
-    fn clear_video_frame(&self) {
-        let frame = Value::Image(Image::default());
-        set_global(self, video_view::NAME, video_view::FRAME, frame);
-        set_global(
-            self,
-            video_view::NAME,
-            video_view::HAS_FRAME,
-            Value::Bool(false),
-        );
-    }
 
     fn get_string(&self, prop: StringProp) -> SharedString {
         self.get_global_property(prop.global(), prop.as_str())

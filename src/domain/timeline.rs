@@ -118,6 +118,14 @@ impl TimelinePatch {
         }
     }
 
+    pub fn changes_messages(&self) -> bool {
+        match self {
+            Self::Enrich(_) => false,
+            Self::Batch(patches) => patches.iter().any(Self::changes_messages),
+            _ => true,
+        }
+    }
+
     pub fn opens_room(&self) -> bool {
         self.last_reset().is_some()
     }
@@ -335,18 +343,27 @@ where
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaLookup {
     Event(String),
+    Before(String),
+    After(String),
 }
 
 impl MediaLookup {
     pub fn anchor(&self) -> &str {
         match self {
-            Self::Event(event_id) => event_id,
+            Self::Event(event_id) | Self::Before(event_id) | Self::After(event_id) => event_id,
         }
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewedKind {
+    Photo,
+    Video,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewedMedia {
+    pub kind: ViewedKind,
     pub event_id: String,
     pub sender: String,
     pub profile: String,
@@ -360,35 +377,70 @@ pub struct ViewedMedia {
 }
 
 impl ViewedMedia {
-    fn of(message: TimelineMessage) -> Option<Self> {
-        let profile = message.profile_name().map(isolated).unwrap_or_default();
-        let sender = message.sender_name.shown(&message.sender);
-        let MessageBody::Image { caption, meta } = message.body else {
-            return None;
+    fn is_in(message: &TimelineMessage) -> bool {
+        message.event_id.is_some()
+            && matches!(
+                message.body,
+                MessageBody::Image { .. } | MessageBody::Video { .. }
+            )
+    }
+
+    fn of(message: &TimelineMessage) -> Option<Self> {
+        let (kind, caption, image) = match &message.body {
+            MessageBody::Image { caption, meta } => (ViewedKind::Photo, caption, meta),
+            MessageBody::Video { caption, meta } => (ViewedKind::Video, caption, &meta.image),
+            _ => return None,
         };
         Some(Self {
-            event_id: message.event_id?,
-            sender,
-            profile,
+            kind,
+            event_id: message.event_id.clone()?,
+            sender: message.sender_name.shown(&message.sender),
+            profile: message.profile_name().map(isolated).unwrap_or_default(),
             timestamp: message.timestamp,
-            caption: caption.map(|caption| caption.plain),
-            filename: meta.filename,
-            mimetype: meta.mimetype,
-            width: meta.width,
-            height: meta.height,
-            thumbnail: meta.thumbnail,
+            caption: caption.as_ref().map(|caption| caption.plain.clone()),
+            filename: image.filename.clone(),
+            mimetype: image.mimetype.clone(),
+            width: image.width,
+            height: image.height,
+            thumbnail: image.thumbnail.clone(),
         })
     }
 }
 
-pub fn locate_media<I>(lookup: &MediaLookup, messages: I) -> Option<ViewedMedia>
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaPlace {
+    pub media: ViewedMedia,
+    pub earlier: bool,
+    pub later: bool,
+}
+
+pub fn locate_media<'a, I>(lookup: &MediaLookup, messages: I) -> Option<MediaPlace>
 where
-    I: IntoIterator<Item = TimelineMessage>,
+    I: IntoIterator<Item = &'a TimelineMessage>,
 {
-    messages
-        .into_iter()
-        .find(|message| message.event_id.as_deref() == Some(lookup.anchor()))
-        .and_then(ViewedMedia::of)
+    let rows: Vec<&TimelineMessage> = messages.into_iter().collect();
+    let anchor = rows
+        .iter()
+        .position(|message| message.event_id.as_deref() == Some(lookup.anchor()))?;
+    let viewable: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| ViewedMedia::is_in(message))
+        .map(|(row, _)| row)
+        .collect();
+    let found = match lookup {
+        MediaLookup::Event(_) => viewable.binary_search(&anchor).ok()?,
+        MediaLookup::Before(_) => viewable
+            .partition_point(|row| *row < anchor)
+            .checked_sub(1)?,
+        MediaLookup::After(_) => viewable.partition_point(|row| *row <= anchor),
+    };
+    let message = viewable.get(found).and_then(|row| rows.get(*row))?;
+    Some(MediaPlace {
+        media: ViewedMedia::of(message)?,
+        earlier: found > 0,
+        later: found.saturating_add(1) < viewable.len(),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -541,7 +593,7 @@ pub enum TimelineUpdate {
     },
     MediaLocated {
         request: u64,
-        media: Option<Box<ViewedMedia>>,
+        place: Option<Box<MediaPlace>>,
     },
     SourceLocated {
         request: u64,

@@ -67,6 +67,7 @@ fn group_slots(slots: &[AvatarSlot]) -> AvatarTargets<'_> {
             }
             AvatarSlot::SavedProfile(id) => targets.saved_profiles.extend([id.as_str()]),
             AvatarSlot::ProfilePick => targets.singles.extend([ImageProp::PickedProfileAvatar]),
+            AvatarSlot::ViewerPreview => targets.singles.extend([ImageProp::ViewerPreview]),
             AvatarSlot::Pack(_) => {}
         }
     }

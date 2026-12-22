@@ -1,6 +1,4 @@
 use slint::{Image, SharedString, StyledText};
-#[cfg(feature = "video")]
-use slint::{Rgb8Pixel, SharedPixelBuffer};
 
 use super::dto::{
     CallNoticeMark, CallOfferMark, CallScreenMark, MediaFailureKind, PackSurface, SheetPreviewMark,
@@ -39,7 +37,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::ShortcutTable;
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::{SourceEncryption, TimelineStatus};
+use crate::domain::timeline::{SourceEncryption, TimelineStatus, ViewedKind};
 use crate::domain::user_info::{IdentityTrust, RoomMembership};
 use crate::domain::verification::VerificationEmoji as DomainVerificationEmoji;
 
@@ -122,9 +120,6 @@ pub trait UiProps {
     fn set_bool(&self, prop: BoolProp, value: bool);
     fn set_int(&self, prop: IntProp, value: i32);
     enum_props!(declare_enum_setters);
-    #[cfg(feature = "video")]
-    fn apply_video_frame(&self, buffer: SharedPixelBuffer<Rgb8Pixel>);
-    fn clear_video_frame(&self);
     fn get_string(&self, prop: StringProp) -> SharedString;
     fn get_int(&self, prop: IntProp) -> i32;
     fn get_bool(&self, prop: BoolProp) -> bool;

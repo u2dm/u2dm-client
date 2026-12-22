@@ -19,6 +19,7 @@ export component ScrubBar inherits Rectangle {
     in property <color> rest: AppStyle.scrub-track;
     in property <string> label: @tr("Seek");
     in property <color> ring-color: AppStyle.ring;
+    in property <bool> ring-halo: false;
     in property <FocusRegion> region: FocusRegion.none;
     in property <string> place;
     in property <float> resting-knob-opacity: 0;
@@ -137,6 +138,7 @@ export component ScrubBar inherits Rectangle {
         height: 100%;
         radius: self.height / 2;
         tint: root.ring-color;
+        halo: root.ring-halo;
         region: root.region;
     }
 }

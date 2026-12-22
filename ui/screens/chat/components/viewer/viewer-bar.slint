@@ -1,19 +1,13 @@
 import { IconSet } from "@lucide";
-import { IconButton } from "../../../../components/button.slint";
 import { ShadedClickArea } from "../../../../components/state-layer.slint";
 import { TipSource } from "../../../../components/tip.slint";
 import { AuthorWords, ViewerWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, Metrics, Motion, Size, Space, Weight } from "../../../../theme.slint";
 import { Actions } from "../../../../actions.slint";
 import { ViewerView } from "../../../../views.slint";
+import { ViewerButton } from "./viewer-button.slint";
 
-component BarButton inherits IconButton {
-    size: Size.target;
-    tint: AppStyle.on-banner;
-    fill: AppStyle.banner-glass;
-    ring-halo: true;
-    above-modal: true;
-    tip: self.label;
+component BarButton inherits ViewerButton {
     tip-below: true;
 }
 
@@ -39,6 +33,10 @@ component FitButton inherits ShadedClickArea {
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: none;
+    }
+
+    TouchArea {
+        enabled: !root.enabled;
     }
 
     TipSource {

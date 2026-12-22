@@ -41,6 +41,19 @@ impl Rect {
         }
     }
 
+    pub(crate) fn whole_pixels_of(x: f64, y: f64, width: f64, height: f64, scale: f64) -> Self {
+        let left = to_pixel((x * scale).ceil());
+        let top = to_pixel((y * scale).ceil());
+        let right = to_pixel(((x + width) * scale).floor());
+        let bottom = to_pixel(((y + height) * scale).floor());
+        Self {
+            x: left,
+            y: top,
+            width: right.saturating_sub(left),
+            height: bottom.saturating_sub(top),
+        }
+    }
+
     pub(crate) fn within(self, outer: Self) -> Option<Self> {
         let left = self.x.max(outer.x);
         let top = self.y.max(outer.y);

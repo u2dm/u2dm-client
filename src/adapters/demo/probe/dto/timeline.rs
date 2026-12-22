@@ -1,13 +1,13 @@
 use u2dm_probe::view::timeline::{
     AttachmentDto, LinkDto, NotificationDto, NowPlayingDto, PackDto, PacksDto, PaginationDto,
-    PinnedDto, PinnedMessageDto, SourceDto, UnseenMentionsDto, UnsentDto, VideoDto, ViewerDto,
+    PinnedDto, PinnedMessageDto, SourceDto, UnseenMentionsDto, UnsentDto, ViewerDto,
 };
 
 use crate::adapters::demo::probe::names;
 use crate::commands::ui::Draft;
 use crate::commands::view::{
     AttachmentView, AudioView, CopiedLink, NotificationsView, PackView, PaginationView, PinnedView,
-    SourceState, TrackFile, UnseenMentionsView, UnsentMessage, VideoView, ViewerFile, ViewerView,
+    SourceState, TrackFile, UnseenMentionsView, UnsentMessage, ViewerFile, ViewerView,
 };
 use crate::domain::event_size::Oversize;
 use crate::domain::image_pack::{ImagePack, ImageUsage, PackOrigin, PackTitle};
@@ -201,25 +201,22 @@ pub(super) fn attachment(source: &AttachmentView) -> AttachmentDto {
     }
 }
 
-pub(super) fn video(source: &VideoView) -> VideoDto {
-    VideoDto {
-        visible: source.visible,
-        loading: source.loading,
-        has_path: source.path.is_some(),
-        error: names::user_message_kind(source.error).to_owned(),
-    }
-}
-
 pub(super) fn viewer(source: &ViewerView) -> ViewerDto {
-    let media = source.media.as_ref();
+    let place = source.place.as_ref();
+    let media = place.map(|place| &place.media);
     ViewerDto {
         visible: source.visible,
         event_id: source.event_id.clone(),
+        kind: media
+            .map(|media| names::viewed_kind(media.kind).to_owned())
+            .unwrap_or_default(),
         sender: media.map(|media| media.sender.clone()).unwrap_or_default(),
         caption: media
             .and_then(|media| media.caption.clone())
             .unwrap_or_default(),
         file: viewer_file(&source.file).to_owned(),
+        earlier: place.is_some_and(|place| place.earlier),
+        later: place.is_some_and(|place| place.later),
     }
 }
 
@@ -227,6 +224,7 @@ const fn viewer_file(file: &ViewerFile) -> &'static str {
     match file {
         ViewerFile::Fetching => "fetching",
         ViewerFile::Ready(_) => "ready",
+        ViewerFile::PlaysElsewhere => "plays-elsewhere",
         ViewerFile::Failed(MediaFailure::NoSource) => "no-source",
         ViewerFile::Failed(MediaFailure::Download) => "download",
         ViewerFile::Failed(MediaFailure::TooLarge) => "too-large",

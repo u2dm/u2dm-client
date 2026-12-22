@@ -15,6 +15,8 @@ const WINDOW_WAIT: Duration = Duration::from_secs(10);
 const SCROLL_PROBE: &str = "TimelineContent::probe-scroll";
 const SWIPE_PROBE: &str = "ChatScreen::probe-swipe";
 const SWIPING: &str = "swiping=1";
+const VIEWER_SCROLL_PROBE: &str = "ViewerStage::probe-scroll";
+const VIEWER_SCROLLING: &str = "scrolling=1";
 const COMPOSER: &str = "ComposerField";
 const COMPOSER_INPUT: &str = "ComposerField::text-input";
 const FOCUS_RING: &str = "FocusRing";
@@ -233,6 +235,11 @@ impl App {
     pub fn call_swiping(&self) -> Result<bool, Failure> {
         let probe = self.by_id(SWIPE_PROBE)?;
         Ok(probe.description.as_deref() == Some(SWIPING))
+    }
+
+    pub fn viewer_scrolling(&self) -> Result<bool, Failure> {
+        let probe = self.by_id(VIEWER_SCROLL_PROBE)?;
+        Ok(probe.description.as_deref() == Some(VIEWER_SCROLLING))
     }
 
     pub fn screenshot(&self) -> Result<Vec<u8>, Failure> {

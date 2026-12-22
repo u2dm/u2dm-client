@@ -221,14 +221,21 @@ fn viewer_view<W: UiProps + ComponentHandle>(window: &W) -> ViewerDump {
     ViewerDump {
         visible: window.get_bool(BoolProp::ViewerVisible),
         event_id: window.get_string(StringProp::ViewerEventId).to_string(),
+        kind: window.get_enum(EnumProp::ViewerKind).to_string(),
         title: window.get_string(StringProp::ViewerTitle).to_string(),
         subtitle: window.get_string(StringProp::ViewerSubtitle).to_string(),
         caption: window.get_string(StringProp::ViewerCaption).to_string(),
         failure: window.get_enum(EnumProp::ViewerFailure).to_string(),
-        shows: viewer::shows().name().to_owned(),
+        shows: viewer::shows(window).to_owned(),
         source_width: window.get_int(IntProp::ViewerSourceWidth),
         source_height: window.get_int(IntProp::ViewerSourceHeight),
         full_screen: window.window().is_fullscreen(),
+        earlier: window.get_bool(BoolProp::ViewerEarlier),
+        later: window.get_bool(BoolProp::ViewerLater),
+        playing: window.get_bool(BoolProp::VideoPlaying),
+        muted: window.get_bool(BoolProp::VideoMuted),
+        position_ms: window.get_int(IntProp::VideoPositionMs),
+        duration_ms: window.get_int(IntProp::VideoDurationMs),
     }
 }
 

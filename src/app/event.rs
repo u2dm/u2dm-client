@@ -28,8 +28,8 @@ use crate::domain::message::{MessageEdit, PinnedMessage};
 use crate::domain::push::PushNotice;
 use crate::domain::room::RoomId;
 use crate::domain::timeline::{
-    AudioTrack, EventSource, MessageReaders, PaginationDirection, PaginationOutcome,
-    TimelineAdvance, TimelineFocus, ViewedMedia,
+    AudioTrack, EventSource, MediaPlace, MessageReaders, PaginationDirection, PaginationOutcome,
+    TimelineAdvance, TimelineFocus,
 };
 use crate::domain::verification::VerificationEvent;
 use crate::error::AppError;
@@ -88,10 +88,6 @@ pub(super) enum AppEvent {
         failure: Option<UserMessage>,
     },
     AudioFetched {
-        request: u64,
-        outcome: Result<PathBuf, UserMessageKind>,
-    },
-    VideoFetched {
         request: u64,
         outcome: Result<PathBuf, UserMessageKind>,
     },
@@ -170,7 +166,6 @@ impl AppEvent {
             Self::AttachmentPicked(_) => "AttachmentPicked",
             Self::AttachmentSettled { .. } => "AttachmentSettled",
             Self::AudioFetched { .. } => "AudioFetched",
-            Self::VideoFetched { .. } => "VideoFetched",
             Self::ViewerFetched { .. } => "ViewerFetched",
             Self::SubmissionSettled { .. } => "SubmissionSettled",
             Self::EditUnsaved { .. } => "EditUnsaved",
@@ -231,7 +226,11 @@ pub(super) enum TimelineEvent {
         room_id: RoomId,
         generation: i32,
         request: u64,
-        media: Option<Box<ViewedMedia>>,
+        place: Option<Box<MediaPlace>>,
+    },
+    Changed {
+        room_id: RoomId,
+        generation: i32,
     },
     SourceLocated {
         room_id: RoomId,
@@ -259,6 +258,7 @@ impl TimelineEvent {
             Self::Refocus { .. } => "RefocusTimeline",
             Self::AudioLocated { .. } => "AudioLocated",
             Self::MediaLocated { .. } => "MediaLocated",
+            Self::Changed { .. } => "TimelineChanged",
             Self::SourceLocated { .. } => "SourceLocated",
             Self::ReadersLocated { .. } => "ReadersLocated",
             Self::Unshowable { .. } => "UnshowableEvent",

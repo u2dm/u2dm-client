@@ -57,6 +57,7 @@ export global Motion {
     out property <duration> date-linger: 1000ms;
     out property <duration> zoom-settle: 150ms;
     out property <duration> swipe-pause: 250ms;
+    out property <duration> scroll-gap: 120ms;
     out property <duration> typeahead-pause: 1000ms;
     out property <duration> announce-settle: 250ms;
     out property <duration> mention-settle: 150ms;
@@ -243,6 +244,7 @@ export global AppStyle {
         root.banner-scrim.transparentize(1) 0%,
         root.banner-scrim 100%);
     out property <color> banner-glass: Colors.black.transparentize(1 - Opacity.banner-glass);
+    out property <color> viewer-track: Colors.white.transparentize(0.6);
     out property <brush> viewer-shade-top: @linear-gradient(180deg,
         root.banner-scrim 0%,
         root.banner-scrim 70%,
@@ -536,7 +538,6 @@ export global Metrics {
     out property <length> video-controls-row: 56px;
     out property <length> video-scrub-track: 4px;
     out property <length> video-scrub-knob: 12px;
-    out property <length> video-stage-inset: 48px;
 
     out property <length> zoom-doubling: 120px;
     out property <float> zoom-pan-share: 0.1;
@@ -550,6 +551,8 @@ export global Metrics {
     out property <float> viewer-zoom-most: 8;
     out property <length> viewer-percent: 56px;
     out property <length> viewer-zoom-controls-min: 520px;
+    out property <length> viewer-scroll-lock: Space.md;
+    out property <length> viewer-swipe-step: root.call-swipe-step;
 
     out property <length> media-button: Size.target;
     out property <length> audio-wave-height: Size.xs;

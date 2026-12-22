@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, Model, SharedString};
 
+use crate::adapters::ui::audio;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext, apply_pack_art, apply_pack_avatar};
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async, request_pack_cell};
 use crate::adapters::ui::dto::{
@@ -17,8 +18,8 @@ use crate::adapters::ui::reconcile::{
 use crate::adapters::ui::rows::patch_rows_by_id;
 use crate::adapters::ui::session::with_session;
 use crate::adapters::ui::splice_model::SpliceModel;
-use crate::adapters::ui::{audio, video};
-use crate::commands::view::{AudioView, NowPlaying, PackView, TrackFile, VideoView};
+use crate::commands::view::{AudioView, NowPlaying, PackView, TrackFile, ViewerView};
+use crate::domain::timeline::ViewedKind;
 use crate::ports::media::MediaCache;
 
 pub(super) fn apply_packs<B: UiBackend>(
@@ -135,29 +136,12 @@ fn packs_missing_icons(packs: &[PackTabDto]) -> Vec<SharedString> {
         .collect()
 }
 
-pub(super) fn apply_video<B: UiBackend>(w: &B::Window, view: &VideoView) {
-    let VideoView {
-        visible,
-        loading,
-        path,
-        error,
-    } = view;
-
-    w.set_bool(BoolProp::VideoVisible, *visible);
-    w.set_bool(BoolProp::VideoLoading, *loading);
-    w.set_video_error(*error);
-
-    match path.as_deref().filter(|_| *visible) {
-        Some(path) => {
-            audio::pause(w);
-            video::open(w, &w.as_weak(), path);
-        }
-        None => video::close(w),
-    }
-}
-
-pub(super) fn audio_start(video: &VideoView) -> audio::Start {
-    if video.visible {
+pub(super) fn audio_start(viewer: &ViewerView) -> audio::Start {
+    let views_a_video = viewer
+        .place
+        .as_ref()
+        .is_some_and(|place| place.media.kind == ViewedKind::Video);
+    if views_a_video {
         audio::Start::Paused
     } else {
         audio::Start::Playing

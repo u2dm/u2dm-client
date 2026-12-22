@@ -125,7 +125,6 @@ pub enum UserMessageKind {
     PollEndFailed,
     PollEditFailed,
     PollTooLong,
-    VideoPlaybackFailed,
     AudioPlaybackFailed,
     FileSaveFailed,
     FileSaved,

@@ -78,6 +78,7 @@ pub enum AvatarSlot {
     Pack(String),
     SavedProfile(String),
     ProfilePick,
+    ViewerPreview,
 }
 
 impl AvatarSlot {

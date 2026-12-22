@@ -19,7 +19,7 @@ import {
     IgnoredPersonEntry,
     SavedProfileEntry,
 } from "./types.slint";
-import { AccountActivity, AccountRule, AccountStep, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, LoginActivity, LoginMethodKind, LoginPhase, MediaFailure, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoomDefault, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPeer, VerificationPhase, VerifyOffer } from "./enums.slint";
+import { AccountActivity, AccountRule, AccountStep, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, LoginActivity, LoginMethodKind, LoginPhase, MediaFailure, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoomDefault, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPeer, VerificationPhase, VerifyOffer, ViewedKind } from "./enums.slint";
 import { Metrics } from "./theme.slint";
 
 export global LoginView {
@@ -392,25 +392,26 @@ export global VerificationView {
 }
 
 export global VideoView {
-    in property <bool> visible;
-    in property <bool> loading;
     in property <bool> playing;
     in property <bool> muted;
     in property <image> frame;
     in property <bool> has-frame;
     in property <int> position-ms;
     in property <int> duration-ms;
-    in property <UserMessageKind> error: UserMessageKind.none;
 }
 
 export global ViewerView {
     in property <bool> visible;
     in property <string> event-id;
+    in property <ViewedKind> kind: ViewedKind.photo;
+    in property <bool> earlier;
+    in property <bool> later;
     in property <string> title;
     in property <string> profile;
     in property <string> subtitle;
     in property <string> caption;
     in property <MediaFailure> failure: MediaFailure.none;
+    in property <bool> plays-elsewhere;
     in property <[image]> sizes;
     in property <image> preview;
     in property <bool> has-preview;

@@ -365,10 +365,10 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::OpenMedia { .. }
         | UiCommand::LoadMedia { .. }
         | UiCommand::ShowRefused { .. }
-        | UiCommand::OpenVideo { .. }
-        | UiCommand::CloseVideo
         | UiCommand::OpenViewer { .. }
         | UiCommand::CloseViewer
+        | UiCommand::ViewEarlier
+        | UiCommand::ViewLater
         | UiCommand::SaveViewed
         | UiCommand::OpenViewedExternally
         | UiCommand::PlayAudio { .. }

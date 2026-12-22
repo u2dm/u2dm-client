@@ -17,7 +17,7 @@ use self::rooms::{
 use self::settings::{sending_profiles, settings, standby};
 use self::timeline::{
     attachment, audio, event_source, image_packs, link, notifications, pagination, pinned,
-    unseen_mentions, unsent, video, viewer,
+    unseen_mentions, unsent, viewer,
 };
 use super::names;
 use crate::commands::messages::UserMessage;
@@ -43,7 +43,6 @@ pub fn view(source: &AppViewState) -> ViewDto {
         unseen_mentions: unseen_mentions(&source.unseen_mentions),
         image_packs: image_packs(&source.image_packs),
         attachment: attachment(&source.attachment),
-        video: video(&source.video),
         viewer: viewer(&source.viewer),
         audio: audio(&source.audio),
         unsent: source.unsent.as_ref().map(unsent),

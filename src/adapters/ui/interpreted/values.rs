@@ -70,7 +70,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::ShortcutCommand;
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::{SourceEncryption, TimelineStatus};
+use crate::domain::timeline::{SourceEncryption, TimelineStatus, ViewedKind};
 use crate::domain::user_info::{DeviceTrust, IdentityTrust, RoomMembership};
 
 pub(super) trait SlintEnum {

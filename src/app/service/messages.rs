@@ -16,7 +16,7 @@ use crate::domain::media::AttachmentPick;
 use crate::domain::message::{MessageEdit, PinChange};
 use crate::domain::poll::PollDraft;
 use crate::domain::room::RoomId;
-use crate::domain::timeline::{AudioTrack, FailedSend, MessageReaders, ViewedMedia};
+use crate::domain::timeline::{AudioTrack, FailedSend, MediaPlace, MessageReaders, ViewedKind};
 use crate::domain::user_info::UserId;
 use crate::ports::matrix::AuthenticatedSession;
 
@@ -167,8 +167,16 @@ impl AppService {
                 room_id,
                 generation,
                 request,
-                media,
-            } => self.settle_media_lookup(&room_id, generation, request, media),
+                place,
+            } => self.settle_media_lookup(&room_id, generation, request, place),
+            TimelineEvent::Changed {
+                room_id,
+                generation,
+            } => {
+                if self.active_timeline.is_current(&room_id, generation) {
+                    self.viewer.timeline_changed(&self.active_timeline);
+                }
+            }
             TimelineEvent::SourceLocated {
                 room_id,
                 generation,
@@ -405,17 +413,6 @@ impl AppService {
         }
     }
 
-    pub(super) fn open_video(&mut self, event_id: String) {
-        let Some((media, room_id)) = self.in_active_room(|a| &a.media) else {
-            return;
-        };
-        if cfg!(feature = "video") {
-            self.video.open(media, room_id, event_id);
-        } else {
-            self.media.play_video_externally(media, room_id, event_id);
-        }
-    }
-
     pub(super) fn play_audio(&mut self, event_id: String) {
         if cfg!(feature = "video") {
             self.audio.play(&self.active_timeline, event_id);
@@ -445,15 +442,15 @@ impl AppService {
         room_id: &RoomId,
         generation: i32,
         request: u64,
-        media: Option<Box<ViewedMedia>>,
+        place: Option<Box<MediaPlace>>,
     ) {
         let Some(port) = self.port(|a| &a.media) else {
             return;
         };
-        let media = media
+        let place = place
             .filter(|_| self.active_timeline.is_current(room_id, generation))
-            .map(|media| *media);
-        self.viewer.located(port, request, media);
+            .map(|place| *place);
+        self.viewer.located(port, request, place);
     }
 
     pub(super) fn save_viewed(&mut self) {
@@ -480,11 +477,17 @@ impl AppService {
         let Some(target) = self.viewer.target() else {
             return;
         };
-        match target.path {
-            Some(path) => self.media.open_copy(path, target.event_id),
-            None => {
-                if let Some(port) = self.port(|a| &a.media) {
-                    self.media.open_media(port, target.room_id, target.event_id);
+        match (target.kind, target.path) {
+            (ViewedKind::Photo, Some(path)) => self.media.open_copy(path, target.event_id),
+            (ViewedKind::Video, Some(path)) => self.media.play_file_externally(path),
+            (kind, None) => {
+                let Some(port) = self.port(|a| &a.media) else {
+                    return;
+                };
+                let (room_id, event_id) = (target.room_id, target.event_id);
+                match kind {
+                    ViewedKind::Photo => self.media.open_media(port, room_id, event_id),
+                    ViewedKind::Video => self.media.play_video_externally(port, room_id, event_id),
                 }
             }
         }

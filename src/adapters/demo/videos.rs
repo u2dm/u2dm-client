@@ -9,20 +9,28 @@ const SHAPING: &str = "demo mode: shaping video downloads";
 
 pub const CATALOG: Scenarios = Scenarios {
     env: ENV_VAR,
-    summary: "makes a video's download long enough to act on while it runs",
+    summary: "shapes what the viewer's video downloads bring",
     combinable: true,
-    flags: &[Flag {
-        value: "slow",
-        effect: "each video download waits ~3s, so the player can be closed or replaced mid-download",
-        note: "",
-    }],
-    notes: &["the player's loading state is only reachable with `slow`"],
+    flags: &[
+        Flag {
+            value: "slow",
+            effect: "each video download waits ~3s, so the viewer can be closed or stepped on mid-download",
+            note: "",
+        },
+        Flag {
+            value: "unreadable",
+            effect: "the file a video download brings is no video, so the viewer says why it cannot play",
+            note: "",
+        },
+    ],
+    notes: &["a video's loading state is only reachable with `slow`"],
 };
 const DOWNLOAD_DELAY: Duration = Duration::from_secs(3);
 
 #[derive(Default, Clone)]
 pub struct Scenario {
     pub download_is_slow: bool,
+    pub file_is_no_video: bool,
 }
 
 pub fn scenario() -> &'static Scenario {
@@ -33,11 +41,13 @@ pub fn scenario() -> &'static Scenario {
 fn apply(scenario: &mut Scenario, flag: &str) {
     match flag {
         "slow" => scenario.download_is_slow = true,
+        "unreadable" => scenario.file_is_no_video = true,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
     }
 }
 
-pub async fn pause_download() {
+pub async fn fetch_video(event_id: &str) {
+    tracing::info!(event_id, "demo: the viewer fetches a video");
     if scenario().download_is_slow {
         sleep(DOWNLOAD_DELAY).await;
     }

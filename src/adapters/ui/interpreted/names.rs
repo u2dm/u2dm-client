@@ -116,12 +116,6 @@ pub mod verification_emoji {
     pub const DESCRIPTION: &str = "description";
 }
 
-pub mod video_view {
-    pub const NAME: &str = "VideoView";
-    pub const FRAME: &str = "frame";
-    pub const HAS_FRAME: &str = "has-frame";
-}
-
 pub mod room_info_view {
     pub const NAME: &str = "RoomInfoView";
     pub const TOPIC_STYLED: &str = "topic-styled";

@@ -1,4 +1,4 @@
-import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind } from "./enums.slint";
+import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind, ViewedKind } from "./enums.slint";
 import { CallStates } from "./call-states.slint";
 import { CallPersonEntry, CallTileEntry, KeyChord, ProfileTriggerEntry, ShortcutBinding, ShortcutVerdict } from "./types.slint";
 import { Shortcuts } from "./shortcuts.slint";
@@ -304,9 +304,6 @@ export global UserMessages {
         }
         if kind == UserMessageKind.poll-too-long {
             return @tr("The poll is too long. Shorten it by about {}%.", detail);
-        }
-        if kind == UserMessageKind.video-playback-failed {
-            return @tr("This video could not be played");
         }
         if kind == UserMessageKind.audio-playback-failed {
             return @tr("This audio could not be played");
@@ -681,11 +678,23 @@ export global AuthorWords {
 }
 
 export global ViewerWords {
-    public pure function photo(author: string) -> string {
+    public pure function item(kind: ViewedKind, author: string) -> string {
         if author == "" {
-            return @tr("Photo");
+            return "";
         }
-        return @tr("Photo from {}", author);
+        return kind == ViewedKind.video ? @tr("Video from {}", author) : @tr("Photo from {}", author);
+    }
+
+    public pure function stepped-to(item: string, sent: string, caption: string) -> string {
+        let dated = @tr("{}, {}", item, sent);
+        return caption == "" ? dated : dated + "\n" + caption;
+    }
+
+    public pure function unavailable(kind: ViewedKind, failure: MediaFailure) -> string {
+        if kind == ViewedKind.video && failure == MediaFailure.no-source {
+            return @tr("This message carries no video to download.");
+        }
+        return MediaFailures.reason(failure, kind == ViewedKind.video);
     }
 
     public pure function full-screen(full: bool) -> string {
@@ -700,18 +709,19 @@ export global ViewerWords {
         return @tr("{}%, fit to window", percent);
     }
 
-    pure function zoom-state(percent: int, zoomed: bool) -> string {
+    public pure function zoom-state(percent: int, zoomed: bool) -> string {
         if zoomed {
             return @tr("Shown at {}%. The arrow keys move around it, minus zooms out and 0 fits the whole image", percent);
         }
         return @tr("The whole image, shown at {}%. Plus zooms in", percent);
     }
 
-    public pure function described(caption: string, percent: int, zoomed: bool) -> string {
-        if caption == "" {
-            return root.zoom-state(percent, zoomed);
-        }
-        return caption + "\n" + root.zoom-state(percent, zoomed);
+    public pure function play-state(playing: bool) -> string {
+        return playing ? @tr("Playing. Space pauses it") : @tr("Paused. Space plays it");
+    }
+
+    public pure function described(caption: string, state: string) -> string {
+        return caption == "" ? state : caption + "\n" + state;
     }
 }
 

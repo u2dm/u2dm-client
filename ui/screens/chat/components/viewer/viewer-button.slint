@@ -1,0 +1,15 @@
+import { IconButton } from "../../../../components/button.slint";
+import { AppStyle, Size } from "../../../../theme.slint";
+
+export component ViewerButton inherits IconButton {
+    size: Size.target;
+    tint: AppStyle.on-banner;
+    fill: AppStyle.banner-glass;
+    ring-halo: true;
+    above-modal: true;
+    tip: self.label;
+
+    TouchArea {
+        enabled: !root.enabled;
+    }
+}

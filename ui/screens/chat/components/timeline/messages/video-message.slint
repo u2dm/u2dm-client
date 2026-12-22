@@ -8,6 +8,9 @@ export component VideoMessage inherits MediaFrame {
     opens-externally: root.msg.event-id != "";
     external-label: @tr("Try opening this video in another application");
     activated => {
-        Actions.open-video(root.msg.event-id);
+        if root.ready {
+            root.offer-to-viewer();
+        }
+        Actions.open-viewer(root.msg.event-id);
     }
 }

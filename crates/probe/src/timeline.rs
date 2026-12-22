@@ -20,9 +20,11 @@ pub struct AudioDump {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ViewerDump {
     pub visible: bool,
     pub event_id: String,
+    pub kind: String,
     pub title: String,
     pub subtitle: String,
     pub caption: String,
@@ -31,6 +33,12 @@ pub struct ViewerDump {
     pub source_width: i32,
     pub source_height: i32,
     pub full_screen: bool,
+    pub earlier: bool,
+    pub later: bool,
+    pub playing: bool,
+    pub muted: bool,
+    pub position_ms: i32,
+    pub duration_ms: i32,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

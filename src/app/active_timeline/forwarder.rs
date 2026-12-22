@@ -134,12 +134,12 @@ impl Forwarder {
                     track,
                 });
             }
-            TimelineUpdate::MediaLocated { request, media } => {
+            TimelineUpdate::MediaLocated { request, place } => {
                 return self.tell(|room_id, generation| TimelineEvent::MediaLocated {
                     room_id,
                     generation,
                     request,
-                    media,
+                    place,
                 });
             }
             TimelineUpdate::SourceLocated { request, source } => {
@@ -177,6 +177,12 @@ impl Forwarder {
         }
         if patch.opens_room() {
             self.next_snapshot = Snapshot::Replacement;
+        }
+        if patch.changes_messages() {
+            self.tell(|room_id, generation| TimelineEvent::Changed {
+                room_id,
+                generation,
+            });
         }
         self.output
             .emit(Effect::Timeline {

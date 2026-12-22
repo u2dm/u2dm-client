@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::mem;
 use std::path::{Path, PathBuf};
 
 use slint::winit_030::WinitWindowAccessor;
@@ -6,14 +7,17 @@ use slint::winit_030::winit::event::WindowEvent as WinitEvent;
 use slint::{ComponentHandle, Image, Window};
 
 use super::backend::UiBackend;
-use super::decode::{self, DecodeFailure, Decoded, MediaSlot, Picture, peek_avatar};
+use super::decode::{
+    self, AvatarSlot, DecodeFailure, Decoded, MediaSlot, Picture, load_avatar_async,
+};
 use super::dto::{MediaFailureKind, decode_failure_kind, failure_kind};
 use super::present::message_sent_at_label;
 use super::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
 use super::standby::keep_size_before_stretching;
 use super::touchpad_pinch::{self, PinchUse};
+use super::{audio, video};
 use crate::commands::view::{ViewerFile, ViewerView};
-use crate::domain::timeline::ViewedMedia;
+use crate::domain::timeline::{MediaPlace, ViewedKind, ViewedMedia};
 use crate::ports::media::MediaCache;
 use crate::util::saturating_i32;
 
@@ -21,31 +25,12 @@ thread_local! {
     static SHOWN: RefCell<Shown> = RefCell::new(Shown::default());
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum Shows {
-    #[default]
-    Nothing,
-    Preview,
-    Picture,
-}
-
-impl Shows {
-    #[cfg(feature = "demo")]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Nothing => "nothing",
-            Self::Preview => "preview",
-            Self::Picture => "picture",
-        }
-    }
-}
-
 #[derive(Default)]
 struct Shown {
     generation: u64,
     item: String,
     path: Option<PathBuf>,
-    shows: Shows,
+    has_picture: bool,
     entered_full_screen: bool,
 }
 
@@ -57,20 +42,40 @@ pub fn apply<B: UiBackend>(w: &B::Window, view: &ViewerView, media: &dyn MediaCa
         return;
     }
     w.set_bool(BoolProp::ViewerFullScreen, w.window().is_fullscreen());
+    let kind = view
+        .place
+        .as_ref()
+        .map_or(ViewedKind::Photo, |place| place.media.kind);
     show_item(w, &view.event_id);
-    show_details(w, view.media.as_ref(), media);
+    show_place(w, view.place.as_ref(), media);
+    w.set_viewer_kind(kind);
+    w.set_bool(
+        BoolProp::ViewerPlaysElsewhere,
+        view.file == ViewerFile::PlaysElsewhere,
+    );
     match &view.file {
-        ViewerFile::Fetching => w.set_viewer_failure(MediaFailureKind::None),
+        ViewerFile::Fetching | ViewerFile::PlaysElsewhere => {
+            w.set_viewer_failure(MediaFailureKind::None);
+        }
         ViewerFile::Failed(reason) => {
             forget_file(w);
             w.set_viewer_failure(failure_kind(*reason));
         }
-        ViewerFile::Ready(path) => show_file::<B>(w, path),
+        ViewerFile::Ready(path) => show_file::<B>(w, kind, path),
     }
 }
 
-pub fn shows() -> Shows {
-    SHOWN.with_borrow(|shown| shown.shows)
+#[cfg(feature = "demo")]
+pub fn shows(w: &impl UiProps) -> &'static str {
+    if w.get_bool(BoolProp::VideoHasFrame) {
+        "video"
+    } else if SHOWN.with_borrow(|shown| shown.has_picture) {
+        "picture"
+    } else if w.get_bool(BoolProp::ViewerHasPreview) {
+        "preview"
+    } else {
+        "nothing"
+    }
 }
 
 pub fn follow_pinches<B: UiBackend>(w: &B::Window, on_screen: bool) {
@@ -129,34 +134,27 @@ pub fn frame_decoded<B: UiBackend>(
 }
 
 fn show_item(w: &impl UiProps, event_id: &str) {
-    let changed = SHOWN.with_borrow_mut(|shown| {
-        if shown.item == event_id {
-            return false;
-        }
-        *shown = Shown {
-            generation: shown.generation.wrapping_add(1),
-            item: event_id.to_owned(),
-            entered_full_screen: shown.entered_full_screen,
-            ..Shown::default()
-        };
-        true
-    });
-    w.set_text(StringProp::ViewerEventId, event_id);
-    if changed {
-        forget_pictures(w);
+    if SHOWN.with_borrow(|shown| shown.item == event_id) {
+        return;
     }
-}
-
-fn forget_pictures(w: &impl UiProps) {
-    decode::forget_viewed();
-    w.show_viewed_sizes(Vec::new());
-    w.forget_image(ImageProp::ViewerPreview);
+    SHOWN.with_borrow_mut(|shown| event_id.clone_into(&mut shown.item));
+    w.set_text(StringProp::ViewerEventId, event_id);
+    forget_file(w);
+    forget_preview(w);
     w.set_int(IntProp::ViewerSourceWidth, 0);
     w.set_int(IntProp::ViewerSourceHeight, 0);
 }
 
-fn show_details(w: &impl UiProps, media: Option<&ViewedMedia>, cache: &dyn MediaCache) {
-    let Some(media) = media else {
+fn show_place(w: &impl UiProps, place: Option<&MediaPlace>, cache: &dyn MediaCache) {
+    w.set_bool(
+        BoolProp::ViewerEarlier,
+        place.is_some_and(|place| place.earlier),
+    );
+    w.set_bool(
+        BoolProp::ViewerLater,
+        place.is_some_and(|place| place.later),
+    );
+    let Some(media) = place.map(|place| &place.media) else {
         for prop in [
             StringProp::ViewerTitle,
             StringProp::ViewerProfile,
@@ -177,10 +175,14 @@ fn show_details(w: &impl UiProps, media: Option<&ViewedMedia>, cache: &dyn Media
         StringProp::ViewerCaption,
         media.caption.as_deref().unwrap_or_default(),
     );
-    if shows() == Shows::Nothing {
+    if !draws_the_file(w) {
         show_declared_size(w, media);
         show_preview(w, media, cache);
     }
+}
+
+fn draws_the_file(w: &impl UiProps) -> bool {
+    w.get_bool(BoolProp::VideoHasFrame) || SHOWN.with_borrow(|shown| shown.has_picture)
 }
 
 fn show_declared_size(w: &impl UiProps, media: &ViewedMedia) {
@@ -189,24 +191,27 @@ fn show_declared_size(w: &impl UiProps, media: &ViewedMedia) {
     }
 }
 
-fn show_source_size(w: &impl UiProps, width: u32, height: u32) {
+pub fn show_source_size(w: &impl UiProps, width: u32, height: u32) {
     w.set_int(IntProp::ViewerSourceWidth, saturating_i32(width));
     w.set_int(IntProp::ViewerSourceHeight, saturating_i32(height));
 }
 
 fn show_preview(w: &impl UiProps, media: &ViewedMedia, cache: &dyn MediaCache) {
-    let preview = media
+    let path = media
         .thumbnail
         .as_ref()
-        .and_then(|content| cache.thumbnail_path(content))
-        .and_then(|path| peek_avatar(&path));
-    if let Some(preview) = preview {
+        .and_then(|content| cache.thumbnail_path(content));
+    if let Some(preview) = load_avatar_async(path.as_deref(), AvatarSlot::ViewerPreview) {
         w.set_image(ImageProp::ViewerPreview, Some(preview));
-        SHOWN.with_borrow_mut(|shown| shown.shows = Shows::Preview);
     }
 }
 
-fn show_file<B: UiBackend>(w: &B::Window, path: &Path) {
+fn forget_preview(w: &impl UiProps) {
+    load_avatar_async(None, AvatarSlot::ViewerPreview);
+    w.forget_image(ImageProp::ViewerPreview);
+}
+
+fn show_file<B: UiBackend>(w: &B::Window, kind: ViewedKind, path: &Path) {
     let generation = SHOWN.with_borrow_mut(|shown| {
         if shown.path.as_deref() == Some(path) {
             return None;
@@ -219,6 +224,16 @@ fn show_file<B: UiBackend>(w: &B::Window, path: &Path) {
         return;
     };
     w.set_viewer_failure(MediaFailureKind::None);
+    match kind {
+        ViewedKind::Photo => show_photo::<B>(w, path, generation),
+        ViewedKind::Video => {
+            audio::pause(w);
+            video::open(w, &w.as_weak(), path);
+        }
+    }
+}
+
+fn show_photo<B: UiBackend>(w: &B::Window, path: &Path, generation: u64) {
     if decode::animates(path) {
         if let Some((width, height)) = decode::picture_dimensions(path) {
             show_source_size(w, width, height);
@@ -261,29 +276,25 @@ fn show_frame(w: &impl UiProps, frame: Image) {
 
 fn show_sizes(w: &impl UiProps, sizes: Vec<Image>) {
     w.show_viewed_sizes(sizes);
-    SHOWN.with_borrow_mut(|shown| shown.shows = Shows::Picture);
+    SHOWN.with_borrow_mut(|shown| shown.has_picture = true);
 }
 
 fn forget_file(w: &impl UiProps) {
     SHOWN.with_borrow_mut(|shown| {
         shown.path = None;
+        shown.has_picture = false;
         shown.generation = shown.generation.wrapping_add(1);
     });
     decode::forget_viewed();
     w.show_viewed_sizes(Vec::new());
+    video::leave(w);
 }
 
 fn close<B: UiBackend>(w: &B::Window) {
-    let entered_full_screen = SHOWN.with_borrow_mut(|shown| {
-        let entered = shown.entered_full_screen;
-        *shown = Shown {
-            generation: shown.generation.wrapping_add(1),
-            ..Shown::default()
-        };
-        entered
-    });
-    forget_pictures(w);
-    w.set_text(StringProp::ViewerEventId, "");
+    show_item(w, "");
+    video::close(w);
+    let entered_full_screen =
+        SHOWN.with_borrow_mut(|shown| mem::take(&mut shown.entered_full_screen));
     if entered_full_screen {
         w.window().set_fullscreen(false);
     }

@@ -61,8 +61,7 @@ use super::unseen_mentions::UnseenMentions;
 use super::upgrades::{RoomUpgrades, Toward};
 use super::user_info::UserInfo;
 use super::verification::{VerificationAction, VerificationController};
-use super::video::VideoController;
-use super::viewer::ViewerController;
+use super::viewer::{Step, ViewerController};
 use super::{lifecycle, show_toast};
 use crate::commands::messages::UserMessage;
 use crate::commands::sync::DirectoryUpdate;
@@ -171,7 +170,6 @@ pub struct AppService {
     standby: Standby,
     media: MediaActions,
     audio: AudioController,
-    video: VideoController,
     viewer: ViewerController,
     packs: Packs,
     space_index: SpaceIndex,
@@ -259,7 +257,6 @@ impl AppService {
             identity_alerts: IdentityAlerts::new(Arc::clone(&output), events.clone()),
             media: MediaActions::new(Arc::clone(&media_files), Arc::clone(&output)),
             audio: AudioController::new(Arc::clone(&output), events.clone()),
-            video: VideoController::new(Arc::clone(&output), events.clone()),
             viewer: ViewerController::new(Arc::clone(&output), events.clone()),
             packs: Packs::new(Arc::clone(&output), events.clone()),
             space_index: SpaceIndex::new(Arc::clone(&output), events.clone()),
@@ -795,16 +792,12 @@ impl AppService {
             UiCommand::OpenMedia { event_id } => {
                 self.open_media(event_id);
             }
-            UiCommand::OpenVideo { event_id } => {
-                self.open_video(event_id);
-            }
-            UiCommand::CloseVideo => {
-                self.video.close();
-            }
             UiCommand::OpenViewer { event_id } => {
                 self.viewer.open(&self.active_timeline, event_id);
             }
             UiCommand::CloseViewer => self.viewer.close(),
+            UiCommand::ViewEarlier => self.viewer.step(&self.active_timeline, Step::Earlier),
+            UiCommand::ViewLater => self.viewer.step(&self.active_timeline, Step::Later),
             UiCommand::SaveViewed => self.save_viewed(),
             UiCommand::OpenViewedExternally => self.open_viewed_externally(),
             UiCommand::PlayAudio { event_id } => {
@@ -886,9 +879,6 @@ impl AppService {
             }
             AppEvent::AudioFetched { request, outcome } => {
                 self.audio.fetched(request, outcome);
-            }
-            AppEvent::VideoFetched { request, outcome } => {
-                self.video.fetched(request, outcome);
             }
             AppEvent::ViewerFetched { request, outcome } => {
                 self.viewer.fetched(request, outcome);

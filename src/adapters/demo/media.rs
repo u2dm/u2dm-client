@@ -6,7 +6,7 @@ use std::{env, fs};
 
 use super::{
     attachments, data, profile_banners, profiles, room_banners, room_info, saved_profiles,
-    space_index, stickers,
+    space_index, stickers, videos,
 };
 use crate::adapters::body_emoji;
 use crate::domain::media::{ContentKey, MediaFailure, MediaResult, MediaUsage, Waveform};
@@ -339,10 +339,19 @@ fn probe(prefix: &str, name: &str) -> Option<PathBuf> {
         .find_map(|extension| asset(&format!("{prefix}-{name}.{extension}")))
 }
 
-pub(super) fn video_asset_path(event_id: &str) -> Option<PathBuf> {
+fn video_asset_path(event_id: &str) -> Option<PathBuf> {
     VIDEO_ASSET_EXTENSIONS
         .iter()
         .find_map(|extension| asset(&format!("video-{event_id}.{extension}")))
+}
+
+pub(super) fn video_file(event_id: &str) -> MediaResult<PathBuf> {
+    if videos::scenario().file_is_no_video {
+        return asset("data.json").ok_or(MediaFailure::Storage);
+    }
+    attachments::sent_file_path(event_id)
+        .or_else(|| video_asset_path(event_id))
+        .ok_or_else(|| demo_failure(event_id).unwrap_or(MediaFailure::NoSource))
 }
 
 pub(super) fn picture_file(event_id: &str) -> MediaResult<PathBuf> {

@@ -168,10 +168,9 @@ impl MediaPort for DemoAuthed {
         media::picture_file(event_id)
     }
 
-    async fn materialize_video(&self, _room_id: &RoomId, event_id: &str) -> Result<PathBuf> {
-        videos::pause_download().await;
-        media::video_asset_path(event_id)
-            .ok_or_else(|| AppError::Other(format!("no demo video for event {event_id}")))
+    async fn materialize_video(&self, _room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf> {
+        videos::fetch_video(event_id).await;
+        media::video_file(event_id)
     }
 
     async fn materialize_audio(

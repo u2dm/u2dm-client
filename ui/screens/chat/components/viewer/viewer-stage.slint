@@ -3,14 +3,44 @@ import { IconDisplay, IconSet } from "@lucide";
 import { FocusRing } from "../../../../components/a11y.slint";
 import { Pill } from "../../../../components/pill.slint";
 import { PictureZoom, ZoomGestures } from "../../../../components/zoom.slint";
-import { MediaFailure } from "../../../../enums.slint";
-import { MediaFailures } from "../../../../messages.slint";
+import { MediaFailure, ViewedKind } from "../../../../enums.slint";
+import { ViewerWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../../theme.slint";
 import { Actions } from "../../../../actions.slint";
-import { ViewerView, WindowView } from "../../../../views.slint";
-import { AnchorRect, Viewer } from "../../../../local.slint";
+import { VideoView, ViewerView, WindowView } from "../../../../views.slint";
+import { AnchorRect, Probe, Viewer } from "../../../../local.slint";
+
+enum ScrollAxis { undecided, zoom, swipe }
+
+component OutsidePill inherits Pill {
+    in property <string> text;
+
+    height: Size.md;
+    pad: Space.lg;
+    fill: AppStyle.banner-glass;
+    above-modal: true;
+    clicked => {
+        Actions.open-viewed-externally();
+    }
+
+    IconDisplay {
+        icon: IconSet.ExternalLink;
+        size: IconSize.sm;
+        stroke: AppStyle.on-banner;
+    }
+
+    Text {
+        text: root.text;
+        font-size: Fonts.body-small;
+        font-weight: Weight.semibold;
+        color: AppStyle.on-banner;
+        vertical-alignment: center;
+    }
+}
 
 component FailurePanel inherits Rectangle {
+    property <bool> is-video: ViewerView.kind == ViewedKind.video;
+
     background: AppStyle.banner-glass;
     border-radius: Radius.lg;
     height: panel.preferred-height;
@@ -26,14 +56,14 @@ component FailurePanel inherits Rectangle {
             alignment: center;
 
             IconDisplay {
-                icon: IconSet.ImageOff;
+                icon: root.is-video ? IconSet.VideoOff : IconSet.ImageOff;
                 size: IconSize.xl;
                 stroke: AppStyle.on-banner-muted;
             }
         }
 
         Text {
-            text: @tr("Image unavailable");
+            text: root.is-video ? @tr("Video unavailable") : @tr("Image unavailable");
             font-size: Fonts.label;
             font-weight: Weight.semibold;
             color: AppStyle.on-banner;
@@ -41,7 +71,7 @@ component FailurePanel inherits Rectangle {
         }
 
         Text {
-            text: MediaFailures.reason(ViewerView.failure, false);
+            text: ViewerWords.unavailable(ViewerView.kind, ViewerView.failure);
             font-size: Fonts.body-small;
             color: AppStyle.on-banner-muted;
             horizontal-alignment: center;
@@ -49,32 +79,14 @@ component FailurePanel inherits Rectangle {
             accessible-live-region: assertive;
         }
 
-        HorizontalLayout {
+        if ViewerView.failure != MediaFailure.no-source: HorizontalLayout {
             alignment: center;
 
-            Pill {
-                height: Size.md;
-                pad: Space.lg;
-                fill: AppStyle.banner-glass;
-                label: @tr("Try opening this image in another application");
-                above-modal: true;
-                clicked => {
-                    Actions.open-viewed-externally();
-                }
-
-                IconDisplay {
-                    icon: IconSet.ExternalLink;
-                    size: IconSize.sm;
-                    stroke: AppStyle.on-banner;
-                }
-
-                Text {
-                    text: @tr("Open externally");
-                    font-size: Fonts.body-small;
-                    font-weight: Weight.semibold;
-                    color: AppStyle.on-banner;
-                    vertical-alignment: center;
-                }
+            OutsidePill {
+                text: @tr("Open externally");
+                label: root.is-video
+                    ? @tr("Try opening this video in another application")
+                    : @tr("Try opening this image in another application");
             }
         }
     }
@@ -82,6 +94,7 @@ component FailurePanel inherits Rectangle {
 
 component SizedPicture inherits Rectangle {
     in property <[image]> sizes;
+    in property <bool> whole;
 
     property <float> shrunk: root.sizes[0].width * 1phx / max(1px, root.width);
     property <int> drawn: clamp(floor(log(max(1, root.shrunk), 2) + 0.01), 0, root.sizes.length - 1);
@@ -91,7 +104,7 @@ component SizedPicture inherits Rectangle {
         height: root.height;
         visible: size == root.drawn;
         source: root.sizes[size];
-        image-fit: fill;
+        image-fit: root.whole ? ImageFit.fill : ImageFit.contain;
         accessible-role: none;
     }
 }
@@ -101,7 +114,9 @@ export component ViewerStage inherits Rectangle {
     in property <length> bottom-inset;
     in property <string> label;
     in property <string> description;
-    out property <bool> rests: root.showing && root.source-width > 0 && root.source-height > 0;
+    out property <bool> is-video: ViewerView.kind == ViewedKind.video;
+    out property <bool> plays: root.is-video && VideoView.has-frame && !root.failed;
+    out property <bool> zooms: root.rests && !root.is-video;
     out property <bool> zoomed: zoom.zoomed;
     out property <int> percent: zoom.percent;
     out property <bool> can-zoom-in: zoom.can-step-in;
@@ -128,35 +143,106 @@ export component ViewerStage inherits Rectangle {
     }
 
     public function take-key(event: KeyEvent) -> EventResult {
-        if !root.rests || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+        if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
             return reject;
         }
-        if event.text == "1" {
+        if root.takes-zoom-key(event.text) {
+            root.glide();
+            return accept;
+        }
+        if event.text == Key.LeftArrow || event.text == Key.RightArrow {
+            root.step(event.text == Key.RightArrow);
+            return accept;
+        }
+        if event.text == Key.Space && root.plays {
+            Actions.toggle-video();
+            return accept;
+        }
+        return reject;
+    }
+
+    function takes-zoom-key(key: string) -> bool {
+        if root.zooms && key == "1" {
             zoom.zoom-at(1, root.box-width / 2, root.box-height / 2);
-        } else if !zoom.take-key(event.text) {
-            return reject;
+            return true;
         }
-        root.glide();
-        return accept;
+        return zoom.take-key(key);
+    }
+
+    function step(later: bool) {
+        if later && ViewerView.later {
+            Actions.view-later();
+        } else if !later && ViewerView.earlier {
+            Actions.view-earlier();
+        }
+    }
+
+    property <ScrollAxis> scroll-axis: ScrollAxis.undecided;
+    property <length> scrolled-across;
+    property <length> scrolled-down;
+    property <bool> swipe-spent;
+
+    function scroll(across: length, down: length, at-x: length, at-y: length) {
+        scroll-gap.running = true;
+        scroll-gap.restart();
+        root.scrolled-across += across;
+        root.scrolled-down += down;
+        if root.scroll-axis == ScrollAxis.undecided {
+            if max(abs(root.scrolled-across), abs(root.scrolled-down)) < Metrics.viewer-scroll-lock {
+                return;
+            }
+            root.scroll-axis = abs(root.scrolled-across) > abs(root.scrolled-down)
+                ? ScrollAxis.swipe
+                : ScrollAxis.zoom;
+        }
+        if root.scroll-axis == ScrollAxis.zoom {
+            root.gliding = false;
+            zoom.wheel(root.scrolled-down, at-x, at-y);
+            root.scrolled-down = 0px;
+        } else if !root.swipe-spent && !root.zoomed
+            && abs(root.scrolled-across) >= Metrics.viewer-swipe-step {
+            root.swipe-spent = true;
+            root.step(root.scrolled-across < 0px);
+        }
+    }
+
+    scroll-gap := Timer {
+        interval: Motion.scroll-gap;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.scroll-axis = ScrollAxis.undecided;
+            root.scrolled-across = 0px;
+            root.scrolled-down = 0px;
+            root.swipe-spent = false;
+        }
     }
 
     property <image> opener-preview;
     property <AnchorRect> opener: { row: -1 };
     property <bool> from-opener: root.opener.width > 0 && root.opener.event-id == ViewerView.event-id;
-    property <bool> failed: ViewerView.failure != MediaFailure.none;
+    out property <bool> failed: ViewerView.failure != MediaFailure.none;
     property <bool> has-picture: ViewerView.sizes.length > 0;
     property <[image]> sizes: root.has-picture ? ViewerView.sizes
         : ViewerView.has-preview ? [ViewerView.preview]
         : root.from-opener ? [root.opener-preview]
         : [];
-    property <bool> showing: !root.failed && root.sizes.length > 0;
+    property <bool> showing: root.plays || (!root.failed && root.sizes.length > 0);
+    property <bool> rests: root.showing && root.source-width > 0 && root.source-height > 0;
+    property <bool> loading: !root.failed && !ViewerView.plays-elsewhere
+        && !(root.is-video ? VideoView.has-frame : root.has-picture);
+    property <bool> waited: false;
 
     property <length> box-x: Metrics.viewer-inset;
     property <length> box-y: root.top-inset;
     property <length> box-width: max(0px, root.width - 2 * Metrics.viewer-inset);
+    property <length> between-steps: root.width - 2 * (Size.target + 2 * Space.md);
     property <length> box-height: max(0px, root.height - root.top-inset - root.bottom-inset);
     property <float> source-width: ViewerView.source-width > 0 ? ViewerView.source-width : root.sizes[0].width;
     property <float> source-height: ViewerView.source-height > 0 ? ViewerView.source-height : root.sizes[0].height;
+    property <float> box-scale: root.rests
+        ? min(root.box-width / 1phx / root.source-width, root.box-height / 1phx / root.source-height)
+        : 1;
     property <float> zoom-scale;
     property <float> zoom-x: 0.5;
     property <float> zoom-y: 0.5;
@@ -164,14 +250,12 @@ export component ViewerStage inherits Rectangle {
     property <string> viewed: ViewerView.event-id;
 
     zoom := PictureZoom {
-        enabled: root.rests;
+        enabled: root.zooms;
         source-width: root.rests ? root.source-width : 0;
         source-height: root.rests ? root.source-height : 0;
         view-width: root.box-width;
         view-height: root.box-height;
-        fit-scale: root.rests
-            ? min(1, root.box-width / 1phx / root.source-width, root.box-height / 1phx / root.source-height)
-            : 1;
+        fit-scale: root.is-video ? root.box-scale : min(1, root.box-scale);
         most: Metrics.viewer-zoom-most;
         kept-scale: root.zoom-scale;
         kept-x: root.zoom-x;
@@ -231,6 +315,22 @@ export component ViewerStage inherits Rectangle {
     changed viewed => {
         root.gliding = false;
         root.forget-zoom();
+        root.waited = false;
+        patience.restart();
+    }
+
+    changed loading => {
+        if !root.loading {
+            root.waited = false;
+        }
+    }
+
+    patience := Timer {
+        interval: Motion.reveal-delay;
+        running: root.loading && !root.waited;
+        triggered => {
+            root.waited = true;
+        }
     }
 
     changed source-width => {
@@ -276,11 +376,8 @@ export component ViewerStage inherits Rectangle {
         pinched(spread, at-x, at-y) => {
             zoom.pinch(spread, at-x - root.box-x, at-y - root.box-y);
         }
-        wheeled(sideways, turned, at-x, at-y) => {
-            if abs(turned) > abs(sideways) {
-                root.gliding = false;
-                zoom.wheel(turned, at-x - root.box-x, at-y - root.box-y);
-            }
+        wheeled(across, down, at-x, at-y) => {
+            root.scroll(across, down, at-x - root.box-x, at-y - root.box-y);
             return accept;
         }
         grabbed => {
@@ -293,10 +390,16 @@ export component ViewerStage inherits Rectangle {
         clicked(at-x, at-y) => {
             if !root.on-picture(at-x, at-y) {
                 Actions.close-viewer();
+            } else if root.plays {
+                Actions.toggle-video();
             }
         }
         double-clicked(at-x, at-y) => {
             if !root.on-picture(at-x, at-y) {
+                return;
+            }
+            if root.is-video {
+                Actions.toggle-viewer-full-screen();
                 return;
             }
             if root.zoomed {
@@ -332,19 +435,37 @@ export component ViewerStage inherits Rectangle {
             width: root.picture-width;
             height: root.picture-height;
             sizes: root.sizes;
+            whole: root.has-picture;
+        }
+
+        if root.plays: Image {
+            x: picture.x;
+            y: picture.y;
+            width: picture.width;
+            height: picture.height;
+            source: VideoView.frame;
+            image-fit: fill;
+            accessible-role: none;
         }
     }
 
-    if !root.has-picture && !root.failed: Spinner {
+    if root.loading && root.waited: Spinner {
         x: root.box-x + (root.box-width - self.width) / 2;
         y: root.box-y + (root.box-height - self.height) / 2;
         indeterminate: true;
     }
 
     if root.failed: FailurePanel {
-        width: min(Metrics.media-failure-width-min + 2 * Space.xxl, root.box-width);
+        width: min(Metrics.media-failure-width-min + 2 * Space.xxl, root.box-width, root.between-steps);
         x: root.box-x + (root.box-width - self.width) / 2;
         y: root.box-y + (root.box-height - self.height) / 2;
+    }
+
+    if ViewerView.plays-elsewhere: OutsidePill {
+        x: root.box-x + (root.box-width - self.width) / 2;
+        y: root.box-y + (root.box-height - self.height) / 2;
+        text: @tr("Play in another application");
+        label: self.text;
     }
 
     if root.rests && keys.has-focus && WindowView.keyboard-in-use: FocusRing {
@@ -354,5 +475,16 @@ export component ViewerStage inherits Rectangle {
         height: min(root.height, root.picture-y + root.picture-height + Metrics.ring-outset) - self.y;
         radius: Metrics.ring-outset;
         halo: true;
+    }
+
+    if Probe.enabled: probe-scroll := Rectangle {
+        x: 0;
+        y: 0;
+        width: 1px;
+        height: 1px;
+        background: transparent;
+        accessible-role: text;
+        accessible-label: "u2dm.viewer-scroll";
+        accessible-description: "scrolling=\{root.scroll-axis == ScrollAxis.undecided ? 0 : 1}";
     }
 }

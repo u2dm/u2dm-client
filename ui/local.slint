@@ -1,5 +1,5 @@
 import { CallLayout, Delivery, LoginPhase, MessageKind, PollPhase, ReactionSend, RoomInfoPlacement, SettingKey, Shield, Shortcut } from "./enums.slint";
-import { AccountView, AttachmentView, CallView, CreateRoomView, DirectoryView, EncryptionView, InvitePeopleView, InviteView, LeaveSpaceView, LoginView, LogoutView, ReadersView, RemovalView, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SettingsView, SourceView, UserInfoView, VerificationView, VideoView, ViewerView, WindowView } from "./views.slint";
+import { AccountView, AttachmentView, CallView, CreateRoomView, DirectoryView, EncryptionView, InvitePeopleView, InviteView, LeaveSpaceView, LoginView, LogoutView, ReadersView, RemovalView, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SettingsView, SourceView, UserInfoView, VerificationView, ViewerView, WindowView } from "./views.slint";
 import { Actions } from "./actions.slint";
 import { CallSheetRequest, EditedMessage, MessageEntry, ReactionEntry, ReplyDraft } from "./types.slint";
 import { AuthorWords, MessagePreview } from "./messages.slint";
@@ -441,8 +441,6 @@ export global Shell {
         && LoginView.step == LoginPhase.logged-in;
     out property <bool> attachment-open: AttachmentView.visible
         && LoginView.step == LoginPhase.logged-in;
-    out property <bool> video-open: VideoView.visible
-        && LoginView.step == LoginPhase.logged-in;
     out property <bool> viewer-open: ViewerView.visible
         && LoginView.step == LoginPhase.logged-in;
     out property <bool> room-info-open: RoomInfoView.placement == RoomInfoPlacement.dialog
@@ -476,7 +474,6 @@ export global Shell {
         || root.settings-open
         || root.logout-open
         || root.attachment-open
-        || root.video-open
         || root.viewer-open
         || root.poll-open
         || root.room-info-open
@@ -1048,7 +1045,6 @@ export global Overlays {
     out property <int> attachment: 100;
     out property <int> poll: 101;
     out property <int> create-room: 102;
-    out property <int> video: 103;
     out property <int> room-info: 104;
     out property <int> readers: 105;
     out property <int> user-info: 106;
@@ -1099,7 +1095,6 @@ export global Overlays {
         : Shell.user-info-open ? root.user-info
         : Shell.readers-open ? root.readers
         : Shell.room-info-open ? root.room-info
-        : Shell.video-open ? root.video
         : Shell.create-room-open ? root.create-room
         : root.logged-in && Shell.poll-open ? root.poll
         : Shell.attachment-open ? root.attachment

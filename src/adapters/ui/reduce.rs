@@ -17,7 +17,7 @@ use slint::SharedString;
 use self::banners::apply_room_banners;
 use self::composer::{apply_attachment, apply_composer_banners, apply_mentions, apply_unsent};
 use self::directory::{apply_directory, apply_room_menu, apply_space_index};
-use self::media::{apply_audio, apply_packs, apply_video, audio_start, rebuild_pack_grid};
+use self::media::{apply_audio, apply_packs, audio_start, rebuild_pack_grid};
 use self::security::{
     apply_account, apply_encryption, apply_lifecycle, apply_logout, apply_verification,
     reset_verification,
@@ -310,7 +310,6 @@ fn apply_snapshot<B: UiBackend>(
         unseen_mentions,
         image_packs: stickers,
         attachment,
-        video,
         viewer,
         audio,
         unsent,
@@ -376,14 +375,11 @@ fn apply_snapshot<B: UiBackend>(
         apply_packs::<B>(w, last.map(|l| &l.image_packs), stickers, ctx.media);
     }
     apply_attachment(w, last.map(|l| &l.attachment), attachment);
-    if last.is_none_or(|l| l.video != *video) {
-        apply_video::<B>(w, video);
-    }
     if last.is_none_or(|l| l.viewer != *viewer) {
         viewer::apply::<B>(w, viewer, ctx.media);
     }
     if last.is_none_or(|l| l.audio != *audio) {
-        apply_audio::<B>(w, last.map(|l| &l.audio), audio, audio_start(video), ctx);
+        apply_audio::<B>(w, last.map(|l| &l.audio), audio, audio_start(viewer), ctx);
     }
     if last.is_none_or(|l| l.unsent != *unsent) {
         apply_unsent(w, unsent.as_ref());

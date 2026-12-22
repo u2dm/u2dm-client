@@ -74,7 +74,6 @@ import { SettingsDialog } from "./screens/chat/components/settings/settings.slin
 import { LogoutWarningDialog } from "./screens/chat/components/logout-warning.slint";
 import { AttachmentDialog } from "./screens/chat/components/timeline/attachment-dialog.slint";
 import { PollDialog } from "./screens/chat/components/timeline/poll-dialog.slint";
-import { VideoPlayer } from "./screens/chat/components/timeline/video-player.slint";
 import { RoomInfoDialog } from "./screens/chat/components/room-info.slint";
 import { EventSourceDialog } from "./screens/chat/components/event-source.slint";
 import { UserInfoDialog } from "./screens/chat/components/user-info.slint";
@@ -231,9 +230,6 @@ export component AppWindow inherits Window {
     }
     if Shell.create-room-open: CreateRoomDialog {
         layer: Overlays.create-room;
-    }
-    if Shell.video-open: VideoPlayer {
-        layer: Overlays.video;
     }
     if Shell.room-info-open: RoomInfoDialog {
         layer: Overlays.room-info;

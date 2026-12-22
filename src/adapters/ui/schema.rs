@@ -490,10 +490,10 @@ macro_rules! simple_callbacks {
         on_open_media "open-media" open_media event OpenMedia;
         on_load_media "load-media" load_media event LoadMedia;
         on_show_refused "show-refused" show_refused event ShowRefused;
-        on_open_video "open-video" open_video event OpenVideo;
-        on_close_video "close-video" close_video plain CloseVideo;
         on_open_viewer "open-viewer" open_viewer event OpenViewer;
         on_close_viewer "close-viewer" close_viewer plain CloseViewer;
+        on_view_earlier "view-earlier" view_earlier plain ViewEarlier;
+        on_view_later "view-later" view_later plain ViewLater;
         on_save_viewed "save-viewed" save_viewed plain SaveViewed;
         on_open_viewed_externally "open-viewed-externally" open_viewed_externally plain
             OpenViewedExternally;
@@ -654,11 +654,14 @@ macro_rules! bool_props {
         PackHasPacks PackView "PackView" "has-packs" set_has_packs get_has_packs;
         AttachmentVisible AttachmentView "AttachmentView" "visible" set_visible get_visible;
         AttachmentSending AttachmentView "AttachmentView" "sending" set_sending get_sending;
-        VideoVisible VideoView "VideoView" "visible" set_visible get_visible;
-        VideoLoading VideoView "VideoView" "loading" set_loading get_loading;
         VideoPlaying VideoView "VideoView" "playing" set_playing get_playing;
         VideoMuted VideoView "VideoView" "muted" set_muted get_muted;
+        VideoHasFrame VideoView "VideoView" "has-frame" set_has_frame get_has_frame;
         ViewerVisible ViewerView "ViewerView" "visible" set_visible get_visible;
+        #[cfg(feature = "demo")] ViewerHasPreview ViewerView "ViewerView" "has-preview" set_has_preview get_has_preview;
+        ViewerEarlier ViewerView "ViewerView" "earlier" set_earlier get_earlier;
+        ViewerLater ViewerView "ViewerView" "later" set_later get_later;
+        ViewerPlaysElsewhere ViewerView "ViewerView" "plays-elsewhere" set_plays_elsewhere get_plays_elsewhere;
         ViewerFullScreen ViewerView "ViewerView" "full-screen" set_full_screen get_full_screen;
         AudioVisible AudioView "AudioView" "visible" set_visible get_visible;
         AudioLoading AudioView "AudioView" "loading" set_loading get_loading;
@@ -904,8 +907,8 @@ macro_rules! enum_props {
             AttachmentView "AttachmentView" "kind" set_kind get_kind;
         AttachmentError set_attachment_error(UserMessageKind)
             AttachmentView "AttachmentView" "error" set_error get_error;
-        VideoError set_video_error(UserMessageKind)
-            VideoView "VideoView" "error" set_error get_error;
+        ViewerKind set_viewer_kind(ViewedKind)
+            ViewerView "ViewerView" "kind" set_kind get_kind;
         ViewerFailure set_viewer_failure(MediaFailureKind)
             ViewerView "ViewerView" "failure" set_failure get_failure;
         AudioKind set_audio_kind(AudioKind)
@@ -1118,6 +1121,7 @@ macro_rules! image_props {
         PickedProfileAvatar SettingsView "SettingsView"
             "picked-profile-avatar" set_picked_profile_avatar
             "has-picked-profile-avatar" set_has_picked_profile_avatar;
+        VideoFrame VideoView "VideoView" "frame" set_frame "has-frame" set_has_frame;
         ViewerPreview ViewerView "ViewerView" "preview" set_preview "has-preview" set_has_preview;
     } };
 }
@@ -1261,6 +1265,7 @@ macro_rules! slint_enums {
             setting_flags SettingFlag SettingFlag;
             preview_kinds MessagePreviewKind PreviewKind;
             audio_kinds AudioKind AudioKind;
+            viewed_kinds ViewedKind ViewedKind;
             service_kinds ServiceKind ServiceKind;
             log_levels LogLevel LogLevel;
             pack_surfaces PackSurface PackSurface;
@@ -1489,7 +1494,6 @@ macro_rules! user_message_kinds {
         PollEndFailed             PollEndFailed           "poll-end-failed";
         PollEditFailed            PollEditFailed          "poll-edit-failed";
         PollTooLong               PollTooLong             "poll-too-long";
-        VideoPlaybackFailed       VideoPlaybackFailed     "video-playback-failed";
         AudioPlaybackFailed       AudioPlaybackFailed     "audio-playback-failed";
         FileSaveFailed            FileSaveFailed          "file-save-failed";
         FileSaved                 FileSaved               "file-saved";
@@ -2595,6 +2599,14 @@ macro_rules! audio_kinds {
     } };
 }
 pub(crate) use audio_kinds;
+
+macro_rules! viewed_kinds {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Photo Photo "photo";
+        Video Video "video";
+    } };
+}
+pub(crate) use viewed_kinds;
 
 macro_rules! service_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

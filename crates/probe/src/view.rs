@@ -20,7 +20,7 @@ use crate::view::rooms::sheets::{
 use crate::view::settings::{SendingProfilesDto, SettingsDto, StandbyDto};
 use crate::view::timeline::{
     AttachmentDto, LinkDto, NotificationDto, NowPlayingDto, PacksDto, PaginationDto, PinnedDto,
-    SourceDto, UnseenMentionsDto, UnsentDto, VideoDto, ViewerDto,
+    SourceDto, UnseenMentionsDto, UnsentDto, ViewerDto,
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -43,7 +43,6 @@ pub struct ViewDto {
     pub unseen_mentions: UnseenMentionsDto,
     pub image_packs: PacksDto,
     pub attachment: AttachmentDto,
-    pub video: VideoDto,
     pub viewer: ViewerDto,
     pub audio: Option<NowPlayingDto>,
     pub unsent: Option<UnsentDto>,

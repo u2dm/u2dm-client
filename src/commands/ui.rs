@@ -362,17 +362,13 @@ pub enum UiCommand {
     ShowRefused {
         event_id: String,
     },
-    #[strum(to_string = "OpenVideo({event_id})")]
-    OpenVideo {
-        event_id: String,
-    },
-    #[strum(to_string = "CloseVideo")]
-    CloseVideo,
     #[strum(to_string = "OpenViewer({event_id})")]
     OpenViewer {
         event_id: String,
     },
     CloseViewer,
+    ViewEarlier,
+    ViewLater,
     SaveViewed,
     OpenViewedExternally,
     #[strum(to_string = "PlayAudio({event_id})")]
@@ -554,10 +550,10 @@ impl UiCommand {
             | Self::OpenMedia { .. }
             | Self::LoadMedia { .. }
             | Self::ShowRefused { .. }
-            | Self::OpenVideo { .. }
-            | Self::CloseVideo
             | Self::OpenViewer { .. }
             | Self::CloseViewer
+            | Self::ViewEarlier
+            | Self::ViewLater
             | Self::SaveViewed
             | Self::OpenViewedExternally
             | Self::PlayAudio { .. }

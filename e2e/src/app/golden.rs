@@ -48,11 +48,24 @@ impl App {
     }
 
     pub fn golden_of(&self, name: &str, type_name: &str) -> Outcome {
+        self.golden_cropped(name, type_name, Rect::from_logical)
+    }
+
+    pub fn golden_inside(&self, name: &str, type_name: &str) -> Outcome {
+        self.golden_cropped(name, type_name, Rect::whole_pixels_of)
+    }
+
+    fn golden_cropped(
+        &self,
+        name: &str,
+        type_name: &str,
+        pixels: impl Fn(f64, f64, f64, f64, f64) -> Rect,
+    ) -> Outcome {
         let (window, properties) = self.window_properties()?;
         let element = self.element(type_name)?;
         let frame = Frame {
             window,
-            area: Some(Rect::from_logical(
+            area: Some(pixels(
                 element.x,
                 element.y,
                 element.width,

@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use matrix_sdk::Client;
 use matrix_sdk::media::{MediaFormat, MediaThumbnailSettings, UniqueKey};
 use matrix_sdk::ruma::OwnedMxcUri;
 use matrix_sdk::ruma::events::room::MediaSource;
+use matrix_sdk::{Client, Room};
 use service::Materialized;
 pub(crate) use service::{MediaService, Playable};
 use sha2::{Digest, Sha256};
@@ -355,23 +355,24 @@ impl MatrixMedia {
         Self { matrix }
     }
 
+    async fn room_of(&self, room_id: &RoomId) -> MediaResult<Room> {
+        self.matrix.room(room_id).await.map_err(|e| {
+            tracing::debug!(%room_id, "no room to fetch media from: {e}");
+            MediaFailure::Download
+        })
+    }
+
     async fn materialize(
         &self,
         room_id: &RoomId,
         event_id: &str,
         playable: Playable,
-    ) -> Result<Materialized> {
-        let room = self.matrix.room(room_id).await?;
+    ) -> MediaResult<Materialized> {
+        let room = self.room_of(room_id).await?;
         self.matrix
             .media()
             .materialize_playable(&room, event_id, playable)
             .await
-            .map_err(|reason| {
-                AppError::Other(format!(
-                    "{} download for event {event_id} failed: {reason:?}",
-                    playable.noun()
-                ))
-            })
     }
 }
 
@@ -423,21 +424,17 @@ impl MediaPort for MatrixMedia {
     }
 
     async fn materialize_picture(&self, room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf> {
-        let room = self.matrix.room(room_id).await.map_err(|e| {
-            tracing::debug!(%room_id, "no room to find a viewed picture in: {e}");
-            MediaFailure::Download
-        })?;
+        let room = self.room_of(room_id).await?;
         self.matrix
             .media()
             .materialize_picture(&room, event_id)
             .await
     }
 
-    async fn materialize_video(&self, room_id: &RoomId, event_id: &str) -> Result<PathBuf> {
-        Ok(self
-            .materialize(room_id, event_id, Playable::Video)
-            .await?
-            .path)
+    async fn materialize_video(&self, room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf> {
+        self.materialize(room_id, event_id, Playable::Video)
+            .await
+            .map(|video| video.path)
     }
 
     async fn materialize_audio(
@@ -446,8 +443,14 @@ impl MediaPort for MatrixMedia {
         event_id: &str,
         need: WaveformNeed,
     ) -> Result<PathBuf> {
-        let Materialized { content, path } =
-            self.materialize(room_id, event_id, Playable::Audio).await?;
+        let Materialized { content, path } = self
+            .materialize(room_id, event_id, Playable::Audio)
+            .await
+            .map_err(|reason| {
+                AppError::Other(format!(
+                    "audio download for event {event_id} failed: {reason:?}"
+                ))
+            })?;
         if need == WaveformNeed::Compute {
             self.matrix.media().learn_waveform(&content, &path).await;
         }

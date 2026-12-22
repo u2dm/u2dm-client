@@ -56,13 +56,13 @@ pub(super) async fn report_media(
     items: &TimelineItems,
     ctx: &TimelineContext<'_>,
 ) {
-    let media = locate_media(lookup, items.messages_from(0).cloned());
-    tracing::debug!(request, found = media.is_some(), "resolved a media lookup");
+    let place = locate_media(lookup, items.messages_from(0));
+    tracing::debug!(request, found = place.is_some(), "resolved a media lookup");
     drop(
         ctx.timeline_tx
             .send(TimelineUpdate::MediaLocated {
                 request,
-                media: media.map(Box::new),
+                place: place.map(Box::new),
             })
             .await,
     );

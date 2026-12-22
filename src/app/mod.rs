@@ -52,7 +52,6 @@ mod unseen_mentions;
 mod upgrades;
 mod user_info;
 mod verification;
-mod video;
 mod viewer;
 
 pub(crate) use service::AppService;

@@ -464,10 +464,6 @@ pub enum ProbeCommand {
         local_id: String,
     },
     RetryTimeline,
-    OpenVideo {
-        event_id: String,
-    },
-    CloseVideo,
     OpenViewer {
         event_id: String,
     },

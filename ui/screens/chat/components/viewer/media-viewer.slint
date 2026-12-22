@@ -1,12 +1,17 @@
 import { Toast } from "../../../../components/toast.slint";
+import { IconSet } from "@lucide";
+import { Announcer } from "../../../../components/a11y.slint";
 import { ModalHost } from "../../../../components/overlay.slint";
 import { UserMessageKind } from "../../../../enums.slint";
 import { AuthorWords, ViewerWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, Metrics, Motion, Opacity, Space } from "../../../../theme.slint";
 import { Actions } from "../../../../actions.slint";
-import { RoomView, ViewerView } from "../../../../views.slint";
+import { RoomView, VideoView, ViewerView } from "../../../../views.slint";
 import { Overlays } from "../../../../local.slint";
+import { Shortcuts } from "../../../../shortcuts.slint";
+import { VideoControls } from "./video-controls.slint";
 import { ViewerBar } from "./viewer-bar.slint";
+import { ViewerButton } from "./viewer-button.slint";
 import { ViewerChoice, ViewerMenuHost } from "./viewer-menu.slint";
 import { ViewerStage } from "./viewer-stage.slint";
 
@@ -31,7 +36,10 @@ export component MediaViewer inherits ModalHost {
     property <bool> menu-open: false;
     property <bool> menu-by-keys;
     property <bool> has-caption: ViewerView.caption != "";
+    property <bool> has-controls: stage.is-video && !stage.failed && !ViewerView.plays-elsewhere;
+    property <bool> has-steps: ViewerView.earlier || ViewerView.later;
     property <length> caption-width: min(Metrics.viewer-caption-width, root.width - 2 * Metrics.viewer-inset);
+    property <string> viewed: ViewerView.event-id;
 
     function open-menu() {
         root.menu-by-keys = bar.more-focused;
@@ -52,6 +60,22 @@ export component MediaViewer inherits ModalHost {
         }
     }
 
+    changed viewed => {
+        news-settle.running = true;
+        news-settle.restart();
+    }
+
+    news-settle := Timer {
+        interval: Motion.announce-settle;
+        running: false;
+        triggered => {
+            self.running = false;
+            news.say(ViewerWords.stepped-to(stage.label, ViewerView.subtitle, ViewerView.caption));
+        }
+    }
+
+    news := Announcer { }
+
     FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
@@ -71,21 +95,22 @@ export component MediaViewer inherits ModalHost {
             width: 100%;
             height: 100%;
             top-inset: Metrics.viewer-bar;
-            bottom-inset: max(Metrics.viewer-inset, caption.height);
-            label: ViewerWords.photo(AuthorWords.named(ViewerView.title, ViewerView.profile));
-            description: self.rests
-                ? ViewerWords.described(ViewerView.caption, self.percent, self.zoomed)
+            bottom-inset: max(Metrics.viewer-inset, foot.height);
+            label: ViewerWords.item(ViewerView.kind, AuthorWords.named(ViewerView.title, ViewerView.profile));
+            description: self.plays
+                ? ViewerWords.described(ViewerView.caption, ViewerWords.play-state(VideoView.playing))
+                : self.zooms
+                ? ViewerWords.described(ViewerView.caption, ViewerWords.zoom-state(self.percent, self.zoomed))
                 : ViewerView.caption;
         }
 
-        caption := Rectangle {
+        foot := Rectangle {
             x: 0;
             y: root.height - self.height;
             width: root.width;
-            height: root.has-caption ? lines.preferred-height : 0;
-            visible: root.has-caption;
+            height: root.has-caption || root.has-controls ? lines.preferred-height : 0;
 
-            Rectangle {
+            if root.has-caption: Rectangle {
                 y: -Metrics.viewer-shade-fade;
                 height: parent.height + Metrics.viewer-shade-fade;
                 background: AppStyle.viewer-shade-bottom;
@@ -103,7 +128,7 @@ export component MediaViewer inherits ModalHost {
                 padding-top: Space.md;
                 padding-bottom: Space.lg;
 
-                Text {
+                if root.has-caption: Text {
                     text: ViewerView.caption;
                     max-height: Metrics.viewer-caption-height;
                     font-size: Fonts.body;
@@ -113,6 +138,8 @@ export component MediaViewer inherits ModalHost {
                     overflow: elide;
                     accessible-role: none;
                 }
+
+                if root.has-controls: VideoControls { }
             }
         }
 
@@ -121,7 +148,7 @@ export component MediaViewer inherits ModalHost {
             y: 0;
             width: root.width;
             menu-open: root.menu-open;
-            zooms: stage.rests;
+            zooms: stage.zooms;
             zoomed: stage.zoomed;
             percent: stage.percent;
             can-zoom-in: stage.can-zoom-in;
@@ -141,11 +168,35 @@ export component MediaViewer inherits ModalHost {
             }
         }
 
+        if root.has-steps: ViewerButton {
+            x: Space.md;
+            y: (root.height - self.height) / 2;
+            enabled: ViewerView.earlier;
+            icon: IconSet.ChevronLeft;
+            label: @tr("Previous");
+            tip-keys: Shortcuts.key-name(Key.LeftArrow);
+            clicked => {
+                Actions.view-earlier();
+            }
+        }
+
+        if root.has-steps: ViewerButton {
+            x: root.width - self.width - Space.md;
+            y: (root.height - self.height) / 2;
+            enabled: ViewerView.later;
+            icon: IconSet.ChevronRight;
+            label: @tr("Next");
+            tip-keys: Shortcuts.key-name(Key.RightArrow);
+            clicked => {
+                Actions.view-later();
+            }
+        }
+
         if RoomView.toast-message != UserMessageKind.none: Toast {
             above-modal: true;
             width: clamp(root.width - 2 * Space.xl, Metrics.toast-min-width, Metrics.toast-max-width);
             x: (root.width - self.width) / 2;
-            y: root.height - caption.height - self.height - Space.xl;
+            y: root.height - foot.height - self.height - Space.xl;
         }
     }
 

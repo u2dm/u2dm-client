@@ -96,20 +96,15 @@ pub struct AttachmentDto {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct VideoDto {
-    pub visible: bool,
-    pub loading: bool,
-    pub has_path: bool,
-    pub error: String,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct ViewerDto {
     pub visible: bool,
     pub event_id: String,
+    pub kind: String,
     pub sender: String,
     pub caption: String,
     pub file: String,
+    pub earlier: bool,
+    pub later: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

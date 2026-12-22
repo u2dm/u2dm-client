@@ -2,16 +2,16 @@ use std::cell::Cell;
 #[cfg(feature = "video")]
 use std::cell::RefCell;
 use std::path::Path;
-#[cfg(feature = "video")]
-use std::path::PathBuf;
 use std::time::Duration;
 
 use slint::ComponentHandle;
 #[cfg(feature = "video")]
-use slint::{Rgb8Pixel, SharedPixelBuffer};
+use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 
-use super::props::{BoolProp, IntProp, UiProps};
-use crate::commands::messages::UserMessageKind;
+use super::dto::MediaFailureKind;
+use super::props::{BoolProp, ImageProp, IntProp, UiProps};
+#[cfg(feature = "video")]
+use super::viewer;
 
 thread_local! {
     #[cfg(feature = "video")]
@@ -29,7 +29,6 @@ use crate::util::saturating_i32;
 #[cfg(feature = "video")]
 struct Session {
     generation: u64,
-    path: PathBuf,
     playback: Playback,
 }
 
@@ -44,42 +43,19 @@ pub enum Update {
     Failed,
 }
 
-pub fn open<W>(window: &W, weak: &slint::Weak<W>, path: &Path)
-where
-    W: ComponentHandle + UiProps + 'static,
-{
-    if is_open(path) {
-        return;
-    }
-    stop();
-    window.set_int(IntProp::VideoPositionMs, 0);
-    window.set_int(IntProp::VideoDurationMs, 0);
-    window.clear_video_frame();
-    MUTED.set(false);
-    window.set_bool(BoolProp::VideoMuted, false);
-    start(window, weak, path);
-}
-
-pub fn close<W: UiProps>(window: &W) {
+pub fn leave<W: UiProps>(window: &W) {
     stop();
     PLAYING.set(false);
     window.set_bool(BoolProp::VideoPlaying, false);
     window.set_int(IntProp::VideoPositionMs, 0);
-    window.clear_video_frame();
+    window.set_int(IntProp::VideoDurationMs, 0);
+    window.forget_image(ImageProp::VideoFrame);
 }
 
-#[cfg(feature = "video")]
-fn is_open(path: &Path) -> bool {
-    PLAYBACK.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .is_some_and(|session| session.path == path)
-    })
-}
-
-#[cfg(not(feature = "video"))]
-fn is_open(_path: &Path) -> bool {
-    false
+pub fn close<W: UiProps>(window: &W) {
+    leave(window);
+    MUTED.set(false);
+    window.set_bool(BoolProp::VideoMuted, false);
 }
 
 #[cfg(feature = "video")]
@@ -158,7 +134,8 @@ pub fn apply<W: UiProps>(window: &W, generation: u64, update: Update) {
             window.set_bool(BoolProp::VideoPlaying, true);
         }
         Update::Frame { buffer, position } => {
-            window.apply_video_frame(buffer);
+            viewer::show_source_size(window, buffer.width(), buffer.height());
+            window.set_image(ImageProp::VideoFrame, Some(Image::from_rgb8(buffer)));
             window.set_int(IntProp::VideoPositionMs, duration_to_millis(position));
         }
         Update::Ended => {
@@ -172,7 +149,7 @@ pub fn apply<W: UiProps>(window: &W, generation: u64, update: Update) {
 fn fail<W: UiProps>(window: &W) {
     PLAYING.set(false);
     window.set_bool(BoolProp::VideoPlaying, false);
-    window.set_video_error(UserMessageKind::VideoPlaybackFailed);
+    window.set_viewer_failure(MediaFailureKind::Unreadable);
 }
 
 pub fn millis_to_duration(millis: Option<usize>) -> Duration {
@@ -199,7 +176,7 @@ impl Session {
 }
 
 #[cfg(not(feature = "video"))]
-fn start<W>(window: &W, _weak: &slint::Weak<W>, _path: &Path)
+pub fn open<W>(window: &W, _weak: &slint::Weak<W>, _path: &Path)
 where
     W: ComponentHandle + UiProps + 'static,
 {
@@ -207,7 +184,7 @@ where
 }
 
 #[cfg(feature = "video")]
-fn start<W>(window: &W, weak: &slint::Weak<W>, path: &Path)
+pub fn open<W>(window: &W, weak: &slint::Weak<W>, path: &Path)
 where
     W: ComponentHandle + UiProps + 'static,
 {
@@ -242,11 +219,11 @@ where
         fail(window);
         return;
     };
+    playback.set_muted(MUTED.get());
     playback.play();
     PLAYBACK.with(|cell| {
         *cell.borrow_mut() = Some(Session {
             generation,
-            path: path.to_path_buf(),
             playback,
         });
     });

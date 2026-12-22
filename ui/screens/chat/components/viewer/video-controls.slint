@@ -1,0 +1,65 @@
+import { IconSet } from "@lucide";
+import { ScrubBar } from "../../../../components/scrub-bar.slint";
+import { Clocks } from "../../../../messages.slint";
+import { Shortcuts } from "../../../../shortcuts.slint";
+import { AppStyle, Fonts, Metrics, Opacity, Space } from "../../../../theme.slint";
+import { Actions } from "../../../../actions.slint";
+import { VideoView } from "../../../../views.slint";
+import { ViewerButton } from "./viewer-button.slint";
+
+export component VideoControls inherits Rectangle {
+    height: Metrics.video-controls-row;
+
+    TouchArea { }
+
+    HorizontalLayout {
+        spacing: Space.lg;
+
+        ViewerButton {
+            cross-axis-self-alignment: center;
+            enabled: VideoView.has-frame;
+            icon: VideoView.playing ? IconSet.Pause : IconSet.Play;
+            label: VideoView.playing ? @tr("Pause") : @tr("Play");
+            tip-keys: Shortcuts.key-name(Key.Space);
+            clicked => {
+                Actions.toggle-video();
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+
+            ScrubBar {
+                above-modal: true;
+                resting-knob-opacity: Opacity.scrim-strong;
+                played: AppStyle.on-banner;
+                rest: AppStyle.viewer-track;
+                ring-halo: true;
+                position-ms: VideoView.position-ms;
+                duration-ms: VideoView.duration-ms;
+                seek-requested(ms) => {
+                    Actions.seek-video(ms);
+                }
+            }
+        }
+
+        Text {
+            cross-axis-self-alignment: center;
+            text: Clocks.label(VideoView.position-ms) + " / " + Clocks.label(VideoView.duration-ms);
+            font-size: Fonts.body-small;
+            color: AppStyle.on-banner;
+            vertical-alignment: center;
+        }
+
+        ViewerButton {
+            cross-axis-self-alignment: center;
+            enabled: VideoView.has-frame;
+            icon: VideoView.muted ? IconSet.VolumeX : IconSet.Volume2;
+            label: VideoView.muted ? @tr("Unmute") : @tr("Mute");
+            clicked => {
+                Actions.toggle-video-muted();
+            }
+        }
+    }
+}

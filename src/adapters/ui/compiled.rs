@@ -6,8 +6,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, StyledText, VecModel};
-#[cfg(feature = "video")]
-use slint::{Rgb8Pixel, SharedPixelBuffer};
 use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, watch};
 use u2dm_ui::{
@@ -124,7 +122,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::{KeyChord as Chord, Modifiers, ShortcutCommand, ShortcutTable};
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::{SourceEncryption, TimelineStatus};
+use crate::domain::timeline::{SourceEncryption, TimelineStatus, ViewedKind};
 use crate::domain::user_info::{DeviceTrust, IdentityTrust, RoomMembership};
 use crate::domain::verification::VerificationEmoji as DomainVerificationEmoji;
 use crate::error::Result;
@@ -431,19 +429,6 @@ impl UiProps for AppWindow {
     bool_props!(impl_prop_getter get_bool BoolProp bool;);
     #[cfg(feature = "demo")]
     enum_props!(impl_enum_getter);
-
-    #[cfg(feature = "video")]
-    fn apply_video_frame(&self, buffer: SharedPixelBuffer<Rgb8Pixel>) {
-        let video = self.global::<VideoView>();
-        video.set_frame(Image::from_rgb8(buffer));
-        video.set_has_frame(true);
-    }
-
-    fn clear_video_frame(&self) {
-        let video = self.global::<VideoView>();
-        video.set_frame(Image::default());
-        video.set_has_frame(false);
-    }
 
     image_props!(impl_image_setter);
 

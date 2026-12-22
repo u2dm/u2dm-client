@@ -100,11 +100,7 @@ impl AppService {
             }
             SettingsCommand::ClearDownloadedMedia => {
                 let media = self.port(|session| &session.media);
-                let playing = [
-                    self.audio.playing_file(),
-                    self.video.playing_file(),
-                    self.viewer.viewed_file(),
-                ];
+                let playing = [self.audio.playing_file(), self.viewer.viewed_file()];
                 self.settings
                     .clear_media(media, playing.into_iter().flatten().collect());
             }

@@ -124,7 +124,20 @@ impl MediaActions {
         room_id: RoomId,
         event_id: String,
     ) {
-        self.play_externally(async move { media.materialize_video(&room_id, &event_id).await });
+        self.play_externally(async move {
+            media
+                .materialize_video(&room_id, &event_id)
+                .await
+                .map_err(|reason| {
+                    AppError::Other(format!(
+                        "video download for event {event_id} failed: {reason:?}"
+                    ))
+                })
+        });
+    }
+
+    pub(super) fn play_file_externally(&mut self, path: PathBuf) {
+        self.play_externally(async move { Ok(path) });
     }
 
     pub(super) fn play_audio_externally(
