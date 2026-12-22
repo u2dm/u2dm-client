@@ -39,7 +39,17 @@ fn withdraw_not_saved(view: &mut AppViewState) {
 }
 
 impl AppService {
-    pub(super) fn restore_session(&mut self) {
+    pub(super) fn restore_aloud(&mut self) {
+        self.keyring.end_quiet();
+        self.restore_session();
+    }
+
+    pub(super) fn restore_quietly(&mut self) {
+        self.keyring.begin_quiet();
+        self.restore_session();
+    }
+
+    fn restore_session(&mut self) {
         self.keyring.end_wait();
         let trigger = self.lifecycle.begin_restore();
         self.session
@@ -55,6 +65,7 @@ impl AppService {
         match event {
             KeyringEvent::StatusChanged => self.keyring.refresh(),
             KeyringEvent::Answered => self.keyring.answered(),
+            KeyringEvent::Overdue => self.keyring.overdue(),
         }
     }
 
@@ -63,12 +74,12 @@ impl AppService {
             tracing::debug!("a closed keyring for a superseded restore, dropping");
             return;
         }
-        self.keyring.begin_wait(wait);
         if self.keyring.ends(wait) {
             self.restore_session();
             return;
         }
-        if asks {
+        self.keyring.begin_wait(wait);
+        if asks && !self.keyring.is_quiet() {
             self.keyring.ask();
         }
         self.session.show_awaiting_keyring();

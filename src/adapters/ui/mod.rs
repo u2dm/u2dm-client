@@ -24,6 +24,7 @@ mod fields;
 mod finger_direction;
 mod focus;
 mod handoff;
+mod keyring_notice;
 mod list_keys;
 mod mention;
 mod motion;

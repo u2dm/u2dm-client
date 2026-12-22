@@ -207,6 +207,9 @@ macro_rules! string_props {
         CallRoom WindowView "WindowView" "call-room" set_call_room get_call_room;
         NotificationRoom WindowView "WindowView" "notification-room" set_notification_room get_notification_room;
         ExternalLink WindowView "WindowView" "external-link" set_external_link get_external_link;
+        KeyringReminderTitle KeyringReminderText "KeyringReminderText" "title" set_title get_title;
+        KeyringReminderBody KeyringReminderText "KeyringReminderText" "body" set_body get_body;
+        KeyringReminderButton KeyringReminderText "KeyringReminderText" "button" set_button get_button;
         WindowTitleText WindowTitle "WindowTitle" "text" set_text get_text;
         TrayOpenLabel TrayText "TrayText" "open-label" set_open_label get_open_label;
         TrayQuitLabel TrayText "TrayText" "quit-label" set_quit_label get_quit_label;
@@ -543,6 +546,7 @@ macro_rules! bool_props {
         KeyringAsking KeyringView "KeyringView" "asking" set_asking get_asking;
         KeyringPrompting KeyringView "KeyringView" "prompting" set_prompting get_prompting;
         KeyringUnsaved KeyringView "KeyringView" "unsaved" set_unsaved get_unsaved;
+        KeyringReminds KeyringView "KeyringView" "reminds" set_reminds get_reminds;
         RingVisible CallView "CallView" "ring-visible" set_ring_visible get_ring_visible;
         SheetVisible CallView "CallView" "sheet-visible" set_sheet_visible get_sheet_visible;
         SheetDirect CallView "CallView" "sheet-direct" set_sheet_direct get_sheet_direct;

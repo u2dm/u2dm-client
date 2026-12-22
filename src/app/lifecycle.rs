@@ -277,8 +277,9 @@ impl Lifecycle {
 #[allow(clippy::too_many_lines)]
 pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
     match cmd {
-        UiCommand::Quit => true,
+        UiCommand::WindowOpened | UiCommand::Quit => true,
         UiCommand::OpenExternalLink(_) => phase != AppPhase::Blocked,
+        UiCommand::RestoreQuietly => phase == AppPhase::Starting,
         UiCommand::RestoreSession => matches!(phase, AppPhase::Starting | AppPhase::RestorePaused),
         UiCommand::OpenKeyring | UiCommand::OpenKeyringManager => {
             matches!(phase, AppPhase::AwaitingKeyring(_) | AppPhase::Syncing)

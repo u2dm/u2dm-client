@@ -337,7 +337,7 @@ fn apply_snapshot<B: UiBackend>(
     } = view.as_ref();
 
     apply_lifecycle(w, last.map(|l| &l.lifecycle), lifecycle);
-    apply_keyring(w, last.map(|l| &l.keyring), keyring);
+    apply_keyring::<B>(w, last.map(|l| &l.keyring), keyring);
     if last.is_none_or(|l| l.connection != *connection) {
         w.set_connection_state(connection);
     }

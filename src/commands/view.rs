@@ -18,7 +18,7 @@ pub(crate) use self::call::{
     PeopleNews, PreviewTrouble, ReactionNews, ReactionView, RingView, RoomCallSummary, ScreenView,
     ServerDetails, ShareNews, SheetPreview, SheetTests, TestPhase, TileKey, TileKind, TileState,
 };
-pub(crate) use self::keyring::{KeyringState, KeyringView};
+pub(crate) use self::keyring::{KeyringReminder, KeyringState, KeyringView};
 pub(crate) use self::rooms::{
     BannerShown, BannerView, CardStatus, ChildAccess, CreateRoomStatus, CreateRoomView, DirectChat,
     DirectoryView, InvitePeopleView, InviteTarget, InviteView, InviteeRow, InviteeState,

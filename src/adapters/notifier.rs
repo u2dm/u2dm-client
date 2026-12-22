@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::domain::room::RoomId;
 use crate::ports::notifier::NotifierPort;
 #[cfg(not(target_os = "linux"))]
-use crate::ports::notifier::{ActivationSink, DesktopNotice, RingNotice};
+use crate::ports::notifier::{ActivationSink, DesktopNotice, NoticeKey, RingNotice};
 
 #[cfg(target_os = "linux")]
 pub fn desktop() -> Arc<dyn NotifierPort> {
@@ -25,10 +25,10 @@ struct SilentNotifier;
 #[cfg(not(target_os = "linux"))]
 impl NotifierPort for SilentNotifier {
     fn show(&self, notice: DesktopNotice) {
-        tracing::debug!(room_id = %notice.key, "this platform shows no desktop notifications");
+        tracing::debug!(room_id = ?notice.key.room(), "this platform shows no desktop notifications");
     }
 
-    fn withdraw(&self, _key: &RoomId) {}
+    fn withdraw(&self, _key: &NoticeKey) {}
 
     fn withdraw_all(&self) {}
 

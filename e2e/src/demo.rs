@@ -1,5 +1,6 @@
 use std::env;
 
+use serde_json::Value;
 use u2dm_probe::catalog::{Catalog, CatalogEntry};
 
 use crate::failure::Failure;
@@ -8,6 +9,7 @@ pub(crate) const PACE_VAR: &str = "U2DM_E2E_PACE";
 const SUITE_PACE: f64 = 0.5;
 const FRAME_PERIOD_MS: u32 = 40;
 const SILENT: &str = "silent";
+const IN_BACKGROUND: &str = "--background";
 const DEMO_PREFIX: &str = "U2DM_DEMO_";
 const OWNED_BY_THE_HARNESS: [&str; 10] = [
     "U2DM_ASSERT_DEMO",
@@ -87,6 +89,8 @@ pub struct Demo {
     window: Option<(u32, u32)>,
     pace: Option<f64>,
     env: Vec<(String, String)>,
+    settings: Option<Value>,
+    in_background: bool,
 }
 
 impl Demo {
@@ -122,6 +126,29 @@ impl Demo {
     pub fn env(mut self, key: &str, value: &str) -> Self {
         self.env.push((key.to_owned(), value.to_owned()));
         self
+    }
+
+    #[must_use]
+    pub fn settings(mut self, stored: Value) -> Self {
+        self.settings = Some(stored);
+        self
+    }
+
+    #[must_use]
+    pub fn in_background(mut self) -> Self {
+        self.in_background = true;
+        self
+    }
+
+    pub(crate) fn stored_settings(&self) -> Option<&Value> {
+        self.settings.as_ref()
+    }
+
+    pub(crate) fn arguments(&self) -> Vec<&'static str> {
+        self.in_background
+            .then_some(IN_BACKGROUND)
+            .into_iter()
+            .collect()
     }
 
     pub(crate) fn into_variables(self) -> Result<Vec<(String, String)>, Failure> {

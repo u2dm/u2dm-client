@@ -3,14 +3,17 @@ use slint::SharedString;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
 use crate::adapters::ui::dto::own_session_to_dto;
+use crate::adapters::ui::keyring_notice::remind_of_keyring;
 use crate::adapters::ui::present::{PeerKind, VerifyStep, user_initial, verification_cancellation};
 use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, MessageProp, StringProp, UiProps};
 use crate::adapters::ui::richtext::recognise_own_user;
+use crate::adapters::ui::tray::refresh_tray;
 use crate::commands::effects::{VerificationActivity, VerificationUpdate};
 use crate::commands::messages::UserMessage;
 use crate::commands::view::{
     AccountAuth, AccountDialog, AccountStep, AccountView, AuthPrompt, EncryptionDialog,
-    EncryptionStep, EncryptionView, KeyringView, LifecycleView, LoginStep, LogoutView,
+    EncryptionStep, EncryptionView, KeyringReminder, KeyringView, LifecycleView, LoginStep,
+    LogoutView,
 };
 use crate::domain::capabilities::{AVATAR_FIELD, AccountApi, AccountFacts, DISPLAY_NAME_FIELD};
 use crate::domain::encryption::KeyStorage;
@@ -66,7 +69,11 @@ pub(super) fn apply_lifecycle(
     }
 }
 
-pub(super) fn apply_keyring(w: &impl UiProps, last: Option<&KeyringView>, view: &KeyringView) {
+pub(super) fn apply_keyring<B: UiBackend>(
+    w: &B::Window,
+    last: Option<&KeyringView>,
+    view: &KeyringView,
+) {
     if last == Some(view) {
         return;
     }
@@ -85,6 +92,12 @@ pub(super) fn apply_keyring(w: &impl UiProps, last: Option<&KeyringView>, view: 
     w.set_bool(BoolProp::KeyringPrompting, view.prompts());
     w.set_bool(BoolProp::KeyringUnsaved, view.unsaved);
     w.set_message(MessageProp::KeyringNotice, &view.notice());
+    w.set_bool(
+        BoolProp::KeyringReminds,
+        view.reminder != KeyringReminder::None,
+    );
+    refresh_tray(w);
+    remind_of_keyring(w, view);
 }
 
 pub(super) fn apply_encryption(

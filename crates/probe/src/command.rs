@@ -503,6 +503,7 @@ pub enum ProbeCommand {
     CloseWindow,
     CloseCallWindow,
     ClickNotification(ClickNotification),
+    ClickKeyringNotification(ClickKeyringNotification),
     ClickTray(ClickTray),
     OpenLink {
         url: String,
@@ -803,6 +804,15 @@ pub struct ClickNotification {
     pub action: Option<String>,
     #[serde(default)]
     pub text: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ClickKeyringNotification {
+    #[serde(default)]
+    pub action: Option<String>,
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

@@ -38,6 +38,7 @@ use super::fields::{
     RoomFields, SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
 };
 use super::handoff::follow_handoffs;
+use super::keyring_notice::install_notifier;
 use super::multiplex::spawn_event_multiplexer;
 use super::notices::{NoticeWords, follow_activations};
 use super::props::UiProps;
@@ -163,6 +164,7 @@ pub fn spawn_event_handler<B: UiBackend>(
         }
     });
     follow_activations::<B>(window, notifier.as_ref());
+    install_notifier(&notifier);
     standby::install::<B>(window, follow_handoffs::<B>(window, handoff));
 
     install_render_hooks::<B>(window.as_weak());

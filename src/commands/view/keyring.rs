@@ -14,6 +14,14 @@ pub enum KeyringState {
     Unreadable,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyringReminder {
+    #[default]
+    None,
+    Icon,
+    IconAndNotice,
+}
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct KeyringView {
     pub status: KeyringStatus,
@@ -21,6 +29,7 @@ pub struct KeyringView {
     pub kept_by: Option<KeyringService>,
     pub asking: bool,
     pub unsaved: bool,
+    pub reminder: KeyringReminder,
 }
 
 impl KeyringView {
@@ -57,11 +66,15 @@ impl KeyringView {
         self.status.keeper()?.manager.as_deref()
     }
 
-    pub fn prompts(&self) -> bool {
+    pub fn can_be_asked(&self) -> bool {
         match &self.status {
-            KeyringStatus::Closed(closed) => self.asking && closed.can_be_asked(),
+            KeyringStatus::Closed(closed) => closed.can_be_asked(),
             KeyringStatus::Open(_) | KeyringStatus::Unchecked => false,
         }
+    }
+
+    pub fn prompts(&self) -> bool {
+        self.asking && self.can_be_asked()
     }
 
     pub fn notice(&self) -> UserMessage {

@@ -1,7 +1,7 @@
 use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::calls::{LIVE, call_in, join};
-use u2dm_e2e::demo::{BACKGROUND, CALLS, Demo, NOTIFY};
+use u2dm_e2e::demo::{BACKGROUND, CALLS, Demo, LOGIN, NOTIFY};
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{DESIGN, MATRIX_HQ, PRIYA_DM, RUST};
 use u2dm_probe::command::{ClickNotification, ClickTray, ProbeCommand as Op};
@@ -9,6 +9,7 @@ use u2dm_probe::timeline::WindowDump;
 use u2dm_probe::view::settings::SettingsDialogDto;
 
 const KEEPS_RUNNING: &str = "the window closed; U2DM keeps running";
+const STARTS_CLOSED: &str = "starting without a window";
 const BROUGHT_BACK: &str = "bringing the window back";
 const NOTICE_SHOWS: &str = "demo: a desktop notification shows";
 const TRAY_SHOWS: &str = "demo: the tray icon shows";
@@ -46,6 +47,34 @@ fn notifications_page(app: &App) -> Result<SettingsDialogDto, Failure> {
             .dialog
             .clone()
             .filter(|dialog| dialog.page == NOTIFICATIONS && dialog.layout == "side-by-side")
+    })
+}
+
+#[test]
+fn a_start_in_the_background_signs_in_without_a_window_and_the_tray_icon_opens_it() -> Outcome {
+    let app = App::launch(Demo::new().window(900, 760).in_background())?;
+    app.until_logged("the start without a window", STARTS_CLOSED)?;
+    app.until("the session running", |view| {
+        (view.lifecycle.step == "logged-in" && view.standby.without_window == "runs").then_some(())
+    })?;
+    assert!(!app.timeline()?.window.visible);
+    app.op(Op::ClickTray(ClickTray::default()))?;
+    window_where(&app, "the window opened", |window| window.visible)?;
+    Ok(())
+}
+
+#[test]
+fn a_start_in_the_background_without_an_account_opens_the_login_form() -> Outcome {
+    let app = App::launch(
+        Demo::new()
+            .with(LOGIN, "password")
+            .window(900, 760)
+            .in_background(),
+    )?;
+    app.until_logged("the start without a window", STARTS_CLOSED)?;
+    window_where(&app, "the window opened by itself", |window| window.visible)?;
+    app.until("the login form", |view| {
+        (view.lifecycle.step == "homeserver" && view.lifecycle.activity == "idle").then_some(())
     })
 }
 

@@ -256,17 +256,10 @@ async fn run_command(State(server): State<Server>, Json(request): Json<ProbeComm
             }
             Ok(())
         }
-        Driven::NotificationClick {
-            room_id,
-            token,
-            action,
-        } => {
-            let asked = format!("{action:?}");
-            if !notifications::click(&room_id, token, action) {
-                return failure(
-                    StatusCode::CONFLICT,
-                    format!("no desktop notification of {room_id} offers {asked}"),
-                );
+        Driven::NotificationClick { key, token, action } => {
+            let asked = format!("no desktop notification of {key:?} offers {action:?}");
+            if !notifications::click(key, token, action) {
+                return failure(StatusCode::CONFLICT, asked);
             }
             Ok(())
         }

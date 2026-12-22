@@ -12,10 +12,11 @@ use super::activation::raise;
 use super::backend::{UiBackend, in_event_loop};
 use super::decode::hold_animations;
 use super::focus::lose_focus;
-use super::props::{BoolProp, IntProp, UiProps};
+use super::keyring_notice::dismiss_reminder;
+use super::props::{BoolProp, IntProp, UiProps, send_command};
 use super::tray::{hide_tray, show_tray, window_attended};
 use super::{audio, call_window, router, video, viewer};
-use crate::commands::ui::{UserActivity, WindowAttention, WindowFocus};
+use crate::commands::ui::{UiCommand, UserActivity, WindowAttention, WindowFocus};
 use crate::commands::view::{StandbyView, WithoutWindow};
 use crate::ports::handoff::HandoffReach;
 
@@ -220,6 +221,9 @@ pub fn bring_back<B: UiBackend>(main: &B::Window, token: Option<&str>) {
     }
     viewer::follow_pinches::<B>(main, true);
     window_attended(main, true);
+    if let Some(commands) = call_window::commands() {
+        send_command(&commands, UiCommand::WindowOpened);
+    }
     raise_once_it_exists::<B>(main, token);
 }
 
@@ -253,6 +257,7 @@ pub fn quit<B: UiBackend>(main: &B::Window) {
     }
     tracing::info!("quitting");
     hide_tray();
+    dismiss_reminder();
     call_window::dismiss::<B>();
     if let Err(e) = main.hide() {
         tracing::warn!("the window could not be hidden: {e}");

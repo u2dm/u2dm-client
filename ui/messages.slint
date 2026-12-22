@@ -588,6 +588,29 @@ export global KeyringWords {
         }
         return @tr("Try again");
     }
+
+    public pure function not-signed-in() -> string {
+        return @tr("U2DM is not signed in");
+    }
+
+    public pure function needed-to-sign-in(state: KeyringState, service: string, notice: UserMessageKind, detail: string) -> string {
+        if state == KeyringState.locked {
+            if service == "" {
+                return @tr("The keyring is locked. Unlock it to sign in.");
+            }
+            return @tr("{} is locked. Unlock it to sign in.", service);
+        }
+        if state == KeyringState.access-needed {
+            if service == "" {
+                return @tr("The keyring has not allowed U2DM to use its entries. Allow access to sign in.");
+            }
+            return @tr("{} has not allowed U2DM to use its entries. Allow access to sign in.", service);
+        }
+        if state == KeyringState.no-default {
+            return @tr("There is no default keyring. Create one to sign in.");
+        }
+        return UserMessages.text(notice, detail);
+    }
 }
 
 export global Clocks {

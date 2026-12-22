@@ -58,7 +58,7 @@ import {
 import { Actions } from "./actions.slint";
 import { Shortcuts } from "./shortcuts.slint";
 import { EmojiStore } from "./emoji-store.slint";
-import { NotificationText, SpoilerCover, TrayText } from "./messages.slint";
+import { KeyringWords, NotificationText, SpoilerCover, TrayText } from "./messages.slint";
 import { CallPanel, FocusHome, FocusKeeper, FocusRegion, Overlays, Polls, Probe, ReplySwipe, RoomMenu, RoomSearch, Shell } from "./local.slint";
 import { Metrics, Motion, Space } from "./theme.slint";
 import { LoadingScreen } from "./screens/login/loading.slint";
@@ -113,6 +113,12 @@ export global WindowTitle {
     in-out property <string> text: DirectoryView.attention > 0
         ? @tr("AppWindow" => "({}) U2DM Matrix Client", DirectoryView.attention)
         : @tr("AppWindow" => "U2DM Matrix Client");
+}
+
+export global KeyringReminderText {
+    in-out property <string> title: KeyringWords.not-signed-in();
+    in-out property <string> body: KeyringWords.needed-to-sign-in(KeyringView.state, KeyringView.service, KeyringView.notice, KeyringView.notice-detail);
+    in-out property <string> button: KeyringWords.request(KeyringView.state);
 }
 
 export component AppWindow inherits Window {

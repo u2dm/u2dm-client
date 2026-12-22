@@ -34,6 +34,7 @@ pub enum NoticeButton {
     AcceptInvite,
     DeclineInvite,
     JoinCall { video: bool },
+    OpenKeyring,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

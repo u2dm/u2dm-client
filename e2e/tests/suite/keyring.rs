@@ -1,11 +1,12 @@
-use serde_json::Value;
+use serde_json::{Value, json};
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, KEYRING, LOGIN};
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::RUST;
 use u2dm_e2e::key::{CONTROL, ENTER, TAB};
 use u2dm_e2e::viewer::ringed;
-use u2dm_probe::command::ProbeCommand as Op;
+use u2dm_probe::command::{ClickKeyringNotification, ClickTray, ProbeCommand as Op};
+use u2dm_probe::timeline::WindowDump;
 use u2dm_probe::view::ToastDto;
 use u2dm_probe::view::account::LifecycleDto;
 
@@ -49,6 +50,15 @@ const SETTINGS_MARKED: &str = "Settings, your session is not saved";
 const SAVED_LINE: &str = "Session and keys: Saved";
 const NOT_SAVED_LINE: &str = "Session and keys: Not saved";
 const OPEN_KWALLETMANAGER: &str = "Open KWalletManager";
+const BROUGHT_BACK: &str = "bringing the window back";
+const QUITTING: &str = "quitting";
+const NOTICE_SHOWS: &str = "demo: a desktop notification shows";
+const NOTICE_WITHDRAWN: &str = "demo: a desktop notification is withdrawn";
+const NOT_SIGNED_IN: &str = "U2DM is not signed in";
+const UNLOCK_TO_SIGN_IN: &str = "KDE Wallet is locked. Unlock it to sign in.";
+const OFFERS_THE_KEYRING: &str = "[OpenKeyring]";
+const OFFERS_NOTHING: &str = "[]";
+const OPEN_KEYRING: &str = "open_keyring";
 
 fn launch(keyring: &str) -> Result<App, Failure> {
     App::launch(Demo::new().with(KEYRING, keyring).window(900, 760))
@@ -61,6 +71,63 @@ fn launch_logged_out(login: &str, keyring: &str) -> Result<App, Failure> {
             .with(KEYRING, keyring)
             .window(900, 760),
     )
+}
+
+fn quiet(keyring: &str) -> Demo {
+    Demo::new()
+        .with(KEYRING, keyring)
+        .window(900, 760)
+        .in_background()
+}
+
+fn text<'a>(fields: &'a Value, key: &str) -> Option<&'a str> {
+    fields.get(key).and_then(Value::as_str)
+}
+
+fn notified(app: &App, body: &str, buttons: &str) -> Result<Value, Failure> {
+    let notice = app.until_logged_where(
+        &format!("a notification with {body:?}"),
+        NOTICE_SHOWS,
+        |n| text(n, "body") == Some(body),
+    )?;
+    assert_eq!(text(&notice, "summary"), Some(NOT_SIGNED_IN));
+    assert_eq!(text(&notice, "buttons"), Some(buttons));
+    Ok(notice)
+}
+
+fn click_notice(app: &App, action: Option<&str>) -> Outcome {
+    app.op(Op::ClickKeyringNotification(ClickKeyringNotification {
+        action: action.map(str::to_owned),
+        ..ClickKeyringNotification::default()
+    }))
+    .map(drop)
+}
+
+fn click_tray(app: &App, action: &str) -> Outcome {
+    app.op(Op::ClickTray(ClickTray {
+        action: Some(action.to_owned()),
+        ..ClickTray::default()
+    }))
+    .map(drop)
+}
+
+fn close_window(app: &App) -> Outcome {
+    app.op(Op::CloseWindow)?;
+    app.until_timeline("the window hidden", |timeline| {
+        (!timeline.window.visible).then_some(())
+    })
+}
+
+fn tray_says(app: &App, not_signed_in: bool) -> Result<WindowDump, Failure> {
+    let what = if not_signed_in {
+        "the tray icon saying that U2DM is not signed in"
+    } else {
+        "the tray icon back to the title"
+    };
+    app.until_timeline(what, |timeline| {
+        ((timeline.window.tray.tooltip == NOT_SIGNED_IN) == not_signed_in)
+            .then(|| timeline.window.clone())
+    })
 }
 
 fn signed_in(app: &App) -> Outcome {
@@ -251,13 +318,11 @@ fn a_start_that_waits_with_its_window_closed_signs_in_without_opening_it() -> Ou
     let app = launch("locked,dismissed")?;
     waits(&app, "locked")?;
     assert_eq!(app.view()?.standby.without_window, "runs");
-    app.op(Op::CloseWindow)?;
-    app.until_timeline("the window hidden", |timeline| {
-        (!timeline.window.visible).then_some(())
-    })?;
+    close_window(&app)?;
+    assert!(!tray_says(&app, true)?.tray.needs_attention);
     turn_keyring(&app, "open")?;
     signed_in(&app)?;
-    assert!(!app.timeline()?.window.visible);
+    assert!(!tray_says(&app, false)?.visible);
     Ok(())
 }
 
@@ -721,4 +786,140 @@ fn signing_in_again_asks_for_the_keyring_before_it_sends_the_password() -> Outco
     app.set_text("Password", "correct horse")?;
     app.click("Sign in again")?;
     signed_in(&app)
+}
+
+#[test]
+fn a_start_at_login_asks_only_from_its_notification_and_signs_in_without_a_window() -> Outcome {
+    let app = App::launch(quiet("locked,held"))?;
+    waits(&app, "locked")?;
+    notified(&app, UNLOCK_TO_SIGN_IN, OFFERS_THE_KEYRING)?;
+    let window = tray_says(&app, true)?;
+    assert!(window.tray.needs_attention && !window.visible);
+    assert!(!app.logged(PROMPT_OPENS));
+    click_notice(&app, Some(OPEN_KEYRING))?;
+    answer_prompt(&app, 1, true)?;
+    signed_in(&app)?;
+    app.until_logged("the notification taken back", NOTICE_WITHDRAWN)?;
+    assert!(!tray_says(&app, false)?.visible);
+    assert_eq!(app.logged_times(PROMPT_OPENS), 1);
+    assert_eq!(app.logged_times(NOTICE_SHOWS), 1);
+    Ok(())
+}
+
+#[test]
+fn an_unlock_dismissed_at_login_leaves_the_tray_icon_asking_until_the_keyring_opens() -> Outcome {
+    let app = App::launch(quiet("locked,held"))?;
+    notified(&app, UNLOCK_TO_SIGN_IN, OFFERS_THE_KEYRING)?;
+    click_notice(&app, Some(OPEN_KEYRING))?;
+    answer_prompt(&app, 1, false)?;
+    app.until("the reminder left to the icon", |view| {
+        (view.keyring.reminder == "icon" && !view.keyring.asking).then_some(())
+    })?;
+    let window = tray_says(&app, true)?;
+    assert!(window.tray.needs_attention && !window.visible);
+    app.until_logged("the notification taken back", NOTICE_WITHDRAWN)?;
+    turn_keyring(&app, "open")?;
+    signed_in(&app)?;
+    assert!(!tray_says(&app, false)?.visible);
+    assert_eq!(app.logged_times(NOTICE_SHOWS), 1);
+    Ok(())
+}
+
+#[test]
+fn a_click_on_the_notification_opens_the_window_which_asks_once() -> Outcome {
+    let app = App::launch(quiet("locked,held,unnamed"))?;
+    notified(
+        &app,
+        "The keyring is locked. Unlock it to sign in.",
+        OFFERS_THE_KEYRING,
+    )?;
+    click_notice(&app, None)?;
+    app.until_logged("the window opened", BROUGHT_BACK)?;
+    app.until_labelled("Waiting for the keyring to be unlocked...")?;
+    app.until_logged("the notification taken back", NOTICE_WITHDRAWN)?;
+    let window = tray_says(&app, true)?;
+    assert!(window.visible && !window.tray.needs_attention);
+    answer_prompt(&app, 1, false)?;
+    waits(&app, "locked")?;
+    close_window(&app)?;
+    assert!(!tray_says(&app, true)?.tray.needs_attention);
+    click_tray(&app, "open")?;
+    app.until_labelled("The keyring is locked. Unlock it to continue.")?;
+    assert_eq!(app.logged_times(PROMPT_OPENS), 1);
+    assert_eq!(app.logged_times(NOTICE_SHOWS), 1);
+    Ok(())
+}
+
+#[test]
+fn opening_u2dm_after_a_start_at_login_asks_before_anything_reminds_of_it() -> Outcome {
+    let app = App::launch(quiet("locked,held"))?;
+    waits(&app, "locked")?;
+    assert!(!app.timeline()?.window.visible);
+    assert!(!app.logged(PROMPT_OPENS));
+    click_tray(&app, "open")?;
+    app.until_labelled(PROMPT_IS_OPEN)?;
+    answer_prompt(&app, 1, true)?;
+    signed_in(&app)?;
+    assert_eq!(app.view()?.keyring.reminder, "none");
+    assert!(!app.logged(NOTICE_SHOWS));
+    Ok(())
+}
+
+#[test]
+fn a_notification_about_a_missing_keyring_offers_to_unlock_it_once_it_runs() -> Outcome {
+    let app = App::launch(quiet("missing"))?;
+    notified(
+        &app,
+        "No keyring is running. Your session and encryption keys are in KDE Wallet. Start it with Secret Service integration enabled.",
+        OFFERS_NOTHING,
+    )?;
+    turn_keyring(&app, "locked")?;
+    let next = notified(&app, UNLOCK_TO_SIGN_IN, OFFERS_THE_KEYRING)?;
+    assert_eq!(next.get("replaces"), Some(&Value::Bool(true)));
+    assert!(!app.logged(PROMPT_OPENS));
+    turn_keyring(&app, "open")?;
+    signed_in(&app)?;
+    app.until_logged("the notification taken back", NOTICE_WITHDRAWN)?;
+    Ok(())
+}
+
+#[test]
+fn quitting_takes_the_notification_back() -> Outcome {
+    let app = App::launch(quiet("no-default,gnome"))?;
+    notified(
+        &app,
+        "There is no default keyring. Create one to sign in.",
+        OFFERS_THE_KEYRING,
+    )?;
+    click_tray(&app, "quit")?;
+    app.until_logged("U2DM quitting", QUITTING)?;
+    app.until_logged("the notification taken back", NOTICE_WITHDRAWN)?;
+    Ok(())
+}
+
+#[test]
+fn a_start_at_login_that_opens_its_window_asks_and_notifies_nothing() -> Outcome {
+    let app = App::launch(
+        quiet("locked,held").settings(json!({ "background": { "keep_running": false } })),
+    )?;
+    app.until_labelled(LOCKED)?;
+    let window = tray_says(&app, true)?;
+    assert!(window.visible && !window.tray.needs_attention);
+    assert!(!app.logged(PROMPT_OPENS));
+    assert!(!app.logged(NOTICE_SHOWS));
+    app.click(UNLOCK)?;
+    answer_prompt(&app, 1, true)?;
+    signed_in(&app)
+}
+
+#[test]
+fn with_notifications_off_the_tray_icon_alone_reminds_of_the_keyring() -> Outcome {
+    let app = App::launch(
+        quiet("access,keepassxc").settings(json!({ "alerts": { "desktop_notifications": false } })),
+    )?;
+    let window = tray_says(&app, true)?;
+    assert!(window.tray.needs_attention && !window.visible);
+    assert!(!app.logged(NOTICE_SHOWS));
+    assert!(!app.logged(PROMPT_OPENS));
+    Ok(())
 }

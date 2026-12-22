@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 use super::backend::{UiBackend, in_event_loop};
-use super::props::{IntProp, StringProp, UiProps};
+use super::props::{BoolProp, IntProp, StringProp, UiProps};
 use super::standby::{bring_back, quit};
 use crate::ports::tray::{TrayAction, TrayActivation, TrayLook, TrayPort, TrayStatus};
 
@@ -78,9 +78,15 @@ fn with_tray(act: impl FnOnce(&dyn TrayPort)) {
 }
 
 fn look_of(main: &impl UiProps) -> TrayLook {
+    let reminds = main.get_bool(BoolProp::KeyringReminds);
+    let tooltip = if reminds {
+        StringProp::KeyringReminderTitle
+    } else {
+        StringProp::WindowTitleText
+    };
     TrayLook {
-        status: status_since_attended(main.get_int(IntProp::Attention)),
-        tooltip: main.get_string(StringProp::WindowTitleText).to_string(),
+        status: status_since_attended(main.get_int(IntProp::Attention) + i32::from(reminds)),
+        tooltip: main.get_string(tooltip).to_string(),
         open_label: main.get_string(StringProp::TrayOpenLabel).to_string(),
         quit_label: main.get_string(StringProp::TrayQuitLabel).to_string(),
     }

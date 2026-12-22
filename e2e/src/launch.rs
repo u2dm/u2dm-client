@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use u2dm_probe::catalog::Catalog;
 use u2dm_probe::timeline::TimelineDump;
 
-use crate::demo::Demo;
+use crate::demo::{Demo, SETTINGS};
 use crate::failure::Failure;
 use crate::probe::Probe;
 use crate::run_dir::{self, XDG_CACHE, XDG_CONFIG, XDG_DATA, XDG_RUNTIME, XDG_STATE};
@@ -26,6 +26,7 @@ const STARTUP: Duration = Duration::from_secs(60);
 const STARTUP_POLL: Duration = Duration::from_millis(100);
 const LOG: &str = "app.log";
 const LAUNCH_RECORD: &str = "app.json";
+const STORED_SETTINGS: &str = "settings.json";
 const LOG_TAIL_LINES: usize = 30;
 const SECONDS_PER_HOUR: u64 = 3600;
 const HOURS_PER_DAY: u64 = 24;
@@ -60,12 +61,15 @@ struct LaunchRecord<'a> {
     binary: &'a Path,
     probe_port: u16,
     mcp_port: u16,
+    arguments: &'a [&'static str],
     environment: &'a [(String, String)],
 }
 
 pub(crate) fn start(demo: Demo, dir: &Path) -> Result<Launched, Failure> {
     let binary = binary()?;
+    let demo = keep_settings(demo, dir)?;
     demo.check(catalog(&binary)?)?;
+    let arguments = demo.arguments();
     let demo_variables = demo.into_variables()?;
     let probe_port = free_port()?;
     let mcp_port = free_port()?;
@@ -77,6 +81,7 @@ pub(crate) fn start(demo: Demo, dir: &Path) -> Result<Launched, Failure> {
     let mut variables = harness_variables(dir, probe_port, mcp_port);
     variables.extend(demo_variables);
     let child = Command::new(&binary)
+        .args(&arguments)
         .current_dir(run_dir::repo_root())
         .env_clear()
         .envs(inherited())
@@ -91,6 +96,7 @@ pub(crate) fn start(demo: Demo, dir: &Path) -> Result<Launched, Failure> {
         binary: &binary,
         probe_port,
         mcp_port,
+        arguments: &arguments,
         environment: &variables,
     };
     if let Ok(text) = serde_json::to_string_pretty(&record) {
@@ -101,6 +107,16 @@ pub(crate) fn start(demo: Demo, dir: &Path) -> Result<Launched, Failure> {
         probe_port,
         mcp_port,
     })
+}
+
+fn keep_settings(demo: Demo, dir: &Path) -> Result<Demo, Failure> {
+    let Some(stored) = demo.stored_settings() else {
+        return Ok(demo);
+    };
+    let file = dir.join(STORED_SETTINGS);
+    fs::write(&file, stored.to_string())
+        .map_err(|e| Failure::new(format!("cannot write {}: {e}", file.display())))?;
+    Ok(demo.with(SETTINGS, &format!("file={}", file.display())))
 }
 
 pub(crate) fn wait_up(child: &mut Child, probe: &Probe, dir: &Path) -> Result<(), Failure> {

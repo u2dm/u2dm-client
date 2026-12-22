@@ -2,6 +2,7 @@
 pub(in crate::app) enum KeyringEvent {
     StatusChanged,
     Answered,
+    Overdue,
 }
 
 impl KeyringEvent {
@@ -9,6 +10,7 @@ impl KeyringEvent {
         match self {
             Self::StatusChanged => "KeyringStatusChanged",
             Self::Answered => "KeyringAnswered",
+            Self::Overdue => "KeyringOverdue",
         }
     }
 }

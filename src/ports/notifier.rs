@@ -3,6 +3,21 @@ use std::sync::Arc;
 use crate::domain::push::NoticeButton;
 use crate::domain::room::RoomId;
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum NoticeKey {
+    Room(RoomId),
+    Keyring,
+}
+
+impl NoticeKey {
+    pub const fn room(&self) -> Option<&RoomId> {
+        match self {
+            Self::Room(room_id) => Some(room_id),
+            Self::Keyring => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LabelledButton {
     pub button: NoticeButton,
@@ -20,11 +35,12 @@ pub struct ReplyField {
 pub enum NoticeCategory {
     Received,
     Failed,
+    General,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopNotice {
-    pub key: RoomId,
+    pub key: NoticeKey,
     pub summary: String,
     pub body: String,
     pub open_label: String,
@@ -56,7 +72,7 @@ pub enum NoticeAction {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeActivation {
-    pub key: RoomId,
+    pub key: NoticeKey,
     pub token: Option<String>,
     pub action: NoticeAction,
 }
@@ -65,7 +81,7 @@ pub type ActivationSink = Arc<dyn Fn(NoticeActivation) + Send + Sync>;
 
 pub trait NotifierPort: Send + Sync {
     fn show(&self, notice: DesktopNotice);
-    fn withdraw(&self, key: &RoomId);
+    fn withdraw(&self, key: &NoticeKey);
     fn withdraw_all(&self);
     fn ring(&self, notice: RingNotice);
     fn stop_ringing(&self, key: &RoomId);

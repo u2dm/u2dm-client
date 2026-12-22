@@ -90,6 +90,7 @@ pub struct KeyringDto {
     pub manager: Option<String>,
     pub asking: bool,
     pub unsaved: bool,
+    pub reminder: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

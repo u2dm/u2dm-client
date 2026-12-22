@@ -3,6 +3,8 @@ use std::mem::discriminant;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use tracing::field;
+
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::{data, profiles};
 use crate::adapters::notifier;
@@ -14,7 +16,8 @@ use crate::domain::message_profile::MessageProfile;
 use crate::domain::push::{NoticeButton, NoticeContent, PushTweaks};
 use crate::domain::room::RoomId;
 use crate::ports::notifier::{
-    ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NotifierPort, RingNotice,
+    ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NoticeKey, NotifierPort,
+    RingNotice,
 };
 
 const ENV_VAR: &str = "U2DM_DEMO_NOTIFY";
@@ -417,7 +420,7 @@ struct Offered {
 
 pub struct DemoNotifier {
     sink: Mutex<Option<ActivationSink>>,
-    shown: Mutex<HashMap<RoomId, Offered>>,
+    shown: Mutex<HashMap<NoticeKey, Offered>>,
     rings: Mutex<HashSet<RoomId>>,
     desktop: Option<Arc<dyn NotifierPort>>,
 }
@@ -436,29 +439,27 @@ pub fn notifier() -> Arc<dyn NotifierPort> {
     Arc::clone(notifier) as Arc<dyn NotifierPort>
 }
 
-pub fn click(room_id: &RoomId, token: Option<String>, action: NoticeAction) -> bool {
+pub fn click(key: NoticeKey, token: Option<String>, action: NoticeAction) -> bool {
     let Some(notifier) = NOTIFIER.get() else {
         return false;
     };
-    let rings = notifier
-        .rings
-        .lock()
-        .is_ok_and(|rings| rings.contains(room_id));
+    let rings = key.room().is_some_and(|room_id| {
+        notifier
+            .rings
+            .lock()
+            .is_ok_and(|rings| rings.contains(room_id))
+    });
     let offered = notifier
         .shown
         .lock()
         .ok()
-        .and_then(|shown| offered_action(rings, shown.get(room_id), action));
+        .and_then(|shown| offered_action(rings, shown.get(&key), action));
     let sink = notifier.sink.lock().ok().and_then(|sink| sink.clone());
     let (Some(sink), Some(action)) = (sink, offered) else {
         return false;
     };
-    tracing::debug!(%room_id, ?action, "demo: a desktop notification is clicked");
-    sink(NoticeActivation {
-        key: room_id.clone(),
-        token,
-        action,
-    });
+    tracing::debug!(?key, ?action, "demo: a desktop notification is clicked");
+    sink(NoticeActivation { key, token, action });
     true
 }
 
@@ -499,7 +500,7 @@ impl NotifierPort for DemoNotifier {
             .lock()
             .is_ok_and(|mut shown| shown.insert(notice.key.clone(), offered).is_some());
         tracing::info!(
-            room_id = %notice.key,
+            room_id = notice.key.room().map(field::display),
             summary = notice.summary,
             body = notice.body,
             sound = notice.sound,
@@ -514,13 +515,16 @@ impl NotifierPort for DemoNotifier {
         }
     }
 
-    fn withdraw(&self, key: &RoomId) {
+    fn withdraw(&self, key: &NoticeKey) {
         if self
             .shown
             .lock()
             .is_ok_and(|mut shown| shown.remove(key).is_some())
         {
-            tracing::info!(room_id = %key, "demo: a desktop notification is withdrawn");
+            tracing::info!(
+                room_id = key.room().map(field::display),
+                "demo: a desktop notification is withdrawn"
+            );
         }
         if let Some(desktop) = &self.desktop {
             desktop.withdraw(key);

@@ -434,7 +434,9 @@ impl AppService {
             return false;
         }
         match cmd {
-            UiCommand::RestoreSession => self.restore_session(),
+            UiCommand::RestoreSession => self.restore_aloud(),
+            UiCommand::RestoreQuietly => self.restore_quietly(),
+            UiCommand::WindowOpened => self.keyring.window_opened(),
             UiCommand::OpenKeyring => self.keyring.ask(),
             UiCommand::OpenKeyringManager => self.keyring.open_manager(),
             UiCommand::CheckServer(homeserver) => {

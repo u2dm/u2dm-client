@@ -2,9 +2,10 @@ use std::fmt;
 use std::time::Duration;
 
 use u2dm_probe::command::{
-    AnswerCall, CallDeviceKind, ClickNotification, ClickTray, EditMessage, EditPoll, HandOff,
-    JoinCall, OpenCallSheet, OpenRoomLink, PickAttachment, ProbeCommand, SendAs, SendAttachment,
-    SendMessage, SendPoll, SendSticker, StartCall, SuggestMentions, TimelineTarget,
+    AnswerCall, CallDeviceKind, ClickKeyringNotification, ClickNotification, ClickTray,
+    EditMessage, EditPoll, HandOff, JoinCall, OpenCallSheet, OpenRoomLink, PickAttachment,
+    ProbeCommand, SendAs, SendAttachment, SendMessage, SendPoll, SendSticker, StartCall,
+    SuggestMentions, TimelineTarget,
 };
 
 use super::Rejected;
@@ -39,7 +40,7 @@ use crate::domain::sync::{ReauthReason, SessionLoss};
 use crate::domain::uia::AccountPassword;
 use crate::domain::user_info::UserId;
 use crate::ports::handoff::Handoff;
-use crate::ports::notifier::NoticeAction;
+use crate::ports::notifier::{NoticeAction, NoticeKey};
 use crate::ports::tray::TrayAction;
 
 pub enum Driven {
@@ -47,7 +48,7 @@ pub enum Driven {
     SessionLoss(SessionLoss),
     Poke(Poke),
     NotificationClick {
-        room_id: RoomId,
+        key: NoticeKey,
         token: Option<String>,
         action: NoticeAction,
     },
@@ -88,7 +89,14 @@ impl fmt::Display for Driven {
             Self::Poke(Poke::ContextPress) => f.write_str("ContextPress"),
             Self::Poke(Poke::CloseWindow) => f.write_str("CloseWindow"),
             Self::Poke(Poke::CloseCallWindow) => f.write_str("CloseCallWindow"),
-            Self::NotificationClick { room_id, .. } => write!(f, "ClickNotification({room_id})"),
+            Self::NotificationClick {
+                key: NoticeKey::Room(room_id),
+                ..
+            } => write!(f, "ClickNotification({room_id})"),
+            Self::NotificationClick {
+                key: NoticeKey::Keyring,
+                ..
+            } => f.write_str("ClickKeyringNotification"),
             Self::TrayClick { action, .. } => write!(f, "ClickTray({action:?})"),
             Self::Invite(Cue::Arrival(room_id)) => write!(f, "InviteArrived({room_id})"),
             Self::Invite(Cue::Withdrawal(room_id)) => write!(f, "InviteWithdrawn({room_id})"),
@@ -667,11 +675,11 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             action,
             text,
         }) => {
-            return Ok(Driven::NotificationClick {
-                room_id: RoomId::new(room_id),
-                token,
-                action: notice_action(action.as_deref(), text)?,
-            });
+            let key = NoticeKey::Room(RoomId::new(room_id));
+            return notification_click(key, token, action.as_deref(), text);
+        }
+        ProbeCommand::ClickKeyringNotification(ClickKeyringNotification { action, token }) => {
+            return notification_click(NoticeKey::Keyring, token, action.as_deref(), None);
         }
         ProbeCommand::ClickTray(ClickTray { action, token }) => {
             return tray_click(action.as_deref(), token);
@@ -721,6 +729,19 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
     }))
 }
 
+fn notification_click(
+    key: NoticeKey,
+    token: Option<String>,
+    action: Option<&str>,
+    text: Option<String>,
+) -> Result<Driven, Rejected> {
+    Ok(Driven::NotificationClick {
+        key,
+        token,
+        action: notice_action(action, text)?,
+    })
+}
+
 fn notice_action(action: Option<&str>, text: Option<String>) -> Result<NoticeAction, Rejected> {
     Ok(match action {
         None | Some("open") => NoticeAction::Open,
@@ -730,6 +751,7 @@ fn notice_action(action: Option<&str>, text: Option<String>) -> Result<NoticeAct
         Some("accept_invite") => NoticeAction::Pressed(NoticeButton::AcceptInvite),
         Some("decline_invite") => NoticeAction::Pressed(NoticeButton::DeclineInvite),
         Some("join_call") => NoticeAction::Pressed(NoticeButton::JoinCall { video: false }),
+        Some("open_keyring") => NoticeAction::Pressed(NoticeButton::OpenKeyring),
         Some("reply") => NoticeAction::Reply(
             text.filter(|text| !text.is_empty())
                 .ok_or_else(|| Rejected("a reply needs a text".to_owned()))?,

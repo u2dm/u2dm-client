@@ -17,9 +17,10 @@ use crate::commands::view::{AppViewState, NotificationsView, ShownNotice};
 use crate::domain::member_name::{NamedUser, isolated};
 use crate::domain::message::MessagePreviewKind;
 use crate::domain::push::{NoticeButton, NoticeContent};
+use crate::domain::room::RoomId;
 use crate::ports::notifier::{
-    DesktopNotice, LabelledButton, NoticeAction, NoticeActivation, NoticeCategory, NotifierPort,
-    ReplyField,
+    DesktopNotice, LabelledButton, NoticeAction, NoticeActivation, NoticeCategory, NoticeKey,
+    NotifierPort, ReplyField,
 };
 
 thread_local! {
@@ -60,7 +61,7 @@ pub fn apply_notifications<B: UiBackend>(
     }
     let before = last.map_or(&[][..], |last| &last.shown[..]);
     for gone in before.iter().filter(|gone| !lists_room(&next.shown, gone)) {
-        notifier.withdraw(&gone.notice.room_id);
+        notifier.withdraw(&NoticeKey::Room(gone.notice.room_id.clone()));
     }
     let fresh: Vec<&ShownNotice> = next
         .shown
@@ -122,7 +123,7 @@ fn compose<B: UiBackend>(w: &B::Window, shown: &ShownNotice) -> DesktopNotice {
         NoticeContent::ReplyNotSent => w.get_string(StringProp::NotificationReplyNotSent),
     };
     DesktopNotice {
-        key: notice.room_id.clone(),
+        key: NoticeKey::Room(notice.room_id.clone()),
         summary: notice.room_name.clone(),
         body: body.to_string(),
         open_label: w.get_string(StringProp::NotificationOpenLabel).to_string(),
@@ -151,12 +152,13 @@ fn compose<B: UiBackend>(w: &B::Window, shown: &ShownNotice) -> DesktopNotice {
     }
 }
 
-const fn button_label(button: NoticeButton) -> StringProp {
+pub const fn button_label(button: NoticeButton) -> StringProp {
     match button {
         NoticeButton::MarkRead => StringProp::NotificationMarkReadLabel,
         NoticeButton::AcceptInvite => StringProp::NotificationAcceptLabel,
         NoticeButton::DeclineInvite => StringProp::NotificationDeclineLabel,
         NoticeButton::JoinCall { .. } => StringProp::NotificationJoinCallLabel,
+        NoticeButton::OpenKeyring => StringProp::KeyringReminderButton,
     }
 }
 
@@ -185,51 +187,83 @@ pub fn follow_activations<B: UiBackend>(window: &B::Window, notifier: &dyn Notif
 }
 
 pub fn act_on_notification<B: UiBackend>(window: &B::Window, activation: &NoticeActivation) {
-    match &activation.action {
-        NoticeAction::Open => open_from_notification::<B>(window, activation),
-        NoticeAction::Answer => {
-            open_from_notification::<B>(window, activation);
-            answer_from_notification(window, activation);
+    let token = activation.token.as_deref();
+    match &activation.key {
+        NoticeKey::Room(room_id) => {
+            act_on_room::<B>(window, room_id, token, &activation.action);
         }
-        NoticeAction::Decline => decline_from_notification(window, activation),
-        NoticeAction::Pressed(button) => press_button::<B>(window, activation, *button),
-        NoticeAction::Reply(text) => reply_in_place(activation, text),
+        NoticeKey::Keyring => act_on_reminder::<B>(window, token, &activation.action),
+    }
+}
+
+fn act_on_room<B: UiBackend>(
+    window: &B::Window,
+    room_id: &RoomId,
+    token: Option<&str>,
+    action: &NoticeAction,
+) {
+    match action {
+        NoticeAction::Open => open_from_notification::<B>(window, room_id, token),
+        NoticeAction::Answer => {
+            open_from_notification::<B>(window, room_id, token);
+            answer_from_notification(window, room_id);
+        }
+        NoticeAction::Decline => decline_from_notification(window, room_id),
+        NoticeAction::Pressed(button) => press_button::<B>(window, room_id, token, *button),
+        NoticeAction::Reply(text) => reply_in_place(room_id, text),
+    }
+}
+
+fn act_on_reminder<B: UiBackend>(window: &B::Window, token: Option<&str>, action: &NoticeAction) {
+    tracing::debug!(
+        ?action,
+        token = token.is_some(),
+        "the keyring's notification was answered"
+    );
+    match action {
+        NoticeAction::Open => bring_back::<B>(window, token),
+        NoticeAction::Pressed(_) => command_in_place(router::open_keyring),
+        NoticeAction::Answer | NoticeAction::Decline | NoticeAction::Reply(_) => {}
     }
 }
 
 fn press_button<B: UiBackend>(
     window: &B::Window,
-    activation: &NoticeActivation,
+    room_id: &RoomId,
+    token: Option<&str>,
     button: NoticeButton,
 ) {
-    tracing::debug!(room_id = %activation.key, ?button, "a notification's button was pressed");
-    let room_id = activation.key.to_string();
+    tracing::debug!(%room_id, ?button, "a notification's button was pressed");
+    let room = room_id.to_string();
     match button {
         NoticeButton::MarkRead => {
-            command_in_place(|commands| router::mark_room_read(commands, room_id));
+            command_in_place(|commands| router::mark_room_read(commands, room));
         }
         NoticeButton::AcceptInvite => {
-            command_in_place(|commands| router::accept_invite(commands, room_id));
+            command_in_place(|commands| router::accept_invite(commands, room));
         }
         NoticeButton::DeclineInvite => {
-            command_in_place(|commands| router::decline_invite(commands, room_id));
+            command_in_place(|commands| router::decline_invite(commands, room));
         }
-        NoticeButton::JoinCall { video } => join_from_notification::<B>(window, activation, video),
+        NoticeButton::JoinCall { video } => {
+            join_from_notification::<B>(window, room_id, token, video);
+        }
+        NoticeButton::OpenKeyring => command_in_place(router::open_keyring),
     }
 }
 
-fn reply_in_place(activation: &NoticeActivation, text: &str) {
+fn reply_in_place(room_id: &RoomId, text: &str) {
     let body = text.trim();
     if body.is_empty() {
-        tracing::debug!(room_id = %activation.key, "ignoring an empty reply from a notification");
+        tracing::debug!(%room_id, "ignoring an empty reply from a notification");
         return;
     }
-    tracing::debug!(room_id = %activation.key, "a notification was replied to");
+    tracing::debug!(%room_id, "a notification was replied to");
     command_in_place(|commands| {
         send_command(
             commands,
             UiCommand::ReplyFromNotification {
-                room_id: activation.key.clone(),
+                room_id: room_id.clone(),
                 body: body.to_owned(),
             },
         );
@@ -246,34 +280,35 @@ fn command_in_place(send: impl FnOnce(&CommandSender)) {
     });
 }
 
-fn answer_from_notification(window: &impl UiProps, activation: &NoticeActivation) {
-    tracing::debug!(room_id = %activation.key, "a ringing notification was answered");
-    window.set_text(StringProp::CallRoom, activation.key.as_ref());
+fn answer_from_notification(window: &impl UiProps, room_id: &RoomId) {
+    tracing::debug!(%room_id, "a ringing notification was answered");
+    window.set_text(StringProp::CallRoom, room_id.as_ref());
     window.bump(IntProp::CallAnswers);
 }
 
-fn decline_from_notification(window: &impl UiProps, activation: &NoticeActivation) {
-    tracing::debug!(room_id = %activation.key, "a ringing notification was declined");
-    window.set_text(StringProp::CallRoom, activation.key.as_ref());
+fn decline_from_notification(window: &impl UiProps, room_id: &RoomId) {
+    tracing::debug!(%room_id, "a ringing notification was declined");
+    window.set_text(StringProp::CallRoom, room_id.as_ref());
     window.bump(IntProp::CallDeclines);
 }
 
-fn open_from_notification<B: UiBackend>(window: &B::Window, activation: &NoticeActivation) {
-    tracing::debug!(room_id = %activation.key, token = activation.token.is_some(), "a notification was clicked");
-    bring_back::<B>(window, activation.token.as_deref());
-    window.set_text(StringProp::NotificationRoom, activation.key.as_ref());
+fn open_from_notification<B: UiBackend>(window: &B::Window, room_id: &RoomId, token: Option<&str>) {
+    tracing::debug!(%room_id, token = token.is_some(), "a notification was clicked");
+    bring_back::<B>(window, token);
+    window.set_text(StringProp::NotificationRoom, room_id.as_ref());
     window.bump(IntProp::NotificationOpens);
     window.window().request_redraw();
 }
 
 fn join_from_notification<B: UiBackend>(
     window: &B::Window,
-    activation: &NoticeActivation,
+    room_id: &RoomId,
+    token: Option<&str>,
     video: bool,
 ) {
-    tracing::debug!(room_id = %activation.key, video, token = activation.token.is_some(), "a notification's call is joined");
-    bring_back::<B>(window, activation.token.as_deref());
-    window.set_text(StringProp::NotificationRoom, activation.key.as_ref());
+    tracing::debug!(%room_id, video, token = token.is_some(), "a notification's call is joined");
+    bring_back::<B>(window, token);
+    window.set_text(StringProp::NotificationRoom, room_id.as_ref());
     window.set_bool(BoolProp::NotificationVideo, video);
     window.bump(IntProp::NotificationJoins);
     window.window().request_redraw();

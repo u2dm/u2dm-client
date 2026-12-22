@@ -14,6 +14,7 @@ use crate::zoom::Point;
 const BODY_LIMIT: u64 = 256 * 1024 * 1024;
 const DEFAULT_ACTION: &str = "Default_";
 const DESTROYED: &str = "refers to element that was destroyed";
+const BEFORE_THE_FIRST_WINDOW: &str = "Connection refused";
 
 pub(crate) struct Inspector {
     http: Agent,
@@ -98,9 +99,11 @@ impl Inspector {
     }
 
     pub(crate) fn windows(&self) -> Result<Vec<Handle>, String> {
-        Ok(self
-            .payload::<Windows>("list_windows", &json!({}))?
-            .window_handles)
+        match self.payload::<Windows>("list_windows", &json!({})) {
+            Ok(windows) => Ok(windows.window_handles),
+            Err(error) if error.contains(BEFORE_THE_FIRST_WINDOW) => Ok(Vec::new()),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) fn window(&self, window: &Handle) -> Result<WindowProperties, String> {

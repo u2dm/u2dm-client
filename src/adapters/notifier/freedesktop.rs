@@ -4,6 +4,7 @@ use std::pin::Pin;
 
 use futures_util::{Stream, StreamExt};
 use tokio::sync::mpsc;
+use tracing::field::{self, DisplayValue};
 use zbus::message::Message;
 use zbus::zvariant::Value;
 use zbus::{Connection, Proxy};
@@ -12,8 +13,8 @@ use crate::config::{APP_ID, APP_NAME};
 use crate::domain::push::NoticeButton;
 use crate::domain::room::RoomId;
 use crate::ports::notifier::{
-    ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NoticeCategory, NotifierPort,
-    RingNotice,
+    ActivationSink, DesktopNotice, NoticeAction, NoticeActivation, NoticeCategory, NoticeKey,
+    NotifierPort, RingNotice,
 };
 
 const SERVICE: &str = "org.freedesktop.Notifications";
@@ -21,6 +22,7 @@ const OBJECT_PATH: &str = "/org/freedesktop/Notifications";
 const INTERFACE: &str = "org.freedesktop.Notifications";
 const CATEGORY: &str = "im.received";
 const FAILURE_CATEGORY: &str = "im.error";
+const GENERAL_CATEGORY: &str = "im";
 const RING_CATEGORY: &str = "call.incoming";
 const MESSAGE_SOUND: &str = "message-new-instant";
 const RING_SOUND: &str = "phone-incoming-call";
@@ -31,6 +33,7 @@ const MARK_READ_ACTION: &str = "mark-read";
 const ACCEPT_INVITE_ACTION: &str = "accept-invite";
 const DECLINE_INVITE_ACTION: &str = "decline-invite";
 const JOIN_CALL_ACTION: &str = "join-call";
+const OPEN_KEYRING_ACTION: &str = "open-keyring";
 const INLINE_REPLY: &str = "inline-reply";
 const REPLY_PLACEHOLDER_HINT: &str = "x-kde-reply-placeholder-text";
 const REPLY_SUBMIT_HINT: &str = "x-kde-reply-submit-button-text";
@@ -48,7 +51,7 @@ const NOTIFICATION_REPLIED: &str = "NotificationReplied";
 
 enum Request {
     Show(DesktopNotice),
-    Withdraw(RoomId),
+    Withdraw(NoticeKey),
     WithdrawAll,
     Ring(RingNotice),
     StopRinging(RoomId),
@@ -78,7 +81,7 @@ impl NotifierPort for FreedesktopNotifier {
         self.ask(Request::Show(notice));
     }
 
-    fn withdraw(&self, key: &RoomId) {
+    fn withdraw(&self, key: &NoticeKey) {
         self.ask(Request::Withdraw(key.clone()));
     }
 
@@ -131,35 +134,35 @@ struct Offered {
 
 #[derive(Default)]
 struct Shown {
-    ids: HashMap<RoomId, u32>,
-    rooms: HashMap<u32, RoomId>,
+    ids: HashMap<NoticeKey, u32>,
+    keys: HashMap<u32, NoticeKey>,
     tokens: HashMap<u32, String>,
     offers: HashMap<u32, Offered>,
 }
 
 impl Shown {
-    fn replaced_by(&self, key: &RoomId) -> u32 {
+    fn replaced_by(&self, key: &NoticeKey) -> u32 {
         self.ids.get(key).copied().unwrap_or(NOTHING_REPLACED)
     }
 
-    fn record(&mut self, key: RoomId, id: u32, offered: Offered) {
+    fn record(&mut self, key: NoticeKey, id: u32, offered: Offered) {
         if let Some(previous) = self.ids.insert(key.clone(), id)
             && previous != id
         {
             self.drop_id(previous);
         }
-        self.rooms.insert(id, key);
+        self.keys.insert(id, key);
         self.offers.insert(id, offered);
     }
 
-    fn take(&mut self, key: &RoomId) -> Option<u32> {
+    fn take(&mut self, key: &NoticeKey) -> Option<u32> {
         let id = self.ids.remove(key)?;
         self.drop_id(id);
         Some(id)
     }
 
     fn forget(&mut self, id: u32) {
-        if let Some(key) = self.rooms.get(&id)
+        if let Some(key) = self.keys.get(&id)
             && self.ids.get(key) == Some(&id)
         {
             self.ids.remove(key);
@@ -168,7 +171,7 @@ impl Shown {
     }
 
     fn drop_id(&mut self, id: u32) {
-        self.rooms.remove(&id);
+        self.keys.remove(&id);
         self.tokens.remove(&id);
         self.offers.remove(&id);
     }
@@ -239,9 +242,9 @@ impl Worker {
             Request::WithdrawAll => {
                 let ids: Vec<u32> = self
                     .shown
-                    .rooms
+                    .keys
                     .keys()
-                    .chain(self.rings.rooms.keys())
+                    .chain(self.rings.keys.keys())
                     .copied()
                     .collect();
                 self.shown = Shown::default();
@@ -252,7 +255,7 @@ impl Worker {
             }
             Request::Ring(notice) => self.ring(notice).await,
             Request::StopRinging(key) => {
-                if let Some(id) = self.rings.take(&key) {
+                if let Some(id) = self.rings.take(&NoticeKey::Room(key)) {
                     self.close(id).await;
                 }
             }
@@ -261,16 +264,24 @@ impl Worker {
     }
 
     async fn open(&mut self) {
-        if !matches!(self.bus, Bus::Unopened) {
+        if matches!(self.bus, Bus::Open { .. }) {
             return;
         }
         self.bus = match connect().await {
             Ok(bus) => bus,
             Err(e) => {
-                tracing::warn!("desktop notifications are unavailable: {e}");
+                self.report_unavailable(&e);
                 Bus::Unavailable
             }
         };
+    }
+
+    fn report_unavailable(&self, e: &zbus::Error) {
+        if matches!(self.bus, Bus::Unavailable) {
+            tracing::debug!("desktop notifications are still unavailable: {e}");
+        } else {
+            tracing::warn!("desktop notifications are unavailable: {e}");
+        }
     }
 
     async fn show(&mut self, notice: DesktopNotice) {
@@ -294,7 +305,15 @@ impl Worker {
                         .collect(),
                     reply: notice.reply.is_some() && capabilities.inline_reply,
                 };
-                tracing::debug!(room_id = %notice.key, id, replaces, sound = notice.sound, buttons = offered.buttons.len(), reply = offered.reply, "showed a desktop notification");
+                tracing::debug!(
+                    room_id = room_of(&notice.key),
+                    id,
+                    replaces,
+                    sound = notice.sound,
+                    buttons = offered.buttons.len(),
+                    reply = offered.reply,
+                    "showed a desktop notification"
+                );
                 self.shown.record(notice.key, id, offered);
                 self.follow_signals().await;
             }
@@ -304,6 +323,7 @@ impl Worker {
 
     async fn ring(&mut self, notice: RingNotice) {
         self.open().await;
+        let key = NoticeKey::Room(notice.key.clone());
         let Bus::Open {
             proxy,
             capabilities,
@@ -311,11 +331,11 @@ impl Worker {
         else {
             return;
         };
-        let replaces = self.rings.replaced_by(&notice.key);
+        let replaces = self.rings.replaced_by(&key);
         match notify_ring(proxy, &notice, replaces, capabilities.markup).await {
             Ok(id) => {
                 tracing::debug!(room_id = %notice.key, id, replaces, sound = notice.sound, "showed a ringing notification");
-                self.rings.record(notice.key, id, Offered::default());
+                self.rings.record(key, id, Offered::default());
                 self.follow_signals().await;
             }
             Err(e) => tracing::warn!("a ringing notification could not be shown: {e}"),
@@ -353,9 +373,9 @@ impl Worker {
     fn signalled(&mut self, signal: Signal) {
         match signal {
             Signal::Token { id, token } => {
-                if self.shown.rooms.contains_key(&id) {
+                if self.shown.keys.contains_key(&id) {
                     self.shown.tokens.insert(id, token);
-                } else if self.rings.rooms.contains_key(&id) {
+                } else if self.rings.keys.contains_key(&id) {
                     self.rings.tokens.insert(id, token);
                 }
             }
@@ -369,14 +389,22 @@ impl Worker {
     }
 
     fn replied(&self, id: u32, text: String) {
-        let Some(key) = self.shown.rooms.get(&id).cloned() else {
+        let Some(key) = self.shown.keys.get(&id).cloned() else {
             return;
         };
         if !self.shown.takes_reply(id) {
-            tracing::debug!(room_id = %key, id, "ignoring a reply to a notification that asked for none");
+            tracing::debug!(
+                room_id = room_of(&key),
+                id,
+                "ignoring a reply to a notification that asked for none"
+            );
             return;
         }
-        tracing::debug!(room_id = %key, id, "a desktop notification was replied to");
+        tracing::debug!(
+            room_id = room_of(&key),
+            id,
+            "a desktop notification was replied to"
+        );
         if let Some(sink) = &self.sink {
             sink(NoticeActivation {
                 key,
@@ -387,13 +415,13 @@ impl Worker {
     }
 
     fn invoked(&mut self, id: u32, action_key: &str) {
-        let rings = self.rings.rooms.contains_key(&id);
+        let rings = self.rings.keys.contains_key(&id);
         let shown = if rings {
             &mut self.rings
         } else {
             &mut self.shown
         };
-        let Some(key) = shown.rooms.get(&id).cloned() else {
+        let Some(key) = shown.keys.get(&id).cloned() else {
             return;
         };
         let action = if rings {
@@ -402,15 +430,30 @@ impl Worker {
             shown.pressed(id, action_key)
         };
         let Some(action) = action else {
-            tracing::debug!(room_id = %key, id, action_key, "ignoring an action the notification does not offer");
+            tracing::debug!(
+                room_id = room_of(&key),
+                id,
+                action_key,
+                "ignoring an action the notification does not offer"
+            );
             return;
         };
         let token = shown.tokens.remove(&id);
-        tracing::debug!(room_id = %key, id, ?action, token = token.is_some(), "a desktop notification was clicked");
+        tracing::debug!(
+            room_id = room_of(&key),
+            id,
+            ?action,
+            token = token.is_some(),
+            "a desktop notification was clicked"
+        );
         if let Some(sink) = &self.sink {
             sink(NoticeActivation { key, token, action });
         }
     }
+}
+
+fn room_of(key: &NoticeKey) -> Option<DisplayValue<&RoomId>> {
+    key.room().map(field::display)
 }
 
 async fn connect() -> zbus::Result<Bus> {
@@ -475,6 +518,7 @@ const fn category_of(category: NoticeCategory) -> &'static str {
     match category {
         NoticeCategory::Received => CATEGORY,
         NoticeCategory::Failed => FAILURE_CATEGORY,
+        NoticeCategory::General => GENERAL_CATEGORY,
     }
 }
 
@@ -484,6 +528,7 @@ const fn button_action(button: NoticeButton) -> &'static str {
         NoticeButton::AcceptInvite => ACCEPT_INVITE_ACTION,
         NoticeButton::DeclineInvite => DECLINE_INVITE_ACTION,
         NoticeButton::JoinCall { .. } => JOIN_CALL_ACTION,
+        NoticeButton::OpenKeyring => OPEN_KEYRING_ACTION,
     }
 }
 

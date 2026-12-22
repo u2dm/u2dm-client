@@ -8,7 +8,7 @@ use crate::adapters::demo::probe::names;
 use crate::adapters::ui::identity_banner;
 use crate::commands::view::{
     AccountStep, AccountView, AuthPrompt, EncryptionStep, EncryptionView, IdentityAlertView,
-    KeyringView, LifecycleView, LoginStep, LogoutView,
+    KeyringReminder, KeyringView, LifecycleView, LoginStep, LogoutView,
 };
 use crate::domain::capabilities::{AVATAR_FIELD, AccountApi, AccountFacts, DISPLAY_NAME_FIELD};
 use crate::domain::encryption::KeyStorage;
@@ -150,6 +150,12 @@ pub(super) fn keyring(source: &KeyringView) -> KeyringDto {
         manager: source.manager().map(str::to_owned),
         asking: source.asking,
         unsaved: source.unsaved,
+        reminder: match source.reminder {
+            KeyringReminder::None => "none",
+            KeyringReminder::Icon => "icon",
+            KeyringReminder::IconAndNotice => "icon-and-notice",
+        }
+        .to_owned(),
     }
 }
 

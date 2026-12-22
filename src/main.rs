@@ -185,7 +185,7 @@ fn run(room_logs: Arc<RoomLogs>) -> Result<()> {
     );
     ui.follow_motion(backend.appearance.as_ref());
     ui.follow_tray(backend.tray);
-    drop(cmd_tx.send(UiCommand::RestoreSession));
+    drop(cmd_tx.send(restore_of(in_background)));
     if let Some(link) = link {
         open_external_link(&cmd_tx, link);
     }
@@ -234,6 +234,14 @@ fn launch_link() -> Option<String> {
 
 fn asks_for_background() -> bool {
     env::args_os().skip(1).any(|arg| arg == START_IN_BACKGROUND)
+}
+
+const fn restore_of(in_background: bool) -> UiCommand {
+    if in_background {
+        UiCommand::RestoreQuietly
+    } else {
+        UiCommand::RestoreSession
+    }
 }
 
 const fn opening_of(in_background: bool, settings: &Settings) -> Opening {
