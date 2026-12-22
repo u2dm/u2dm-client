@@ -6,9 +6,13 @@ use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{ATTACHMENTS, Demo, VIDEO, VIEWER};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{MUSIC, RUST, SARAH_DM, TRIP};
+use u2dm_e2e::fixture::{ALEX, MATRIX_HQ, MUSIC, RUST, SARAH, SARAH_DM, TRIP, VERA};
 use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, F11, LEFT, RIGHT, TAB};
 use u2dm_e2e::lookup::{plain, row};
+use u2dm_e2e::viewer::{
+    VIEW_AVATAR, VIEW_BANNER, closed, past_the_opening_double_click, ringed, viewed, viewer_where,
+    views_picture,
+};
 use u2dm_e2e::zoom::{Area, Point, ZoomView};
 use u2dm_probe::command::{ClickTray, PickAttachment, ProbeCommand as Op, SendAttachment};
 use u2dm_probe::timeline::ViewerDump;
@@ -57,8 +61,6 @@ const CLIP_WITHOUT_A_FILE: &str = "demo-trip-clip-noposter-missing";
 const TRACK: &str = "demo-music-interlude";
 const PICK_A_PHOTO: &str = "pick=assets/demo/thumbnail-demo-sarah-desk.png";
 const SAVE_CHOSEN: &str = "demo: choosing where to save without a dialog";
-const SAVES_INTO_THE_RUN_DIRECTORY: &str =
-    "save-to=target/e2e/viewer/save_as_writes_the_file_the_viewer_holds_without_fetching_it_again";
 const MORE_OPTIONS: &str = "More options";
 const SAVE_AS: &str = "Save as...";
 const FULL_SCREEN: &str = "Full screen";
@@ -70,14 +72,12 @@ const COMPOSER: &str = "ComposerField";
 const FOCUS_RING: &str = "FocusRing";
 const PICTURE: &str = "ViewerStage::picture";
 const SIZED_PICTURE: &str = "SizedPicture";
-const BUTTON: &str = "Button";
 const ZOOM_IN: &str = "Zoom in";
 const ZOOM_OUT: &str = "Zoom out";
 const WINDOW: (u32, u32) = (560, 700);
 const NARROW: (u32, u32) = (420, 700);
 const BAR: f64 = 60.0;
 const INSET: f64 = 24.0;
-const RING_OUTSET: f64 = 4.0;
 const WHEEL_NOTCH: f64 = 60.0;
 const PAN_SHARE: f64 = 0.1;
 const DEEPEST_ZOOM: f64 = 8.0;
@@ -97,8 +97,25 @@ const VIEW_EARLIER: &str = "ViewEarlier";
 const VIEW_LATER: &str = "ViewLater";
 const CLOSE_VIEWER: &str = "CloseViewer";
 const DISMISS_TOAST: &str = "DismissToast";
+const SARAH_AVATAR: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../assets/demo/avatar-sarah.png"
+);
+const NINA_BANNER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../assets/demo/profile-banner-nina.png"
+);
+const ADD_A_BANNER: &str = "Add a banner...";
+const CHOSEN_BANNER: &str = "chosen.png";
+const PROGRAM: &[u8] = b"MZ\x90\0\x03\0\0\0\x04\0\0\0\xff\xff\0\0";
+const AVATAR_SIZE: f64 = 256.0;
+const VERA_NAME: &str = "Vera \u{1F3F3}\u{FE0F}\u{200D}\u{26A7}\u{FE0F}";
+const SHEET_WINDOW: (u32, u32) = (900, 760);
+const SHEET_BANNER_WIDTH: f64 = 800.0;
+const BANNER_WIDTH: f64 = 1500.0;
 const STEPS_TO_THE_DEEPEST: usize = 8;
 const TABS_FROM_THE_STAGE_TO_NEXT: usize = 5;
+const DOUBLE_CLICKS_TRIED: usize = 5;
 
 fn jump_to(app: &App, event_id: &str) -> Outcome {
     app.select_room(SARAH_DM)?;
@@ -119,22 +136,8 @@ fn open(app: &App, event_id: &str) -> Outcome {
     .map(drop)
 }
 
-fn viewer_where(
-    app: &App,
-    what: &str,
-    mut holds: impl FnMut(&ViewerDump) -> bool,
-) -> Result<ViewerDump, Failure> {
-    app.until_timeline(what, |timeline| {
-        holds(&timeline.viewer).then(|| timeline.viewer.clone())
-    })
-}
-
 fn shows_whole(viewer: &ViewerDump, event_id: &str) -> bool {
     viewer.visible && viewer.event_id == event_id && viewer.shows == "picture"
-}
-
-fn closed(app: &App) -> Outcome {
-    viewer_where(app, "the viewer closed", |viewer| !viewer.visible).map(drop)
 }
 
 fn composer_ringed(app: &App) -> Result<bool, Failure> {
@@ -170,6 +173,7 @@ fn desk_in_a_small_window(app: &App) -> Result<ZoomView, Failure> {
         source: (f64::from(DESK_SIZE.0), f64::from(DESK_SIZE.1)),
     };
     app.until_placed(PICTURE, &view.centred(view.whole()))?;
+    past_the_opening_double_click(app)?;
     Ok(view)
 }
 
@@ -219,7 +223,45 @@ fn clip_paused(app: &App) -> Result<ViewerDump, Failure> {
 fn open_the_clip(app: &App) -> Result<ViewerDump, Failure> {
     app.select_room(TRIP)?;
     open(app, CLIP)?;
-    clip_playing(app)
+    let clip = clip_playing(app)?;
+    past_the_opening_double_click(app)?;
+    Ok(clip)
+}
+
+fn saves_into_the_run_directory_of(test: &str) -> String {
+    format!("save-to=target/e2e/viewer/{test}")
+}
+
+fn save(app: &App) -> Result<(String, Vec<u8>), Failure> {
+    app.click(MORE_OPTIONS)?;
+    app.click(SAVE_AS)?;
+    let fields = app.until_logged("the save path chosen", SAVE_CHOSEN)?;
+    let name = fields
+        .get("path")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|path| Path::new(path).file_name()?.to_str())
+        .ok_or_else(|| Failure::new("the save line names no file"))?
+        .to_owned();
+    let path = app.dir().join(&name);
+    let saved = app.until_inspected("the saved file", |_| {
+        Ok(fs::read(&path).ok().filter(|bytes| !bytes.is_empty()))
+    })?;
+    Ok((name, saved))
+}
+
+fn assert_copied_from(asset: &str, saved: &[u8]) -> Outcome {
+    let whole = fs::read(asset).map_err(|e| Failure::new(format!("{asset}: {e}")))?;
+    assert_eq!(saved.len(), whole.len());
+    assert!(saved.iter().eq(&whole), "the saved bytes are not {asset}'s");
+    Ok(())
+}
+
+fn open_sheet(app: &App, room_id: &str, user_id: &str) -> Outcome {
+    app.select_room(room_id)?;
+    app.op(Op::OpenUserInfo {
+        user_id: user_id.to_owned(),
+    })
+    .map(drop)
 }
 
 fn small_window() -> Result<App, Failure> {
@@ -248,29 +290,6 @@ fn says_zoom(app: &App, scale: f64) -> Outcome {
         .map(drop)
 }
 
-fn ringed(app: &App, label: &str) -> Outcome {
-    app.until_inspected(&format!("the focus ring on {label:?}"), |app| {
-        let Some(button) = app
-            .labelled(label)?
-            .into_iter()
-            .find(|element| element.shown() && element.role.as_deref() == Some(BUTTON))
-        else {
-            return Ok(None);
-        };
-        let around = Area {
-            x: button.x - RING_OUTSET,
-            y: button.y - RING_OUTSET,
-            width: button.width + 2.0 * RING_OUTSET,
-            height: button.height + 2.0 * RING_OUTSET,
-        };
-        let on_it = app
-            .elements(FOCUS_RING)?
-            .iter()
-            .any(|ring| ring.shown() && Area::of(ring).near(&around));
-        Ok(on_it.then_some(()))
-    })
-}
-
 #[test]
 fn a_click_on_a_photo_opens_it_whole_with_its_sender_date_and_caption() -> Outcome {
     let app = App::launch(Demo::new())?;
@@ -288,13 +307,13 @@ fn a_click_on_a_photo_opens_it_whole_with_its_sender_date_and_caption() -> Outco
         shows_whole(viewer, PHONE)
     })?;
     assert_eq!(viewer.title, SARAH_NAME);
-    assert!(viewer.subtitle.ends_with(&format!(", {time}")));
+    assert!(viewer.sent_at.ends_with(&format!(", {time}")));
     assert_eq!(viewer.caption, PHONE_CAPTION);
     assert!(viewer.source_width > 0 && viewer.source_height > 0);
     assert_eq!(viewer.failure, "none");
-    let view = app.view()?;
-    assert_eq!(view.viewer.file, "ready");
-    assert_eq!(view.viewer.sender, SARAH_NAME);
+    let in_view = viewed(&app)?;
+    assert_eq!(in_view.file, "ready");
+    assert_eq!(in_view.title, SARAH_NAME);
     assert!(!app.labelled(PHOTO_LABEL)?.is_empty());
     Ok(())
 }
@@ -345,11 +364,12 @@ fn a_click_beside_the_photo_closes_the_viewer() -> Outcome {
     })?;
     let date = app.until_inspected("the viewer's date", |app| {
         Ok(app
-            .labelled(&viewer.subtitle)?
+            .labelled(&viewer.sent_at)?
             .into_iter()
             .filter(Element::shown)
             .min_by(|above, below| above.y.total_cmp(&below.y)))
     })?;
+    past_the_opening_double_click(&app)?;
     app.click_element(&date)?;
     closed(&app)
 }
@@ -362,11 +382,11 @@ fn a_slow_download_shows_the_thumbnail_until_the_whole_photo_arrives() -> Outcom
     viewer_where(&app, "the desk photo's thumbnail", |viewer| {
         viewer.visible && viewer.event_id == DESK && viewer.shows == "preview"
     })?;
-    assert_eq!(app.view()?.viewer.file, "fetching");
+    assert_eq!(viewed(&app)?.file, "fetching");
     viewer_where(&app, "the desk photo shown whole", |viewer| {
         shows_whole(viewer, DESK)
     })?;
-    assert_eq!(app.view()?.viewer.file, "ready");
+    assert_eq!(viewed(&app)?.file, "ready");
     Ok(())
 }
 
@@ -380,7 +400,7 @@ fn a_photo_that_cannot_be_downloaded_says_why_and_offers_another_application() -
     })?;
     assert_eq!(viewer.failure, "download");
     assert_eq!(viewer.shows, "nothing");
-    assert_eq!(app.view()?.viewer.file, "download");
+    assert_eq!(viewed(&app)?.file, "download");
     app.until_labelled(OPEN_EXTERNALLY)?;
     assert!(app.labelled(ZOOM_IN)?.is_empty());
     let photo = app.until_inspected("the failed photo's place", |app| {
@@ -403,30 +423,21 @@ fn a_message_that_is_no_photo_closes_the_viewer_it_opened() -> Outcome {
 
 #[test]
 fn save_as_writes_the_file_the_viewer_holds_without_fetching_it_again() -> Outcome {
-    let app = App::launch(Demo::new().with(ATTACHMENTS, SAVES_INTO_THE_RUN_DIRECTORY))?;
+    let app = App::launch(Demo::new().with(
+        ATTACHMENTS,
+        &saves_into_the_run_directory_of(
+            "save_as_writes_the_file_the_viewer_holds_without_fetching_it_again",
+        ),
+    ))?;
     jump_to(&app, DESK)?;
     open(&app, DESK)?;
     viewer_where(&app, "the desk photo shown whole", |viewer| {
         shows_whole(viewer, DESK)
     })?;
-    app.click(MORE_OPTIONS)?;
-    app.click(SAVE_AS)?;
-    let fields = app.until_logged("the save path chosen", SAVE_CHOSEN)?;
-    let name = fields
-        .get("path")
-        .and_then(serde_json::Value::as_str)
-        .and_then(|path| Path::new(path).file_name())
-        .ok_or_else(|| Failure::new("the save line names no file"))?
-        .to_owned();
-    let path = app.dir().join(name);
-    let saved = app.until_inspected("the saved photo", |_| {
-        Ok(fs::read(&path).ok().filter(|bytes| !bytes.is_empty()))
-    })?;
-    let asset = fs::read(DESK_ASSET).map_err(|e| Failure::new(format!("{DESK_ASSET}: {e}")))?;
-    assert_eq!(saved.len(), asset.len());
-    assert!(saved.iter().eq(&asset));
+    let (_, saved) = save(&app)?;
+    assert_copied_from(DESK_ASSET, &saved)?;
     assert_eq!(app.logged_times(FETCHED), 1);
-    assert!(app.view()?.viewer.visible);
+    assert!(app.view()?.viewer.is_some());
     Ok(())
 }
 
@@ -515,7 +526,7 @@ fn a_drag_pans_the_zoomed_photo_up_to_its_edges_and_never_closes_the_viewer() ->
 
     app.drag(&stage, 0.0, 300.0)?;
     app.until_placed(PICTURE, &fitted)?;
-    assert!(app.view()?.viewer.visible);
+    assert!(app.view()?.viewer.is_some());
 
     app.wheel_at(view.area.at(0.5, 0.5), 0.0, 4.0 * WHEEL_NOTCH)?;
     let zoomed = view.centred(view.whole() * 4.0);
@@ -531,7 +542,7 @@ fn a_drag_pans_the_zoomed_photo_up_to_its_edges_and_never_closes_the_viewer() ->
             ..zoomed
         },
     )?;
-    assert!(app.view()?.viewer.visible);
+    assert!(app.view()?.viewer.is_some());
     Ok(())
 }
 
@@ -615,7 +626,7 @@ fn a_double_click_shows_the_photo_at_its_own_size_and_again_fits_it() -> Outcome
     app.until_placed(PICTURE, &view.centred(1.0))?;
     app.double_click(&picture)?;
     app.until_placed(PICTURE, &view.centred(view.whole()))?;
-    assert!(app.view()?.viewer.visible);
+    assert!(app.view()?.viewer.is_some());
     Ok(())
 }
 
@@ -745,10 +756,10 @@ fn a_step_is_announced_with_the_sender_the_date_and_the_caption() -> Outcome {
     })?;
     announced(
         &app,
-        &format!("Photo from Sarah Chen, {}\n{PHONE_CAPTION}", phone.subtitle),
+        &format!("Photo from Sarah Chen, {}\n{PHONE_CAPTION}", phone.sent_at),
     )?;
     app.key(LEFT)?;
-    announced(&app, &format!("Photo from Sarah Chen, {}", desk.subtitle))
+    announced(&app, &format!("Photo from Sarah Chen, {}", desk.sent_at))
 }
 
 #[test]
@@ -795,7 +806,7 @@ fn the_side_buttons_step_and_a_press_on_a_disabled_button_never_closes_the_viewe
     every_command_so_far_handled(&app)?;
     assert_eq!(app.handled_times(CLOSE_VIEWER), 0);
     assert_eq!(app.handled_times(VIEW_EARLIER), 1);
-    assert!(app.view()?.viewer.visible);
+    assert!(app.view()?.viewer.is_some());
     Ok(())
 }
 
@@ -866,6 +877,7 @@ fn a_video_plays_in_the_viewer_and_pauses_by_a_click_a_key_or_its_button() -> Ou
     assert!(app.labelled(ZOOM_IN)?.is_empty());
 
     let stage = shown_stage(&app)?;
+    past_the_opening_double_click(&app)?;
     app.click_element(&stage)?;
     clip_paused(&app)?;
     app.key(SPACE)?;
@@ -959,7 +971,7 @@ fn a_double_click_on_a_video_makes_the_window_full_screen_and_plays_on() -> Outc
     viewer_where(&app, "the window back from full screen", |viewer| {
         !viewer.full_screen && viewer.playing
     })?;
-    assert!(app.view()?.viewer.visible);
+    assert!(app.view()?.viewer.is_some());
     Ok(())
 }
 
@@ -977,7 +989,7 @@ fn a_slow_video_shows_its_poster_until_it_plays_and_a_step_leaves_its_download()
     })?;
     app.key(LEFT)?;
     let clip = clip_playing(&app)?;
-    assert_eq!(app.view()?.viewer.file, "ready");
+    assert_eq!(viewed(&app)?.file, "ready");
     assert_eq!((clip.source_width, clip.source_height), CLIP_SIZE);
     Ok(())
 }
@@ -1022,4 +1034,164 @@ fn a_track_that_plays_pauses_for_a_video() -> Outcome {
     app.until_timeline("the track paused", |timeline| {
         (timeline.audio.event_id == TRACK && timeline.audio.state == "paused").then_some(())
     })
+}
+
+#[test]
+fn an_avatar_steps_nowhere_and_saves_as_avatar_from_the_file_fetched_once() -> Outcome {
+    let app = App::launch(Demo::new().with(
+        ATTACHMENTS,
+        &saves_into_the_run_directory_of(
+            "an_avatar_steps_nowhere_and_saves_as_avatar_from_the_file_fetched_once",
+        ),
+    ))?;
+    open_sheet(&app, SARAH_DM, SARAH)?;
+    app.click(VIEW_AVATAR)?;
+    views_picture(&app, "avatar", "Sarah Chen")?;
+    assert!(app.labelled(NEXT)?.is_empty() && app.labelled(PREVIOUS)?.is_empty());
+    app.key(RIGHT)?;
+    app.key(LEFT)?;
+
+    let (name, saved) = save(&app)?;
+    assert_eq!(name, "avatar.png");
+    assert_copied_from(SARAH_AVATAR, &saved)?;
+    assert_eq!(app.logged_times(FETCHED), 1);
+    assert_eq!(app.handled_times(VIEW_LATER), 0);
+    assert_eq!(app.handled_times(VIEW_EARLIER), 0);
+    Ok(())
+}
+
+#[test]
+fn a_double_click_on_an_avatar_opens_it_once_and_leaves_it_at_its_fit() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    open_sheet(&app, SARAH_DM, SARAH)?;
+    let avatar = app.until_inspected("Sarah's avatar", |app| {
+        Ok(app.labelled(VIEW_AVATAR)?.into_iter().find(Element::shown))
+    })?;
+    app.double_click(&avatar)?;
+    views_picture(&app, "avatar", "Sarah Chen")?;
+    past_the_opening_double_click(&app)?;
+    every_command_so_far_handled(&app)?;
+    assert!(app.view()?.viewer.is_some());
+    assert_eq!(app.handled_times(CLOSE_VIEWER), 0);
+    let shown = Area::of(&app.by_id(PICTURE)?);
+    assert!((shown.width - AVATAR_SIZE).abs() < 1.0, "{shown:?}");
+    Ok(())
+}
+
+fn stays_through_the_second_press(
+    app: &App,
+    opener: &Element,
+    shows: impl Fn(&ViewerDump) -> bool,
+) -> Outcome {
+    for _ in 0..DOUBLE_CLICKS_TRIED {
+        app.click_element(opener)?;
+        viewer_where(app, "what the first press opened", &shows)?;
+        app.click_element(opener)?;
+        every_command_so_far_handled(app)?;
+        if app.view()?.viewer.is_some() && shows(&app.timeline()?.viewer) {
+            return Ok(());
+        }
+        app.op(Op::CloseViewer)?;
+        closed(app)?;
+    }
+    Err(Failure::new(
+        "the second press of every double click did something in the viewer",
+    ))
+}
+
+#[test]
+fn the_second_press_of_a_double_click_beside_the_opened_avatar_leaves_the_viewer_open() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    open_sheet(&app, SARAH_DM, SARAH)?;
+    let avatar = app.until_inspected("Sarah's avatar", |app| {
+        Ok(app.labelled(VIEW_AVATAR)?.into_iter().find(Element::shown))
+    })?;
+    stays_through_the_second_press(&app, &avatar, |viewer| viewer.shows == "picture")
+}
+
+#[test]
+fn the_second_press_of_a_double_click_on_the_opened_video_leaves_it_playing() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    app.select_room(TRIP)?;
+    let clip = app.until_inspected("the ferry video's row", |app| {
+        Ok(app.labelled(PLAY_CLIP)?.into_iter().find(Element::shown))
+    })?;
+    stays_through_the_second_press(&app, &clip, |viewer| {
+        viewer.shows == "video" && viewer.playing
+    })
+}
+
+#[test]
+fn a_slow_banner_shows_the_sheets_smaller_copy_until_the_whole_one_arrives() -> Outcome {
+    let app = App::launch(Demo::new().with(VIEWER, "slow").window(1800, 900))?;
+    open_sheet(&app, MATRIX_HQ, VERA)?;
+    app.click(VIEW_BANNER)?;
+    app.until_inspected("the sheet's copy of the banner at its own size", |app| {
+        if app.elements(SIZED_PICTURE)?.is_empty() {
+            return Ok(None);
+        }
+        let shown = Area::of(&app.by_id(PICTURE)?);
+        Ok(((shown.width - SHEET_BANNER_WIDTH).abs() < 1.0).then_some(()))
+    })?;
+    assert_eq!(viewed(&app)?.file, "fetching");
+    views_picture(&app, "banner", VERA_NAME)?;
+    assert_eq!(viewed(&app)?.file, "ready");
+    app.until_inspected("the whole banner at its own size", |app| {
+        let shown = Area::of(&app.by_id(PICTURE)?);
+        Ok(((shown.width - BANNER_WIDTH).abs() < 1.0).then_some(()))
+    })
+}
+
+#[test]
+fn a_banner_that_cannot_be_downloaded_says_why_and_offers_another_application() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(VIEWER, "fetch-fails")
+            .window(width, height),
+    )?;
+    open_sheet(&app, MATRIX_HQ, VERA)?;
+    app.click(VIEW_BANNER)?;
+    let viewer = viewer_where(&app, "the banner's reason", |viewer| {
+        viewer.failure != "none"
+    })?;
+    assert_eq!(viewer.kind, "banner");
+    assert_eq!(viewer.failure, "download");
+    assert_eq!(viewer.shows, "nothing");
+    app.click(OPEN_EXTERNALLY)?;
+    app.until("the download refused again", |view| {
+        (view.toast.kind == "media-download-failed").then_some(())
+    })
+}
+
+#[test]
+fn a_banner_whose_file_is_a_program_saves_without_an_extension() -> Outcome {
+    const RUN: &str = "a_banner_whose_file_is_a_program_saves_without_an_extension";
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(
+                ATTACHMENTS,
+                &format!(
+                    "pick=target/e2e/viewer/{RUN}/{CHOSEN_BANNER},{}",
+                    saves_into_the_run_directory_of(RUN)
+                ),
+            )
+            .window(width, height),
+    )?;
+    let chosen = app.dir().join(CHOSEN_BANNER);
+    fs::copy(NINA_BANNER, &chosen).map_err(|e| Failure::new(format!("{NINA_BANNER}: {e}")))?;
+    open_sheet(&app, MATRIX_HQ, ALEX)?;
+    app.click(ADD_A_BANNER)?;
+    app.until_labelled(VIEW_BANNER)?;
+    fs::write(&chosen, PROGRAM).map_err(|e| Failure::new(format!("{CHOSEN_BANNER}: {e}")))?;
+
+    app.click(VIEW_BANNER)?;
+    viewer_where(&app, "why the banner does not show", |viewer| {
+        viewer.failure != "none"
+    })?;
+    let (name, saved) = save(&app)?;
+    assert_eq!(name, "banner");
+    assert_eq!(saved, PROGRAM);
+    Ok(())
 }

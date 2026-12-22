@@ -69,6 +69,8 @@ pub(crate) use router::link_command;
 pub(crate) use router::open_external_link;
 use slint::PlatformError;
 pub use standby::Opening;
+#[cfg(feature = "demo")]
+pub(crate) use viewer::ViewedMark;
 
 use crate::error::AppError;
 

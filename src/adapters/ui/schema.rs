@@ -67,7 +67,7 @@ macro_rules! string_props {
         ViewerEventId ViewerView "ViewerView" "event-id" set_event_id get_event_id;
         ViewerTitle ViewerView "ViewerView" "title" set_title get_title;
         ViewerProfile ViewerView "ViewerView" "profile" set_profile get_profile;
-        ViewerSubtitle ViewerView "ViewerView" "subtitle" set_subtitle get_subtitle;
+        ViewerSentAt ViewerView "ViewerView" "sent-at" set_sent_at get_sent_at;
         ViewerCaption ViewerView "ViewerView" "caption" set_caption get_caption;
         AttachmentDuration AttachmentView "AttachmentView" "duration" set_duration get_duration;
         UnsentRoomId UnsentView "UnsentView" "room-id" set_room_id get_room_id;
@@ -491,6 +491,7 @@ macro_rules! simple_callbacks {
         on_load_media "load-media" load_media event LoadMedia;
         on_show_refused "show-refused" show_refused event ShowRefused;
         on_open_viewer "open-viewer" open_viewer event OpenViewer;
+        on_view_picture "view-picture" view_picture request(subject "subject" variant) ViewPicture;
         on_close_viewer "close-viewer" close_viewer plain CloseViewer;
         on_view_earlier "view-earlier" view_earlier plain ViewEarlier;
         on_view_later "view-later" view_later plain ViewLater;
@@ -907,7 +908,7 @@ macro_rules! enum_props {
             AttachmentView "AttachmentView" "kind" set_kind get_kind;
         AttachmentError set_attachment_error(UserMessageKind)
             AttachmentView "AttachmentView" "error" set_error get_error;
-        ViewerKind set_viewer_kind(ViewedKind)
+        ViewerKind set_viewer_kind(ViewedMark)
             ViewerView "ViewerView" "kind" set_kind get_kind;
         ViewerFailure set_viewer_failure(MediaFailureKind)
             ViewerView "ViewerView" "failure" set_failure get_failure;
@@ -1265,7 +1266,8 @@ macro_rules! slint_enums {
             setting_flags SettingFlag SettingFlag;
             preview_kinds MessagePreviewKind PreviewKind;
             audio_kinds AudioKind AudioKind;
-            viewed_kinds ViewedKind ViewedKind;
+            viewed_kinds ViewedMark ViewedKind;
+            picture_subjects PictureSubject PictureSubject;
             service_kinds ServiceKind ServiceKind;
             log_levels LogLevel LogLevel;
             pack_surfaces PackSurface PackSurface;
@@ -2602,11 +2604,24 @@ pub(crate) use audio_kinds;
 
 macro_rules! viewed_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
-        Photo Photo "photo";
-        Video Video "video";
+        Photo  Photo  "photo";
+        Video  Video  "video";
+        Avatar Avatar "avatar";
+        Banner Banner "banner";
     } };
 }
 pub(crate) use viewed_kinds;
+
+macro_rules! picture_subjects {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        UserAvatar    UserAvatar    "user-avatar";
+        ProfileBanner ProfileBanner "profile-banner";
+        RoomAvatar    RoomAvatar    "room-avatar";
+        RoomBanner    RoomBanner    "room-banner";
+        SpaceBanner   SpaceBanner   "space-banner";
+    } };
+}
+pub(crate) use picture_subjects;
 
 macro_rules! service_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

@@ -1,8 +1,10 @@
-use std::sync::OnceLock;
+use std::collections::HashSet;
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::pace::sleep;
+use crate::domain::media::{MediaFailure, MediaResult};
 
 const ENV_VAR: &str = "U2DM_DEMO_VIEWER";
 const SHAPING: &str = "demo mode: shaping the media viewer";
@@ -11,18 +13,29 @@ pub const CATALOG: Scenarios = Scenarios {
     env: ENV_VAR,
     summary: "shapes what the media viewer's downloads answer",
     combinable: true,
-    flags: &[Flag {
-        value: "slow",
-        effect: "each full-size picture download waits ~3s, so the viewer shows the thumbnail first",
-        note: "",
-    }],
-    notes: &["the viewer's loading state is only reachable with `slow`"],
+    flags: &[
+        Flag {
+            value: "slow",
+            effect: "each full-size picture download waits ~3s, so the viewer shows the thumbnail first",
+            note: "",
+        },
+        Flag {
+            value: "fetch-fails",
+            effect: "no full-size picture ever downloads, a photo's, an avatar's or a banner's",
+            note: "a failed avatar or banner is only reachable with `fetch-fails`; the fixture's own failing photos need no flag",
+        },
+    ],
+    notes: &[
+        "the viewer's loading state is only reachable with `slow`",
+        "an avatar or a banner downloaded once is not downloaded again",
+    ],
 };
 const DOWNLOAD_DELAY: Duration = Duration::from_secs(3);
 
 #[derive(Default, Clone)]
 pub struct Scenario {
     pub download_is_slow: bool,
+    pub download_fails: bool,
 }
 
 pub fn scenario() -> &'static Scenario {
@@ -33,13 +46,36 @@ pub fn scenario() -> &'static Scenario {
 fn apply(scenario: &mut Scenario, flag: &str) {
     match flag {
         "slow" => scenario.download_is_slow = true,
+        "fetch-fails" => scenario.download_fails = true,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
     }
 }
 
-pub async fn fetch_picture(event_id: &str) {
-    tracing::info!(event_id, "demo: the viewer fetches a picture");
+async fn download() -> MediaResult<()> {
     if scenario().download_is_slow {
         sleep(DOWNLOAD_DELAY).await;
     }
+    if scenario().download_fails {
+        return Err(MediaFailure::Download);
+    }
+    Ok(())
+}
+
+pub async fn fetch_picture(event_id: &str) -> MediaResult<()> {
+    tracing::info!(event_id, "demo: the viewer fetches a picture");
+    download().await
+}
+
+static FETCHED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+
+pub async fn fetch_mxc_picture(mxc: &str) -> MediaResult<()> {
+    if FETCHED.lock().is_ok_and(|fetched| fetched.contains(mxc)) {
+        return Ok(());
+    }
+    tracing::info!(mxc, "demo: the viewer fetches a picture");
+    download().await?;
+    if let Ok(mut fetched) = FETCHED.lock() {
+        fetched.insert(mxc.to_owned());
+    }
+    Ok(())
 }

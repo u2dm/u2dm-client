@@ -43,7 +43,7 @@ pub fn view(source: &AppViewState) -> ViewDto {
         unseen_mentions: unseen_mentions(&source.unseen_mentions),
         image_packs: image_packs(&source.image_packs),
         attachment: attachment(&source.attachment),
-        viewer: viewer(&source.viewer),
+        viewer: source.viewer.as_ref().map(viewer),
         audio: audio(&source.audio),
         unsent: source.unsent.as_ref().map(unsent),
         identity_alert: identity_alert(&source.identity_alert),

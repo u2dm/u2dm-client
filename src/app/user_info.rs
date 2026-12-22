@@ -14,7 +14,8 @@ use super::report_in;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{
-    CardStatus, DirectChat, PendingModeration, UserCard, UserInfoView, VerifyOffer,
+    CardStatus, DirectChat, PendingModeration, PictureRole, UserCard, UserInfoView, VerifyOffer,
+    ViewedPicture,
 };
 use crate::domain::room::{Room, RoomId};
 use crate::domain::user_info::{
@@ -240,6 +241,24 @@ impl UserInfo {
 
     pub(super) fn person(&self) -> Option<&UserId> {
         self.open.as_ref().map(|open| &open.user_id)
+    }
+
+    pub(super) fn viewed_avatar(&self) -> Option<ViewedPicture> {
+        let profile = self.open.as_ref()?.profile()?;
+        Some(ViewedPicture {
+            role: PictureRole::Avatar,
+            name: profile.shown(),
+            mxc: profile.avatar_mxc.clone()?,
+        })
+    }
+
+    pub(super) fn viewed_banner(&self) -> Option<ViewedPicture> {
+        let profile = self.open.as_ref()?.profile()?;
+        Some(ViewedPicture {
+            role: PictureRole::Banner,
+            name: profile.shown(),
+            mxc: profile.banner()?.mxc.clone(),
+        })
     }
 
     pub(super) fn close(&mut self) {

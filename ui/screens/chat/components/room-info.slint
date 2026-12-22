@@ -12,12 +12,13 @@ import { BannerImage } from "../../../components/banner-image.slint";
 import { ActionTile } from "./action-tile.slint";
 import { BannerChoice, BannerMenuHost } from "./banner-menu.slint";
 import { DetailLine } from "./detail-line.slint";
-import { BannerChip, ChipClearance, CopyLinkTile, SheetCloseChip, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
+import { BannerAvatar, BannerChip, ChipClearance, CopyLinkTile, SheetCloseChip, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
+import { AvatarOpener, BannerOpener } from "./viewer/picture-opener.slint";
 import { MemberRow, MembersHeading } from "./member-row.slint";
 import { SearchField } from "../../../components/search-field.slint";
 import { NotifyModes } from "./notify-modes.slint";
-import { AppStyle, Fonts, Glyph, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../theme.slint";
-import { RosterStatus, UserMessageKind } from "../../../enums.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../theme.slint";
+import { PictureSubject, RosterStatus, UserMessageKind } from "../../../enums.slint";
 import { RoomInfoView, WindowView } from "../../../views.slint";
 import { FocusHome, FocusRegion, Overlays, SheetReturn, Shell } from "../../../local.slint";
 import { Actions } from "../../../actions.slint";
@@ -230,19 +231,31 @@ component NotifyPickerHost inherits ModalHost {
 
 component CompactRoomCover inherits HorizontalLayout {
     in property <length> reserve;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
 
     padding-left: Space.xl;
     padding-right: root.reserve;
     spacing: Space.lg;
 
-    Avatar {
+    Rectangle {
         cross-axis-self-alignment: center;
         width: Metrics.room-info-avatar-compact;
         height: Metrics.room-info-avatar-compact;
-        color-index: RoomInfoView.color-index;
-        has-image: RoomInfoView.has-avatar;
-        image: RoomInfoView.avatar;
-        initial: RoomInfoView.initial;
+
+        Avatar {
+            color-index: RoomInfoView.color-index;
+            has-image: RoomInfoView.has-avatar;
+            image: RoomInfoView.avatar;
+            initial: RoomInfoView.initial;
+        }
+
+        if RoomInfoView.has-avatar: AvatarOpener {
+            subject: PictureSubject.room-avatar;
+            picture: RoomInfoView.avatar;
+            above-modal: root.above-modal;
+            region: root.region;
+        }
     }
 
     VerticalLayout {
@@ -270,37 +283,25 @@ component CompactRoomCover inherits HorizontalLayout {
 component BannerCover inherits VerticalLayout {
     in property <float> unfold;
     in property <color> ring-color;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    out property <bool> avatar-holds-focus: face.holds-focus;
 
     padding-left: Space.xl;
     padding-right: Space.xl;
     spacing: Space.sm;
 
-    Rectangle {
-        height: Metrics.room-info-avatar + 2 * Metrics.banner-avatar-ring;
-
-        Rectangle {
-            x: (parent.width - self.width) / 2;
-            width: parent.height;
-            height: parent.height;
-            border-radius: self.width / 2;
-            background: root.ring-color;
-            opacity: 1 - root.unfold;
-            transform-scale: 1 - root.unfold * (1 - Metrics.banner-avatar-least);
-
-            Avatar {
-                x: Metrics.banner-avatar-ring;
-                y: Metrics.banner-avatar-ring;
-                width: Metrics.room-info-avatar;
-                height: Metrics.room-info-avatar;
-                color-index: RoomInfoView.color-index;
-                has-image: RoomInfoView.has-avatar;
-                image: RoomInfoView.avatar;
-                initial: RoomInfoView.initial;
-                initial-size: Glyph.xxl;
-                initial-weight: Weight.bold;
-                initial-font-family: "";
-            }
-        }
+    face := BannerAvatar {
+        avatar-size: Metrics.room-info-avatar;
+        color-index: RoomInfoView.color-index;
+        has-avatar: RoomInfoView.has-avatar;
+        avatar: RoomInfoView.avatar;
+        initial: RoomInfoView.initial;
+        unfold: root.unfold;
+        ring-color: root.ring-color;
+        subject: PictureSubject.room-avatar;
+        above-modal: root.above-modal;
+        region: root.region;
     }
 
     Rectangle {
@@ -671,9 +672,12 @@ component RoomInfoSheet inherits Rectangle {
         && (RoomInfoView.banner-set || !RoomInfoView.is-direct);
     property <length> banner-height: scroll.visible-width * Metrics.room-info-banner-ratio-height
         / Metrics.room-info-banner-ratio-width;
-    property <bool> folded: root.shows-banner && -scroll.content-y > Metrics.banner-fold-at;
+    property <bool> avatar-holds-focus;
+    property <bool> folded: root.shows-banner
+        && (-scroll.content-y > Metrics.banner-fold-at || root.avatar-holds-focus);
     property <float> unfolded: root.folded ? 0 : 1;
     property <float> unfold: root.shows-banner ? root.unfolded : 0;
+    property <FocusRegion> region: root.docked ? FocusRegion.pane : FocusRegion.none;
     property <length> cover-bottom: head.y + tiles.y + tiles.height + Space.md;
     property <length> name-top: head.y + Metrics.room-info-avatar + 2 * Metrics.banner-avatar-ring + Space.sm;
 
@@ -845,6 +849,14 @@ component RoomInfoSheet inherits Rectangle {
                 color-index: RoomInfoView.color-index;
                 veil: max(0px, self.height - root.name-top + Metrics.banner-veil-fade);
                 veiled: root.unfold;
+
+                if RoomInfoView.banner-ready: BannerOpener {
+                    subject: PictureSubject.room-banner;
+                    picture: RoomInfoView.banner;
+                    above-modal: root.above-modal;
+                    region: root.region;
+                    ring-radius: root.docked ? Radius.xs : Radius.xl;
+                }
             }
 
             banner-chip := BannerChip {
@@ -878,6 +890,14 @@ component RoomInfoSheet inherits Rectangle {
                     if root.shows-banner: BannerCover {
                         unfold: root.unfold;
                         ring-color: root.surface;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        init => {
+                            root.avatar-holds-focus = false;
+                        }
+                        changed avatar-holds-focus => {
+                            root.avatar-holds-focus = self.avatar-holds-focus;
+                        }
                     }
 
                     if root.roomy && !root.shows-banner: SheetCover {
@@ -887,6 +907,10 @@ component RoomInfoSheet inherits Rectangle {
                         avatar: RoomInfoView.avatar;
                         initial: RoomInfoView.initial;
                         name: RoomInfoView.name;
+                        avatar-opens: true;
+                        subject: PictureSubject.room-avatar;
+                        above-modal: root.above-modal;
+                        region: root.region;
 
                         if !RoomInfoView.is-direct: Text {
                             text: @tr("{n} member" | "{n} members" % RoomInfoView.members);
@@ -898,6 +922,8 @@ component RoomInfoSheet inherits Rectangle {
 
                     if !root.roomy: CompactRoomCover {
                         reserve: close-chip.reserve;
+                        above-modal: root.above-modal;
+                        region: root.region;
                     }
 
                     tiles := RoomActionTiles {
@@ -995,6 +1021,7 @@ component RoomInfoSheet inherits Rectangle {
 
 export component RoomInfoDialog inherits ModalHost {
     property <bool> covered: Shell.user-info-open
+        || Shell.viewer-open
         || Shell.room-preview-open
         || Shell.invite-open
         || Shell.invite-people-open
@@ -1014,7 +1041,9 @@ export component RoomInfoDialog inherits ModalHost {
         }
     }
     dismissed => {
-        if Shell.user-info-open {
+        if Shell.viewer-open {
+            Actions.close-viewer();
+        } else if Shell.user-info-open {
             Actions.close-user-info();
         } else if Shell.room-preview-open {
             Actions.close-room-preview();

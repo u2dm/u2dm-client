@@ -43,7 +43,7 @@ pub struct ViewDto {
     pub unseen_mentions: UnseenMentionsDto,
     pub image_packs: PacksDto,
     pub attachment: AttachmentDto,
-    pub viewer: ViewerDto,
+    pub viewer: Option<ViewerDto>,
     pub audio: Option<NowPlayingDto>,
     pub unsent: Option<UnsentDto>,
     pub identity_alert: IdentityAlertDto,

@@ -42,6 +42,16 @@ impl Area {
     }
 
     #[must_use]
+    pub fn grown(&self, outset: f64) -> Self {
+        Self {
+            x: self.x - outset,
+            y: self.y - outset,
+            width: 2.0_f64.mul_add(outset, self.width),
+            height: 2.0_f64.mul_add(outset, self.height),
+        }
+    }
+
+    #[must_use]
     pub fn near(&self, other: &Self) -> bool {
         [
             self.x - other.x,

@@ -678,11 +678,30 @@ export global AuthorWords {
 }
 
 export global ViewerWords {
-    public pure function item(kind: ViewedKind, author: string) -> string {
-        if author == "" {
+    public pure function item(kind: ViewedKind, name: string) -> string {
+        if name == "" {
             return "";
         }
-        return kind == ViewedKind.video ? @tr("Video from {}", author) : @tr("Photo from {}", author);
+        if kind == ViewedKind.video {
+            return @tr("Video from {}", name);
+        }
+        if kind == ViewedKind.avatar {
+            return @tr("Avatar of {}", name);
+        }
+        if kind == ViewedKind.banner {
+            return @tr("Banner of {}", name);
+        }
+        return @tr("Photo from {}", name);
+    }
+
+    public pure function detail(kind: ViewedKind, sent-at: string) -> string {
+        if kind == ViewedKind.avatar {
+            return @tr("Avatar");
+        }
+        if kind == ViewedKind.banner {
+            return @tr("Banner");
+        }
+        return sent-at;
     }
 
     public pure function stepped-to(item: string, sent: string, caption: string) -> string {

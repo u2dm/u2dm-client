@@ -2,12 +2,18 @@ use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, ROOM_INFO};
 use u2dm_e2e::failure::Outcome;
 use u2dm_e2e::fixture::{MATRIX_HQ, NADIA, OHIO, RUST, TRIP};
+use u2dm_e2e::key::{ENTER, ESCAPE, F6, SHIFT, TAB};
 use u2dm_e2e::lookup::{listed, plain};
+use u2dm_e2e::viewer::{VIEW_AVATAR, closed, ringed, views_picture};
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::rooms::sheets::RoomInfoDto;
 
 const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
 const SHOW_THE_PANE: &str = "Show the room info panel";
+const SHORT_WINDOW: (u32, u32) = (900, 480);
+const RUST_NAME: &str = "Rust Programming";
+const NOTIFICATIONS: &str = "Notifications: All messages";
+const AVATAR_SIZE: (i32, i32) = (256, 256);
 
 fn names(info: &RoomInfoDto) -> Vec<String> {
     info.rows
@@ -179,4 +185,45 @@ fn the_docked_pane_shows_the_room_beside_its_chat() -> Outcome {
         (view.room_info.placement == "pane" && avatars_landing(&view.room_info)).then_some(())
     })?;
     app.golden_of("pane", "RoomInfoPane")
+}
+
+#[test]
+fn the_rooms_avatar_opens_whole_over_a_short_sheet_and_closes_back_to_it() -> Outcome {
+    let (width, height) = SHORT_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    app.select_room(RUST)?;
+    app.op(Op::OpenRoomInfo { room_id: None })?;
+    app.until_labelled(VIEW_AVATAR)?;
+    app.key(TAB)?;
+    ringed(&app, VIEW_AVATAR)?;
+    app.key(ENTER)?;
+    let avatar = views_picture(&app, "avatar", RUST_NAME)?;
+    assert_eq!((avatar.source_width, avatar.source_height), AVATAR_SIZE);
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    assert!(app.view()?.room_info.open);
+    ringed(&app, VIEW_AVATAR)?;
+
+    app.click(VIEW_AVATAR)?;
+    views_picture(&app, "avatar", RUST_NAME)?;
+    Ok(())
+}
+
+#[test]
+fn the_panes_avatar_opens_by_keyboard_and_gets_the_focus_back() -> Outcome {
+    let (width, height) = WIDE_ENOUGH_FOR_THE_PANE;
+    let app = App::launch(Demo::new().window(width, height))?;
+    app.select_room(RUST)?;
+    app.click(SHOW_THE_PANE)?;
+    app.until_labelled(VIEW_AVATAR)?;
+    app.focus_composer()?;
+    app.key(F6)?;
+    ringed(&app, NOTIFICATIONS)?;
+    app.chord(&[SHIFT], TAB)?;
+    ringed(&app, VIEW_AVATAR)?;
+    app.key(ENTER)?;
+    views_picture(&app, "avatar", RUST_NAME)?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    ringed(&app, VIEW_AVATAR)
 }

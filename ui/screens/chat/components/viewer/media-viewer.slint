@@ -70,7 +70,7 @@ export component MediaViewer inherits ModalHost {
         running: false;
         triggered => {
             self.running = false;
-            news.say(ViewerWords.stepped-to(stage.label, ViewerView.subtitle, ViewerView.caption));
+            news.say(ViewerWords.stepped-to(stage.label, ViewerView.sent-at, ViewerView.caption));
         }
     }
 

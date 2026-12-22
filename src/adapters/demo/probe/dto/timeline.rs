@@ -4,10 +4,11 @@ use u2dm_probe::view::timeline::{
 };
 
 use crate::adapters::demo::probe::names;
+use crate::adapters::ui::ViewedMark;
 use crate::commands::ui::Draft;
 use crate::commands::view::{
     AttachmentView, AudioView, CopiedLink, NotificationsView, PackView, PaginationView, PinnedView,
-    SourceState, TrackFile, UnseenMentionsView, UnsentMessage, ViewerFile, ViewerView,
+    SourceState, TrackFile, UnseenMentionsView, UnsentMessage, ViewedItem, ViewerFile, ViewerView,
 };
 use crate::domain::event_size::Oversize;
 use crate::domain::image_pack::{ImagePack, ImageUsage, PackOrigin, PackTitle};
@@ -15,7 +16,7 @@ use crate::domain::media::MediaFailure;
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{EditKind, PinnedMessage};
 use crate::domain::push::{NoticeButton, NoticeContent};
-use crate::domain::timeline::{OlderHistory, SourceEncryption};
+use crate::domain::timeline::{MediaPlace, OlderHistory, SourceEncryption};
 
 pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> {
     source
@@ -202,21 +203,33 @@ pub(super) fn attachment(source: &AttachmentView) -> AttachmentDto {
 }
 
 pub(super) fn viewer(source: &ViewerView) -> ViewerDto {
-    let place = source.place.as_ref();
-    let media = place.map(|place| &place.media);
-    ViewerDto {
-        visible: source.visible,
-        event_id: source.event_id.clone(),
-        kind: media
-            .map(|media| names::viewed_kind(media.kind).to_owned())
-            .unwrap_or_default(),
-        sender: media.map(|media| media.sender.clone()).unwrap_or_default(),
-        caption: media
-            .and_then(|media| media.caption.clone())
-            .unwrap_or_default(),
+    let shown = ViewerDto {
+        kind: names::viewed_mark(ViewedMark::of(&source.item)).to_owned(),
         file: viewer_file(&source.file).to_owned(),
-        earlier: place.is_some_and(|place| place.earlier),
-        later: place.is_some_and(|place| place.later),
+        ..ViewerDto::default()
+    };
+    match &source.item {
+        ViewedItem::Locating { event_id } => ViewerDto {
+            event_id: event_id.clone(),
+            ..shown
+        },
+        ViewedItem::Message(MediaPlace {
+            media,
+            earlier,
+            later,
+        }) => ViewerDto {
+            event_id: media.event_id.clone(),
+            title: media.sender.clone(),
+            caption: media.caption.clone().unwrap_or_default(),
+            earlier: *earlier,
+            later: *later,
+            ..shown
+        },
+        ViewedItem::Picture(picture) => ViewerDto {
+            mxc: picture.mxc.clone(),
+            title: picture.name.clone(),
+            ..shown
+        },
     }
 }
 

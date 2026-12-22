@@ -376,10 +376,16 @@ fn apply_snapshot<B: UiBackend>(
     }
     apply_attachment(w, last.map(|l| &l.attachment), attachment);
     if last.is_none_or(|l| l.viewer != *viewer) {
-        viewer::apply::<B>(w, viewer, ctx.media);
+        viewer::apply::<B>(w, viewer.as_ref(), ctx.media);
     }
     if last.is_none_or(|l| l.audio != *audio) {
-        apply_audio::<B>(w, last.map(|l| &l.audio), audio, audio_start(viewer), ctx);
+        apply_audio::<B>(
+            w,
+            last.map(|l| &l.audio),
+            audio,
+            audio_start(viewer.as_ref()),
+            ctx,
+        );
     }
     if last.is_none_or(|l| l.unsent != *unsent) {
         apply_unsent(w, unsent.as_ref());

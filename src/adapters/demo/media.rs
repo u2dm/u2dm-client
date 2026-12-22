@@ -117,7 +117,7 @@ impl MediaCache for DemoMediaCache {
 
     fn profile_banner_path(&self, mxc: &str) -> Option<PathBuf> {
         profile_banners::was_fetched(mxc)
-            .then(|| profile_banner_asset(mxc))
+            .then(|| banner_asset(mxc))
             .flatten()
     }
 
@@ -360,6 +360,15 @@ pub(super) fn picture_file(event_id: &str) -> MediaResult<PathBuf> {
         .ok_or_else(|| demo_failure(event_id).unwrap_or(MediaFailure::NoSource))
 }
 
+pub(super) fn mxc_picture_file(mxc: &str) -> MediaResult<PathBuf> {
+    DemoMediaCache
+        .user_avatar_path(mxc)
+        .or_else(|| DemoMediaCache.room_avatar_path(mxc))
+        .or_else(|| DemoMediaCache.space_avatar_path(mxc))
+        .or_else(|| banner_asset(mxc))
+        .ok_or(MediaFailure::Download)
+}
+
 pub(super) fn full_file_path(event_id: &str) -> Option<PathBuf> {
     attachments::sent_file_path(event_id)
         .or_else(|| video_asset_path(event_id))
@@ -380,11 +389,7 @@ fn sticker_asset_path(asset: &str) -> Option<PathBuf> {
 }
 
 pub(super) fn banner_asset(mxc: &str) -> Option<PathBuf> {
-    room_banners::uploaded_banner(mxc).or_else(|| asset(&format!("banner-{mxc}.png")))
-}
-
-pub(super) fn profile_banner_asset(mxc: &str) -> Option<PathBuf> {
-    room_banners::uploaded_banner(mxc).or_else(|| asset(&format!("profile-banner-{mxc}.png")))
+    room_banners::uploaded_banner(mxc).or_else(|| asset(&format!("{mxc}.png")))
 }
 
 fn asset(name: &str) -> Option<PathBuf> {

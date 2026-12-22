@@ -107,7 +107,7 @@ export component ViewerBar inherits Rectangle {
             }
 
             Text {
-                text: ViewerView.subtitle;
+                text: ViewerWords.detail(ViewerView.kind, ViewerView.sent-at);
                 font-size: Fonts.caption;
                 color: AppStyle.on-banner-muted;
                 overflow: elide;

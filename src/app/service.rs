@@ -12,6 +12,7 @@ mod session_end;
 mod settings;
 mod sign_in;
 mod syncing;
+mod viewer;
 
 use std::sync::Arc;
 
@@ -795,6 +796,7 @@ impl AppService {
             UiCommand::OpenViewer { event_id } => {
                 self.viewer.open(&self.active_timeline, event_id);
             }
+            UiCommand::ViewPicture { subject } => self.view_picture(subject),
             UiCommand::CloseViewer => self.viewer.close(),
             UiCommand::ViewEarlier => self.viewer.step(&self.active_timeline, Step::Earlier),
             UiCommand::ViewLater => self.viewer.step(&self.active_timeline, Step::Later),

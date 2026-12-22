@@ -4,7 +4,9 @@ use u2dm_e2e::demo::{ATTACHMENTS, Demo, PROFILE_BANNERS, USER_INFO};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{ALEX, KAI, MATRIX_HQ, SQUARE, VERA};
-use u2dm_e2e::key::{DOWN, ENTER, TAB};
+use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, TAB};
+use u2dm_e2e::lookup::plain;
+use u2dm_e2e::viewer::{VIEW_AVATAR, VIEW_BANNER, closed, ringed, viewed, views_picture};
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::people::UserInfoDto;
@@ -18,7 +20,7 @@ const AVATAR: &str = "Avatar";
 const PICTURE: &str = "Image";
 const LOADED: &str = "loaded";
 const VERA_NAME: &str = "\u{2068}Vera \u{1F3F3}\u{FE0F}\u{200D}\u{26A7}\u{FE0F}\u{2069}";
-const VERA_BANNER: &str = "vera";
+const VERA_BANNER: &str = "profile-banner-vera";
 const SHEET_WINDOW: (u32, u32) = (900, 760);
 const SHORT_WINDOW: (u32, u32) = (900, 480);
 const FIVE_BY_TWO: f64 = 5.0 / 2.0;
@@ -28,7 +30,7 @@ const OPAQUE: f64 = 0.99;
 const SCROLL_DOWN_A_LITTLE: f64 = -60.0;
 const PROFILE_READ: &str = "demo: read the person's profile";
 const ALEX_NAME: &str = "\u{2068}Alex\u{2069}";
-const ALEX_BANNER: &str = "alex";
+const ALEX_BANNER: &str = "profile-banner-alex";
 const ADD_A_BANNER: &str = "Add a banner...";
 const EDIT_BANNER: &str = "Edit banner";
 const CHOOSE_BANNER: &str = "Choose banner...";
@@ -40,6 +42,7 @@ const FIRST_UPLOAD: &str = "mxc://demo.local/banner-upload-1";
 const CHANGED: &str = "demo: your banner is changed";
 const PERMISSION_READ: &str = "read whether your banner can be changed";
 const NOT_YOURS_TO_CHANGE: &str = "your banner cannot be changed on this homeserver";
+const BANNER_SIZE: (i32, i32) = (1500, 500);
 
 fn sheet_of<'a>(view: &'a ViewDto, user_id: &str) -> Option<&'a UserInfoDto> {
     let sheet = &view.user_info;
@@ -385,6 +388,8 @@ fn edit_banner_removes_your_banner_by_keyboard_and_its_chip_keeps_the_focus() ->
     until_pictured(&app, BAND)?;
     until_button(&app, EDIT_BANNER)?;
     app.key(TAB)?;
+    ringed(&app, VIEW_BANNER)?;
+    app.key(TAB)?;
     until_ringed(&app, EDIT_BANNER)?;
 
     app.key(ENTER)?;
@@ -527,5 +532,46 @@ fn without_the_homeservers_permission_your_sheet_offers_no_banner_controls() -> 
     app.op(Op::ChooseProfileBanner)?;
     app.until_logged("the change refused before any pick", NOT_YOURS_TO_CHANGE)?;
     assert!(!app.view()?.user_info.banner.busy);
+    Ok(())
+}
+
+#[test]
+fn a_persons_banner_opens_whole_and_their_avatar_folds_it_while_it_has_the_keyboard() -> Outcome {
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    open_sheet(&app, MATRIX_HQ, VERA)?;
+    app.until("Vera's banner", |view| {
+        shows_banner(view, VERA, "ready").then_some(())
+    })?;
+    until_unfolded(&app, VERA_NAME)?;
+    let name = plain(VERA_NAME);
+    app.click(VIEW_BANNER)?;
+    let banner = views_picture(&app, "banner", &name)?;
+    assert_eq!((banner.source_width, banner.source_height), BANNER_SIZE);
+    assert_eq!(viewed(&app)?.mxc, VERA_BANNER);
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    until_unfolded(&app, VERA_NAME)?;
+
+    app.key(TAB)?;
+    ringed(&app, VIEW_BANNER)?;
+    app.key(ENTER)?;
+    views_picture(&app, "banner", &name)?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    ringed(&app, VIEW_BANNER)?;
+    until_unfolded(&app, VERA_NAME)?;
+
+    app.key(TAB)?;
+    ringed(&app, VIEW_AVATAR)?;
+    until_folded(&app, VERA_NAME)?;
+    app.key(ENTER)?;
+    views_picture(&app, "avatar", &name)?;
+    assert!(folded(&app, VERA_NAME)?.is_some());
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    ringed(&app, VIEW_AVATAR)?;
+    app.key(TAB)?;
+    until_unfolded(&app, VERA_NAME)?;
     Ok(())
 }

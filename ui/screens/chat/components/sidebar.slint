@@ -21,8 +21,9 @@ import { RetryNotice } from "../../../components/retry-notice.slint";
 import { SearchField } from "../../../components/search-field.slint";
 import { SecondaryText } from "../../../components/text-roles.slint";
 import { ContextPress } from "./context-press.slint";
-import { AppStyle, Fonts, IconSize, Metrics, Motion, Opacity, Size, Space, Stroke, Weight } from "../../../theme.slint";
-import { InviteKind, RemovalKind, RoomCallMark, RoomRowKind, RoomScope, ServiceKind } from "../../../enums.slint";
+import { BannerOpener } from "./viewer/picture-opener.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Motion, Opacity, Radius, Size, Space, Stroke, Weight } from "../../../theme.slint";
+import { InviteKind, PictureSubject, RemovalKind, RoomCallMark, RoomRowKind, RoomScope, ServiceKind } from "../../../enums.slint";
 import { DirectoryView, SpaceIndexView } from "../../../views.slint";
 import { Actions } from "../../../actions.slint";
 import { FocusHome, FocusRegion, RoomMenu, RoomMenuOrigin, RoomSearch, Subspaces } from "../../../local.slint";
@@ -426,12 +427,26 @@ component SpaceSummary inherits VerticalLayout {
 }
 
 component SpaceBand inherits BannerImage {
+    in property <bool> above-modal;
+    in property <bool> tab-stop;
+
     image: DirectoryView.listed-space-banner;
     ready: DirectoryView.listed-space-banner-ready;
     color-index: DirectoryView.listed-space-color-index;
+
+    if root.ready: BannerOpener {
+        subject: PictureSubject.space-banner;
+        picture: root.image;
+        above-modal: root.above-modal;
+        tab-stop: root.tab-stop;
+        region: FocusRegion.rooms;
+        ring-radius: Radius.xs;
+    }
 }
 
-component SpaceHeaderBand inherits SpaceBand { }
+component SpaceHeaderBand inherits SpaceBand {
+    tab-stop: true;
+}
 
 component SelectionCorner inherits Path {
     in property <bool> below;
@@ -797,6 +812,7 @@ component RoomColumnHeader inherits Rectangle {
         height: max(0px, root.picture-bottom - root.picture-top);
         veil: Metrics.header-row + Metrics.banner-veil-fade;
         veiled: root.unfold;
+        above-modal: root.above-modal;
     }
 
     if root.unfold >= 1 && root.junction-shown
@@ -1042,6 +1058,8 @@ export component Sidebar inherits Rectangle {
         } else if place == "" && DirectoryView.rooms.length > 0
             && (root.selected-room != "" || !header.search-shown) {
             room-keys.focus-cursor();
+        } else if place == "banner" && root.unfold <= 0 {
+            room-keys.focus-cursor();
         }
     }
 
@@ -1228,6 +1246,7 @@ export component Sidebar inherits Rectangle {
                                         y: 0;
                                         width: row.width;
                                         height: row.inset;
+                                        above-modal: root.above-modal;
                                     }
 
                                     if row.joined: SelectionCorner {

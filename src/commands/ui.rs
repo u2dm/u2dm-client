@@ -13,6 +13,7 @@ pub(crate) use self::groups::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
     RuleCommand, SettingsCommand,
 };
+use crate::commands::view::PictureSubject;
 use crate::domain::auth::LoginCredentials;
 use crate::domain::emote::ComposerText;
 use crate::domain::encryption::RecoveryKey;
@@ -366,6 +367,10 @@ pub enum UiCommand {
     OpenViewer {
         event_id: String,
     },
+    #[strum(to_string = "ViewPicture({subject})")]
+    ViewPicture {
+        subject: PictureSubject,
+    },
     CloseViewer,
     ViewEarlier,
     ViewLater,
@@ -551,6 +556,7 @@ impl UiCommand {
             | Self::LoadMedia { .. }
             | Self::ShowRefused { .. }
             | Self::OpenViewer { .. }
+            | Self::ViewPicture { .. }
             | Self::CloseViewer
             | Self::ViewEarlier
             | Self::ViewLater

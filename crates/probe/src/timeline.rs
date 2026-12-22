@@ -26,7 +26,7 @@ pub struct ViewerDump {
     pub event_id: String,
     pub kind: String,
     pub title: String,
-    pub subtitle: String,
+    pub sent_at: String,
     pub caption: String,
     pub failure: String,
     pub shows: String,

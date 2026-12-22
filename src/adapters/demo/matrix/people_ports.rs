@@ -382,9 +382,7 @@ impl UserInfoPort for DemoAuthed {
             return true;
         }
         profile_banners::pause().await;
-        if profile_banners::scenario().fetch_fails
-            || media::profile_banner_asset(&banner.mxc).is_none()
-        {
+        if profile_banners::scenario().fetch_fails || media::banner_asset(&banner.mxc).is_none() {
             tracing::debug!(
                 mxc = banner.mxc,
                 "demo: the profile banner does not download"

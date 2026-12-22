@@ -13,13 +13,32 @@ use super::decode::{
 use super::dto::{MediaFailureKind, decode_failure_kind, failure_kind};
 use super::present::message_sent_at_label;
 use super::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
+use super::schema::{define_ui_enum, viewed_kinds};
 use super::standby::keep_size_before_stretching;
 use super::touchpad_pinch::{self, PinchUse};
 use super::{audio, video};
-use crate::commands::view::{ViewerFile, ViewerView};
-use crate::domain::timeline::{MediaPlace, ViewedKind, ViewedMedia};
+use crate::commands::view::{PictureRole, ViewedItem, ViewerFile, ViewerView};
+use crate::domain::timeline::{ViewedKind, ViewedMedia};
 use crate::ports::media::MediaCache;
 use crate::util::saturating_i32;
+
+viewed_kinds!(define_ui_enum ViewedMark;);
+
+impl ViewedMark {
+    pub const fn of(item: &ViewedItem) -> Self {
+        match item {
+            ViewedItem::Locating { .. } => Self::Photo,
+            ViewedItem::Message(place) => match place.media.kind {
+                ViewedKind::Photo => Self::Photo,
+                ViewedKind::Video => Self::Video,
+            },
+            ViewedItem::Picture(picture) => match picture.role {
+                PictureRole::Avatar => Self::Avatar,
+                PictureRole::Banner => Self::Banner,
+            },
+        }
+    }
+}
 
 thread_local! {
     static SHOWN: RefCell<Shown> = RefCell::new(Shown::default());
@@ -34,20 +53,17 @@ struct Shown {
     entered_full_screen: bool,
 }
 
-pub fn apply<B: UiBackend>(w: &B::Window, view: &ViewerView, media: &dyn MediaCache) {
-    w.set_bool(BoolProp::ViewerVisible, view.visible);
+pub fn apply<B: UiBackend>(w: &B::Window, view: Option<&ViewerView>, media: &dyn MediaCache) {
+    w.set_bool(BoolProp::ViewerVisible, view.is_some());
     follow_pinches::<B>(w, w.window().is_visible());
-    if !view.visible {
+    let Some(view) = view else {
         close::<B>(w);
         return;
-    }
+    };
     w.set_bool(BoolProp::ViewerFullScreen, w.window().is_fullscreen());
-    let kind = view
-        .place
-        .as_ref()
-        .map_or(ViewedKind::Photo, |place| place.media.kind);
-    show_item(w, &view.event_id);
-    show_place(w, view.place.as_ref(), media);
+    let kind = ViewedMark::of(&view.item);
+    show_item(w, Some(&view.item));
+    describe(w, view, media);
     w.set_viewer_kind(kind);
     w.set_bool(
         BoolProp::ViewerPlaysElsewhere,
@@ -133,11 +149,20 @@ pub fn frame_decoded<B: UiBackend>(
     }
 }
 
-fn show_item(w: &impl UiProps, event_id: &str) {
-    if SHOWN.with_borrow(|shown| shown.item == event_id) {
+fn show_item(w: &impl UiProps, item: Option<&ViewedItem>) {
+    let (key, event_id) = match item {
+        None => ("", ""),
+        Some(ViewedItem::Locating { event_id }) => (event_id.as_str(), event_id.as_str()),
+        Some(ViewedItem::Message(place)) => {
+            let event_id = place.media.event_id.as_str();
+            (event_id, event_id)
+        }
+        Some(ViewedItem::Picture(picture)) => (picture.mxc.as_str(), ""),
+    };
+    if SHOWN.with_borrow(|shown| shown.item == key) {
         return;
     }
-    SHOWN.with_borrow_mut(|shown| event_id.clone_into(&mut shown.item));
+    SHOWN.with_borrow_mut(|shown| key.clone_into(&mut shown.item));
     w.set_text(StringProp::ViewerEventId, event_id);
     forget_file(w);
     forget_preview(w);
@@ -145,7 +170,8 @@ fn show_item(w: &impl UiProps, event_id: &str) {
     w.set_int(IntProp::ViewerSourceHeight, 0);
 }
 
-fn show_place(w: &impl UiProps, place: Option<&MediaPlace>, cache: &dyn MediaCache) {
+fn describe(w: &impl UiProps, view: &ViewerView, cache: &dyn MediaCache) {
+    let place = view.place();
     w.set_bool(
         BoolProp::ViewerEarlier,
         place.is_some_and(|place| place.earlier),
@@ -154,31 +180,47 @@ fn show_place(w: &impl UiProps, place: Option<&MediaPlace>, cache: &dyn MediaCac
         BoolProp::ViewerLater,
         place.is_some_and(|place| place.later),
     );
-    let Some(media) = place.map(|place| &place.media) else {
-        for prop in [
-            StringProp::ViewerTitle,
-            StringProp::ViewerProfile,
-            StringProp::ViewerSubtitle,
-            StringProp::ViewerCaption,
-        ] {
-            w.set_text(prop, "");
+    match &view.item {
+        ViewedItem::Locating { .. } => say(w, &Words::default()),
+        ViewedItem::Message(place) => {
+            let media = &place.media;
+            say(
+                w,
+                &Words {
+                    title: &media.sender,
+                    profile: &media.profile,
+                    sent_at: message_sent_at_label(media.timestamp),
+                    caption: media.caption.as_deref().unwrap_or_default(),
+                },
+            );
+            if !draws_the_file(w) {
+                show_declared_size(w, media);
+                show_preview(w, media, cache);
+            }
         }
-        return;
-    };
-    w.set_text(StringProp::ViewerTitle, &media.sender);
-    w.set_text(StringProp::ViewerProfile, &media.profile);
-    w.set_text(
-        StringProp::ViewerSubtitle,
-        message_sent_at_label(media.timestamp),
-    );
-    w.set_text(
-        StringProp::ViewerCaption,
-        media.caption.as_deref().unwrap_or_default(),
-    );
-    if !draws_the_file(w) {
-        show_declared_size(w, media);
-        show_preview(w, media, cache);
+        ViewedItem::Picture(picture) => say(
+            w,
+            &Words {
+                title: &picture.name,
+                ..Words::default()
+            },
+        ),
     }
+}
+
+#[derive(Default)]
+struct Words<'a> {
+    title: &'a str,
+    profile: &'a str,
+    sent_at: String,
+    caption: &'a str,
+}
+
+fn say(w: &impl UiProps, words: &Words<'_>) {
+    w.set_text(StringProp::ViewerTitle, words.title);
+    w.set_text(StringProp::ViewerProfile, words.profile);
+    w.set_text(StringProp::ViewerSentAt, &words.sent_at);
+    w.set_text(StringProp::ViewerCaption, words.caption);
 }
 
 fn draws_the_file(w: &impl UiProps) -> bool {
@@ -211,7 +253,7 @@ fn forget_preview(w: &impl UiProps) {
     w.forget_image(ImageProp::ViewerPreview);
 }
 
-fn show_file<B: UiBackend>(w: &B::Window, kind: ViewedKind, path: &Path) {
+fn show_file<B: UiBackend>(w: &B::Window, kind: ViewedMark, path: &Path) {
     let generation = SHOWN.with_borrow_mut(|shown| {
         if shown.path.as_deref() == Some(path) {
             return None;
@@ -225,8 +267,10 @@ fn show_file<B: UiBackend>(w: &B::Window, kind: ViewedKind, path: &Path) {
     };
     w.set_viewer_failure(MediaFailureKind::None);
     match kind {
-        ViewedKind::Photo => show_photo::<B>(w, path, generation),
-        ViewedKind::Video => {
+        ViewedMark::Photo | ViewedMark::Avatar | ViewedMark::Banner => {
+            show_photo::<B>(w, path, generation);
+        }
+        ViewedMark::Video => {
             audio::pause(w);
             video::open(w, &w.as_weak(), path);
         }
@@ -291,7 +335,7 @@ fn forget_file(w: &impl UiProps) {
 }
 
 fn close<B: UiBackend>(w: &B::Window) {
-    show_item(w, "");
+    show_item(w, None);
     video::close(w);
     let entered_full_screen =
         SHOWN.with_borrow_mut(|shown| mem::take(&mut shown.entered_full_screen));

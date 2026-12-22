@@ -130,8 +130,7 @@ pub fn pronouns(user_id: &str) -> Vec<String> {
 }
 
 pub fn profile_banner(user_id: &str) -> Option<Banner> {
-    data()
-        .profile_banners
-        .get(user_id)
-        .map(|name| Banner { mxc: name.clone() })
+    data().profile_banners.get(user_id).map(|name| Banner {
+        mxc: format!("profile-banner-{name}"),
+    })
 }

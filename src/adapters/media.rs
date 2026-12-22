@@ -105,7 +105,7 @@ impl DesktopMediaFiles {
 
 #[async_trait]
 impl MediaFilePort for DesktopMediaFiles {
-    async fn open_media(&self, _event_id: &str, data: &[u8]) -> Result<()> {
+    async fn open_media(&self, data: &[u8]) -> Result<()> {
         let session_dir = self.session_dir()?;
         let extension = launcher_safe_extension(data).ok_or(AppError::UnviewableMedia)?;
         let path = write_session_file(session_dir, extension, data).await?;
@@ -184,6 +184,16 @@ impl MediaFilePort for DesktopMediaFiles {
     async fn save_to(&self, path: &Path, data: Vec<u8>) -> Result<()> {
         async_fs::write(path, data).await?;
         Ok(())
+    }
+
+    async fn image_extension(&self, path: &Path) -> Option<&'static str> {
+        match async_fs::read(path).await {
+            Ok(data) => launcher_safe_image_extension(&data),
+            Err(e) => {
+                tracing::debug!("a picture could not be read to name its copy: {e}");
+                None
+            }
+        }
     }
 
     async fn choose_key_export(&self, default_filename: &str) -> Result<Option<PathBuf>> {

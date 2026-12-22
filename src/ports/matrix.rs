@@ -476,6 +476,7 @@ pub trait MediaPort: Send + Sync {
         rendition: MediaRendition,
     ) -> Result<Vec<u8>>;
     async fn materialize_picture(&self, room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf>;
+    async fn materialize_mxc_picture(&self, mxc: &str) -> MediaResult<PathBuf>;
     async fn materialize_video(&self, room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf>;
     async fn materialize_audio(
         &self,

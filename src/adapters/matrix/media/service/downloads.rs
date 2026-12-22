@@ -118,6 +118,14 @@ impl MediaService {
         event_id: &str,
     ) -> MediaResult<PathBuf> {
         let source = self.source(room, event_id, MediaLane::FullFile).await?;
+        self.materialize_picture_from(&room.client(), source).await
+    }
+
+    pub(crate) async fn materialize_picture_from(
+        &self,
+        client: &Client,
+        source: MediaSource,
+    ) -> MediaResult<PathBuf> {
         let content = file_content(&source);
         if let Some(shown) = self.cache_get(&thumb_key(&content)) {
             return Ok(shown);
@@ -129,7 +137,7 @@ impl MediaService {
         }
         let cache_stem = dir.join(content.as_str());
         self.fetch_and_materialize(
-            &room.client(),
+            client,
             source,
             &picture_key(&content),
             &cache_stem,

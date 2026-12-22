@@ -22,6 +22,7 @@ use crate::adapters::ui::schema::{
     bool_props, enum_props, image_props, int_props, shortcut_props, string_props,
 };
 use crate::adapters::ui::shortcuts::{key_text, shown_binding};
+use crate::adapters::ui::viewer::ViewedMark;
 use crate::commands::effects::VerificationActivity;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{
@@ -51,7 +52,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::{KeyChord, ShortcutCommand, ShortcutTable};
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::{SourceEncryption, TimelineStatus, ViewedKind};
+use crate::domain::timeline::{SourceEncryption, TimelineStatus};
 use crate::domain::user_info::{IdentityTrust, RoomMembership};
 use crate::domain::verification::VerificationEmoji as DomainVerificationEmoji;
 

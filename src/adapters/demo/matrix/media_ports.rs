@@ -164,8 +164,13 @@ impl MediaPort for DemoAuthed {
     }
 
     async fn materialize_picture(&self, _room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf> {
-        viewer::fetch_picture(event_id).await;
+        viewer::fetch_picture(event_id).await?;
         media::picture_file(event_id)
+    }
+
+    async fn materialize_mxc_picture(&self, mxc: &str) -> MediaResult<PathBuf> {
+        viewer::fetch_mxc_picture(mxc).await?;
+        media::mxc_picture_file(mxc)
     }
 
     async fn materialize_video(&self, _room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf> {

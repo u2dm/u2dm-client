@@ -35,8 +35,8 @@ impl DemoMediaFiles {
 
 #[async_trait]
 impl MediaFilePort for DemoMediaFiles {
-    async fn open_media(&self, event_id: &str, data: &[u8]) -> Result<()> {
-        self.inner.open_media(event_id, data).await
+    async fn open_media(&self, data: &[u8]) -> Result<()> {
+        self.inner.open_media(data).await
     }
 
     async fn open_path(&self, path: &Path) -> Result<()> {
@@ -73,6 +73,10 @@ impl MediaFilePort for DemoMediaFiles {
 
     async fn save_to(&self, path: &Path, data: Vec<u8>) -> Result<()> {
         self.inner.save_to(path, data).await
+    }
+
+    async fn image_extension(&self, path: &Path) -> Option<&'static str> {
+        self.inner.image_extension(path).await
     }
 
     async fn choose_key_export(&self, default_filename: &str) -> Result<Option<PathBuf>> {

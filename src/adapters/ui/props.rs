@@ -6,6 +6,7 @@ use super::dto::{
 };
 use super::present::{IdentityAlertKind, PeerKind, ServiceKind, VerifyStep};
 use super::schema::{bool_props, enum_props, image_props, int_props, message_props, string_props};
+use super::viewer::ViewedMark;
 use crate::app::input::CommandSender;
 use crate::commands::effects::VerificationActivity;
 use crate::commands::messages::{UserMessage, UserMessageKind};
@@ -37,7 +38,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::ShortcutTable;
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::{SourceEncryption, TimelineStatus, ViewedKind};
+use crate::domain::timeline::{SourceEncryption, TimelineStatus};
 use crate::domain::user_info::{IdentityTrust, RoomMembership};
 use crate::domain::verification::VerificationEmoji as DomainVerificationEmoji;
 

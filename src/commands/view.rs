@@ -2,6 +2,7 @@ mod call;
 mod rooms;
 mod security;
 mod settings;
+mod viewer;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -35,13 +36,16 @@ pub(crate) use self::settings::{
     NotificationRulesView, SavedProfileRow, SavedProfilesView, SettingsDialog, SettingsLayout,
     SettingsPage, SettingsView, StandbyView, WithoutWindow,
 };
+pub(crate) use self::viewer::{
+    PictureRole, PictureSubject, ViewedItem, ViewedPicture, ViewerFile, ViewerView,
+};
 use super::messages::{UserMessage, UserMessageKind};
 use super::ui::Draft;
 use crate::domain::auth::Session;
 use crate::domain::event_size::Oversize;
 use crate::domain::identity::IdentityAlert;
 use crate::domain::image_pack::ImagePacks;
-use crate::domain::media::{AudioMeta, MediaFailure};
+use crate::domain::media::AudioMeta;
 use crate::domain::message::{PinnedMessage, TimelineMessage};
 use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::ProfileShelf;
@@ -51,7 +55,7 @@ use crate::domain::room_info::{Reader, RosterMember};
 use crate::domain::room_log::RoomLog;
 use crate::domain::settings::Settings;
 use crate::domain::sync::{ConnectionStatus, ReauthReason};
-use crate::domain::timeline::{EventSource, MediaPlace, OlderHistory};
+use crate::domain::timeline::{EventSource, OlderHistory};
 use crate::domain::typing::Typists;
 use crate::domain::user_info::UserId;
 
@@ -76,7 +80,7 @@ pub struct AppViewState {
     pub unseen_mentions: UnseenMentionsView,
     pub image_packs: PackView,
     pub attachment: AttachmentView,
-    pub viewer: ViewerView,
+    pub viewer: Option<ViewerView>,
     pub audio: AudioView,
     pub unsent: Option<UnsentMessage>,
     pub identity_alert: IdentityAlertView,
@@ -216,23 +220,6 @@ pub struct AttachmentView {
     pub sending: bool,
     pub error: UserMessageKind,
     pub error_detail: String,
-}
-
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct ViewerView {
-    pub visible: bool,
-    pub event_id: String,
-    pub place: Option<MediaPlace>,
-    pub file: ViewerFile,
-}
-
-#[derive(Clone, Default, PartialEq, Eq)]
-pub enum ViewerFile {
-    #[default]
-    Fetching,
-    Ready(PathBuf),
-    PlaysElsewhere,
-    Failed(MediaFailure),
 }
 
 #[derive(Clone, PartialEq, Eq)]

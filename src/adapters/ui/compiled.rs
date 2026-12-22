@@ -80,9 +80,10 @@ use super::schema::{
 use super::session::active_models;
 use super::standby::{self, Opening};
 use super::video::{self, millis_to_duration};
+use super::viewer::{self, ViewedMark};
 use super::{
     about, audio, drafts, emoji, emote, list_keys, mention, motion, reduce, router, sending,
-    settings_search, shortcuts, tray, viewer,
+    settings_search, shortcuts, tray,
 };
 use crate::app::input::CommandSender;
 use crate::commands::effects::{Effect, VerificationActivity};
@@ -93,9 +94,9 @@ use crate::commands::view::{
     CameraView, ChildAccess, CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat,
     DownloadedMedia, EncryptionActivity, EncryptionStep, HandView, InviteeState, JoinRefusal,
     LinkView, LoginActivity, LoginStep, MicrophoneView, PendingAnswer, PendingModeration,
-    PeopleSearchStatus, PreviewTrouble, ReactionView, ReadersStatus, RoomInfoPlacement,
-    RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState,
-    SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    PeopleSearchStatus, PictureSubject, PreviewTrouble, ReactionView, ReadersStatus,
+    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage,
+    SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -122,7 +123,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::{KeyChord as Chord, Modifiers, ShortcutCommand, ShortcutTable};
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::{SourceEncryption, TimelineStatus, ViewedKind};
+use crate::domain::timeline::{SourceEncryption, TimelineStatus};
 use crate::domain::user_info::{DeviceTrust, IdentityTrust, RoomMembership};
 use crate::domain::verification::VerificationEmoji as DomainVerificationEmoji;
 use crate::error::Result;

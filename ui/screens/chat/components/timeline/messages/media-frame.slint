@@ -235,8 +235,6 @@ export component MediaFrame inherits VerticalLayout {
     public function offer-to-viewer() {
         Viewer.offer(root.msg.thumbnail, {
             event-id: root.msg.event-id,
-            row: root.timeline-row,
-            on-right: root.msg.is-own,
             x: media-click.absolute-position.x,
             y: media-click.absolute-position.y,
             width: media-click.width,

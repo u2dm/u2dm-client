@@ -223,7 +223,7 @@ fn viewer_view<W: UiProps + ComponentHandle>(window: &W) -> ViewerDump {
         event_id: window.get_string(StringProp::ViewerEventId).to_string(),
         kind: window.get_enum(EnumProp::ViewerKind).to_string(),
         title: window.get_string(StringProp::ViewerTitle).to_string(),
-        subtitle: window.get_string(StringProp::ViewerSubtitle).to_string(),
+        sent_at: window.get_string(StringProp::ViewerSentAt).to_string(),
         caption: window.get_string(StringProp::ViewerCaption).to_string(),
         failure: window.get_enum(EnumProp::ViewerFailure).to_string(),
         shows: viewer::shows(window).to_owned(),

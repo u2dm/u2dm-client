@@ -1,5 +1,6 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::result;
 use std::sync::Arc;
 
 use tokio::fs;
@@ -7,7 +8,7 @@ use tokio::fs;
 use super::show_toast;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
-use crate::commands::view::Toast;
+use crate::commands::view::{PictureRole, Toast, ViewedPicture};
 use crate::domain::media::{MediaRendition, WaveformNeed};
 use crate::domain::room::RoomId;
 use crate::error::{AppError, Result};
@@ -43,34 +44,25 @@ impl MediaActions {
         });
     }
 
-    fn spawn_media_action<F, Fut>(
-        &mut self,
-        media: Arc<dyn MediaPort>,
-        room_id: RoomId,
-        event_id: String,
-        download_failure: UserMessageKind,
-        act: F,
-    ) where
-        F: FnOnce(Arc<dyn MediaFilePort>, Arc<dyn AppOutputPort>, String, Vec<u8>) -> Fut
-            + Send
-            + 'static,
-        Fut: Future<Output = ()> + Send,
+    fn open_fetched<Fut>(&mut self, fetch: Fut)
+    where
+        Fut: Future<Output = result::Result<Vec<u8>, UserMessageKind>> + Send + 'static,
     {
         let media_files = Arc::clone(&self.media_files);
         let output = Arc::clone(&self.output);
         self.spawn_cancellable(async move {
-            match media
-                .download_media(&room_id, &event_id, MediaRendition::FullFile)
-                .await
-            {
-                Ok(data) => act(media_files, output, event_id, data).await,
-                Err(e) => {
-                    tracing::warn!("failed to download media: {e}");
-                    show_toast(
-                        output.as_ref(),
-                        Toast::Error(UserMessage::new(download_failure)),
-                    );
-                }
+            let opened = match fetch.await {
+                Ok(data) => media_files.open_media(&data).await.map_err(|e| {
+                    tracing::warn!("failed to open media: {e}");
+                    match e {
+                        AppError::UnviewableMedia => UserMessageKind::MediaNotViewable,
+                        _ => UserMessageKind::MediaOpenFailed,
+                    }
+                }),
+                Err(failure) => Err(failure),
+            };
+            if let Err(failure) = opened {
+                show_toast(output.as_ref(), Toast::Error(UserMessage::new(failure)));
             }
         });
     }
@@ -81,39 +73,29 @@ impl MediaActions {
         room_id: RoomId,
         event_id: String,
     ) {
-        self.spawn_media_action(
-            media,
-            room_id,
-            event_id,
-            UserMessageKind::MediaDownloadFailed,
-            |media_files, output, event_id, data| async move {
-                if let Err(e) = media_files.open_media(&event_id, &data).await {
-                    tracing::warn!("failed to open media: {e}");
-                    let kind = match e {
-                        AppError::UnviewableMedia => UserMessageKind::MediaNotViewable,
-                        _ => UserMessageKind::MediaOpenFailed,
-                    };
-                    show_toast(output.as_ref(), Toast::Error(UserMessage::new(kind)));
-                }
-            },
-        );
+        self.open_fetched(async move {
+            media
+                .download_media(&room_id, &event_id, MediaRendition::FullFile)
+                .await
+                .map_err(|e| {
+                    tracing::warn!("failed to download media: {e}");
+                    UserMessageKind::MediaDownloadFailed
+                })
+        });
     }
 
-    pub(super) fn open_copy(&mut self, path: PathBuf, event_id: String) {
-        let media_files = Arc::clone(&self.media_files);
-        let output = Arc::clone(&self.output);
-        self.spawn_cancellable(async move {
-            let opened = match fs::read(&path).await {
-                Ok(data) => media_files.open_media(&event_id, &data).await,
-                Err(e) => Err(AppError::from(e)),
-            };
-            if let Err(e) = opened {
-                tracing::warn!("failed to open the viewed file: {e}");
-                let kind = match e {
-                    AppError::UnviewableMedia => UserMessageKind::MediaNotViewable,
-                    _ => UserMessageKind::MediaOpenFailed,
-                };
-                show_toast(output.as_ref(), Toast::Error(UserMessage::new(kind)));
+    pub(super) fn open_copy(&mut self, path: PathBuf) {
+        self.open_fetched(async move { viewed_bytes(&path).await });
+    }
+
+    pub(super) fn open_picture(&mut self, media: Arc<dyn MediaPort>, picture: ViewedPicture) {
+        self.open_fetched(async move {
+            match media.materialize_mxc_picture(&picture.mxc).await {
+                Ok(path) => viewed_bytes(&path).await,
+                Err(reason) => {
+                    tracing::warn!(?reason, "failed to download a picture to open");
+                    Err(UserMessageKind::MediaDownloadFailed)
+                }
             }
         });
     }
@@ -213,18 +195,31 @@ impl MediaActions {
         let media_files = Arc::clone(&self.media_files);
         let output = Arc::clone(&self.output);
         self.spawn_cancellable(async move {
-            let saved = match media_files
-                .choose_save_path(&filename, mimetype.as_deref())
-                .await
-            {
-                Ok(Some(path)) => copy_into(media_files.as_ref(), &from, path).await,
-                Ok(None) => return,
-                Err(e) => {
-                    tracing::warn!("the save chooser failed: {e}");
-                    SaveOutcome::WriteFailed
+            let saved = save_as(media_files.as_ref(), &from, &filename, mimetype.as_deref()).await;
+            if let Some(saved) = saved {
+                show_toast(output.as_ref(), saved.toast());
+            }
+        });
+    }
+
+    pub(super) fn save_picture(&mut self, media: Arc<dyn MediaPort>, picture: ViewedPicture) {
+        let media_files = Arc::clone(&self.media_files);
+        let output = Arc::clone(&self.output);
+        self.spawn_cancellable(async move {
+            let saved = match media.materialize_mxc_picture(&picture.mxc).await {
+                Ok(from) => {
+                    let filename =
+                        picture_filename(media_files.as_ref(), picture.role, &from).await;
+                    save_as(media_files.as_ref(), &from, &filename, None).await
+                }
+                Err(reason) => {
+                    tracing::warn!(?reason, "failed to download a picture to save");
+                    Some(SaveOutcome::DownloadFailed)
                 }
             };
-            show_toast(output.as_ref(), saved.toast());
+            if let Some(saved) = saved {
+                show_toast(output.as_ref(), saved.toast());
+            }
         });
     }
 
@@ -255,6 +250,44 @@ impl SaveOutcome {
                 Toast::Error(UserMessage::new(UserMessageKind::FileDownloadFailed))
             }
             Self::WriteFailed => Toast::Error(UserMessage::new(UserMessageKind::FileSaveFailed)),
+        }
+    }
+}
+
+async fn picture_filename(
+    media_files: &dyn MediaFilePort,
+    role: PictureRole,
+    file: &Path,
+) -> String {
+    let stem = match role {
+        PictureRole::Avatar => "avatar",
+        PictureRole::Banner => "banner",
+    };
+    match media_files.image_extension(file).await {
+        Some(extension) => format!("{stem}.{extension}"),
+        None => stem.to_owned(),
+    }
+}
+
+async fn viewed_bytes(path: &Path) -> result::Result<Vec<u8>, UserMessageKind> {
+    fs::read(path).await.map_err(|e| {
+        tracing::warn!("the viewed file could not be read to open: {e}");
+        UserMessageKind::MediaOpenFailed
+    })
+}
+
+async fn save_as(
+    media_files: &dyn MediaFilePort,
+    from: &Path,
+    filename: &str,
+    mimetype: Option<&str>,
+) -> Option<SaveOutcome> {
+    match media_files.choose_save_path(filename, mimetype).await {
+        Ok(Some(path)) => Some(copy_into(media_files, from, path).await),
+        Ok(None) => None,
+        Err(e) => {
+            tracing::warn!("the save chooser failed: {e}");
+            Some(SaveOutcome::WriteFailed)
         }
     }
 }

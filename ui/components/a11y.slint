@@ -197,6 +197,7 @@ export component ClickArea inherits Rectangle {
     in property <string> label;
     in property <bool> focusable: true;
     in property <bool> tab-stop: true;
+    in property <bool> takes-presses: true;
     in property <bool> shows-pointer: true;
     in property <bool> roving-focus: false;
     in property <bool> rings-itself: true;
@@ -269,7 +270,7 @@ export component ClickArea inherits Rectangle {
     }
 
     touch := TouchArea {
-        enabled: root.enabled || root.hovers-when-disabled;
+        enabled: root.takes-presses && (root.enabled || root.hovers-when-disabled);
         mouse-cursor: root.enabled && root.shows-pointer ? pointer : default;
         moved => {
             if root.enabled && root.draggable {

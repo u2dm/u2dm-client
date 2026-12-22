@@ -7,7 +7,10 @@ import { BannerImage } from "../../../components/banner-image.slint";
 import { IconButton } from "../../../components/button.slint";
 import { DialogCard } from "../../../components/overlay.slint";
 import { ActionTile } from "./action-tile.slint";
-import { AppStyle, Fonts, Glyph, Metrics, Motion, Size, Space, Weight } from "../../../theme.slint";
+import { AvatarOpener, BannerOpener } from "./viewer/picture-opener.slint";
+import { PictureSubject } from "../../../enums.slint";
+import { FocusRegion } from "../../../local.slint";
+import { AppStyle, Fonts, Glyph, Metrics, Motion, Radius, Size, Space, Weight } from "../../../theme.slint";
 
 export component SheetCover inherits VerticalLayout {
     in property <length> avatar-size;
@@ -16,6 +19,10 @@ export component SheetCover inherits VerticalLayout {
     in property <image> avatar;
     in property <string> initial;
     in property <string> name;
+    in property <bool> avatar-opens;
+    in property <PictureSubject> subject;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
 
     padding-left: Space.xl;
     padding-right: Space.xl;
@@ -24,16 +31,26 @@ export component SheetCover inherits VerticalLayout {
     HorizontalLayout {
         alignment: center;
 
-        Avatar {
+        Rectangle {
             width: root.avatar-size;
             height: root.avatar-size;
-            color-index: root.color-index;
-            has-image: root.has-avatar;
-            image: root.avatar;
-            initial: root.initial;
-            initial-size: Glyph.xxl;
-            initial-weight: Weight.bold;
-            initial-font-family: "";
+
+            Avatar {
+                color-index: root.color-index;
+                has-image: root.has-avatar;
+                image: root.avatar;
+                initial: root.initial;
+                initial-size: Glyph.xxl;
+                initial-weight: Weight.bold;
+                initial-font-family: "";
+            }
+
+            if root.avatar-opens && root.has-avatar: AvatarOpener {
+                subject: root.subject;
+                picture: root.avatar;
+                above-modal: root.above-modal;
+                region: root.region;
+            }
         }
     }
 
@@ -47,6 +64,61 @@ export component SheetCover inherits VerticalLayout {
     }
 
     @children
+}
+
+export component BannerAvatar inherits Rectangle {
+    in property <length> avatar-size;
+    in property <int> color-index;
+    in property <bool> has-avatar;
+    in property <image> avatar;
+    in property <string> initial;
+    in property <float> unfold;
+    in property <color> ring-color;
+    in property <PictureSubject> subject;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    out property <bool> holds-focus: opener.holds-focus;
+
+    height: root.avatar-size + 2 * Metrics.banner-avatar-ring;
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: parent.height;
+        height: parent.height;
+        border-radius: self.width / 2;
+        background: root.ring-color;
+        opacity: 1 - root.unfold;
+        transform-scale: 1 - root.unfold * (1 - Metrics.banner-avatar-least);
+
+        Avatar {
+            x: Metrics.banner-avatar-ring;
+            y: Metrics.banner-avatar-ring;
+            width: root.avatar-size;
+            height: root.avatar-size;
+            color-index: root.color-index;
+            has-image: root.has-avatar;
+            image: root.avatar;
+            initial: root.initial;
+            initial-size: Glyph.xxl;
+            initial-weight: Weight.bold;
+            initial-font-family: "";
+        }
+    }
+
+    opener := AvatarOpener {
+        x: (parent.width - self.width) / 2;
+        y: Metrics.banner-avatar-ring;
+        width: root.avatar-size;
+        height: root.avatar-size;
+        visible: root.has-avatar;
+        enabled: root.has-avatar;
+        takes-presses: root.unfold <= 0;
+        ring-halo: true;
+        subject: root.subject;
+        picture: root.avatar;
+        above-modal: root.above-modal;
+        region: root.region;
+    }
 }
 
 export global ChipClearance {
@@ -128,7 +200,9 @@ export component SheetCard inherits Rectangle {
     in property <length> body-padding-top: Space.xl;
     in property <length> body-spacing: Space.lg;
     in property <string> close-label;
+    in property <bool> above-modal: true;
     in property <bool> shows-band;
+    in property <PictureSubject> band-subject;
     in property <image> band;
     in property <bool> band-ready;
     in property <int> band-color-index;
@@ -136,6 +210,7 @@ export component SheetCard inherits Rectangle {
     in property <length> band-overlap;
     in property <length> cover-bottom;
     in property <length> name-top;
+    in property <bool> avatar-holds-focus;
     in property <bool> offers-banner;
     in property <bool> banner-set;
     in property <bool> banner-busy;
@@ -167,7 +242,8 @@ export component SheetCard inherits Rectangle {
         root.height - AppStyle.card-inset,
         root.max-card-height);
     property <length> band-height: root.card-width * root.band-ratio;
-    property <bool> folded: root.shows-band && -scroll.content-y > Metrics.banner-fold-at;
+    property <bool> folded: root.shows-band
+        && (-scroll.content-y > Metrics.banner-fold-at || root.avatar-holds-focus);
     property <float> unfolded: root.folded ? 0 : 1;
     property <int> reveal-serial: FocusReveal.serial;
 
@@ -229,6 +305,13 @@ export component SheetCard inherits Rectangle {
                 color-index: root.band-color-index;
                 veil: max(0px, self.height - root.name-top + Metrics.banner-veil-fade);
                 veiled: root.unfold;
+
+                if root.band-ready: BannerOpener {
+                    subject: root.band-subject;
+                    picture: root.band;
+                    above-modal: root.above-modal;
+                    ring-radius: Radius.xl;
+                }
             }
 
             banner-chip := BannerChip {
@@ -239,7 +322,7 @@ export component SheetCard inherits Rectangle {
                 surface: AppStyle.elevated;
                 banner-set: root.banner-set;
                 busy: root.banner-busy;
-                above-modal: true;
+                above-modal: root.above-modal;
                 over-picture: root.unfold;
                 expanded: root.banner-menu-open;
                 clicked => {
@@ -263,7 +346,7 @@ export component SheetCard inherits Rectangle {
             surface: AppStyle.elevated;
             over-picture: root.unfold;
             label: root.close-label;
-            above-modal: true;
+            above-modal: root.above-modal;
             clicked => {
                 root.close-clicked();
             }

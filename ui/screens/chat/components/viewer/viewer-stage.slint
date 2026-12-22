@@ -8,7 +8,7 @@ import { ViewerWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../../theme.slint";
 import { Actions } from "../../../../actions.slint";
 import { VideoView, ViewerView, WindowView } from "../../../../views.slint";
-import { AnchorRect, Probe, Viewer } from "../../../../local.slint";
+import { Probe, Viewer, ViewerOpener } from "../../../../local.slint";
 
 enum ScrollAxis { undecided, zoom, swipe }
 
@@ -219,7 +219,7 @@ export component ViewerStage inherits Rectangle {
     }
 
     property <image> opener-preview;
-    property <AnchorRect> opener: { row: -1 };
+    property <ViewerOpener> opener;
     property <bool> from-opener: root.opener.width > 0 && root.opener.event-id == ViewerView.event-id;
     out property <bool> failed: ViewerView.failure != MediaFailure.none;
     property <bool> has-picture: ViewerView.sizes.length > 0;
@@ -274,39 +274,50 @@ export component ViewerStage inherits Rectangle {
     property <length> rest-y: root.box-y + zoom.picture-y;
     property <length> rest-width: zoom.picture-width;
     property <length> rest-height: zoom.picture-height;
+    property <length> settled-x: root.rest-x;
+    property <length> settled-y: root.rest-y;
+    property <length> settled-width: root.rest-width;
+    property <length> settled-height: root.rest-height;
 
+    animate settled-x, settled-y, settled-width, settled-height {
+        duration: root.gliding ? Motion.travel(Motion.slow) : 0ms;
+        easing: ease-out;
+    }
+
+    property <bool> opening: true;
+    property <bool> press-is-second;
     property <float> grown: 0;
     property <float> rising: root.from-opener ? 1 - root.grown : 0;
     property <length> opener-x: root.opener.x - root.absolute-position.x;
     property <length> opener-y: root.opener.y - root.absolute-position.y;
     property <float> cover: root.rests
-        ? max(root.opener.width / max(1px, root.rest-width), root.opener.height / max(1px, root.rest-height))
+        ? max(root.opener.width / max(1px, root.settled-width), root.opener.height / max(1px, root.settled-height))
         : 1;
-    property <length> from-width: root.rest-width * root.cover;
-    property <length> from-height: root.rest-height * root.cover;
+    property <length> from-width: root.settled-width * root.cover;
+    property <length> from-height: root.settled-height * root.cover;
     property <length> from-x: root.opener-x + (root.opener.width - root.from-width) / 2;
     property <length> from-y: root.opener-y + (root.opener.height - root.from-height) / 2;
-    property <length> picture-x: root.rest-x + (root.from-x - root.rest-x) * root.rising;
-    property <length> picture-y: root.rest-y + (root.from-y - root.rest-y) * root.rising;
-    property <length> picture-width: root.rest-width + (root.from-width - root.rest-width) * root.rising;
-    property <length> picture-height: root.rest-height + (root.from-height - root.rest-height) * root.rising;
-    property <length> frame-x: root.rest-x + (root.opener-x - root.rest-x) * root.rising;
-    property <length> frame-y: root.rest-y + (root.opener-y - root.rest-y) * root.rising;
-    property <length> frame-width: root.rest-width + (root.opener.width - root.rest-width) * root.rising;
-    property <length> frame-height: root.rest-height + (root.opener.height - root.rest-height) * root.rising;
+    property <length> picture-x: root.risen(root.settled-x, root.from-x);
+    property <length> picture-y: root.risen(root.settled-y, root.from-y);
+    property <length> picture-width: root.risen(root.settled-width, root.from-width);
+    property <length> picture-height: root.risen(root.settled-height, root.from-height);
+    property <length> frame-x: root.risen(root.settled-x, root.opener-x);
+    property <length> frame-y: root.risen(root.settled-y, root.opener-y);
+    property <length> frame-width: root.risen(root.settled-width, root.opener.width);
+    property <length> frame-height: root.risen(root.settled-height, root.opener.height);
+    property <string> sized: "";
+
+    pure function risen(settled: length, start: length) -> length {
+        return settled + (start - settled) * root.rising;
+    }
 
     animate grown {
         duration: Motion.travel(Motion.slow);
         easing: ease-out;
     }
 
-    animate picture-x, picture-y, picture-width, picture-height {
-        duration: root.gliding ? Motion.travel(Motion.slow) : 0ms;
-        easing: ease-out;
-    }
-
     init => {
-        root.opener = Viewer.origin;
+        root.opener = Viewer.opener;
         root.opener-preview = Viewer.preview;
         Viewer.forget();
         root.grown = 1;
@@ -325,6 +336,14 @@ export component ViewerStage inherits Rectangle {
         }
     }
 
+    opening-end := Timer {
+        interval: Motion.second-press;
+        running: root.opening;
+        triggered => {
+            root.opening = false;
+        }
+    }
+
     patience := Timer {
         interval: Motion.reveal-delay;
         running: root.loading && !root.waited;
@@ -334,7 +353,12 @@ export component ViewerStage inherits Rectangle {
     }
 
     changed source-width => {
-        root.gliding = false;
+        if root.sized == root.viewed {
+            root.glide();
+        } else {
+            root.gliding = false;
+        }
+        root.sized = root.viewed;
         root.forget-zoom();
     }
 
@@ -381,6 +405,7 @@ export component ViewerStage inherits Rectangle {
             return accept;
         }
         grabbed => {
+            root.press-is-second = root.opening;
             zoom.grab();
         }
         pulled(right, below) => {
@@ -388,6 +413,9 @@ export component ViewerStage inherits Rectangle {
             zoom.pull(right, below);
         }
         clicked(at-x, at-y) => {
+            if root.press-is-second {
+                return;
+            }
             if !root.on-picture(at-x, at-y) {
                 Actions.close-viewer();
             } else if root.plays {
@@ -427,6 +455,7 @@ export component ViewerStage inherits Rectangle {
         y: root.frame-y;
         width: root.frame-width;
         height: root.frame-height;
+        border-radius: root.opener.radius * root.rising;
         clip: root.rising > 0;
 
         picture := SizedPicture {
@@ -469,11 +498,11 @@ export component ViewerStage inherits Rectangle {
     }
 
     if root.rests && keys.has-focus && WindowView.keyboard-in-use: FocusRing {
-        x: max(0px, root.picture-x - Metrics.ring-outset);
-        y: max(0px, root.picture-y - Metrics.ring-outset);
-        width: min(root.width, root.picture-x + root.picture-width + Metrics.ring-outset) - self.x;
-        height: min(root.height, root.picture-y + root.picture-height + Metrics.ring-outset) - self.y;
-        radius: Metrics.ring-outset;
+        x: max(0px, root.frame-x - Metrics.ring-outset);
+        y: max(0px, root.frame-y - Metrics.ring-outset);
+        width: min(root.width, root.frame-x + root.frame-width + Metrics.ring-outset) - self.x;
+        height: min(root.height, root.frame-y + root.frame-height + Metrics.ring-outset) - self.y;
+        radius: root.opener.radius * root.rising + Metrics.ring-outset;
         halo: true;
     }
 
@@ -485,6 +514,6 @@ export component ViewerStage inherits Rectangle {
         background: transparent;
         accessible-role: text;
         accessible-label: "u2dm.viewer-scroll";
-        accessible-description: "scrolling=\{root.scroll-axis == ScrollAxis.undecided ? 0 : 1}";
+        accessible-description: "scrolling=\{root.scroll-axis == ScrollAxis.undecided ? 0 : 1};opening=\{root.opening ? 1 : 0}";
     }
 }

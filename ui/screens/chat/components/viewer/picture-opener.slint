@@ -1,0 +1,72 @@
+import { ClickArea } from "../../../../components/a11y.slint";
+import { PictureSubject } from "../../../../enums.slint";
+import { Metrics } from "../../../../theme.slint";
+import { Actions } from "../../../../actions.slint";
+import { FocusHome, FocusRegion, ProfileReturn, SheetReturn, Shell, Viewer } from "../../../../local.slint";
+
+component PictureOpener inherits ClickArea {
+    in property <PictureSubject> subject;
+    in property <image> picture;
+    in property <length> picture-radius;
+    out property <bool> holds-focus: root.has-focus || (Shell.viewer-open && root.awaits-focus);
+
+    property <bool> of-profile: root.subject == PictureSubject.user-avatar
+        || root.subject == PictureSubject.profile-banner;
+    property <bool> of-sheet: !root.of-profile && root.region == FocusRegion.none;
+    property <bool> awaits-focus: root.of-profile ? ProfileReturn.opener == root.place
+        : root.of-sheet ? SheetReturn.opener == root.place
+        : FocusHome.region == root.region && FocusHome.place == root.place;
+    property <int> sheet-returns: SheetReturn.returns;
+    property <int> profile-returns: ProfileReturn.returns;
+    property <int> focus-asks: FocusHome.asks;
+
+    changed sheet-returns => {
+        if root.of-sheet && SheetReturn.opener == root.place {
+            root.take-focus();
+        }
+    }
+
+    changed profile-returns => {
+        if root.of-profile && ProfileReturn.opener == root.place {
+            root.take-focus();
+        }
+    }
+
+    changed focus-asks => {
+        if root.tab-stop && root.region != FocusRegion.none && FocusHome.asked == root.region
+            && FocusHome.asked-place == root.place {
+            root.take-focus();
+        }
+    }
+
+    clicked => {
+        let opener = root.has-focus ? root.place : "";
+        if root.of-profile {
+            ProfileReturn.opened-by(opener);
+        } else if root.of-sheet {
+            SheetReturn.opened-by(opener);
+        }
+        Viewer.offer(root.picture, {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            width: root.width,
+            height: root.height,
+            radius: root.picture-radius,
+        });
+        Actions.view-picture({ subject: root.subject });
+    }
+}
+
+export component AvatarOpener inherits PictureOpener {
+    label: @tr("View avatar");
+    place: "avatar";
+    picture-radius: root.width / 2;
+    ring-inset: -Metrics.ring-outset;
+    ring-radius: root.width / 2 + Metrics.ring-outset;
+}
+
+export component BannerOpener inherits PictureOpener {
+    label: @tr("View banner");
+    place: "banner";
+    ring-halo: true;
+}

@@ -95,12 +95,12 @@ pub struct AttachmentDto {
     pub error_detail: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct ViewerDto {
-    pub visible: bool,
     pub event_id: String,
+    pub mxc: String,
     pub kind: String,
-    pub sender: String,
+    pub title: String,
     pub caption: String,
     pub file: String,
     pub earlier: bool,

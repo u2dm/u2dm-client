@@ -136,10 +136,9 @@ fn packs_missing_icons(packs: &[PackTabDto]) -> Vec<SharedString> {
         .collect()
 }
 
-pub(super) fn audio_start(viewer: &ViewerView) -> audio::Start {
+pub(super) fn audio_start(viewer: Option<&ViewerView>) -> audio::Start {
     let views_a_video = viewer
-        .place
-        .as_ref()
+        .and_then(ViewerView::place)
         .is_some_and(|place| place.media.kind == ViewedKind::Video);
     if views_a_video {
         audio::Start::Paused

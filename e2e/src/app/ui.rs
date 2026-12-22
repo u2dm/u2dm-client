@@ -17,6 +17,7 @@ const SWIPE_PROBE: &str = "ChatScreen::probe-swipe";
 const SWIPING: &str = "swiping=1";
 const VIEWER_SCROLL_PROBE: &str = "ViewerStage::probe-scroll";
 const VIEWER_SCROLLING: &str = "scrolling=1";
+const VIEWER_OPENING: &str = "opening=1";
 const COMPOSER: &str = "ComposerField";
 const COMPOSER_INPUT: &str = "ComposerField::text-input";
 const FOCUS_RING: &str = "FocusRing";
@@ -238,8 +239,18 @@ impl App {
     }
 
     pub fn viewer_scrolling(&self) -> Result<bool, Failure> {
+        self.viewer_says(VIEWER_SCROLLING)
+    }
+
+    pub fn viewer_opening(&self) -> Result<bool, Failure> {
+        self.viewer_says(VIEWER_OPENING)
+    }
+
+    fn viewer_says(&self, state: &str) -> Result<bool, Failure> {
         let probe = self.by_id(VIEWER_SCROLL_PROBE)?;
-        Ok(probe.description.as_deref() == Some(VIEWER_SCROLLING))
+        Ok(probe
+            .description
+            .is_some_and(|states| states.split(';').any(|said| said == state)))
     }
 
     pub fn screenshot(&self) -> Result<Vec<u8>, Failure> {

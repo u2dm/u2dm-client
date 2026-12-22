@@ -22,13 +22,16 @@ pub(super) use self::watches::{
     composer_changed, scroll_position, timeline_visibility, user_activity, window_focus,
 };
 use super::props::send_command;
-use super::schema::{notify_modes, room_accesses, room_kinds, simple_callbacks, variant_named};
+use super::schema::{
+    notify_modes, picture_subjects, room_accesses, room_kinds, simple_callbacks, variant_named,
+};
 use super::{clipboard, permalink};
 use crate::app::input::CommandSender;
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
     RuleCommand, SettingsCommand, UiCommand,
 };
+use crate::commands::view::PictureSubject;
 use crate::domain::auth::LoginCredentials;
 use crate::domain::capabilities::AccountPage;
 use crate::domain::departure::membership_reason;
@@ -414,6 +417,16 @@ pub fn save_file(tx: &Tx, event_id: String, filename: String, mimetype: String) 
             mimetype: (!mimetype.is_empty()).then_some(mimetype),
         },
     );
+}
+
+picture_subjects!(variant_named picture_subject_named PictureSubject;);
+
+pub fn view_picture(tx: &Tx, subject: &str) {
+    let Some(subject) = picture_subject_named(subject) else {
+        tracing::warn!(subject, "ignoring a request to view an unknown picture");
+        return;
+    };
+    send_command(tx, UiCommand::ViewPicture { subject });
 }
 
 pub fn toggle_reaction(tx: &Tx, event_id: String, key: String) {

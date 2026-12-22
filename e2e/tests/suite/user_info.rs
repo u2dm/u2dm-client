@@ -4,8 +4,9 @@ use u2dm_e2e::demo::{Demo, ENCRYPTION, USER_INFO};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{ALEX, DESIGN, JORDAN, KAI, LEO, MARCUS, NADIA, RUST, SARAH, SARAH_DM};
-use u2dm_e2e::key::ENTER;
+use u2dm_e2e::key::{ENTER, ESCAPE, TAB};
 use u2dm_e2e::lookup::{listed, plain};
+use u2dm_e2e::viewer::{VIEW_AVATAR, closed, ringed, views_picture};
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::timeline::TimelineDump;
 use u2dm_probe::view::ViewDto;
@@ -22,6 +23,9 @@ const USER_VERIFIED: &str = "User verified";
 const MENU: &str = "Menu";
 const VIEW_YOUR_PROFILE: &str = "View your profile";
 const NO_ROOM_SELECTED: &str = "no room is selected, not opening the user info";
+const SARAH_NAME: &str = "Sarah Chen";
+const AVATAR_SIZE: (i32, i32) = (256, 256);
+const VIEWER_BUTTONS_AT_THE_FIT: [&str; 4] = ["Zoom in", "Full screen", "More options", "Close"];
 
 type Session<'a> = (&'a str, Option<&'a str>, &'a str);
 
@@ -635,4 +639,41 @@ fn with_a_room_selected_the_drawers_header_opens_your_sheet_as_a_member_of_it() 
     assert!(sheet.is_self);
     assert_eq!(sheet.name.as_deref(), Some("Alex"));
     Ok(())
+}
+
+#[test]
+fn a_persons_avatar_opens_whole_over_their_sheet_and_closes_back_to_it() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    app.select_room(SARAH_DM)?;
+    open_sheet(&app, SARAH)?;
+    app.click(VIEW_AVATAR)?;
+    let avatar = views_picture(&app, "avatar", SARAH_NAME)?;
+    assert_eq!((avatar.source_width, avatar.source_height), AVATAR_SIZE);
+    assert!(avatar.sent_at.is_empty() && avatar.caption.is_empty());
+    assert!(!avatar.earlier && !avatar.later);
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    assert!(app.view()?.user_info.open);
+    Ok(())
+}
+
+#[test]
+fn an_avatar_opened_by_keyboard_keeps_tab_in_the_viewer_and_gets_the_focus_back() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    app.select_room(SARAH_DM)?;
+    open_sheet(&app, SARAH)?;
+    app.until_labelled(VIEW_AVATAR)?;
+    app.key(TAB)?;
+    ringed(&app, VIEW_AVATAR)?;
+    app.key(ENTER)?;
+    views_picture(&app, "avatar", SARAH_NAME)?;
+    for button in VIEWER_BUTTONS_AT_THE_FIT {
+        app.key(TAB)?;
+        ringed(&app, button)?;
+    }
+    app.key(TAB)?;
+    ringed(&app, &format!("Avatar of {}", isolated(SARAH_NAME)))?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    ringed(&app, VIEW_AVATAR)
 }

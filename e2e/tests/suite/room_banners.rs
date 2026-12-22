@@ -6,6 +6,8 @@ use u2dm_e2e::fixture::{
     BOOK, MATRIX_HQ, RUST, SARAH_DM, SPACE_RUST, SPACE_RUST_INFRA, SPACE_RUST_WEB, SPACE_SOCIAL,
 };
 use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, TAB};
+use u2dm_e2e::viewer::{VIEW_BANNER, closed, viewed, views_picture};
+use u2dm_e2e::zoom::Area;
 use u2dm_probe::command::{CreateRoom, ProbeCommand as Op};
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::rooms::sheets::RoomInfoDto;
@@ -17,8 +19,8 @@ const TILE: &str = "ActionTile";
 const TEXT: &str = "Text";
 const AVATAR: &str = "Avatar";
 const PICTURE: &str = "Image";
-const MATRIX_HQ_BANNER: &str = "matrix-hq";
-const BOOK_BANNER: &str = "book-club";
+const MATRIX_HQ_BANNER: &str = "banner-matrix-hq";
+const BOOK_BANNER: &str = "banner-book-club";
 const FOLLOW_ANSWERED: &str = "demo: the room's banner";
 const SHEET_WINDOW: (u32, u32) = (900, 760);
 const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
@@ -47,8 +49,8 @@ const ROOM_ROW: &str = "RoomRow";
 const COLUMN_HEADER: &str = "RoomColumnHeader";
 const SUBSPACE_TAB: &str = "SubspaceTab";
 const SIDEBAR: &str = "Sidebar";
-const SOCIAL_BANNER: &str = "social";
-const INFRA_BANNER: &str = "rust-infra";
+const SOCIAL_BANNER: &str = "banner-social";
+const INFRA_BANNER: &str = "banner-rust-infra";
 const SOCIAL_NAME: &str = "Social";
 const RUST_SPACE_NAME: &str = "Rust";
 const SHORT_WINDOW: (u32, u32) = (900, 480);
@@ -57,6 +59,9 @@ const SCROLL_DOWN_TO_THE_END: f64 = -900.0;
 const COPY_LINK: &str = "Copy link";
 const SPACE_TILE: &str = "SpaceTile";
 const CREATED_SPACE: &str = "!created-1:demo.local";
+const BANNER_SIZE: (i32, i32) = (1280, 720);
+const TABS_TO_THE_LISTED_SPACES_BANNER: usize = 3;
+const ROW_RING_INSET: f64 = 4.0;
 const CREATED_SPACE_NAME: &str = "Hiking club";
 
 fn shows_banner(info: &RoomInfoDto, room_id: &str, state: &str) -> bool {
@@ -133,6 +138,17 @@ fn until_ringed(app: &App, label: &str) -> Result<Element, Failure> {
             }
         }
         Ok(None)
+    })
+}
+
+fn until_row_ringed_in_place(app: &App, row: &Element) -> Outcome {
+    let inside = Area::of(row).grown(-ROW_RING_INSET);
+    app.until_inspected("the focus ring on the row, where it was", |app| {
+        Ok(app
+            .elements(FOCUS_RING)?
+            .iter()
+            .any(|ring| ring.shown() && Area::of(ring).near(&inside))
+            .then_some(()))
     })
 }
 
@@ -536,6 +552,8 @@ fn edit_banner_removes_the_banner_by_keyboard_and_its_chip_keeps_the_focus() -> 
     })?;
     until_pictured(&app, BAND)?;
     until_button(&app, EDIT_BANNER)?;
+    app.key(TAB)?;
+    until_ringed(&app, VIEW_BANNER)?;
     app.key(TAB)?;
     until_ringed(&app, EDIT_BANNER)?;
 
@@ -1047,5 +1065,89 @@ fn a_new_space_without_rooms_shows_the_banner_it_is_given_behind_its_header() ->
     let band = until_space_unfolded(&app, CREATED_SPACE_NAME)?;
     assert_spans_the_column(&band, &app.element(COLUMN_HEADER)?);
     assert!(shown_of(&app, ROOM_ROW)?.is_empty());
+    Ok(())
+}
+
+fn views_banner(app: &App, name: &str, mxc: &str) -> Outcome {
+    let banner = views_picture(app, "banner", name)?;
+    assert_eq!((banner.source_width, banner.source_height), BANNER_SIZE);
+    assert_eq!(viewed(app)?.mxc, mxc);
+    Ok(())
+}
+
+#[test]
+fn a_rooms_banner_opens_whole_over_its_sheet_and_beside_its_chat() -> Outcome {
+    let (width, height) = WIDE_ENOUGH_FOR_THE_PANE;
+    let app = App::launch(Demo::new().window(width, height))?;
+    open_sheet(&app, MATRIX_HQ)?;
+    app.until("Matrix HQ's banner", |view| {
+        shows_banner(&view.room_info, MATRIX_HQ, "ready").then_some(())
+    })?;
+    until_unfolded(&app, MATRIX_HQ_NAME)?;
+    app.key(TAB)?;
+    until_ringed(&app, VIEW_BANNER)?;
+    app.key(ENTER)?;
+    views_banner(&app, MATRIX_HQ_NAME, MATRIX_HQ_BANNER)?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    until_ringed(&app, VIEW_BANNER)?;
+    assert_eq!(app.view()?.room_info.placement, "dialog");
+    app.op(Op::CloseRoomInfo)?;
+    app.until("the sheet closed", |view| {
+        (!view.room_info.open).then_some(())
+    })?;
+
+    app.click(SHOW_THE_PANE)?;
+    app.until("Matrix HQ's banner in the pane", |view| {
+        (view.room_info.placement == "pane" && shows_banner(&view.room_info, MATRIX_HQ, "ready"))
+            .then_some(())
+    })?;
+    until_unfolded(&app, MATRIX_HQ_NAME)?;
+    app.click(VIEW_BANNER)?;
+    views_banner(&app, MATRIX_HQ_NAME, MATRIX_HQ_BANNER)?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    until_unfolded(&app, MATRIX_HQ_NAME)?;
+    Ok(())
+}
+
+#[test]
+fn a_listed_spaces_banner_opens_whole_from_its_header_and_from_its_room_list() -> Outcome {
+    let (width, height) = SHORT_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    until_first_focus_in_the_room_search(&app)?;
+    list_space(&app, SPACE_SOCIAL)?;
+    app.until("Social's banner", |view| {
+        lists_banner(view, SPACE_SOCIAL, "ready").then_some(())
+    })?;
+    until_space_unfolded(&app, SOCIAL_NAME)?;
+    app.click(VIEW_BANNER)?;
+    views_banner(&app, SOCIAL_NAME, SOCIAL_BANNER)?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+
+    for _ in 0..TABS_TO_THE_LISTED_SPACES_BANNER {
+        app.key(TAB)?;
+    }
+    until_ringed(&app, VIEW_BANNER)?;
+    app.key(ENTER)?;
+    views_banner(&app, SOCIAL_NAME, SOCIAL_BANNER)?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    until_ringed(&app, VIEW_BANNER)?;
+
+    let first = first_of(&app, ROOM_ROW)?;
+    app.scroll_over(&first, 0.0, SCROLL_DOWN_A_LITTLE)?;
+    let folded = until_space_folded(&app)?;
+    let first = app.reread(&first)?;
+    app.click_element(&folded)?;
+    views_banner(&app, SOCIAL_NAME, SOCIAL_BANNER)?;
+    app.key(ESCAPE)?;
+    closed(&app)?;
+    until_row_ringed_in_place(&app, &first)?;
+    assert!(
+        space_folded(&app)?.is_some(),
+        "the list went back to its top and unfolded the banner"
+    );
     Ok(())
 }

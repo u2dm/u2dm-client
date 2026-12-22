@@ -7,7 +7,7 @@ use crate::error::Result;
 
 #[async_trait]
 pub trait MediaFilePort: Send + Sync {
-    async fn open_media(&self, event_id: &str, data: &[u8]) -> Result<()>;
+    async fn open_media(&self, data: &[u8]) -> Result<()>;
     async fn open_path(&self, path: &Path) -> Result<()>;
     async fn pick_attachment(&self, pick: AttachmentPick) -> Result<Option<PickedAttachment>>;
     async fn release_attachment(&self, picked: PickedAttachment);
@@ -17,6 +17,7 @@ pub trait MediaFilePort: Send + Sync {
         mimetype: Option<&str>,
     ) -> Result<Option<PathBuf>>;
     async fn save_to(&self, path: &Path, data: Vec<u8>) -> Result<()>;
+    async fn image_extension(&self, path: &Path) -> Option<&'static str>;
     async fn choose_key_export(&self, default_filename: &str) -> Result<Option<PathBuf>>;
     async fn pick_key_file(&self) -> Result<Option<PathBuf>>;
     async fn clear_session(&self);

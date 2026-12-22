@@ -386,6 +386,27 @@ export global SheetReturn {
     }
 }
 
+export global ProfileReturn {
+    out property <string> opener;
+    out property <int> returns;
+
+    public function opened-by(key: string) {
+        root.opener = key;
+    }
+
+    public function hand-back() -> bool {
+        if root.opener == "" {
+            return false;
+        }
+        root.returns += 1;
+        return true;
+    }
+
+    public function forget() {
+        root.opener = "";
+    }
+}
+
 export global SettingsSearch {
     in-out property <SettingKey> sought: SettingKey.none;
     in-out property <bool> keyed;
@@ -508,20 +529,29 @@ export global Shell {
     }
 }
 
+export struct ViewerOpener {
+    event-id: string,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    radius: length,
+}
+
 export global Viewer {
     out property <image> preview;
-    out property <AnchorRect> origin: { row: -1 };
+    out property <ViewerOpener> opener;
 
     property <image> no-preview;
 
-    public function offer(preview: image, origin: AnchorRect) {
+    public function offer(preview: image, opener: ViewerOpener) {
         root.preview = preview;
-        root.origin = origin;
+        root.opener = opener;
     }
 
     public function forget() {
         root.preview = root.no-preview;
-        root.origin = { row: -1 };
+        root.opener = { };
     }
 }
 

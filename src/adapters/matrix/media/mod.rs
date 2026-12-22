@@ -431,6 +431,17 @@ impl MediaPort for MatrixMedia {
             .await
     }
 
+    async fn materialize_mxc_picture(&self, mxc: &str) -> MediaResult<PathBuf> {
+        let client = self.matrix.client().await.map_err(|e| {
+            tracing::debug!("no client to fetch a picture with: {e}");
+            MediaFailure::Download
+        })?;
+        self.matrix
+            .media()
+            .materialize_picture_from(&client, MediaSource::Plain(mxc.into()))
+            .await
+    }
+
     async fn materialize_video(&self, room_id: &RoomId, event_id: &str) -> MediaResult<PathBuf> {
         self.materialize(room_id, event_id, Playable::Video)
             .await

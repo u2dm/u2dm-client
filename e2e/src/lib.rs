@@ -7,6 +7,7 @@ pub mod fixture;
 pub mod key;
 pub mod lookup;
 pub mod scroll;
+pub mod viewer;
 pub mod zoom;
 
 mod image;

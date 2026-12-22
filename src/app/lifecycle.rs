@@ -366,6 +366,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::LoadMedia { .. }
         | UiCommand::ShowRefused { .. }
         | UiCommand::OpenViewer { .. }
+        | UiCommand::ViewPicture { .. }
         | UiCommand::CloseViewer
         | UiCommand::ViewEarlier
         | UiCommand::ViewLater

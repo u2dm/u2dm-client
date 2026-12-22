@@ -77,6 +77,14 @@ impl Track {
         self.watched.as_ref().map(|watched| &watched.room_id)
     }
 
+    fn banner_of(&self, room_id: &RoomId) -> Option<&Banner> {
+        self.watched
+            .as_ref()
+            .filter(|watched| watched.room_id == *room_id)?
+            .banner
+            .as_ref()
+    }
+
     fn view(&self, writes: &HashMap<RoomId, BannerWrite>) -> BannerView {
         self.watched
             .as_ref()
@@ -167,6 +175,15 @@ impl RoomBanners {
             self.settle_unwatched();
             self.publish();
         }
+    }
+
+    pub(super) fn sheet_banner(&self, room_id: &RoomId) -> Option<&Banner> {
+        self.sheet.banner_of(room_id)
+    }
+
+    pub(super) fn space_banner(&self) -> Option<(&RoomId, &Banner)> {
+        let space_id = self.space.room_id()?;
+        Some((space_id, self.space.banner_of(space_id)?))
     }
 
     pub(super) fn followed(

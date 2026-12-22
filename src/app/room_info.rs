@@ -11,7 +11,10 @@ use super::link_requests::LinkRequests;
 use super::report_in;
 use super::task_group::TaskGroup;
 use crate::commands::messages::UserMessage;
-use crate::commands::view::{RoomCard, RoomInfoPlacement, RoomInfoView, RoomMenuTarget, RosterRow};
+use crate::commands::view::{
+    PictureRole, RoomCard, RoomInfoPlacement, RoomInfoView, RoomMenuTarget, RosterRow,
+    ViewedPicture,
+};
 use crate::domain::room::{NotifyMode, Room, RoomId, Space};
 use crate::domain::room_info::{MemberQuery, RoomAbout};
 use crate::domain::settings::ReceiptVisibility;
@@ -303,6 +306,19 @@ impl RoomInfo {
 
     pub(super) fn shown_room(&self) -> Option<&RoomId> {
         self.open.as_ref().map(|open| &open.card.id)
+    }
+
+    pub(super) fn shown_name(&self) -> Option<&str> {
+        self.open.as_ref().map(|open| open.card.name.as_str())
+    }
+
+    pub(super) fn viewed_avatar(&self) -> Option<ViewedPicture> {
+        let card = &self.open.as_ref()?.card;
+        Some(ViewedPicture {
+            role: PictureRole::Avatar,
+            name: card.name.clone(),
+            mxc: card.avatar_mxc.clone()?,
+        })
     }
 
     fn shows(&self, room_id: &RoomId) -> bool {

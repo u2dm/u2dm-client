@@ -36,6 +36,7 @@ use crate::adapters::ui::schema::{
     reactor_fields, room_fields, saved_profile_fields, slint_enums, space_child_fields,
     space_fields, user_device_fields,
 };
+use crate::adapters::ui::viewer::ViewedMark;
 use crate::commands::effects::VerificationActivity;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
@@ -43,9 +44,9 @@ use crate::commands::view::{
     ChildAccess, CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat, DownloadedMedia,
     EncryptionActivity, EncryptionStep, HandView, InviteeState, JoinRefusal, LinkView,
     LoginActivity, LoginStep, MicrophoneView, PendingAnswer, PendingModeration, PeopleSearchStatus,
-    PreviewTrouble, ReactionView, ReadersStatus, RoomInfoPlacement, RoomPreviewSheet, RoomScope,
-    RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink,
-    VerifyOffer,
+    PictureSubject, PreviewTrouble, ReactionView, ReadersStatus, RoomInfoPlacement,
+    RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState,
+    SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -70,7 +71,7 @@ use crate::domain::settings::{
 };
 use crate::domain::shortcut::ShortcutCommand;
 use crate::domain::sync::ConnectionStatus;
-use crate::domain::timeline::{SourceEncryption, TimelineStatus, ViewedKind};
+use crate::domain::timeline::{SourceEncryption, TimelineStatus};
 use crate::domain::user_info::{DeviceTrust, IdentityTrust, RoomMembership};
 
 pub(super) trait SlintEnum {

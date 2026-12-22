@@ -62,8 +62,9 @@ pub fn fixture_banner(room_id: &RoomId) -> Option<Banner> {
             .find(|space| space.id() == room_id.as_ref())
             .and_then(|space| space.banner.as_ref())
     };
-    room.unwrap_or_else(space)
-        .map(|mxc| Banner { mxc: mxc.clone() })
+    room.unwrap_or_else(space).map(|name| Banner {
+        mxc: format!("banner-{name}"),
+    })
 }
 
 pub fn event_link(room_id: &RoomId, event_id: &str) -> String {
