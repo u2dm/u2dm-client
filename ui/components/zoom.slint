@@ -1,0 +1,263 @@
+import { Metrics, Space } from "../theme.slint";
+import { TouchpadView } from "../views.slint";
+
+export component PictureZoom {
+    in property <bool> enabled: true;
+    in property <float> source-width;
+    in property <float> source-height;
+    in property <length> view-width;
+    in property <length> view-height;
+    in property <float> fit-scale: 1;
+    in property <float> most;
+    in property <float> kept-scale;
+    in property <float> kept-x: 0.5;
+    in property <float> kept-y: 0.5;
+    out property <float> scale: root.kept-scale > 0
+        ? clamp(root.kept-scale, root.fit-scale, root.deepest)
+        : root.fit-scale;
+    out property <bool> zoomed: root.enabled && root.scale > root.fit-scale;
+    out property <int> percent: round(root.scale * 100);
+    out property <length> picture-width: root.source-width * root.scale * 1phx;
+    out property <length> picture-height: root.source-height * root.scale * 1phx;
+    out property <length> picture-x: root.view-width / 2 - root.centre-x * root.picture-width;
+    out property <length> picture-y: root.view-height / 2 - root.centre-y * root.picture-height;
+    out property <bool> can-step-in: root.enabled
+        && root.step-in-to > max(root.scale, root.fit-scale * root.half-step);
+    out property <bool> tops-out: root.step-in-to >= root.deepest;
+    out property <bool> fits-next: root.step-out-to <= root.fit-scale * root.half-step;
+
+    callback keep(float, float, float);
+    callback fit();
+
+    property <float> half-step: pow(2, 0.25);
+    property <float> deepest: max(root.most, root.fit-scale);
+    property <float> step-in-to: min(pow(2, ceil(2 * log(root.scale, 2) + 0.5) * 0.5), root.deepest);
+    property <float> step-out-to: max(pow(2, floor(2 * log(root.scale, 2) - 0.5) * 0.5), root.fit-scale);
+    property <float> centre-x: root.centred(root.kept-x, root.view-width, root.picture-width);
+    property <float> centre-y: root.centred(root.kept-y, root.view-height, root.picture-height);
+    property <float> held-scale;
+    property <float> held-x;
+    property <float> held-y;
+    property <float> grabbed-x;
+    property <float> grabbed-y;
+
+    pure function centred(wanted: float, view: length, picture: length) -> float {
+        if picture <= view {
+            return 0.5;
+        }
+        let half = view / picture / 2;
+        return clamp(wanted, half, 1 - half);
+    }
+
+    function keep-centred(scale: float, across: float, down: float) {
+        root.keep(
+            scale,
+            root.centred(across, root.view-width, root.source-width * scale * 1phx),
+            root.centred(down, root.view-height, root.source-height * scale * 1phx));
+    }
+
+    function scale-held(scale: float, at-x: length, at-y: length) {
+        if round(scale * 100) <= round(root.fit-scale * 100) {
+            root.fit();
+            return;
+        }
+        let kept = min(scale, root.deepest);
+        root.keep-centred(
+            kept,
+            root.held-x + (root.view-width / 2 - at-x) / (root.source-width * kept * 1phx),
+            root.held-y + (root.view-height / 2 - at-y) / (root.source-height * kept * 1phx));
+    }
+
+    function pan(across: float, down: float) {
+        root.keep-centred(
+            root.scale,
+            root.centre-x + across * root.view-width / root.picture-width,
+            root.centre-y + down * root.view-height / root.picture-height);
+    }
+
+    function step-to(scale: float) {
+        if scale <= root.fit-scale * root.half-step {
+            root.fit();
+            return;
+        }
+        root.zoom-at(scale, root.view-width / 2, root.view-height / 2);
+    }
+
+    public function hold(at-x: length, at-y: length) {
+        if !root.enabled {
+            return;
+        }
+        root.held-scale = root.scale;
+        root.held-x = (at-x - root.picture-x) / root.picture-width;
+        root.held-y = (at-y - root.picture-y) / root.picture-height;
+    }
+
+    public function pinch(spread: float, at-x: length, at-y: length) {
+        if root.enabled {
+            root.scale-held(root.held-scale * spread, at-x, at-y);
+        }
+    }
+
+    public function zoom-at(scale: float, at-x: length, at-y: length) {
+        if root.enabled {
+            root.hold(at-x, at-y);
+            root.scale-held(scale, at-x, at-y);
+        }
+    }
+
+    public function wheel(turned: length, at-x: length, at-y: length) {
+        root.zoom-at(root.scale * pow(2, turned / Metrics.zoom-doubling), at-x, at-y);
+    }
+
+    public function step-in() {
+        if root.can-step-in {
+            root.step-to(root.step-in-to);
+        }
+    }
+
+    public function step-out() {
+        if root.zoomed {
+            root.step-to(root.step-out-to);
+        }
+    }
+
+    public function grab() {
+        root.grabbed-x = root.centre-x;
+        root.grabbed-y = root.centre-y;
+    }
+
+    public function pull(right: length, below: length) {
+        if root.zoomed {
+            root.keep-centred(
+                root.scale,
+                root.grabbed-x - right / root.picture-width,
+                root.grabbed-y - below / root.picture-height);
+        }
+    }
+
+    public function take-key(key: string) -> bool {
+        if !root.enabled {
+            return false;
+        }
+        if key == "+" || key == "=" {
+            root.step-in();
+            return true;
+        }
+        if key == "-" {
+            root.step-out();
+            return true;
+        }
+        if key == "0" {
+            root.fit();
+            return true;
+        }
+        if !root.zoomed {
+            return false;
+        }
+        if key == Key.LeftArrow {
+            root.pan(-Metrics.zoom-pan-share, 0);
+            return true;
+        }
+        if key == Key.RightArrow {
+            root.pan(Metrics.zoom-pan-share, 0);
+            return true;
+        }
+        if key == Key.UpArrow {
+            root.pan(0, -Metrics.zoom-pan-share);
+            return true;
+        }
+        if key == Key.DownArrow {
+            root.pan(0, Metrics.zoom-pan-share);
+            return true;
+        }
+        return false;
+    }
+}
+
+export component ZoomGestures inherits ScaleRotateGestureHandler {
+    in property <bool> zoomed;
+    in property <bool> fills-window;
+    in property <length> middle-x: self.width / 2;
+    in property <length> middle-y: self.height / 2;
+
+    callback held(length, length);
+    callback pinched(float, length, length);
+    callback wheeled(length, length, length, length) -> EventResult;
+    callback grabbed();
+    callback pulled(length, length);
+    callback clicked(length, length);
+    callback double-clicked(length, length);
+
+    property <length> drag-threshold: Space.sm;
+    property <float> reported: 1;
+    property <float> spread: 1;
+
+    started => {
+        root.reported = 1;
+        root.spread = 1;
+        root.held(self.center.x, self.center.y);
+    }
+    updated => {
+        if root.reported > 0 {
+            root.spread += self.scale / root.reported - 1;
+        }
+        root.reported = self.scale;
+        root.pinched(root.spread, self.center.x, self.center.y);
+    }
+
+    TouchArea {
+        property <bool> dragged;
+        property <bool> pointer-came;
+        property <length> pointer-x: self.pointer-came ? self.mouse-x : root.middle-x;
+        property <length> pointer-y: self.pointer-came ? self.mouse-y : root.middle-y;
+        property <bool> takes-pinch: !root.active
+            && (self.has-hover || (root.fills-window && !self.pointer-came));
+        property <int> touchpad-pinch: TouchpadView.pinch-permille;
+        property <int> pinch-first-seen;
+
+        mouse-cursor: !root.zoomed ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                self.dragged = false;
+                root.grabbed();
+            }
+        }
+        moved => {
+            if !self.pressed {
+                return;
+            }
+            let right = self.mouse-x - self.pressed-x;
+            let below = self.mouse-y - self.pressed-y;
+            if abs(right) >= root.drag-threshold || abs(below) >= root.drag-threshold {
+                self.dragged = true;
+            }
+            root.pulled(right, below);
+        }
+        clicked => {
+            if !self.dragged {
+                root.clicked(self.pressed-x, self.pressed-y);
+            }
+        }
+        double-clicked => {
+            if !self.dragged {
+                root.double-clicked(self.pressed-x, self.pressed-y);
+            }
+        }
+        scroll-event(event) => {
+            return root.wheeled(event.delta-x, event.delta-y, self.mouse-x, self.mouse-y);
+        }
+        changed has-hover => {
+            self.pointer-came = true;
+        }
+        changed touchpad-pinch => {
+            if self.touchpad-pinch == 0 {
+                self.pinch-first-seen = 0;
+            } else if self.pinch-first-seen > 0 {
+                root.pinched(self.touchpad-pinch / self.pinch-first-seen, self.pointer-x, self.pointer-y);
+            } else if self.takes-pinch {
+                self.pinch-first-seen = self.touchpad-pinch;
+                root.held(self.pointer-x, self.pointer-y);
+            }
+        }
+    }
+}

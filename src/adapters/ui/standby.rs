@@ -14,7 +14,7 @@ use super::decode::hold_animations;
 use super::focus::lose_focus;
 use super::props::{BoolProp, IntProp, UiProps};
 use super::tray::{hide_tray, show_tray, window_attended};
-use super::{audio, call_window, router, video};
+use super::{audio, call_window, router, video, viewer};
 use crate::commands::ui::{UserActivity, WindowAttention, WindowFocus};
 use crate::commands::view::{StandbyView, WithoutWindow};
 use crate::ports::handoff::HandoffReach;
@@ -148,6 +148,7 @@ fn leave_the_desktop<B: UiBackend>(main: &B::Window) {
     window.dispatch_event(WindowEvent::WindowActiveChanged(false));
     audio::pause(main);
     video::set_playing(main, false);
+    viewer::follow_pinches::<B>(main, false);
     hold_animations(true);
     if let Some(commands) = call_window::commands() {
         if main.get_bool(BoolProp::SheetVisible) {
@@ -217,6 +218,7 @@ pub fn bring_back<B: UiBackend>(main: &B::Window, token: Option<&str>) {
         tracing::error!("the window could not come back: {e}");
         return;
     }
+    viewer::follow_pinches::<B>(main, true);
     window_attended(main, true);
     raise_once_it_exists::<B>(main, token);
 }

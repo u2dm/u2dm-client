@@ -132,6 +132,11 @@ pub mod settings_view {
     pub const QUICK_REACTIONS: &str = "quick-reactions";
 }
 
+pub mod viewer_view {
+    pub const NAME: &str = "ViewerView";
+    pub const SIZES: &str = "sizes";
+}
+
 pub mod shortcuts {
     pub const NAME: &str = "Shortcuts";
 }

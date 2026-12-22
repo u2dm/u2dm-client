@@ -5,7 +5,7 @@ use slint_interpreter::{ComponentInstance, SharedString, Value};
 
 use super::names::{
     key_chord, login_view, room_info_view, settings_view, shortcut_binding, shortcuts,
-    user_message, verification_emoji, verification_view, video_view, window_props,
+    user_message, verification_emoji, verification_view, video_view, viewer_view, window_props,
 };
 #[cfg(feature = "demo")]
 use super::values::variant_of;
@@ -220,6 +220,16 @@ impl UiProps for ComponentInstance {
             login_view::NAME,
             login_view::MESSAGES,
             model_value(entries),
+        );
+    }
+
+    fn show_viewed_sizes(&self, sizes: Vec<Image>) {
+        let sizes = sizes.into_iter().map(Value::Image).collect();
+        set_global(
+            self,
+            viewer_view::NAME,
+            viewer_view::SIZES,
+            model_value(sizes),
         );
     }
 

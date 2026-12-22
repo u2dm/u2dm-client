@@ -4,11 +4,12 @@ import { Actions } from "../../../../actions.slint";
 import { Avatar } from "../../../../components/avatar.slint";
 import { ClickArea, FocusRing, FocusTrail } from "../../../../components/a11y.slint";
 import { IconButton, LinkButton } from "../../../../components/button.slint";
+import { PictureZoom, ZoomGestures } from "../../../../components/zoom.slint";
 import { CallStates } from "../../../../call-states.slint";
 import { CallPanel, Shell, TipScope } from "../../../../local.slint";
 import { CallTileEntry } from "../../../../types.slint";
 import { CallWords } from "../../../../messages.slint";
-import { CallView, TouchpadView } from "../../../../views.slint";
+import { CallView } from "../../../../views.slint";
 import { AppStyle, Fonts, Glyph, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../../theme.slint";
 
 component HandBadge inherits Rectangle {
@@ -277,90 +278,37 @@ export component CallTileView inherits Rectangle {
     property <bool> zooms: root.staged && root.named-outside && !root.tile.own
         && root.tile.source-width > 0 && root.tile.source-height > 0;
     property <bool> zoom-mine: root.zooms && CallPanel.screen-key == root.tile.key;
-    property <float> source-width: root.tile.source-width;
-    property <float> source-height: root.tile.source-height;
-    property <float> fit-scale: root.zooms
-        ? min(root.width / 1phx / root.source-width, root.picture-height / 1phx / root.source-height)
-        : 1;
-    property <float> most: max(Metrics.call-screen-zoom-most, root.fit-scale);
-    property <float> quarter: pow(2, 0.25);
-    property <float> scale: root.zoom-mine ? clamp(CallPanel.screen-scale, root.fit-scale, root.most) : root.fit-scale;
-    property <bool> zoomed: root.zooms && root.scale > root.fit-scale;
-    property <length> picture-w: root.source-width * root.scale * 1phx;
-    property <length> picture-h: root.source-height * root.scale * 1phx;
-    property <float> centre-x: root.zoom-mine ? root.centred(CallPanel.screen-x, root.width, root.picture-w) : 0.5;
-    property <float> centre-y: root.zoom-mine
-        ? root.centred(CallPanel.screen-y, root.picture-height, root.picture-h)
-        : 0.5;
-    property <length> picture-x: root.width / 2 - root.centre-x * root.picture-w;
-    property <length> picture-y: root.picture-height / 2 - root.centre-y * root.picture-h;
-    property <int> percent: round(root.scale * 100);
-    property <float> step-in: min(pow(2, ceil(2 * log(root.scale, 2) + 0.5) * 0.5), root.most);
-    property <float> step-out: max(pow(2, floor(2 * log(root.scale, 2) - 0.5) * 0.5), root.fit-scale);
-    property <bool> can-zoom-in: root.zooms && root.step-in > max(root.scale, root.fit-scale * root.quarter);
     property <bool> viewer-focused;
-    property <int> wanted-width: root.zoomed ? round(root.picture-w / 1phx) : round(root.width / 1phx);
-    property <int> wanted-height: root.zoomed ? round(root.picture-h / 1phx) : round(root.picture-height / 1phx);
+    property <int> wanted-width: round((zoom.zoomed ? zoom.picture-width : root.width) / 1phx);
+    property <int> wanted-height: round((zoom.zoomed ? zoom.picture-height : root.picture-height) / 1phx);
     property <int> asked-width;
     property <int> asked-height;
     property <bool> panel-moving: CallPanel.moving;
     property <bool> throttled: root.zooms || root.panel-moving;
     property <bool> unasked: root.asked-width != root.wanted-width || root.asked-height != root.wanted-height;
-    property <float> held-from;
-    property <float> held-x;
-    property <float> held-y;
 
-    pure function centred(wanted: float, view: length, picture: length) -> float {
-        if picture <= view {
-            return 0.5;
+    zoom := PictureZoom {
+        enabled: root.zooms;
+        source-width: root.tile.source-width;
+        source-height: root.tile.source-height;
+        view-width: root.width;
+        view-height: root.picture-height;
+        fit-scale: root.zooms
+            ? min(root.width / 1phx / self.source-width, root.picture-height / 1phx / self.source-height)
+            : 1;
+        most: Metrics.call-screen-zoom-most;
+        kept-scale: root.zoom-mine ? CallPanel.screen-scale : 0;
+        kept-x: root.zoom-mine ? CallPanel.screen-x : 0.5;
+        kept-y: root.zoom-mine ? CallPanel.screen-y : 0.5;
+        keep(scale, across, down) => {
+            CallPanel.screen-key = root.tile.key;
+            CallPanel.screen-scale = scale;
+            CallPanel.screen-x = across;
+            CallPanel.screen-y = down;
         }
-        let half = view / picture / 2;
-        return clamp(wanted, half, 1 - half);
-    }
-
-    function pan-to(across: float, down: float) {
-        CallPanel.screen-key = root.tile.key;
-        CallPanel.screen-x = root.centred(across, root.width, root.picture-w);
-        CallPanel.screen-y = root.centred(down, root.picture-height, root.picture-h);
-    }
-
-    function pan-by(right: length, below: length) {
-        root.pan-to(root.centre-x + right / root.picture-w, root.centre-y + below / root.picture-h);
-    }
-
-    function hold(at-x: length, at-y: length) {
-        root.held-from = root.scale;
-        root.held-x = (at-x - root.picture-x) / root.picture-w;
-        root.held-y = (at-y - root.picture-y) / root.picture-h;
-    }
-
-    function scale-held(scale: float, at-x: length, at-y: length) {
-        if round(scale * 100) <= round(root.fit-scale * 100) {
+        fit => {
             CallPanel.fit-screen();
-            return;
         }
-        CallPanel.screen-key = root.tile.key;
-        CallPanel.screen-scale = min(scale, root.most);
-        root.pan-to(
-            root.held-x + (root.width / 2 - at-x) / root.picture-w,
-            root.held-y + (root.picture-height / 2 - at-y) / root.picture-h);
-    }
-
-    function zoom-at(scale: float, at-x: length, at-y: length) {
-        root.hold(at-x, at-y);
-        root.scale-held(scale, at-x, at-y);
-    }
-
-    function zoom-to(scale: float) {
-        if scale <= root.fit-scale * root.quarter {
-            CallPanel.fit-screen();
-            return;
-        }
-        root.zoom-at(scale, root.width / 2, root.picture-height / 2);
-    }
-
-    function pinch-to(relative: float, at-x: length, at-y: length) {
-        root.scale-held(root.held-from * relative, at-x, at-y);
     }
 
     function report() {
@@ -425,7 +373,7 @@ export component CallTileView inherits Rectangle {
         focus-on-tab-navigation: Shell.background-reachable;
         accessible-role: image;
         accessible-label: root.title;
-        accessible-description: CallWords.zoom-state(root.percent, root.zoomed);
+        accessible-description: CallWords.zoom-state(zoom.percent, zoom.zoomed);
         init => {
             if CallPanel.focus-stage {
                 CallPanel.focus-stage = false;
@@ -443,42 +391,7 @@ export component CallTileView inherits Rectangle {
             if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
                 return reject;
             }
-            if event.text == "+" || event.text == "=" {
-                if root.can-zoom-in {
-                    root.zoom-to(root.step-in);
-                }
-                return accept;
-            }
-            if event.text == "-" {
-                if root.zoomed {
-                    root.zoom-to(root.step-out);
-                }
-                return accept;
-            }
-            if event.text == "0" {
-                CallPanel.fit-screen();
-                return accept;
-            }
-            if !root.zoomed {
-                return reject;
-            }
-            if event.text == Key.LeftArrow {
-                root.pan-by(-root.width * Metrics.call-screen-pan-share, 0px);
-                return accept;
-            }
-            if event.text == Key.RightArrow {
-                root.pan-by(root.width * Metrics.call-screen-pan-share, 0px);
-                return accept;
-            }
-            if event.text == Key.UpArrow {
-                root.pan-by(0px, -root.picture-height * Metrics.call-screen-pan-share);
-                return accept;
-            }
-            if event.text == Key.DownArrow {
-                root.pan-by(0px, root.picture-height * Metrics.call-screen-pan-share);
-                return accept;
-            }
-            return reject;
+            return zoom.take-key(event.text) ? EventResult.accept : EventResult.reject;
         }
     }
 
@@ -516,73 +429,35 @@ export component CallTileView inherits Rectangle {
             clip: true;
 
             zoomed-video := Image {
-                x: root.picture-x;
-                y: root.picture-y;
-                width: root.picture-w;
-                height: root.picture-h;
+                x: zoom.picture-x;
+                y: zoom.picture-y;
+                width: zoom.picture-width;
+                height: zoom.picture-height;
                 source: root.tile.frame;
                 image-fit: fill;
                 accessible-role: none;
             }
 
-            pinch := ScaleRotateGestureHandler {
-                property <float> reported: 1;
-                property <float> spread: 1;
-
-                started => {
-                    self.reported = 1;
-                    self.spread = 1;
-                    root.hold(self.center.x, self.center.y);
+            ZoomGestures {
+                zoomed: zoom.zoomed;
+                held(at-x, at-y) => {
+                    zoom.hold(at-x, at-y);
                 }
-                updated => {
-                    if self.reported > 0 {
-                        self.spread += self.scale / self.reported - 1;
-                    }
-                    self.reported = self.scale;
-                    root.pinch-to(self.spread, self.center.x, self.center.y);
+                pinched(spread, at-x, at-y) => {
+                    zoom.pinch(spread, at-x, at-y);
                 }
-
-                TouchArea {
-                    property <float> from-x;
-                    property <float> from-y;
-                    property <int> touchpad-pinch: TouchpadView.pinch-permille;
-                    property <bool> touchpad-pinching;
-
-                    mouse-cursor: !root.zoomed ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
-                    pointer-event(event) => {
-                        if event.kind == PointerEventKind.down {
-                            self.from-x = root.centre-x;
-                            self.from-y = root.centre-y;
-                        }
+                wheeled(sideways, turned, at-x, at-y) => {
+                    if turned == 0px {
+                        return reject;
                     }
-                    moved => {
-                        if self.pressed && root.zoomed {
-                            root.pan-to(
-                                self.from-x - (self.mouse-x - self.pressed-x) / root.picture-w,
-                                self.from-y - (self.mouse-y - self.pressed-y) / root.picture-h);
-                        }
-                    }
-                    scroll-event(event) => {
-                        if event.delta-y == 0px {
-                            return reject;
-                        }
-                        root.zoom-at(
-                            root.scale * pow(2, event.delta-y / Metrics.call-screen-zoom-doubling),
-                            self.mouse-x,
-                            self.mouse-y);
-                        return accept;
-                    }
-                    changed touchpad-pinch => {
-                        if self.touchpad-pinch == 0 {
-                            self.touchpad-pinching = false;
-                        } else if self.touchpad-pinching {
-                            root.pinch-to(self.touchpad-pinch / 1000, self.mouse-x, self.mouse-y);
-                        } else if self.has-hover && !pinch.active {
-                            root.hold(self.mouse-x, self.mouse-y);
-                            root.held-from = root.scale * 1000 / self.touchpad-pinch;
-                            self.touchpad-pinching = true;
-                        }
-                    }
+                    zoom.wheel(turned, at-x, at-y);
+                    return accept;
+                }
+                grabbed => {
+                    zoom.grab();
+                }
+                pulled(right, below) => {
+                    zoom.pull(right, below);
                 }
             }
         }
@@ -632,17 +507,17 @@ export component CallTileView inherits Rectangle {
             height: Metrics.call-tile-caption;
             tile: root.tile;
             title: root.title;
-            percent: root.percent;
-            zoomed: root.zoomed;
-            closer: root.can-zoom-in;
-            tops-out: root.step-in >= root.most;
-            fits-next: root.step-out <= root.fit-scale * root.quarter;
+            percent: zoom.percent;
+            zoomed: zoom.zoomed;
+            closer: zoom.can-step-in;
+            tops-out: zoom.tops-out;
+            fits-next: zoom.fits-next;
             above-modal: root.above-modal;
             zoom-in => {
-                root.zoom-to(root.step-in);
+                zoom.step-in();
             }
             zoom-out => {
-                root.zoom-to(root.step-out);
+                zoom.step-out();
             }
             fit => {
                 CallPanel.fit-screen();

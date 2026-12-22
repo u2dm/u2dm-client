@@ -1118,7 +1118,6 @@ macro_rules! image_props {
         PickedProfileAvatar SettingsView "SettingsView"
             "picked-profile-avatar" set_picked_profile_avatar
             "has-picked-profile-avatar" set_has_picked_profile_avatar;
-        ViewerPicture ViewerView "ViewerView" "picture" set_picture "has-picture" set_has_picture;
         ViewerPreview ViewerView "ViewerView" "preview" set_preview "has-preview" set_has_preview;
     } };
 }

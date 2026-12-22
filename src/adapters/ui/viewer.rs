@@ -11,6 +11,7 @@ use super::dto::{MediaFailureKind, decode_failure_kind, failure_kind};
 use super::present::message_sent_at_label;
 use super::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
 use super::standby::keep_size_before_stretching;
+use super::touchpad_pinch::{self, PinchUse};
 use crate::commands::view::{ViewerFile, ViewerView};
 use crate::domain::timeline::ViewedMedia;
 use crate::ports::media::MediaCache;
@@ -50,6 +51,7 @@ struct Shown {
 
 pub fn apply<B: UiBackend>(w: &B::Window, view: &ViewerView, media: &dyn MediaCache) {
     w.set_bool(BoolProp::ViewerVisible, view.visible);
+    follow_pinches::<B>(w, w.window().is_visible());
     if !view.visible {
         close::<B>(w);
         return;
@@ -69,6 +71,11 @@ pub fn apply<B: UiBackend>(w: &B::Window, view: &ViewerView, media: &dyn MediaCa
 
 pub fn shows() -> Shows {
     SHOWN.with_borrow(|shown| shown.shows)
+}
+
+pub fn follow_pinches<B: UiBackend>(w: &B::Window, on_screen: bool) {
+    let wanted = on_screen && w.get_bool(BoolProp::ViewerVisible);
+    touchpad_pinch::follow::<B>(w, PinchUse::Viewer, wanted);
 }
 
 pub fn toggle_full_screen<W: UiProps + ComponentHandle>(w: &W) {
@@ -104,7 +111,7 @@ pub fn place_frame<B: UiBackend>(weak: &slint::Weak<B::Window>, frame: Image) ->
     if !w.get_bool(BoolProp::ViewerVisible) {
         return None;
     }
-    show_picture(&w, frame);
+    show_frame(&w, frame);
     Some(0)
 }
 
@@ -116,7 +123,7 @@ pub fn frame_decoded<B: UiBackend>(
         return;
     };
     match decoded {
-        Ok(frame) => show_picture(&w, frame.clone()),
+        Ok(frame) => show_frame(&w, frame.clone()),
         Err(failure) => w.set_viewer_failure(decode_failure_kind(failure)),
     }
 }
@@ -142,7 +149,7 @@ fn show_item(w: &impl UiProps, event_id: &str) {
 
 fn forget_pictures(w: &impl UiProps) {
     decode::forget_viewed();
-    w.forget_image(ImageProp::ViewerPicture);
+    w.show_viewed_sizes(Vec::new());
     w.forget_image(ImageProp::ViewerPreview);
     w.set_int(IntProp::ViewerSourceWidth, 0);
     w.set_int(IntProp::ViewerSourceHeight, 0);
@@ -217,7 +224,7 @@ fn show_file<B: UiBackend>(w: &B::Window, path: &Path) {
             show_source_size(w, width, height);
         }
         match decode::load_thumbnail(path, &MediaSlot::Viewer) {
-            Decoded::Ready(frame) => show_picture(w, frame),
+            Decoded::Ready(frame) => show_frame(w, frame),
             Decoded::Failed(failure) => w.set_viewer_failure(decode_failure_kind(failure)),
             Decoded::Pending => {}
         }
@@ -241,14 +248,19 @@ fn picture_decoded(w: &impl UiProps, generation: u64, decoded: Result<Picture, D
     match decoded {
         Ok(picture) => {
             show_source_size(w, picture.source_width, picture.source_height);
-            show_picture(w, Image::from_rgba8(picture.pixels));
+            let sizes = picture.sizes.into_iter().map(Image::from_rgba8);
+            show_sizes(w, sizes.collect());
         }
         Err(failure) => w.set_viewer_failure(decode_failure_kind(failure)),
     }
 }
 
-fn show_picture(w: &impl UiProps, picture: Image) {
-    w.set_image(ImageProp::ViewerPicture, Some(picture));
+fn show_frame(w: &impl UiProps, frame: Image) {
+    show_sizes(w, vec![frame]);
+}
+
+fn show_sizes(w: &impl UiProps, sizes: Vec<Image>) {
+    w.show_viewed_sizes(sizes);
     SHOWN.with_borrow_mut(|shown| shown.shows = Shows::Picture);
 }
 
@@ -258,7 +270,7 @@ fn forget_file(w: &impl UiProps) {
         shown.generation = shown.generation.wrapping_add(1);
     });
     decode::forget_viewed();
-    w.forget_image(ImageProp::ViewerPicture);
+    w.show_viewed_sizes(Vec::new());
 }
 
 fn close<B: UiBackend>(w: &B::Window) {

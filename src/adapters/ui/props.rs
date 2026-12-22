@@ -132,6 +132,7 @@ pub trait UiProps {
     fn get_enum(&self, prop: EnumProp) -> SharedString;
     fn set_image(&self, prop: ImageProp, image: Option<Image>);
     fn forget_image(&self, prop: ImageProp);
+    fn show_viewed_sizes(&self, sizes: Vec<Image>);
     message_props!(declare_message_setter);
     fn apply_room_info_topic(&self, topic: StyledText);
     fn apply_login_messages(&self, messages: &[UserMessage]);

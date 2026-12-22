@@ -9,6 +9,7 @@ use crate::failure::{Failure, Outcome};
 use crate::inspector::{KeyEvent, WindowProperties};
 use crate::scroll::Scroll;
 use crate::volatile::TEXT;
+use crate::zoom::Point;
 
 const WINDOW_WAIT: Duration = Duration::from_secs(10);
 const SCROLL_PROBE: &str = "TimelineContent::probe-scroll";
@@ -96,6 +97,26 @@ impl App {
     pub fn scroll_over(&self, element: &Element, dx: f64, dy: f64) -> Outcome {
         self.inspector
             .scroll(&element.handle, dx, dy)
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn double_click(&self, element: &Element) -> Outcome {
+        self.inspector
+            .double_click(&element.handle)
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn point_at(&self, at: Point) -> Outcome {
+        let window = self.main_window()?;
+        self.inspector
+            .point(&window, at)
+            .map_err(|e| self.failure(e))
+    }
+
+    pub fn wheel_at(&self, at: Point, dx: f64, dy: f64) -> Outcome {
+        let window = self.main_window()?;
+        self.inspector
+            .wheel(&window, at, dx, dy)
             .map_err(|e| self.failure(e))
     }
 

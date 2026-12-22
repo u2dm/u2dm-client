@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, ImageResult};
+use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, ImageResult, RgbaImage};
 use slint::Image;
 
 use super::animation::Peek;
@@ -138,17 +138,7 @@ pub(super) fn decode_rgba(path: &Path, max_dimension: u32) -> Result<Rgba, Decod
         tracing::debug!("could not decode {}: {e}", path.display());
         DecodeFailure::of(&e)
     })?;
-    fit_rgba(decoded, max_dimension)
-}
-
-fn fit_rgba(decoded: DynamicImage, max_dimension: u32) -> Result<Rgba, DecodeFailure> {
-    let decoded = if decoded.width() > max_dimension || decoded.height() > max_dimension {
-        decoded.thumbnail(max_dimension, max_dimension)
-    } else {
-        decoded
-    };
-
-    let rgba = decoded.to_rgba8();
+    let rgba = fitted(decoded, max_dimension);
     let (width, height) = (rgba.width(), rgba.height());
     let expected_len = (width as usize)
         .checked_mul(height as usize)
@@ -159,10 +149,16 @@ fn fit_rgba(decoded: DynamicImage, max_dimension: u32) -> Result<Rgba, DecodeFai
         .ok_or(DecodeFailure::Unreadable)
 }
 
+fn fitted(decoded: DynamicImage, max_dimension: u32) -> RgbaImage {
+    if decoded.width() > max_dimension || decoded.height() > max_dimension {
+        decoded.thumbnail(max_dimension, max_dimension).into_rgba8()
+    } else {
+        decoded.into_rgba8()
+    }
+}
+
 pub(super) struct Upright {
-    pub(super) rgba: Vec<u8>,
-    pub(super) width: u32,
-    pub(super) height: u32,
+    pub(super) fitted: RgbaImage,
     pub(super) source_width: u32,
     pub(super) source_height: u32,
 }
@@ -187,14 +183,10 @@ pub(super) fn decode_upright(path: &Path, max_dimension: u32) -> Result<Upright,
         tracing::debug!("could not decode {} upright: {e}", path.display());
         DecodeFailure::of(&e)
     })?;
-    let (source_width, source_height) = (decoded.width(), decoded.height());
-    let (rgba, width, height) = fit_rgba(decoded, max_dimension)?;
     Ok(Upright {
-        rgba,
-        width,
-        height,
-        source_width,
-        source_height,
+        source_width: decoded.width(),
+        source_height: decoded.height(),
+        fitted: fitted(decoded, max_dimension),
     })
 }
 

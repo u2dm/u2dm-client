@@ -691,6 +691,28 @@ export global ViewerWords {
     public pure function full-screen(full: bool) -> string {
         return full ? @tr("Leave full screen") : @tr("Full screen");
     }
+
+    public pure function percent(percent: int) -> string {
+        return @tr("{}%", percent);
+    }
+
+    public pure function fit(percent: int) -> string {
+        return @tr("{}%, fit to window", percent);
+    }
+
+    pure function zoom-state(percent: int, zoomed: bool) -> string {
+        if zoomed {
+            return @tr("Shown at {}%. The arrow keys move around it, minus zooms out and 0 fits the whole image", percent);
+        }
+        return @tr("The whole image, shown at {}%. Plus zooms in", percent);
+    }
+
+    public pure function described(caption: string, percent: int, zoomed: bool) -> string {
+        if caption == "" {
+            return root.zoom-state(percent, zoomed);
+        }
+        return caption + "\n" + root.zoom-state(percent, zoomed);
+    }
 }
 
 export global ReactionKeys {

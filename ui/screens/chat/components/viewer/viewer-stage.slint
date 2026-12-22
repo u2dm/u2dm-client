@@ -2,6 +2,7 @@ import { Spinner } from "std-widgets.slint";
 import { IconDisplay, IconSet } from "@lucide";
 import { FocusRing } from "../../../../components/a11y.slint";
 import { Pill } from "../../../../components/pill.slint";
+import { PictureZoom, ZoomGestures } from "../../../../components/zoom.slint";
 import { MediaFailure } from "../../../../enums.slint";
 import { MediaFailures } from "../../../../messages.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../../theme.slint";
@@ -79,42 +80,116 @@ component FailurePanel inherits Rectangle {
     }
 }
 
+component SizedPicture inherits Rectangle {
+    in property <[image]> sizes;
+
+    property <float> shrunk: root.sizes[0].width * 1phx / max(1px, root.width);
+    property <int> drawn: clamp(floor(log(max(1, root.shrunk), 2) + 0.01), 0, root.sizes.length - 1);
+
+    for size in root.sizes.length: Image {
+        width: root.width;
+        height: root.height;
+        visible: size == root.drawn;
+        source: root.sizes[size];
+        image-fit: fill;
+        accessible-role: none;
+    }
+}
+
 export component ViewerStage inherits Rectangle {
     in property <length> top-inset;
     in property <length> bottom-inset;
     in property <string> label;
     in property <string> description;
+    out property <bool> rests: root.showing && root.source-width > 0 && root.source-height > 0;
+    out property <bool> zoomed: zoom.zoomed;
+    out property <int> percent: zoom.percent;
+    out property <bool> can-zoom-in: zoom.can-step-in;
+    out property <bool> tops-out: zoom.tops-out;
+    out property <bool> fits-next: zoom.fits-next;
 
     public function focus-keys() {
         keys.focus();
     }
 
-    property <image> no-picture;
+    public function zoom-in() {
+        root.glide();
+        zoom.step-in();
+    }
+
+    public function zoom-out() {
+        root.glide();
+        zoom.step-out();
+    }
+
+    public function fit() {
+        root.glide();
+        root.forget-zoom();
+    }
+
+    public function take-key(event: KeyEvent) -> EventResult {
+        if !root.rests || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+            return reject;
+        }
+        if event.text == "1" {
+            zoom.zoom-at(1, root.box-width / 2, root.box-height / 2);
+        } else if !zoom.take-key(event.text) {
+            return reject;
+        }
+        root.glide();
+        return accept;
+    }
+
     property <image> opener-preview;
     property <AnchorRect> opener: { row: -1 };
     property <bool> from-opener: root.opener.width > 0 && root.opener.event-id == ViewerView.event-id;
     property <bool> failed: ViewerView.failure != MediaFailure.none;
-    property <image> shown: ViewerView.has-picture ? ViewerView.picture
-        : ViewerView.has-preview ? ViewerView.preview
-        : root.from-opener ? root.opener-preview
-        : root.no-picture;
-    property <bool> showing: !root.failed
-        && (ViewerView.has-picture || ViewerView.has-preview || root.from-opener);
+    property <bool> has-picture: ViewerView.sizes.length > 0;
+    property <[image]> sizes: root.has-picture ? ViewerView.sizes
+        : ViewerView.has-preview ? [ViewerView.preview]
+        : root.from-opener ? [root.opener-preview]
+        : [];
+    property <bool> showing: !root.failed && root.sizes.length > 0;
 
     property <length> box-x: Metrics.viewer-inset;
     property <length> box-y: root.top-inset;
     property <length> box-width: max(0px, root.width - 2 * Metrics.viewer-inset);
     property <length> box-height: max(0px, root.height - root.top-inset - root.bottom-inset);
-    property <float> source-width: ViewerView.source-width > 0 ? ViewerView.source-width : root.shown.width;
-    property <float> source-height: ViewerView.source-height > 0 ? ViewerView.source-height : root.shown.height;
-    property <bool> rests: root.showing && root.source-width > 0 && root.source-height > 0;
-    property <float> fit: root.rests
-        ? min(1, root.box-width / 1phx / root.source-width, root.box-height / 1phx / root.source-height)
-        : 1;
-    property <length> rest-width: root.rests ? root.source-width * root.fit * 1phx : 0;
-    property <length> rest-height: root.rests ? root.source-height * root.fit * 1phx : 0;
-    property <length> rest-x: root.box-x + (root.box-width - root.rest-width) / 2;
-    property <length> rest-y: root.box-y + (root.box-height - root.rest-height) / 2;
+    property <float> source-width: ViewerView.source-width > 0 ? ViewerView.source-width : root.sizes[0].width;
+    property <float> source-height: ViewerView.source-height > 0 ? ViewerView.source-height : root.sizes[0].height;
+    property <float> zoom-scale;
+    property <float> zoom-x: 0.5;
+    property <float> zoom-y: 0.5;
+    property <bool> gliding;
+    property <string> viewed: ViewerView.event-id;
+
+    zoom := PictureZoom {
+        enabled: root.rests;
+        source-width: root.rests ? root.source-width : 0;
+        source-height: root.rests ? root.source-height : 0;
+        view-width: root.box-width;
+        view-height: root.box-height;
+        fit-scale: root.rests
+            ? min(1, root.box-width / 1phx / root.source-width, root.box-height / 1phx / root.source-height)
+            : 1;
+        most: Metrics.viewer-zoom-most;
+        kept-scale: root.zoom-scale;
+        kept-x: root.zoom-x;
+        kept-y: root.zoom-y;
+        keep(scale, across, down) => {
+            root.zoom-scale = scale;
+            root.zoom-x = across;
+            root.zoom-y = down;
+        }
+        fit => {
+            root.forget-zoom();
+        }
+    }
+
+    property <length> rest-x: root.box-x + zoom.picture-x;
+    property <length> rest-y: root.box-y + zoom.picture-y;
+    property <length> rest-width: zoom.picture-width;
+    property <length> rest-height: zoom.picture-height;
 
     property <float> grown: 0;
     property <float> rising: root.from-opener ? 1 - root.grown : 0;
@@ -141,6 +216,11 @@ export component ViewerStage inherits Rectangle {
         easing: ease-out;
     }
 
+    animate picture-x, picture-y, picture-width, picture-height {
+        duration: root.gliding ? Motion.travel(Motion.slow) : 0ms;
+        easing: ease-out;
+    }
+
     init => {
         root.opener = Viewer.origin;
         root.opener-preview = Viewer.preview;
@@ -148,24 +228,91 @@ export component ViewerStage inherits Rectangle {
         root.grown = 1;
     }
 
+    changed viewed => {
+        root.gliding = false;
+        root.forget-zoom();
+    }
+
+    changed source-width => {
+        root.gliding = false;
+        root.forget-zoom();
+    }
+
     pure function on-picture(at-x: length, at-y: length) -> bool {
         return root.rests && at-x >= root.rest-x && at-x < root.rest-x + root.rest-width
             && at-y >= root.rest-y && at-y < root.rest-y + root.rest-height;
     }
 
-    TouchArea {
-        clicked => {
-            if !root.on-picture(self.mouse-x, self.mouse-y) {
+    function forget-zoom() {
+        root.zoom-scale = 0;
+        root.zoom-x = 0.5;
+        root.zoom-y = 0.5;
+    }
+
+    function glide() {
+        root.gliding = true;
+        glide-end.running = true;
+        glide-end.restart();
+    }
+
+    glide-end := Timer {
+        interval: Motion.slow;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.gliding = false;
+        }
+    }
+
+    ZoomGestures {
+        zoomed: root.zoomed;
+        fills-window: true;
+        middle-x: root.box-x + root.box-width / 2;
+        middle-y: root.box-y + root.box-height / 2;
+        held(at-x, at-y) => {
+            root.gliding = false;
+            zoom.hold(at-x - root.box-x, at-y - root.box-y);
+        }
+        pinched(spread, at-x, at-y) => {
+            zoom.pinch(spread, at-x - root.box-x, at-y - root.box-y);
+        }
+        wheeled(sideways, turned, at-x, at-y) => {
+            if abs(turned) > abs(sideways) {
+                root.gliding = false;
+                zoom.wheel(turned, at-x - root.box-x, at-y - root.box-y);
+            }
+            return accept;
+        }
+        grabbed => {
+            zoom.grab();
+        }
+        pulled(right, below) => {
+            root.gliding = false;
+            zoom.pull(right, below);
+        }
+        clicked(at-x, at-y) => {
+            if !root.on-picture(at-x, at-y) {
                 Actions.close-viewer();
             }
+        }
+        double-clicked(at-x, at-y) => {
+            if !root.on-picture(at-x, at-y) {
+                return;
+            }
+            if root.zoomed {
+                root.fit();
+                return;
+            }
+            root.glide();
+            zoom.zoom-at(max(1, 2 * zoom.scale), at-x - root.box-x, at-y - root.box-y);
         }
     }
 
     keys := FocusScope {
-        x: root.rest-x;
-        y: root.rest-y;
-        width: root.rest-width;
-        height: root.rest-height;
+        x: max(0px, root.rest-x);
+        y: max(0px, root.rest-y);
+        width: min(root.width, root.rest-x + root.rest-width) - self.x;
+        height: min(root.height, root.rest-y + root.rest-height) - self.y;
         focus-on-click: false;
         accessible-role: image;
         accessible-label: root.label;
@@ -177,20 +324,18 @@ export component ViewerStage inherits Rectangle {
         y: root.frame-y;
         width: root.frame-width;
         height: root.frame-height;
-        clip: true;
+        clip: root.rising > 0;
 
-        Image {
-            x: root.picture-x - parent.x;
-            y: root.picture-y - parent.y;
+        picture := SizedPicture {
+            x: root.picture-x - root.frame-x;
+            y: root.picture-y - root.frame-y;
             width: root.picture-width;
             height: root.picture-height;
-            source: root.shown;
-            image-fit: fill;
-            accessible-role: none;
+            sizes: root.sizes;
         }
     }
 
-    if !ViewerView.has-picture && !root.failed: Spinner {
+    if !root.has-picture && !root.failed: Spinner {
         x: root.box-x + (root.box-width - self.width) / 2;
         y: root.box-y + (root.box-height - self.height) / 2;
         indeterminate: true;
@@ -203,10 +348,10 @@ export component ViewerStage inherits Rectangle {
     }
 
     if root.rests && keys.has-focus && WindowView.keyboard-in-use: FocusRing {
-        x: root.rest-x - Metrics.ring-outset;
-        y: root.rest-y - Metrics.ring-outset;
-        width: root.rest-width + 2 * Metrics.ring-outset;
-        height: root.rest-height + 2 * Metrics.ring-outset;
+        x: max(0px, root.picture-x - Metrics.ring-outset);
+        y: max(0px, root.picture-y - Metrics.ring-outset);
+        width: min(root.width, root.picture-x + root.picture-width + Metrics.ring-outset) - self.x;
+        height: min(root.height, root.picture-y + root.picture-height + Metrics.ring-outset) - self.y;
         radius: Metrics.ring-outset;
         halo: true;
     }

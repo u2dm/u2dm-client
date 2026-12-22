@@ -5,7 +5,9 @@ use u2dm_e2e::demo::{CALLS, Demo};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{ALEX, DESIGN, JORDAN, LINUX, NADIA, RUST, SARAH_DM, SPACE_RUST};
+use u2dm_e2e::key::{RIGHT, TAB, UP};
 use u2dm_e2e::lookup::{listed, plain};
+use u2dm_e2e::zoom::{Area, ZoomView};
 use u2dm_probe::command::{JoinCall, ProbeCommand as Op};
 use u2dm_probe::timeline::call::CallTileDump;
 use u2dm_probe::view::calls::ActiveCallDto;
@@ -36,6 +38,19 @@ const UNMUTE: &str = "Unmute your microphone";
 const LEAVE_WORD: &str = "Leave";
 const CAMERA_ON: &str = "Turn your camera on";
 const MONOLOGUE: u8 = 80;
+const ZOOMED_SCREEN: &str = "CallTileView::zoomed-video";
+const ZOOM_KEYS: &str = "CallTileView::keys";
+const SCREEN_SOURCE: (f64, f64) = (2560.0, 1440.0);
+const TILE_CAPTION: f64 = 24.0;
+const WHEEL_NOTCH: f64 = 60.0;
+const DEEPEST_SCREEN_ZOOM: f64 = 4.0;
+const PAN_SHARE: f64 = 0.1;
+const RING_OUTSET: f64 = 4.0;
+const MOST_STOPS_TO_THE_STAGE: usize = 20;
+const FOCUS_RING: &str = "FocusRing";
+const ZOOM_IN: &str = "Zoom in";
+const ZOOM_OUT: &str = "Zoom out";
+const FIT_THE_SCREEN: &str = "Fit the whole screen";
 
 fn call_app(flags: &str, width: u32, height: u32) -> Result<App, Failure> {
     App::launch(Demo::new().with(CALLS, flags).window(width, height))
@@ -874,6 +889,187 @@ fn a_shared_screen_takes_the_stage_fitted_and_named_with_the_cameras_in_a_rail()
     settled(&app)?;
     app.golden_of("screen", "CallBand")?;
     Ok(())
+}
+
+fn staged_screen(app: &App) -> Result<ZoomView, Failure> {
+    join(app, DESIGN)?;
+    call_dump(app, "Nadia's screen drawn on the stage", |call| {
+        framed(&call.stage, NADIA_SCREEN).is_some()
+    })?;
+    let tile = tile_labelled(app, &format!("{}'s screen", isolated("Nadia")))?;
+    let area = Area::of(&tile);
+    let view = ZoomView {
+        area: Area {
+            height: area.height - TILE_CAPTION,
+            ..area
+        },
+        source: SCREEN_SOURCE,
+    };
+    app.until_placed(ZOOMED_SCREEN, &view.centred(view.whole()))?;
+    Ok(view)
+}
+
+fn screen_zoom(app: &App) -> Result<String, Failure> {
+    app.by_id(ZOOM_KEYS)?
+        .description
+        .ok_or_else(|| Failure::new("the staged screen does not say its zoom"))
+}
+
+fn percent_of(scale: f64) -> String {
+    format!("{:.0}%", scale * 100.0)
+}
+
+fn focus_the_staged_screen(app: &App, view: &ZoomView) -> Outcome {
+    let ringed = Area {
+        x: view.area.x - RING_OUTSET,
+        y: view.area.y - RING_OUTSET,
+        width: view.area.width + 2.0 * RING_OUTSET,
+        height: view.area.height + 2.0 * RING_OUTSET,
+    };
+    app.focus_composer()?;
+    for _ in 0..MOST_STOPS_TO_THE_STAGE {
+        app.key(TAB)?;
+        let on_it = app
+            .elements(FOCUS_RING)?
+            .iter()
+            .any(|ring| ring.shown() && Area::of(ring).near(&ringed));
+        if on_it {
+            return Ok(());
+        }
+    }
+    Err(Failure::new("Tab never reached the staged screen"))
+}
+
+#[test]
+fn the_wheel_zooms_a_staged_screen_at_the_pointer_and_back_to_the_whole_of_it() -> Outcome {
+    let app = call_app("active,cameras,screen-share", 1200, 800)?;
+    let view = staged_screen(&app)?;
+    let whole = view.whole();
+    let fitted = view.centred(whole);
+    assert!(screen_zoom(&app)?.contains(&percent_of(whole)));
+
+    let at = view.area.at(0.3, 0.7);
+    app.wheel_at(at, 0.0, WHEEL_NOTCH)?;
+    let closer = view.zoomed(&fitted, at, whole * 2_f64.sqrt());
+    app.until_placed(ZOOMED_SCREEN, &closer)?;
+    app.wheel_at(at, 0.0, WHEEL_NOTCH)?;
+    let closest = view.zoomed(&closer, at, whole * 2.0);
+    app.until_placed(ZOOMED_SCREEN, &closest)?;
+    call_dump(&app, "the zoomed screen asked for at its size", |call| {
+        framed(&call.stage, NADIA_SCREEN)
+            .is_some_and(|tile| (f64::from(tile.wanted_width) - closest.width).abs() <= 1.0)
+    })?;
+
+    app.wheel_at(at, WHEEL_NOTCH, 0.0)?;
+    app.until_placed(ZOOMED_SCREEN, &closest)?;
+
+    app.wheel_at(at, 0.0, -2.0 * WHEEL_NOTCH)?;
+    app.until_placed(ZOOMED_SCREEN, &fitted)?;
+    assert!(screen_zoom(&app)?.starts_with("The whole screen"));
+
+    app.wheel_at(at, 0.0, 20.0 * WHEEL_NOTCH)?;
+    assert!(screen_zoom(&app)?.contains(&percent_of(DEEPEST_SCREEN_ZOOM)));
+    Ok(())
+}
+
+#[test]
+fn a_staged_screens_buttons_and_keys_zoom_by_half_powers_of_two_around_the_middle() -> Outcome {
+    let app = call_app("active,cameras,screen-share", 1200, 800)?;
+    let view = staged_screen(&app)?;
+    let fitted = view.centred(view.whole());
+    let quarter = view.centred(0.25);
+    let deeper = view.centred(0.25 * 2_f64.sqrt());
+
+    app.click(ZOOM_IN)?;
+    app.until_placed(ZOOMED_SCREEN, &quarter)?;
+    app.click(ZOOM_IN)?;
+    app.until_placed(ZOOMED_SCREEN, &deeper)?;
+    app.click(ZOOM_OUT)?;
+    app.until_placed(ZOOMED_SCREEN, &quarter)?;
+    app.click(ZOOM_OUT)?;
+    app.until_placed(ZOOMED_SCREEN, &fitted)?;
+
+    focus_the_staged_screen(&app, &view)?;
+    app.key("+")?;
+    app.key("=")?;
+    app.until_placed(ZOOMED_SCREEN, &deeper)?;
+    app.key("-")?;
+    app.until_placed(ZOOMED_SCREEN, &quarter)?;
+    for _ in 0..4 {
+        app.key("+")?;
+    }
+    let whole_size = view.centred(1.0);
+    app.until_placed(ZOOMED_SCREEN, &whole_size)?;
+    app.key(RIGHT)?;
+    app.key(UP)?;
+    app.until_placed(
+        ZOOMED_SCREEN,
+        &whole_size.moved(-view.area.width * PAN_SHARE, view.area.height * PAN_SHARE),
+    )?;
+    app.key("0")?;
+    app.until_placed(ZOOMED_SCREEN, &fitted)?;
+
+    app.key("+")?;
+    app.click(FIT_THE_SCREEN)?;
+    app.until_placed(ZOOMED_SCREEN, &fitted)
+}
+
+#[test]
+fn a_drag_pans_a_zoomed_screen_up_to_its_edges() -> Outcome {
+    let app = call_app("active,cameras,screen-share", 1200, 800)?;
+    let view = staged_screen(&app)?;
+    let tile = tile_labelled(&app, &format!("{}'s screen", isolated("Nadia")))?;
+    let middle = view.area.at(0.5, 0.5);
+    app.wheel_at(middle, 0.0, 2.0 * WHEEL_NOTCH)?;
+    let zoomed = view.centred(view.whole() * 2.0);
+    app.until_placed(ZOOMED_SCREEN, &zoomed)?;
+
+    app.drag(&tile, 60.0, -45.0)?;
+    app.until_placed(ZOOMED_SCREEN, &zoomed.moved(60.0, -45.0))?;
+
+    app.drag(&tile, view.area.width, view.area.height)?;
+    app.until_placed(
+        ZOOMED_SCREEN,
+        &Area {
+            x: view.area.x,
+            y: view.area.y,
+            ..zoomed
+        },
+    )
+}
+
+#[test]
+fn a_touchpad_pinch_over_a_staged_screen_zooms_it_from_where_it_began() -> Outcome {
+    let app = call_app("active,cameras,screen-share", 1200, 800)?;
+    let view = staged_screen(&app)?;
+    let whole = view.whole();
+    let fitted = view.centred(whole);
+    let pinch = |permille: i32| app.op(Op::TouchpadPinch { permille }).map(drop);
+
+    let off_the_screen = (4.0, 4.0);
+    app.point_at(off_the_screen)?;
+    for permille in [1000, 2000, 0] {
+        pinch(permille)?;
+    }
+    app.until_placed(ZOOMED_SCREEN, &fitted)?;
+
+    let at = view.area.at(0.7, 0.4);
+    app.point_at(at)?;
+    pinch(1000)?;
+    pinch(1600)?;
+    app.until_placed(ZOOMED_SCREEN, &view.zoomed(&fitted, at, whole * 1.6))?;
+    pinch(2000)?;
+    let doubled = view.zoomed(&fitted, at, whole * 2.0);
+    app.until_placed(ZOOMED_SCREEN, &doubled)?;
+    pinch(0)?;
+    app.until_placed(ZOOMED_SCREEN, &doubled)?;
+
+    pinch(1500)?;
+    app.until_placed(ZOOMED_SCREEN, &doubled)?;
+    pinch(3000)?;
+    app.until_placed(ZOOMED_SCREEN, &view.zoomed(&doubled, at, whole * 4.0))?;
+    pinch(100)?;
+    app.until_placed(ZOOMED_SCREEN, &fitted)
 }
 
 #[test]

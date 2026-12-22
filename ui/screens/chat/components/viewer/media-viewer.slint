@@ -2,7 +2,7 @@ import { Toast } from "../../../../components/toast.slint";
 import { ModalHost } from "../../../../components/overlay.slint";
 import { UserMessageKind } from "../../../../enums.slint";
 import { AuthorWords, ViewerWords } from "../../../../messages.slint";
-import { AppStyle, Fonts, Metrics, Opacity, Space } from "../../../../theme.slint";
+import { AppStyle, Fonts, Metrics, Motion, Opacity, Space } from "../../../../theme.slint";
 import { Actions } from "../../../../actions.slint";
 import { RoomView, ViewerView } from "../../../../views.slint";
 import { Overlays } from "../../../../local.slint";
@@ -63,6 +63,9 @@ export component MediaViewer inherits ModalHost {
             }
             return reject;
         }
+        key-pressed(event) => {
+            return stage.take-key(event);
+        }
 
         stage := ViewerStage {
             width: 100%;
@@ -70,7 +73,9 @@ export component MediaViewer inherits ModalHost {
             top-inset: Metrics.viewer-bar;
             bottom-inset: max(Metrics.viewer-inset, caption.height);
             label: ViewerWords.photo(AuthorWords.named(ViewerView.title, ViewerView.profile));
-            description: ViewerView.caption;
+            description: self.rests
+                ? ViewerWords.described(ViewerView.caption, self.percent, self.zoomed)
+                : ViewerView.caption;
         }
 
         caption := Rectangle {
@@ -78,8 +83,19 @@ export component MediaViewer inherits ModalHost {
             y: root.height - self.height;
             width: root.width;
             height: root.has-caption ? lines.preferred-height : 0;
-            background: AppStyle.viewer-shade-bottom;
             visible: root.has-caption;
+
+            Rectangle {
+                y: -Metrics.viewer-shade-fade;
+                height: parent.height + Metrics.viewer-shade-fade;
+                background: AppStyle.viewer-shade-bottom;
+                opacity: stage.zoomed ? 1 : 0;
+
+                animate opacity {
+                    duration: Motion.normal;
+                    easing: ease-out;
+                }
+            }
 
             lines := VerticalLayout {
                 x: (parent.width - root.caption-width) / 2;
@@ -105,8 +121,23 @@ export component MediaViewer inherits ModalHost {
             y: 0;
             width: root.width;
             menu-open: root.menu-open;
+            zooms: stage.rests;
+            zoomed: stage.zoomed;
+            percent: stage.percent;
+            can-zoom-in: stage.can-zoom-in;
+            tops-out: stage.tops-out;
+            fits-next: stage.fits-next;
             more-clicked => {
                 root.open-menu();
+            }
+            zoom-in => {
+                stage.zoom-in();
+            }
+            zoom-out => {
+                stage.zoom-out();
+            }
+            fit => {
+                stage.fit();
             }
         }
 

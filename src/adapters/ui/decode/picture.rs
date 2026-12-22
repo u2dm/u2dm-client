@@ -1,15 +1,18 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::{iter, thread};
 
+use image::{RgbaImage, imageops};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
 use super::VIEWER_MAX_DIMENSION;
 use super::cache::{DecodeFailure, decode_upright};
 
+const SMALLEST_SIZE: u32 = 512;
+
 pub struct Picture {
-    pub pixels: SharedPixelBuffer<Rgba8Pixel>,
+    pub sizes: Vec<SharedPixelBuffer<Rgba8Pixel>>,
     pub source_width: u32,
     pub source_height: u32,
 }
@@ -77,16 +80,26 @@ fn decode_newest(newest: &Newest) {
     loop {
         let Job { path, deliver } = next_job(newest);
         let picture = decode_upright(&path, VIEWER_MAX_DIMENSION).map(|upright| Picture {
-            pixels: SharedPixelBuffer::clone_from_slice(
-                &upright.rgba,
-                upright.width,
-                upright.height,
-            ),
+            sizes: halving_sizes(upright.fitted)
+                .map(|size| pixels_of(&size))
+                .collect(),
             source_width: upright.source_width,
             source_height: upright.source_height,
         });
         deliver(picture);
     }
+}
+
+fn halving_sizes(largest: RgbaImage) -> impl Iterator<Item = RgbaImage> {
+    iter::successors(Some(largest), |larger| {
+        let (width, height) = larger.dimensions();
+        (width.max(height) > SMALLEST_SIZE)
+            .then(|| imageops::thumbnail(larger, width.div_ceil(2), height.div_ceil(2)))
+    })
+}
+
+fn pixels_of(size: &RgbaImage) -> SharedPixelBuffer<Rgba8Pixel> {
+    SharedPixelBuffer::clone_from_slice(size.as_raw(), size.width(), size.height())
 }
 
 fn next_job(newest: &Newest) -> Job {

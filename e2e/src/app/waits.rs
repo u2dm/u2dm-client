@@ -11,6 +11,7 @@ use crate::element::Element;
 use crate::failure::Failure;
 use crate::launch;
 use crate::scroll::Scroll;
+use crate::zoom::Area;
 
 const WAIT: Duration = Duration::from_secs(20);
 const LONGEST_POLL: Duration = Duration::from_secs(5);
@@ -127,6 +128,22 @@ impl App {
             }
             if Instant::now() > deadline {
                 return Err(self.timed_out(what, WAIT));
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    pub fn until_placed(&self, id: &str, wanted: &Area) -> Result<(), Failure> {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let placed = Area::of(&self.by_id(id)?);
+            if placed.near(wanted) {
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                return Err(self
+                    .timed_out(&format!("{id} at {wanted:?}"), WAIT)
+                    .with(format!("it stays at {placed:?}")));
             }
             thread::sleep(POLL);
         }

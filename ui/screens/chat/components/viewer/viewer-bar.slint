@@ -1,7 +1,9 @@
 import { IconSet } from "@lucide";
 import { IconButton } from "../../../../components/button.slint";
+import { ShadedClickArea } from "../../../../components/state-layer.slint";
+import { TipSource } from "../../../../components/tip.slint";
 import { AuthorWords, ViewerWords } from "../../../../messages.slint";
-import { AppStyle, Fonts, Metrics, Size, Space, Weight } from "../../../../theme.slint";
+import { AppStyle, Fonts, Metrics, Motion, Size, Space, Weight } from "../../../../theme.slint";
 import { Actions } from "../../../../actions.slint";
 import { ViewerView } from "../../../../views.slint";
 
@@ -15,20 +17,77 @@ component BarButton inherits IconButton {
     tip-below: true;
 }
 
+component FitButton inherits ShadedClickArea {
+    in property <int> percent;
+
+    width: Metrics.viewer-percent;
+    height: Size.target;
+    border-radius: self.height / 2;
+    background: AppStyle.banner-glass;
+    ink: AppStyle.on-banner;
+    ring-radius: root.border-radius + Metrics.ring-outset;
+    ring-inset: -Metrics.ring-outset;
+    ring-halo: true;
+    above-modal: true;
+    label: ViewerWords.fit(root.percent);
+
+    Text {
+        text: ViewerWords.percent(root.percent);
+        font-size: Fonts.body-small;
+        font-weight: Weight.semibold;
+        color: AppStyle.on-banner;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+
+    TipSource {
+        width: root.width;
+        height: root.height;
+        text: @tr("Fit to window");
+        keys: "0";
+        hovered: root.has-hover;
+        pressed: root.pressed;
+        tabbed-to: root.tabbed-to;
+        below: true;
+        above-modal: true;
+    }
+}
+
 export component ViewerBar inherits Rectangle {
     in property <bool> menu-open;
+    in property <bool> zooms;
+    in property <bool> zoomed;
+    in property <int> percent;
+    in property <bool> can-zoom-in;
+    in property <bool> tops-out;
+    in property <bool> fits-next;
     out property <length> menu-right: more.absolute-position.x + more.width;
     out property <length> menu-top: more.absolute-position.y + more.height;
     out property <bool> more-focused: more.has-focus;
 
     callback more-clicked();
+    callback zoom-in();
+    callback zoom-out();
+    callback fit();
 
     public function focus-more() {
         more.take-focus();
     }
 
     height: Metrics.viewer-bar;
-    background: AppStyle.viewer-shade-top;
+
+    Rectangle {
+        y: 0;
+        height: root.height + Metrics.viewer-shade-fade;
+        background: AppStyle.viewer-shade-top;
+        opacity: root.zoomed ? 1 : 0;
+
+        animate opacity {
+            duration: Motion.normal;
+            easing: ease-out;
+        }
+    }
 
     HorizontalLayout {
         padding-left: Metrics.viewer-inset;
@@ -54,6 +113,47 @@ export component ViewerBar inherits Rectangle {
                 font-size: Fonts.caption;
                 color: AppStyle.on-banner-muted;
                 overflow: elide;
+            }
+        }
+
+        if root.zooms && root.width >= Metrics.viewer-zoom-controls-min: HorizontalLayout {
+            spacing: Space.md;
+
+            zoom-out := BarButton {
+                enabled: root.zoomed;
+                icon: IconSet.ZoomOut;
+                label: @tr("Zoom out");
+                tip-keys: "-";
+                clicked => {
+                    if self.has-focus && root.fits-next {
+                        zoom-in.take-focus();
+                    }
+                    root.zoom-out();
+                }
+            }
+
+            FitButton {
+                enabled: root.zoomed;
+                percent: root.percent;
+                clicked => {
+                    if self.has-focus {
+                        zoom-in.take-focus();
+                    }
+                    root.fit();
+                }
+            }
+
+            zoom-in := BarButton {
+                enabled: root.can-zoom-in;
+                icon: IconSet.ZoomIn;
+                label: @tr("Zoom in");
+                tip-keys: "+";
+                clicked => {
+                    if self.has-focus && root.tops-out {
+                        zoom-out.take-focus();
+                    }
+                    root.zoom-in();
+                }
             }
         }
 

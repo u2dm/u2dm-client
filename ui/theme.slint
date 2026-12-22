@@ -245,9 +245,11 @@ export global AppStyle {
     out property <color> banner-glass: Colors.black.transparentize(1 - Opacity.banner-glass);
     out property <brush> viewer-shade-top: @linear-gradient(180deg,
         root.banner-scrim 0%,
+        root.banner-scrim 70%,
         root.banner-scrim.transparentize(1) 100%);
     out property <brush> viewer-shade-bottom: @linear-gradient(180deg,
         root.banner-scrim.transparentize(1) 0%,
+        root.banner-scrim 30%,
         root.banner-scrim 100%);
 
     out property <color> login-bracket: Palette.foreground.mix(Palette.background, 0.32);
@@ -494,10 +496,8 @@ export global Metrics {
     out property <length> call-device-row: Size.target;
     out property <length> call-test-meter-height: Space.xs;
     out property <float> call-screen-zoom-most: 4;
-    out property <length> call-screen-zoom-doubling: 120px;
     out property <length> call-self-chip: Size.md;
     out property <length> call-header-label-min: root.call-dock-label-min;
-    out property <float> call-screen-pan-share: 0.1;
     out property <length> call-people-width: root.call-devices-width;
     out property <length> call-person-row: root.choice-row;
     out property <length> call-person-avatar: Size.md;
@@ -538,11 +538,18 @@ export global Metrics {
     out property <length> video-scrub-knob: 12px;
     out property <length> video-stage-inset: 48px;
 
+    out property <length> zoom-doubling: 120px;
+    out property <float> zoom-pan-share: 0.1;
+
     out property <length> viewer-bar: Size.target + 2 * Space.md;
     out property <length> viewer-inset: Space.xxl;
     out property <length> viewer-caption-width: 720px;
     out property <length> viewer-caption-height: 60px;
     out property <length> viewer-menu-width: root.room-menu-width;
+    out property <length> viewer-shade-fade: Space.xxl;
+    out property <float> viewer-zoom-most: 8;
+    out property <length> viewer-percent: 56px;
+    out property <length> viewer-zoom-controls-min: 520px;
 
     out property <length> media-button: Size.target;
     out property <length> audio-wave-height: Size.xs;

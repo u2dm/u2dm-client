@@ -1,6 +1,8 @@
 #[cfg(target_os = "linux")]
 use std::cell::RefCell;
 #[cfg(target_os = "linux")]
+use std::collections::HashSet;
+#[cfg(target_os = "linux")]
 use std::ffi::c_void;
 #[cfg(target_os = "linux")]
 use std::mem::ManuallyDrop;
@@ -41,9 +43,16 @@ const PINCH_POLL: Duration = Duration::from_millis(16);
 #[cfg(target_os = "linux")]
 const PERMILLE: f64 = 1000.0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PinchUse {
+    CallVideos,
+    Viewer,
+}
+
 #[cfg(target_os = "linux")]
 thread_local! {
     static WATCH: RefCell<Watch> = const { RefCell::new(Watch::Unopened) };
+    static USES: RefCell<HashSet<PinchUse>> = RefCell::default();
 }
 
 #[cfg(target_os = "linux")]
@@ -73,15 +82,31 @@ struct Pinches {
 }
 
 #[cfg(target_os = "linux")]
-pub fn follow<B: UiBackend>(window: &B::Window, videos_shown: bool) {
+fn settle_use(by: PinchUse, wanted: bool) -> bool {
+    USES.with_borrow_mut(|uses| {
+        let changed = if wanted {
+            uses.insert(by)
+        } else {
+            uses.remove(&by)
+        };
+        if changed {
+            tracing::debug!(?by, wanted, "a use of touchpad pinches changed");
+        }
+        !uses.is_empty()
+    })
+}
+
+#[cfg(target_os = "linux")]
+pub fn follow<B: UiBackend>(window: &B::Window, by: PinchUse, wanted: bool) {
+    let in_use = settle_use(by, wanted);
     let ended = WATCH.with_borrow_mut(|watch| {
-        if videos_shown && matches!(watch, Watch::Unopened) {
+        if in_use && matches!(watch, Watch::Unopened) {
             *watch = wayland_display(window.window())
                 .or_else(|| B::call_window().and_then(|call| wayland_display(call.window())))
                 .map_or(Watch::Silent, open);
         }
         match watch {
-            Watch::Reading(reader) if videos_shown => {
+            Watch::Reading(reader) if in_use => {
                 reader.start::<B>(window.as_weak());
                 false
             }
@@ -95,7 +120,7 @@ pub fn follow<B: UiBackend>(window: &B::Window, videos_shown: bool) {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn follow<B: UiBackend>(_window: &B::Window, _videos_shown: bool) {}
+pub fn follow<B: UiBackend>(_window: &B::Window, _by: PinchUse, _wanted: bool) {}
 
 pub fn publish<B: UiBackend>(window: &B::Window, permille: i32) {
     window.set_int(IntProp::TouchpadPinch, permille);
@@ -129,7 +154,7 @@ impl Reader {
         });
         tracing::debug!(
             pointers = self.pinches.followed.len(),
-            "following touchpad pinches while call videos are shown"
+            "following touchpad pinches"
         );
     }
 
@@ -140,7 +165,7 @@ impl Reader {
         self.poll.stop();
         self.pinches.unfollow();
         drop(self.connection.flush());
-        tracing::debug!("no call videos shown: touchpad pinches are not followed");
+        tracing::debug!("touchpad pinches are no longer followed");
         drop(self.queue.dispatch_pending(&mut self.pinches));
         self.pinches.scale = None;
         let ended = self.published != 0;

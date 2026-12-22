@@ -463,6 +463,11 @@ impl UiProps for AppWindow {
             .set_messages(ModelRc::new(VecModel::from(entries)));
     }
 
+    fn show_viewed_sizes(&self, sizes: Vec<Image>) {
+        self.global::<ViewerView>()
+            .set_sizes(ModelRc::new(VecModel::from(sizes)));
+    }
+
     fn apply_quick_reactions(&self, reactions: &QuickReactions) {
         let keys = reactions
             .keys()

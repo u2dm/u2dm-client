@@ -9,7 +9,7 @@ use super::backend::UiBackend;
 use super::fields::CallTileFields;
 use super::props::{ImageProp, UiProps};
 use super::rows::patch_rows_where;
-use super::touchpad_pinch;
+use super::touchpad_pinch::{self, PinchUse};
 use crate::domain::call::video::{FeedId, FrameSize, Framing, LARGEST_SHOWN};
 use crate::ports::call::{CallVideoPort, FrameSink, VideoFrame};
 use crate::util::saturating_i32;
@@ -236,7 +236,7 @@ fn settle_with<B: UiBackend>(window: &B::Window, change: impl FnOnce(&mut Feeds)
         change(&mut state);
         (state.settle(), !state.shown.is_empty())
     });
-    touchpad_pinch::follow::<B>(window, videos_shown);
+    touchpad_pinch::follow::<B>(window, PinchUse::CallVideos, videos_shown);
     let Some(port) = port() else {
         return;
     };

@@ -9,6 +9,7 @@ use ureq::Agent;
 
 use crate::element::{Element, Handle, WireElement};
 use crate::probe;
+use crate::zoom::Point;
 
 const BODY_LIMIT: u64 = 256 * 1024 * 1024;
 const DEFAULT_ACTION: &str = "Default_";
@@ -174,6 +175,14 @@ impl Inspector {
             .map(drop)
     }
 
+    pub(crate) fn double_click(&self, element: &Handle) -> Result<(), String> {
+        self.call(
+            "click_element",
+            &json!({ "elementHandle": element, "action": "DoubleClick" }),
+        )
+        .map(drop)
+    }
+
     pub(crate) fn hover(&self, element: &Handle) -> Result<(), String> {
         self.call("hover_element", &json!({ "elementHandle": element }))
             .map(drop)
@@ -191,6 +200,33 @@ impl Inspector {
         self.call(
             "scroll_element",
             &json!({ "elementHandle": element, "deltaX": dx, "deltaY": dy }),
+        )
+        .map(drop)
+    }
+
+    pub(crate) fn point(&self, window: &Handle, (x, y): Point) -> Result<(), String> {
+        self.call(
+            "move_pointer",
+            &json!({ "windowHandle": window, "position": { "x": x, "y": y } }),
+        )
+        .map(drop)
+    }
+
+    pub(crate) fn wheel(
+        &self,
+        window: &Handle,
+        (x, y): Point,
+        dx: f64,
+        dy: f64,
+    ) -> Result<(), String> {
+        self.call(
+            "dispatch_pointer_scroll",
+            &json!({
+                "windowHandle": window,
+                "position": { "x": x, "y": y },
+                "deltaX": dx,
+                "deltaY": dy,
+            }),
         )
         .map(drop)
     }
