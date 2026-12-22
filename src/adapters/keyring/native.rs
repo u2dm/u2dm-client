@@ -9,14 +9,25 @@ use crate::domain::keyring::{
 use crate::error::{AppError, Result as AppResult};
 use crate::ports::keyring::KeyringPort;
 
+#[cfg(target_os = "macos")]
+const STORE: Option<&str> = Some("Keychain");
+#[cfg(target_os = "windows")]
+const STORE: Option<&str> = Some("Windows Credential Manager");
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const STORE: Option<&str> = None;
+
 pub(super) struct NativeKeyring {
     status: watch::Sender<KeyringStatus>,
 }
 
 impl NativeKeyring {
     pub(super) fn new() -> Self {
+        let keeper = Keeper {
+            keyring: STORE.map(str::to_owned),
+            ..Keeper::default()
+        };
         Self {
-            status: watch::Sender::new(KeyringStatus::Open(Keeper::default())),
+            status: watch::Sender::new(KeyringStatus::Open(keeper)),
         }
     }
 }
@@ -25,6 +36,10 @@ impl NativeKeyring {
 impl KeyringPort for NativeKeyring {
     fn status(&self) -> watch::Receiver<KeyringStatus> {
         self.status.subscribe()
+    }
+
+    fn tells_status(&self) -> bool {
+        false
     }
 
     fn last_keeper(&self) -> Option<KeyringService> {
@@ -37,6 +52,10 @@ impl KeyringPort for NativeKeyring {
 
     async fn open(&self) -> Result<(), ClosedKeyring> {
         Ok(())
+    }
+
+    async fn open_manager(&self) {
+        tracing::debug!("this system's credential store has no application U2DM can open");
     }
 }
 

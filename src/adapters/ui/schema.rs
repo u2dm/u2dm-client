@@ -18,6 +18,8 @@ macro_rules! string_props {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         ResolvedHomeserver LoginView "LoginView" "resolved-homeserver" set_resolved_homeserver get_resolved_homeserver;
         KeyringService KeyringView "KeyringView" "service" set_service get_service;
+        KeyringKeptBy KeyringView "KeyringView" "kept-by" set_kept_by get_kept_by;
+        KeyringManager KeyringView "KeyringView" "manager" set_manager get_manager;
         KeyringNoticeDetail KeyringView "KeyringView" "notice-detail" set_notice_detail get_notice_detail;
         UserId SessionView "SessionView" "user-id" set_user_id get_user_id;
         UserInitial SessionView "SessionView" "user-initial" set_user_initial get_user_initial;
@@ -217,6 +219,8 @@ macro_rules! simple_callbacks {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         on_retry_restore "retry-restore" retry_restore plain RestoreSession;
         on_open_keyring "open-keyring" open_keyring plain OpenKeyring;
+        on_open_keyring_manager "open-keyring-manager" open_keyring_manager plain
+            OpenKeyringManager;
         on_check_server "check-server" check_server pass CheckServer;
         on_login_password "login-password" login_password
             request(username "username" text, password "password" text) LoginPassword;
@@ -535,8 +539,10 @@ pub(crate) use simple_callbacks;
 macro_rules! bool_props {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         SessionRefused LoginView "LoginView" "session-refused" set_session_refused get_session_refused;
+        KeyringTellsStatus KeyringView "KeyringView" "tells-status" set_tells_status get_tells_status;
         KeyringAsking KeyringView "KeyringView" "asking" set_asking get_asking;
         KeyringPrompting KeyringView "KeyringView" "prompting" set_prompting get_prompting;
+        KeyringUnsaved KeyringView "KeyringView" "unsaved" set_unsaved get_unsaved;
         RingVisible CallView "CallView" "ring-visible" set_ring_visible get_ring_visible;
         SheetVisible CallView "CallView" "sheet-visible" set_sheet_visible get_sheet_visible;
         SheetDirect CallView "CallView" "sheet-direct" set_sheet_direct get_sheet_direct;
@@ -1447,6 +1453,9 @@ macro_rules! user_message_kinds {
         KeyringUnreadable         KeyringUnreadable       "keyring-unreadable";
         KeyringLockedAtLogin      KeyringLockedAtLogin    "keyring-locked-at-login";
         KeyringAccessNeededAtLogin KeyringAccessNeededAtLogin "keyring-access-needed-at-login";
+        KeyringLockedAtSave       KeyringLockedAtSave     "keyring-locked-at-save";
+        KeyringAccessNeededAtSave KeyringAccessNeededAtSave "keyring-access-needed-at-save";
+        KeyringUnusableAtSave     KeyringUnusableAtSave   "keyring-unusable-at-save";
         SessionNotStored          SessionNotStored        "session-not-stored";
         SessionRestoreFailed      SessionRestoreFailed    "session-restore-failed";
         StoreKeyMissing           StoreKeyMissing         "store-key-missing";

@@ -1,8 +1,11 @@
+import { Palette } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+
 import { SegmentedChoice } from "../../../../components/segmented-choice.slint";
 import { SoughtTint } from "../../../../components/sought-tint.slint";
 import { SectionLabel } from "../../../../components/text-roles.slint";
 import { SettingKey } from "../../../../enums.slint";
-import { AppStyle, Fonts, Metrics, Opacity, Radius, Space, Stroke, Weight } from "../../../../theme.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Opacity, Radius, Space, Stroke, Weight } from "../../../../theme.slint";
 
 export component GroupLabel inherits HorizontalLayout {
     in property <string> text;
@@ -96,6 +99,7 @@ export component NoteRow inherits Rectangle {
 export component ValueLine inherits Rectangle {
     in property <string> text;
     in property <string> value;
+    in property <bool> marked;
     in property <SettingKey> key;
 
     height: max(Metrics.settings-row, line.preferred-height + Space.md);
@@ -121,13 +125,25 @@ export component ValueLine inherits Rectangle {
             accessible-role: none;
         }
 
-        Text {
+        HorizontalLayout {
             horizontal-stretch: 0;
-            text: root.value;
-            font-size: Fonts.label;
-            color: AppStyle.overlay-foreground-muted;
-            vertical-alignment: center;
-            accessible-role: none;
+            spacing: Space.sm;
+
+            if root.marked: IconDisplay {
+                cross-axis-self-alignment: center;
+                icon: IconSet.CircleAlert;
+                size: IconSize.sm;
+                stroke: AppStyle.warning;
+            }
+
+            Text {
+                text: root.value;
+                font-size: Fonts.label;
+                color: root.marked ? Palette.foreground : AppStyle.overlay-foreground-muted;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
         }
     }
 }

@@ -4,9 +4,9 @@ use super::{AppService, HeldSession, Reauth};
 use crate::app::establish::{EstablishedSession, Rollback};
 use crate::app::event::{EndReason, SessionEvent};
 use crate::app::lifecycle::{AppPhase, SessionStart, Settled};
-use crate::app::{session, show_toast};
-use crate::commands::messages::{UserMessage, UserMessageKind};
-use crate::commands::view::{LoginActivity, LoginStep, Toast};
+use crate::app::session;
+use crate::commands::messages::UserMessage;
+use crate::commands::view::{LoginActivity, LoginStep};
 use crate::domain::auth::ServerInfo;
 use crate::ports::matrix::{AuthenticatedSession, CleanupReport};
 
@@ -118,9 +118,10 @@ impl AppService {
                 left_behind,
                 report,
             } => self.settle_erasure(session, reason, left_behind.as_deref(), &report),
-            SessionEvent::TokensNotPersisted { session } => {
-                self.settle_tokens_not_persisted(session);
+            SessionEvent::TokensNotPersisted { session, closed } => {
+                self.settle_unsaved_session(session, closed.as_ref());
             }
+            SessionEvent::TokensPersisted { session } => self.settle_saved_session(session),
             SessionEvent::UserAvatar { session, path } => self.settle_user_avatar(session, path),
             SessionEvent::Resumed {
                 attempt,
@@ -206,17 +207,6 @@ impl AppService {
         if self.lifecycle.settle_auth(attempt).is_some() {
             self.session
                 .fail_login(vec![session::left_behind_notice(device_id)]);
-        }
-    }
-
-    fn settle_tokens_not_persisted(&self, session: u64) {
-        if self.lifecycle.runs(session) {
-            show_toast(
-                self.output.as_ref(),
-                Toast::Error(UserMessage::new(UserMessageKind::SessionSaveFailed)),
-            );
-        } else {
-            tracing::debug!("token save failure for a session that no longer runs, dropping");
         }
     }
 

@@ -1,0 +1,92 @@
+import { SettledAnnouncer } from "../../../../components/a11y.slint";
+import { AppButton } from "../../../../components/button.slint";
+import { KeyringState, SettingKey } from "../../../../enums.slint";
+import { KeyringView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { KeyringWords, SettingsWords, UserMessages } from "../../../../messages.slint";
+import { Space } from "../../../../theme.slint";
+import { SettingsGroup, ValueLine } from "./group.slint";
+
+export component KeyringSection inherits Rectangle {
+    property <string> status: KeyringWords.status(KeyringView.state);
+    property <string> saving: KeyringView.unsaved ? @tr("Not saved") : @tr("Saved");
+    property <bool> closed: KeyringView.state != KeyringState.open && KeyringView.state != KeyringState.unchecked;
+    property <bool> needs-explaining: KeyringView.state == KeyringState.missing
+        || KeyringView.state == KeyringState.nothing-shared
+        || KeyringView.state == KeyringState.unreadable;
+    property <bool> manageable: KeyringView.manager != "";
+    property <int> button-asks;
+
+    height: section.preferred-height;
+
+    SettledAnnouncer {
+        words: KeyringView.tells-status ? @tr("{}, {}", root.status, root.saving) : root.saving;
+    }
+
+    section := VerticalLayout {
+        spacing: Space.md;
+
+        SettingsGroup {
+            key: SettingKey.keyring;
+            label: @tr("KEYRING");
+            note: root.needs-explaining ? UserMessages.text(KeyringView.notice, KeyringView.notice-detail) : "";
+            arrived(keyed) => {
+                if keyed {
+                    root.button-asks += 1;
+                }
+            }
+
+            if KeyringView.tells-status: ValueLine {
+                text: @tr("Status");
+                value: root.status;
+            }
+
+            if KeyringView.kept-by != "": ValueLine {
+                text: @tr("Kept by");
+                value: KeyringView.kept-by;
+            }
+
+            if KeyringView.tells-status || KeyringView.unsaved: ValueLine {
+                text: @tr("Session and keys");
+                value: root.saving;
+                marked: KeyringView.unsaved;
+            }
+        }
+
+        if root.closed || root.manageable: FlexboxLayout {
+            spacing: Space.md;
+
+            if root.closed: AppButton {
+                property <int> asks: root.button-asks;
+
+                above-modal: true;
+                text: KeyringWords.request(KeyringView.state);
+                busy: KeyringView.asking;
+                clicked => {
+                    Actions.open-keyring();
+                }
+
+                changed asks => {
+                    self.take-focus();
+                }
+            }
+
+            if root.manageable: AppButton {
+                property <int> asks: root.button-asks;
+
+                above-modal: true;
+                text: @tr("Open {}", KeyringView.manager);
+                filled: false;
+                clicked => {
+                    Actions.open-keyring-manager();
+                }
+
+                changed asks => {
+                    if !root.closed {
+                        self.take-focus();
+                    }
+                }
+            }
+        }
+    }
+}

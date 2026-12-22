@@ -7,7 +7,7 @@ import { ModalHost } from "../../../components/overlay.slint";
 import { ShadedClickArea, StateLayer } from "../../../components/state-layer.slint";
 import { AppStyle, Fonts, Glyph, IconSize, Metrics, Motion, Radius, Size, Space, Stroke, Weight } from "../../../theme.slint";
 import { ConnectionState, EncryptionAttention } from "../../../enums.slint";
-import { EncryptionView, SessionView } from "../../../views.slint";
+import { EncryptionView, KeyringView, SessionView } from "../../../views.slint";
 import { Actions } from "../../../actions.slint";
 import { Overlays } from "../../../local.slint";
 import { Shortcuts } from "../../../shortcuts.slint";
@@ -19,6 +19,7 @@ component DrawerRow inherits Rectangle {
     in property <string> keys;
     in property <color> tint: Palette.foreground;
     in property <color> icon-tint: root.tint;
+    in property <bool> marked;
 
     callback clicked();
 
@@ -58,6 +59,13 @@ component DrawerRow inherits Rectangle {
             vertical-alignment: center;
             horizontal-stretch: 1;
             color: root.tint;
+        }
+
+        if root.marked: IconDisplay {
+            cross-axis-self-alignment: center;
+            icon: IconSet.CircleAlert;
+            size: IconSize.sm;
+            stroke: AppStyle.warning;
         }
     }
 }
@@ -356,7 +364,10 @@ export component Drawer inherits Rectangle {
                     y: actions.content-height - 5 * self.height;
                     width: 100%;
                     icon: IconSet.Settings;
+                    icon-tint: KeyringView.unsaved ? AppStyle.warning : Palette.foreground;
                     label: @tr("Settings");
+                    description: KeyringView.unsaved ? @tr("Settings, your session is not saved") : @tr("Settings");
+                    marked: KeyringView.unsaved;
                     keys: Shortcuts.label(Shortcuts.open-settings);
                     clicked => {
                         root.dismiss();

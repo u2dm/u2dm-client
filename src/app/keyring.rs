@@ -7,7 +7,7 @@ use super::input::EventSender;
 use super::lifecycle::KeyringWait;
 use super::task_group::TaskGroup;
 use crate::commands::view::KeyringView;
-use crate::domain::keyring::KeyringStatus;
+use crate::domain::keyring::{KeyringService, KeyringStatus};
 use crate::ports::keyring::KeyringPort;
 use crate::ports::output::AppOutputPort;
 
@@ -16,6 +16,7 @@ pub(super) struct Keyring {
     events: EventSender,
     port: Arc<dyn KeyringPort>,
     status: watch::Receiver<KeyringStatus>,
+    wait: Option<KeyringWait>,
     tasks: TaskGroup,
     shown: KeyringView,
 }
@@ -27,13 +28,18 @@ impl Keyring {
         port: Arc<dyn KeyringPort>,
     ) -> Self {
         let status = port.status();
+        let shown = KeyringView {
+            tells_status: port.tells_status(),
+            ..KeyringView::default()
+        };
         let mut controller = Self {
             output,
             events,
             port,
             status,
+            wait: None,
             tasks: TaskGroup::new("keyring"),
-            shown: KeyringView::default(),
+            shown,
         };
         controller.follow_status();
         controller.refresh();
@@ -52,8 +58,13 @@ impl Keyring {
         );
     }
 
-    pub(super) fn view(&self) -> KeyringView {
+    pub(super) fn close_with_session(&mut self) -> KeyringView {
+        self.shown.unsaved = false;
         self.shown.clone()
+    }
+
+    pub(super) const fn has_unsaved_session(&self) -> bool {
+        self.shown.unsaved
     }
 
     pub(super) fn ends(&self, wait: KeyringWait) -> bool {
@@ -65,11 +76,20 @@ impl Keyring {
     }
 
     pub(super) fn begin_wait(&mut self, wait: KeyringWait) {
-        let kept_by = match wait {
-            KeyringWait::ForSession => self.port.last_keeper(),
-            KeyringWait::ForLogin => None,
-        };
-        self.show(|view| view.kept_by = kept_by);
+        self.wait = Some(wait);
+        self.refresh();
+    }
+
+    pub(super) fn end_wait(&mut self) {
+        self.wait = None;
+    }
+
+    pub(super) fn session_waits(&mut self) {
+        self.show(|view| view.unsaved = true);
+    }
+
+    pub(super) fn session_saved(&mut self) {
+        self.show(|view| view.unsaved = false);
     }
 
     pub(super) fn ask(&mut self) {
@@ -90,9 +110,22 @@ impl Keyring {
         self.show(|view| view.asking = false);
     }
 
+    pub(super) fn open_manager(&mut self) {
+        let port = Arc::clone(&self.port);
+        self.tasks.spawn(async move { port.open_manager().await });
+    }
+
+    fn kept_by(&self) -> Option<KeyringService> {
+        match self.wait {
+            Some(KeyringWait::ForLogin) => None,
+            Some(KeyringWait::ForSession) | None => self.port.last_keeper(),
+        }
+    }
+
     fn show(&mut self, change: impl FnOnce(&mut KeyringView)) {
         let mut view = KeyringView {
             status: self.status.borrow().clone(),
+            kept_by: self.kept_by(),
             ..self.shown.clone()
         };
         change(&mut view);

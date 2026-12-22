@@ -102,17 +102,7 @@ const ENUM_COVERAGE: &[EnumCoverage] = &[
     covers("UserMessageKind", MESSAGES_SLINT, &["none"]),
     covers("ServiceKind", MESSAGES_SLINT, &["none"]),
     covers("LoginActivity", LOGIN_COMMON_SLINT, &["idle"]),
-    covers(
-        "KeyringState",
-        MESSAGES_SLINT,
-        &[
-            "unchecked",
-            "open",
-            "missing",
-            "nothing-shared",
-            "unreadable",
-        ],
-    ),
+    covers("KeyringState", MESSAGES_SLINT, &["unchecked"]),
     covers("PreviewKind", MESSAGES_SLINT, &["none", "text"]),
     covers("MediaFailure", MESSAGES_SLINT, &["none"]),
     covers("ViewedKind", MESSAGES_SLINT, &["photo"]),

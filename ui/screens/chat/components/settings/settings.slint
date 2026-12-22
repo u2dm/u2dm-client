@@ -8,7 +8,7 @@ import { SearchField } from "../../../../components/search-field.slint";
 import { FixedDialogCard, ModalHost } from "../../../../components/overlay.slint";
 import { StateLayer } from "../../../../components/state-layer.slint";
 import { EncryptionAttention, SettingKey, SettingsLayout, SettingsPage } from "../../../../enums.slint";
-import { AboutView, AppearanceView, EncryptionView, SettingsView } from "../../../../views.slint";
+import { AboutView, AppearanceView, EncryptionView, KeyringView, SettingsView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { SettingsWords } from "../../../../messages.slint";
 import { KeyRecording, MetaTip, Reactions, SettingsEntry, SettingsSearch } from "../../../../local.slint";
@@ -296,6 +296,13 @@ export global SettingsIndex {
             label: SettingsWords.label(SettingKey.share-presence),
             page-title: SettingsPages.title(SettingsPage.privacy),
             terms: @tr("settings search" => "online status away last seen"),
+        },
+        {
+            key: SettingKey.keyring,
+            page: SettingsPage.privacy,
+            label: SettingsWords.label(SettingKey.keyring),
+            page-title: SettingsPages.title(SettingsPage.privacy),
+            terms: @tr("settings search" => "keychain wallet password unlock credentials secret service kwallet gnome keepassxc"),
         },
         {
             key: SettingKey.ignored-users,
@@ -962,9 +969,7 @@ export component SettingsDialog inherits ModalHost {
         root.picking-slot = -1;
         root.leave-profile-editor();
         root.keyed = false;
-        SettingsSearch.sought = SettingsIndex.entries[index].key;
-        SettingsSearch.keyed = by-keys;
-        SettingsSearch.serial += 1;
+        root.seek(SettingsIndex.entries[index].key, by-keys);
         if root.wide {
             nav.take-focus(false);
         } else {
@@ -972,6 +977,12 @@ export component SettingsDialog inherits ModalHost {
             root.arriving = true;
         }
         Actions.show-settings-page({ page: SettingsIndex.entries[index].page });
+    }
+
+    function seek(key: SettingKey, by-keys: bool) {
+        SettingsSearch.sought = key;
+        SettingsSearch.keyed = by-keys;
+        SettingsSearch.serial += 1;
     }
 
     function leave-profile-editor() {
@@ -1072,6 +1083,9 @@ export component SettingsDialog inherits ModalHost {
             nav.take-focus(root.keyed);
         } else {
             header.focus-back();
+        }
+        if KeyringView.unsaved && !SettingsView.listing && SettingsView.page == SettingsPage.privacy {
+            root.seek(SettingKey.keyring, root.keyed);
         }
     }
     reclaimed => {

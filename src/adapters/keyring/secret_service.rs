@@ -1,5 +1,6 @@
 mod bus;
 mod last_keeper;
+mod manager;
 mod prompts;
 mod survey;
 
@@ -19,9 +20,12 @@ use zbus::names::OwnedUniqueName;
 
 use self::bus::{Bus, KDE_WALLET, PromptEnd, SERVICE};
 use self::last_keeper::LastKeeper;
+use self::manager::Manager;
 use self::prompts::Prompts;
 use self::survey::{Request, Survey, Verdict, attributes_of};
-use super::{APPLICATION, KeyedAccounts, KeyringEntries, entry_error, passphrase_key};
+use super::{
+    KeyedAccounts, KeyringEntries, SESSION_KEY, SUPERSEDED_KEY, entry_error, passphrase_key,
+};
 use crate::domain::keyring::{
     ClosedKeyring, Keeper, KeyringService, KeyringStatus, KeyringTrouble, WhyClosed,
 };
@@ -31,6 +35,9 @@ use crate::ports::keyring::KeyringPort;
 const APPLICATION_ATTRIBUTE: &str = "service";
 const KEY_ATTRIBUTE: &str = "username";
 const SECRET_CONTENT_TYPE: &str = "application/octet-stream";
+const SESSION_LABEL: &str = "U2DM session";
+const SUPERSEDED_LABEL: &str = "U2DM previous session";
+const STORE_KEY_LABEL: &str = "U2DM encryption key";
 const LAST_KEEPER_NOTE: &str = "keyring-service";
 const IS_LOCKED: &str = "org.freedesktop.Secret.Error.IsLocked";
 const SIGNALS_SETTLE: Duration = Duration::from_millis(200);
@@ -119,12 +126,25 @@ impl SecretServiceKeyring {
 
     async fn look(&self) -> Look {
         let _one_at_a_time = self.looking.lock().await;
-        let look = match self.bus().await {
+        let mut look = match self.bus().await {
             Ok(bus) => self.survey(&bus).await,
             Err(e) => self.unanswered(None, &e).await,
         };
-        self.publish(&look.status);
+        self.show(&mut look).await;
         look
+    }
+
+    async fn show(&self, look: &mut Look) {
+        let manager = self.manager_of(&look.status).await;
+        if let Some(keeper) = look.status.keeper_mut() {
+            keeper.manager = manager.map(|manager| manager.name);
+        }
+        self.publish(&look.status);
+    }
+
+    async fn manager_of(&self, status: &KeyringStatus) -> Option<Manager> {
+        let service = status.service().or_else(|| self.last_keeper.service());
+        Manager::installed_for(service).await
     }
 
     async fn survey(&self, bus: &Bus) -> Look {
@@ -153,7 +173,7 @@ impl SecretServiceKeyring {
         };
         let keeper = Keeper {
             service,
-            keyring: None,
+            ..Keeper::default()
         };
         Look {
             status: KeyringStatus::Closed(ClosedKeyring { why, keeper }),
@@ -304,6 +324,10 @@ impl KeyringPort for SecretServiceKeyring {
         self.status.subscribe()
     }
 
+    fn tells_status(&self) -> bool {
+        true
+    }
+
     fn last_keeper(&self) -> Option<KeyringService> {
         self.last_keeper.service()
     }
@@ -328,6 +352,19 @@ impl KeyringPort for SecretServiceKeyring {
             }
         }
         look.into_answer()
+    }
+
+    async fn open_manager(&self) {
+        let status = self.status.borrow().clone();
+        let Some(manager) = self.manager_of(&status).await else {
+            tracing::warn!("the application that manages the keyring is no longer installed");
+            self.look().await;
+            return;
+        };
+        match manager.launch() {
+            Ok(()) => tracing::info!("{name} opens", name = manager.name),
+            Err(e) => tracing::warn!("{name} could not be opened: {e}", name = manager.name),
+        }
     }
 }
 
@@ -361,8 +398,8 @@ async fn follow_changes(keyring: Arc<SecretServiceKeyring>) {
         match changes {
             Ok(changes) => follow_bus(&keyring, changes, &mut renewed).await,
             Err(e) => {
-                let look = keyring.unanswered(None, &e).await;
-                keyring.publish(&look.status);
+                let mut look = keyring.unanswered(None, &e).await;
+                keyring.show(&mut look).await;
                 sleep(RECONNECT_WAIT).await;
             }
         }
@@ -445,6 +482,7 @@ fn surveyed(service: Option<KeyringService>, survey: Survey) -> Look {
             let keeper = Keeper {
                 service,
                 keyring: Some(keyring),
+                manager: None,
             };
             (KeyringStatus::Open(keeper), None)
         }
@@ -453,7 +491,11 @@ fn surveyed(service: Option<KeyringService>, survey: Survey) -> Look {
             keyring,
             request,
         } => {
-            let keeper = Keeper { service, keyring };
+            let keeper = Keeper {
+                service,
+                keyring,
+                manager: None,
+            };
             let closed = ClosedKeyring { why, keeper };
             let request = closed.can_be_asked().then_some(request);
             (KeyringStatus::Closed(closed), request)
@@ -503,7 +545,7 @@ async fn create(
             .get_collection_by_path(home.clone())
             .await?
             .create_item(
-                &format!("keyring:{key}@{APPLICATION}"),
+                label_of(key),
                 attributes_of(key),
                 secret.as_bytes(),
                 true,
@@ -513,6 +555,14 @@ async fn create(
             .map(drop)
     };
     Ok(created.await)
+}
+
+fn label_of(key: &str) -> &'static str {
+    match key {
+        SESSION_KEY => SESSION_LABEL,
+        SUPERSEDED_KEY => SUPERSEDED_LABEL,
+        _ => STORE_KEY_LABEL,
+    }
 }
 
 fn is_locked(error: &ServiceError) -> bool {

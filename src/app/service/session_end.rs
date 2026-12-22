@@ -200,7 +200,7 @@ impl AppService {
     async fn tear_down_session(&mut self, mut view: Box<AppViewState>) {
         view.settings = self.settings.close_with_session();
         view.standby = self.standby.view();
-        view.keyring = self.keyring.view();
+        view.keyring = self.keyring.close_with_session();
         self.attachments.clear();
         self.submissions.forget_all();
         self.message_actions.forget();

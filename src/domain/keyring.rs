@@ -25,6 +25,7 @@ impl KeyringService {
 pub struct Keeper {
     pub service: Option<KeyringService>,
     pub keyring: Option<String>,
+    pub manager: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -40,12 +41,24 @@ impl KeyringStatus {
         matches!(self, Self::Open(_))
     }
 
-    pub const fn service(&self) -> Option<KeyringService> {
+    pub const fn keeper(&self) -> Option<&Keeper> {
         match self {
             Self::Unchecked => None,
-            Self::Open(keeper) => keeper.service,
-            Self::Closed(closed) => closed.keeper.service,
+            Self::Open(keeper) => Some(keeper),
+            Self::Closed(closed) => Some(&closed.keeper),
         }
+    }
+
+    pub const fn keeper_mut(&mut self) -> Option<&mut Keeper> {
+        match self {
+            Self::Unchecked => None,
+            Self::Open(keeper) => Some(keeper),
+            Self::Closed(closed) => Some(&mut closed.keeper),
+        }
+    }
+
+    pub fn service(&self) -> Option<KeyringService> {
+        self.keeper()?.service
     }
 }
 

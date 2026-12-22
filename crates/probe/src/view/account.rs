@@ -87,7 +87,9 @@ pub struct KeyringDto {
     pub state: String,
     pub service: Option<String>,
     pub kept_by: Option<String>,
+    pub manager: Option<String>,
     pub asking: bool,
+    pub unsaved: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

@@ -6,6 +6,7 @@ use crate::app::lifecycle::KeyringWait;
 use crate::commands::messages::UserMessage;
 use crate::commands::view::LoginActivity;
 use crate::domain::auth::ServerInfo;
+use crate::domain::keyring::ClosedKeyring;
 use crate::domain::sync::{ReauthReason, SessionLoss};
 use crate::ports::matrix::{AuthenticatedSession, CleanupReport};
 
@@ -57,6 +58,10 @@ pub(in crate::app) enum SessionEvent {
     },
     TokensNotPersisted {
         session: u64,
+        closed: Option<ClosedKeyring>,
+    },
+    TokensPersisted {
+        session: u64,
     },
     UserAvatar {
         session: u64,
@@ -94,6 +99,7 @@ impl SessionEvent {
             Self::ErasingLocalState { .. } => "ErasingLocalState",
             Self::LocalStateCleared { .. } => "LocalStateCleared",
             Self::TokensNotPersisted { .. } => "TokensNotPersisted",
+            Self::TokensPersisted { .. } => "TokensPersisted",
             Self::UserAvatar { .. } => "UserAvatar",
             Self::Suspended(_) => "SessionSuspended",
             Self::Expired => "SessionExpired",

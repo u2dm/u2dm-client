@@ -77,6 +77,21 @@ export global UserMessages {
             }
             return @tr("{} has not allowed U2DM to use its entries, so your session cannot be saved. Allow access and log in again.", detail);
         }
+        if kind == UserMessageKind.keyring-locked-at-save {
+            if detail == "" {
+                return @tr("The keyring is locked, so your session is not saved. Unlock it in Settings to stay signed in.");
+            }
+            return @tr("{} is locked, so your session is not saved. Unlock it in Settings to stay signed in.", detail);
+        }
+        if kind == UserMessageKind.keyring-access-needed-at-save {
+            if detail == "" {
+                return @tr("The keyring has not allowed U2DM to use its entries, so your session is not saved. Allow access in Settings to stay signed in.");
+            }
+            return @tr("{} has not allowed U2DM to use its entries, so your session is not saved. Allow access in Settings to stay signed in.", detail);
+        }
+        if kind == UserMessageKind.keyring-unusable-at-save {
+            return @tr("The keyring cannot be used, so your session is not saved. Check it in Settings to stay signed in.");
+        }
         if kind == UserMessageKind.session-not-stored {
             return @tr("Could not save your session in the keyring. Log in again. ({})", detail);
         }
@@ -120,7 +135,7 @@ export global UserMessages {
             return @tr("Could not lock the local data for this instance, so signing in is paused. Make sure no other instance of U2DM is running and that the data directory is writable, then restart U2DM. ({})", detail);
         }
         if kind == UserMessageKind.session-save-failed {
-            return @tr("Could not save the refreshed session.");
+            return @tr("Could not save your session. Check the keyring in Settings to stay signed in.");
         }
         if kind == UserMessageKind.send-message-failed {
             return @tr("Failed to send message");
@@ -534,6 +549,31 @@ export global KeyringWords {
             return @tr("Waiting for a keyring to be created...");
         }
         return @tr("Waiting for the keyring...");
+    }
+
+    public pure function status(state: KeyringState) -> string {
+        if state == KeyringState.open {
+            return @tr("Unlocked");
+        }
+        if state == KeyringState.locked {
+            return @tr("Locked");
+        }
+        if state == KeyringState.access-needed {
+            return @tr("Access not allowed");
+        }
+        if state == KeyringState.missing {
+            return @tr("Not running");
+        }
+        if state == KeyringState.no-default {
+            return @tr("No default keyring");
+        }
+        if state == KeyringState.nothing-shared {
+            return @tr("No shared database");
+        }
+        if state == KeyringState.unreadable {
+            return @tr("Could not be read");
+        }
+        return @tr("Checking...");
     }
 
     public pure function request(state: KeyringState) -> string {
@@ -2208,6 +2248,9 @@ export global SettingsWords {
         }
         if key == SettingKey.share-presence {
             return @tr("Share your presence");
+        }
+        if key == SettingKey.keyring {
+            return @tr("Keyring");
         }
         if key == SettingKey.ignored-users {
             return @tr("Ignored users");

@@ -10,6 +10,7 @@ import { Actions } from "../../../../actions.slint";
 import { SettingsWords } from "../../../../messages.slint";
 import { AppStyle, Fonts, Metrics, Space, Weight } from "../../../../theme.slint";
 import { NoteRow, SegmentedRow, SettingsGroup } from "./group.slint";
+import { KeyringSection } from "./keyring-section.slint";
 
 component IgnoredLine inherits Rectangle {
     in property <IgnoredPersonEntry> person;
@@ -103,6 +104,8 @@ export component PrivacyPage inherits VerticalLayout {
             }
         }
     }
+
+    KeyringSection { }
 
     if SettingsView.unignore-failed != "": ErrorBanner {
         messages: [{ kind: UserMessageKind.unignore-failed, detail: SettingsView.unignore-failed }];

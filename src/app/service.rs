@@ -436,6 +436,7 @@ impl AppService {
         match cmd {
             UiCommand::RestoreSession => self.restore_session(),
             UiCommand::OpenKeyring => self.keyring.ask(),
+            UiCommand::OpenKeyringManager => self.keyring.open_manager(),
             UiCommand::CheckServer(homeserver) => {
                 let attempt = self.lifecycle.begin_auth();
                 self.session

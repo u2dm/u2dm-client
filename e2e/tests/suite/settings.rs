@@ -1,7 +1,7 @@
 use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::calls::{LIVE, call_dump, call_where};
-use u2dm_e2e::demo::{CALLS, Demo, NOTIFY, PRESENCE, PROFILES, SETTINGS, USER_INFO};
+use u2dm_e2e::demo::{CALLS, Demo, KEYRING, NOTIFY, PRESENCE, PROFILES, SETTINGS, USER_INFO};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{
@@ -9,6 +9,7 @@ use u2dm_e2e::fixture::{
 };
 use u2dm_e2e::key::{CONTROL, DOWN, ENTER, ESCAPE};
 use u2dm_e2e::lookup::{room, row};
+use u2dm_e2e::viewer::ringed;
 use u2dm_probe::command::{
     CallDeviceKind, JoinCall, OpenCallSheet, ProbeCommand as Op, ProfileTriggerOp, SaveProfile,
 };
@@ -222,13 +223,6 @@ fn shown_of(app: &App, type_name: &str) -> Result<Vec<Element>, Failure> {
         .into_iter()
         .filter(Element::shown)
         .collect())
-}
-
-fn inside(inner: &Element, outer: &Element) -> bool {
-    inner.x >= outer.x
-        && inner.y >= outer.y
-        && inner.x + inner.width <= outer.x + outer.width
-        && inner.y + inner.height <= outer.y + outer.height
 }
 
 fn result(app: &App, label: &str, page: &str) -> Result<Element, Failure> {
@@ -1070,7 +1064,7 @@ fn typing_a_search_lists_the_matching_settings_and_enter_opens_one_tinted_and_fo
         let rings = shown_of(app, "FocusRing")?;
         Ok(shown_of(app, "SoughtTint")?
             .iter()
-            .any(|tint| rings.iter().any(|ring| inside(ring, tint)))
+            .any(|tint| rings.iter().any(|ring| ring.inside(tint)))
             .then_some(()))
     })?;
 
@@ -1093,4 +1087,23 @@ fn typing_a_search_lists_the_matching_settings_and_enter_opens_one_tinted_and_fo
         view.settings.dialog.is_none().then_some(())
     })?;
     Ok(())
+}
+
+#[test]
+fn a_search_for_the_wallet_finds_the_keyring_and_puts_the_keyboard_on_unlock() -> Outcome {
+    let app = App::launch(Demo::new().with(KEYRING, "held").window(900, 760))?;
+    app.op(Op::SetKeyring {
+        state: "locked".to_owned(),
+    })?;
+    open_settings(&app, Some("appearance"))?;
+    app.click_element(&search_field(&app)?)?;
+    app.set_text(SEARCH, "wallet")?;
+    result(&app, "Keyring", "Privacy and safety")?;
+    app.key(DOWN)?;
+    ringed(&app, "Keyring")?;
+    app.key(ENTER)?;
+    dialog_where(&app, "the Privacy and safety page", |dialog| {
+        dialog.page == "privacy"
+    })?;
+    ringed(&app, "Unlock")
 }

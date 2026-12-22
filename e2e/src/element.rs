@@ -46,6 +46,13 @@ impl Element {
             && same(self.width, other.width)
             && same(self.height, other.height)
     }
+
+    pub fn inside(&self, outer: &Self) -> bool {
+        self.x >= outer.x
+            && self.y >= outer.y
+            && self.x + self.width <= outer.x + outer.width
+            && self.y + self.height <= outer.y + outer.height
+    }
 }
 
 #[derive(Deserialize)]

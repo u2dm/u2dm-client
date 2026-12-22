@@ -35,7 +35,11 @@ export global LoginView {
 
 export global KeyringView {
     in property <KeyringState> state: KeyringState.unchecked;
+    in property <bool> tells-status;
     in property <string> service;
+    in property <string> kept-by;
+    in property <string> manager;
+    in property <bool> unsaved;
     in property <bool> asking;
     in property <bool> prompting;
     in property <UserMessageKind> notice;

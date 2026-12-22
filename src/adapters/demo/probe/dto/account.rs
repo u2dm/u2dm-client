@@ -147,7 +147,9 @@ pub(super) fn keyring(source: &KeyringView) -> KeyringDto {
         state: names::keyring_state(source.state()).to_owned(),
         service: named(source.status.service()),
         kept_by: named(source.kept_by),
+        manager: source.manager().map(str::to_owned),
         asking: source.asking,
+        unsaved: source.unsaved,
     }
 }
 

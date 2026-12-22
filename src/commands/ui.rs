@@ -32,6 +32,7 @@ use crate::domain::user_info::UserId;
 pub enum UiCommand {
     RestoreSession,
     OpenKeyring,
+    OpenKeyringManager,
     #[strum(to_string = "CheckServer({0})")]
     CheckServer(String),
     #[strum(to_string = "LoginPassword(...)")]
@@ -452,6 +453,7 @@ impl UiCommand {
             Self::Call(command) => command.room_id(),
             Self::RestoreSession
             | Self::OpenKeyring
+            | Self::OpenKeyringManager
             | Self::CheckServer(_)
             | Self::LoginPassword(_)
             | Self::LoginOAuth

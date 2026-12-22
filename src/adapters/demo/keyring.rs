@@ -88,6 +88,11 @@ pub const CATALOG: Scenarios = Scenarios {
             effect: "a service U2DM does not know runs it, so every text says the keyring",
             note: "",
         },
+        Flag {
+            value: "no-manager",
+            effect: "no application that manages the keyring is installed, so Settings offers none",
+            note: "",
+        },
     ],
     notes: &[
         "unset, KDE Wallet is unlocked and saves everything",
@@ -119,20 +124,25 @@ impl State {
     }
 
     fn status(self) -> KeyringStatus {
-        let service = scenario().service;
+        let scenario = scenario();
+        let service = scenario.service;
+        let nobody = Keeper {
+            manager: scenario.manager(),
+            ..Keeper::default()
+        };
         let nowhere = Keeper {
             service,
-            keyring: None,
+            ..nobody.clone()
         };
         let somewhere = Keeper {
-            service,
             keyring: Some(keyring_of(service).to_owned()),
+            ..nowhere.clone()
         };
         let (why, keeper) = match self {
             Self::Open => return KeyringStatus::Open(somewhere),
             Self::Locked => (WhyClosed::Locked, somewhere),
             Self::AccessNeeded => (WhyClosed::AccessNeeded, somewhere),
-            Self::Missing => (WhyClosed::Missing, Keeper::default()),
+            Self::Missing => (WhyClosed::Missing, nobody),
             Self::NoDefault => (WhyClosed::NoDefault, nowhere),
             Self::Unreadable => (WhyClosed::Unreadable(NO_ANSWER.to_owned()), nowhere),
         };
@@ -161,6 +171,14 @@ struct Scenario {
     kept_elsewhere: Option<KeyringService>,
     has_entries: bool,
     breaks_on_reading: bool,
+    has_manager: bool,
+}
+
+impl Scenario {
+    fn manager(self) -> Option<String> {
+        self.has_manager
+            .then(|| manager_of(self.service).to_owned())
+    }
 }
 
 impl Default for Scenario {
@@ -172,6 +190,7 @@ impl Default for Scenario {
             kept_elsewhere: None,
             has_entries: true,
             breaks_on_reading: false,
+            has_manager: true,
         }
     }
 }
@@ -199,6 +218,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "gnome" => scenario.service = Some(KeyringService::GnomeKeyring),
         "keepassxc" => scenario.service = Some(KeyringService::KeePassXc),
         "unnamed" => scenario.service = None,
+        "no-manager" => scenario.has_manager = false,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
     }
 }
@@ -209,6 +229,14 @@ const fn keyring_of(service: Option<KeyringService>) -> &'static str {
         Some(KeyringService::GnomeKeyring) => "Login",
         Some(KeyringService::KeePassXc) => "Passwords",
         None => "Default keyring",
+    }
+}
+
+const fn manager_of(service: Option<KeyringService>) -> &'static str {
+    match service {
+        Some(KeyringService::KdeWallet) => "KWalletManager",
+        Some(KeyringService::KeePassXc) => "KeePassXC",
+        Some(KeyringService::GnomeKeyring) | None => "Passwords and Keys",
     }
 }
 
@@ -314,6 +342,10 @@ impl KeyringPort for DemoKeyring {
         self.status.subscribe()
     }
 
+    fn tells_status(&self) -> bool {
+        true
+    }
+
     fn last_keeper(&self) -> Option<KeyringService> {
         let scenario = scenario();
         scenario.kept_elsewhere.or(scenario.service)
@@ -333,5 +365,10 @@ impl KeyringPort for DemoKeyring {
         self.open_prompt(&closed);
         self.prompt_ends().await;
         self.refusal()
+    }
+
+    async fn open_manager(&self) {
+        let name = manager_of(scenario().service);
+        tracing::info!("demo: {name} would open");
     }
 }

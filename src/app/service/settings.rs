@@ -2,6 +2,7 @@ use super::AppService;
 use crate::app::event::{ActionOutcome, SettingsEvent};
 use crate::app::settings::PagePorts;
 use crate::commands::ui::SettingsCommand;
+use crate::commands::view::SettingsPage;
 use crate::domain::settings::{
     Appearance, MediaPreferences, Messaging, ReactionPreferences, Settings,
 };
@@ -74,6 +75,8 @@ impl AppService {
     pub(super) fn handle_settings_command(&mut self, command: SettingsCommand) {
         match command {
             SettingsCommand::Open(page) => {
+                let keyring_needs_you = self.keyring.has_unsaved_session();
+                let page = page.or_else(|| keyring_needs_you.then_some(SettingsPage::Privacy));
                 let ports = self.page_ports();
                 self.settings.open(page, ports);
             }
@@ -117,6 +120,7 @@ impl AppService {
                 }
             }
         }
+        self.leave_unsaved_session_to_settings();
     }
 
     pub(super) fn settle_background(

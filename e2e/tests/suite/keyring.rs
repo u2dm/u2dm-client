@@ -1,8 +1,12 @@
+use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, KEYRING, LOGIN};
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::key::{ENTER, TAB};
+use u2dm_e2e::fixture::RUST;
+use u2dm_e2e::key::{CONTROL, ENTER, TAB};
+use u2dm_e2e::viewer::ringed;
 use u2dm_probe::command::ProbeCommand as Op;
+use u2dm_probe::view::ToastDto;
 use u2dm_probe::view::account::LifecycleDto;
 
 const KDE_WALLET: &str = "KDE Wallet";
@@ -31,6 +35,20 @@ const ASKED_IN_VAIN: &str = "after U2DM asked for it";
 const ENTRY_UNREAD: &str = "the saved session cannot be read, preserving local data";
 const SAVE_WAITS: &str = "so the newest session tokens wait until it opens";
 const SAVED_LATER: &str = "persisted the session tokens after earlier failures";
+const EVENT_HANDLED: &str = "handling app event";
+const NOT_SAVED: &str = "TokensNotPersisted";
+const LOCKED_AT_SAVE: &str =
+    "KDE Wallet is locked, so your session is not saved. Unlock it in Settings to stay signed in.";
+const UNUSABLE_AT_SAVE: &str = "The keyring cannot be used, so your session is not saved. Check it in Settings to stay signed in.";
+const PRIVACY: &str = "privacy";
+const KEYRING_SECTION: &str = "KeyringSection";
+const ICON: &str = "IconDisplay";
+const MENU: &str = "Menu";
+const SETTINGS: &str = "Settings";
+const SETTINGS_MARKED: &str = "Settings, your session is not saved";
+const SAVED_LINE: &str = "Session and keys: Saved";
+const NOT_SAVED_LINE: &str = "Session and keys: Not saved";
+const OPEN_KWALLETMANAGER: &str = "Open KWalletManager";
 
 fn launch(keyring: &str) -> Result<App, Failure> {
     App::launch(Demo::new().with(KEYRING, keyring).window(900, 760))
@@ -130,6 +148,63 @@ fn turn_keyring(app: &App, state: &str) -> Outcome {
 fn answer_prompt(app: &App, nth: usize, accept: bool) -> Outcome {
     app.until_logged_times("the keyring's prompt", PROMPT_OPENS, nth)?;
     app.op(Op::AnswerKeyringPrompt { accept }).map(drop)
+}
+
+fn let_a_save_wait(app: &App, keyring: &str) -> Outcome {
+    turn_keyring(app, keyring)?;
+    app.op(Op::RefreshSession)?;
+    app.until("a save that waits", |view| {
+        view.keyring.unsaved.then_some(())
+    })
+}
+
+fn toast(app: &App) -> Result<ToastDto, Failure> {
+    app.until("the message about it", |view| {
+        (view.toast.kind != "none").then(|| view.toast.clone())
+    })
+}
+
+fn everything_saved(app: &App) -> Outcome {
+    app.until("the message and the mark taken back", |view| {
+        (!view.keyring.unsaved && view.toast.kind == "none").then_some(())
+    })
+}
+
+fn settings_open_at_the_group(app: &App) -> Outcome {
+    app.until("Settings on Privacy and safety", |view| {
+        view.settings
+            .dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.page == PRIVACY && !dialog.listing)
+            .then_some(())
+    })?;
+    app.until_shown(KEYRING_SECTION).map(drop)
+}
+
+fn open_the_group(app: &App) -> Outcome {
+    app.op(Op::OpenSettings {
+        page: Some(PRIVACY.to_owned()),
+    })?;
+    app.until_shown(KEYRING_SECTION).map(drop)
+}
+
+fn row_has_icons(app: &App, label: &str, wanted: usize) -> Outcome {
+    app.until_inspected(&format!("{wanted} icons on {label:?}"), |app| {
+        let rows = app.labelled(label)?;
+        let icons = app
+            .elements(ICON)?
+            .iter()
+            .filter(|icon| icon.shown() && rows.iter().any(|row| icon.inside(row)))
+            .count();
+        Ok((icons == wanted).then_some(()))
+    })
+}
+
+fn close_settings(app: &App) -> Outcome {
+    app.op(Op::CloseSettings)?;
+    app.until("Settings closed", |view| {
+        view.settings.dialog.is_none().then_some(())
+    })
 }
 
 #[test]
@@ -288,14 +363,164 @@ fn saves_that_find_the_keyring_locked_ask_nothing_and_the_newest_goes_through_on
         app.op(Op::RefreshSession)?;
         app.until_logged_times("another save that waits", SAVE_WAITS, refreshes)?;
     }
-    let toast = app.until("the message about it", |view| {
-        (view.toast.kind != "none").then(|| view.toast.clone())
-    })?;
-    assert_eq!(toast.detail.as_deref(), Some(""));
+    let toast = toast(&app)?;
+    assert_eq!(toast.kind, "keyring-locked-at-save");
+    assert_eq!(toast.detail.as_deref(), Some(KDE_WALLET));
+    app.until_labelled(LOCKED_AT_SAVE)?;
     assert_eq!(app.logged_times(PROMPT_OPENS), 1);
     turn_keyring(&app, "open")?;
     app.until_logged("the save that waited", SAVED_LATER)?;
     assert_eq!(app.logged_times(SAVED), 1);
+    everything_saved(&app)
+}
+
+#[test]
+fn a_save_that_waits_is_said_once_until_its_reason_changes() -> Outcome {
+    let app = launch("held")?;
+    signed_in(&app)?;
+    let_a_save_wait(&app, "locked")?;
+    toast(&app)?;
+    app.op(Op::DismissToast)?;
+    for refreshes in 2..=3 {
+        app.op(Op::RefreshSession)?;
+        app.until_logged_times("another save that waits", SAVE_WAITS, refreshes)?;
+    }
+    turn_keyring(&app, "missing")?;
+    app.op(Op::RefreshSession)?;
+    app.until_labelled(UNUSABLE_AT_SAVE)?;
+    let reports = app
+        .logged_fields(EVENT_HANDLED)
+        .iter()
+        .filter(|fields| fields.get("event").and_then(Value::as_str) == Some(NOT_SAVED))
+        .count();
+    assert_eq!(reports, 2);
+    turn_keyring(&app, "open")?;
+    everything_saved(&app)
+}
+
+#[test]
+fn settings_name_the_keyring_and_open_the_application_that_manages_it() -> Outcome {
+    let app = launch("held")?;
+    signed_in(&app)?;
+    open_the_group(&app)?;
+    app.until_labelled("Status: Unlocked")?;
+    app.until_labelled("Kept by: KDE Wallet (kdewallet)")?;
+    app.until_labelled(SAVED_LINE)?;
+    app.golden_of("open", KEYRING_SECTION)?;
+    app.click(OPEN_KWALLETMANAGER)?;
+    app.until_logged("the application opened", "demo: KWalletManager would open")?;
+    Ok(())
+}
+
+#[test]
+fn settings_follow_the_keyring_and_offer_what_each_state_needs() -> Outcome {
+    let app = launch("held")?;
+    signed_in(&app)?;
+    open_the_group(&app)?;
+    for (state, status, request) in [
+        ("locked", "Status: Locked", UNLOCK),
+        ("access", "Status: Access not allowed", ALLOW_ACCESS),
+        ("missing", "Status: Not running", TRY_AGAIN),
+        ("no-default", "Status: No default keyring", CREATE_KEYRING),
+        ("unreadable", "Status: Could not be read", TRY_AGAIN),
+    ] {
+        turn_keyring(&app, state)?;
+        app.until_labelled(status)?;
+        app.until_labelled(request)?;
+        app.until_labelled(SAVED_LINE)?;
+    }
+    turn_keyring(&app, "open")?;
+    app.until_labelled("Status: Unlocked")?;
+    assert!(app.labelled(TRY_AGAIN)?.is_empty());
+    assert_eq!(app.view()?.toast.kind, "none");
+    assert!(!app.logged(PROMPT_OPENS));
+    Ok(())
+}
+
+#[test]
+fn a_keyring_that_stopped_is_explained_in_settings() -> Outcome {
+    let app = launch("held,keepassxc")?;
+    signed_in(&app)?;
+    open_the_group(&app)?;
+    turn_keyring(&app, "missing")?;
+    app.until_labelled("Kept by: KeePassXC")?;
+    app.until_labelled("No keyring is running. Your session and encryption keys are in KeePassXC. Start it with Secret Service integration enabled.")?;
+    app.golden_of("stopped", KEYRING_SECTION)
+}
+
+#[test]
+fn a_narrow_window_puts_the_two_keyring_buttons_under_each_other() -> Outcome {
+    let app = App::launch(Demo::new().with(KEYRING, "held,gnome").window(360, 760))?;
+    signed_in(&app)?;
+    open_the_group(&app)?;
+    turn_keyring(&app, "no-default")?;
+    app.until_labelled("Kept by: GNOME Keyring")?;
+    app.until_labelled("Open Passwords and Keys")?;
+    app.golden_of("narrow", KEYRING_SECTION)
+}
+
+#[test]
+fn settings_offer_no_application_when_none_that_manages_the_keyring_is_installed() -> Outcome {
+    let app = launch("held,no-manager")?;
+    signed_in(&app)?;
+    turn_keyring(&app, "locked")?;
+    open_the_group(&app)?;
+    app.until_labelled(UNLOCK)?;
+    assert!(app.labelled(OPEN_KWALLETMANAGER)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_waiting_save_marks_settings_which_open_at_the_keyring_until_it_is_unlocked() -> Outcome {
+    let app = launch("held")?;
+    signed_in(&app)?;
+    let_a_save_wait(&app, "locked")?;
+    toast(&app)?;
+    app.click(MENU)?;
+    row_has_icons(&app, SETTINGS_MARKED, 2)?;
+    app.click(SETTINGS_MARKED)?;
+    settings_open_at_the_group(&app)?;
+    app.until("the message left to Settings", |view| {
+        (view.toast.kind == "none").then_some(())
+    })?;
+    app.until_labelled(NOT_SAVED_LINE)?;
+    app.click(UNLOCK)?;
+    app.until("the prompt open", |view| view.keyring.asking.then_some(()))?;
+    answer_prompt(&app, 1, true)?;
+    app.until_labelled(SAVED_LINE)?;
+    everything_saved(&app)?;
+    close_settings(&app)?;
+    app.click(MENU)?;
+    row_has_icons(&app, SETTINGS, 1)?;
+    assert!(app.labelled(SETTINGS_MARKED)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn ctrl_comma_lands_on_unlock_while_a_save_waits() -> Outcome {
+    let app = launch("held")?;
+    signed_in(&app)?;
+    app.select_room(RUST)?;
+    app.focus_composer()?;
+    let_a_save_wait(&app, "locked")?;
+    app.chord(&[CONTROL], ",")?;
+    settings_open_at_the_group(&app)?;
+    ringed(&app, UNLOCK)?;
+    app.key(ENTER)?;
+    answer_prompt(&app, 1, true)?;
+    everything_saved(&app)
+}
+
+#[test]
+fn a_save_that_waits_while_its_page_shows_is_said_there_alone() -> Outcome {
+    let app = launch("held")?;
+    signed_in(&app)?;
+    open_the_group(&app)?;
+    let_a_save_wait(&app, "locked")?;
+    app.until_labelled(NOT_SAVED_LINE)?;
+    app.golden_of("not-saved", KEYRING_SECTION)?;
+    close_settings(&app)?;
+    assert_eq!(app.view()?.toast.kind, "none");
     Ok(())
 }
 

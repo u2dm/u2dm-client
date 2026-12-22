@@ -17,8 +17,10 @@ pub enum KeyringState {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct KeyringView {
     pub status: KeyringStatus,
+    pub tells_status: bool,
     pub kept_by: Option<KeyringService>,
     pub asking: bool,
+    pub unsaved: bool,
 }
 
 impl KeyringView {
@@ -36,6 +38,23 @@ impl KeyringView {
             WhyClosed::NoDefault => KeyringState::NothingShared,
             WhyClosed::Unreadable(_) => KeyringState::Unreadable,
         }
+    }
+
+    pub fn keeper_name(&self) -> String {
+        let keeper = self.status.keeper();
+        let service = keeper.and_then(|keeper| keeper.service);
+        match (service, keeper.and_then(|keeper| keeper.keyring.as_deref())) {
+            (Some(service), Some(keyring)) => format!("{name} ({keyring})", name = service.name()),
+            (None, Some(keyring)) => keyring.to_owned(),
+            (_, None) => self
+                .kept_by
+                .or(service)
+                .map_or_else(String::new, |kept| kept.name().to_owned()),
+        }
+    }
+
+    pub fn manager(&self) -> Option<&str> {
+        self.status.keeper()?.manager.as_deref()
     }
 
     pub fn prompts(&self) -> bool {

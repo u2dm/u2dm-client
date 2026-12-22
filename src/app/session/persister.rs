@@ -1,3 +1,4 @@
+use std::mem::{self, Discriminant};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use super::send;
 use crate::app::event::SessionEvent;
 use crate::app::input::EventSender;
 use crate::domain::auth::Session;
-use crate::domain::keyring::{KeyringStatus, KeyringTrouble};
+use crate::domain::keyring::{ClosedKeyring, KeyringStatus, KeyringTrouble, WhyClosed};
 use crate::error::AppError;
 use crate::ports::matrix::SessionPort;
 use crate::ports::storage::StoragePort;
@@ -25,13 +26,32 @@ pub(super) struct SessionPersister {
     session: u64,
     saved: Option<Session>,
     retry_in: Duration,
-    reported: bool,
+    reported: Option<Cause>,
 }
 
 #[derive(Clone, Copy)]
 enum Retry {
     After(Duration),
     OnceOpen,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Cause {
+    KeyringClosed(Discriminant<WhyClosed>),
+    SaveFailed,
+}
+
+struct Unsaved {
+    retry: Retry,
+    closed: Option<ClosedKeyring>,
+}
+
+impl Unsaved {
+    fn cause(&self) -> Cause {
+        self.closed.as_ref().map_or(Cause::SaveFailed, |closed| {
+            Cause::KeyringClosed(mem::discriminant(&closed.why))
+        })
+    }
 }
 
 impl SessionPersister {
@@ -49,7 +69,7 @@ impl SessionPersister {
             session,
             saved,
             retry_in: PERSIST_RETRY_FLOOR,
-            reported: false,
+            reported: None,
         }
     }
 
@@ -67,13 +87,18 @@ impl SessionPersister {
                 retry = None;
                 continue;
             };
-            retry = self.store(&session).await;
-            if retry.is_none() {
-                self.saved = Some(session);
-            } else {
-                dirty = Some(session);
-                self.report_failure_once();
-            }
+            retry = match self.store(&session).await {
+                Ok(()) => {
+                    self.saved = Some(session);
+                    None
+                }
+                Err(unsaved) => {
+                    dirty = Some(session);
+                    let retry = unsaved.retry;
+                    self.report_each_cause_once(unsaved);
+                    Some(retry)
+                }
+            };
         }
 
         if let Some(session) = dirty {
@@ -104,26 +129,34 @@ impl SessionPersister {
         Some(session)
     }
 
-    async fn store(&mut self, session: &Session) -> Option<Retry> {
+    async fn store(&mut self, session: &Session) -> Result<(), Unsaved> {
         match self.storage.save_session(session).await {
             Ok(()) => {
-                if self.reported {
-                    tracing::info!("persisted the session tokens after earlier failures");
-                } else {
-                    tracing::info!("persisted the current session tokens");
-                }
-                self.retry_in = PERSIST_RETRY_FLOOR;
-                self.reported = false;
-                None
+                self.report_saved();
+                Ok(())
             }
-            Err(e) => Some(self.plan_retry(&e)),
+            Err(e) => Err(self.plan_retry(&e)),
         }
     }
 
-    fn plan_retry(&mut self, error: &AppError) -> Retry {
+    fn report_saved(&mut self) {
+        self.retry_in = PERSIST_RETRY_FLOOR;
+        if self.reported.take().is_none() {
+            tracing::info!("persisted the current session tokens");
+            return;
+        }
+        tracing::info!("persisted the session tokens after earlier failures");
+        let session = self.session;
+        send(&self.events, SessionEvent::TokensPersisted { session });
+    }
+
+    fn plan_retry(&mut self, error: &AppError) -> Unsaved {
         if let Some(KeyringTrouble::Closed(closed)) = error.keyring_trouble() {
             tracing::warn!("{closed}, so the newest session tokens wait until it opens");
-            return Retry::OnceOpen;
+            return Unsaved {
+                retry: Retry::OnceOpen,
+                closed: Some(closed.clone()),
+            };
         }
         let retry_in = self.retry_in;
         self.retry_in = retry_in.saturating_mul(2).min(PERSIST_RETRY_CEILING);
@@ -131,24 +164,28 @@ impl SessionPersister {
             retry_in = retry_in.as_secs(),
             "failed to persist refreshed session, retrying: {error}"
         );
-        Retry::After(retry_in)
+        Unsaved {
+            retry: Retry::After(retry_in),
+            closed: None,
+        }
     }
 
-    fn report_failure_once(&mut self) {
-        if self.reported {
+    fn report_each_cause_once(&mut self, unsaved: Unsaved) {
+        let cause = unsaved.cause();
+        if self.reported.replace(cause) == Some(cause) {
             return;
         }
-        self.reported = true;
         send(
             &self.events,
             SessionEvent::TokensNotPersisted {
                 session: self.session,
+                closed: unsaved.closed,
             },
         );
     }
 
     async fn flush(&mut self, session: &Session) {
-        if self.store(session).await.is_some() {
+        if self.store(session).await.is_err() {
             tracing::warn!("the newest session tokens were not persisted before shutting down");
         }
     }

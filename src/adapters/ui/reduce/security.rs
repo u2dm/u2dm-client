@@ -75,8 +75,15 @@ pub(super) fn apply_keyring(w: &impl UiProps, last: Option<&KeyringView>, view: 
         StringProp::KeyringService,
         view.status.service().map_or("", KeyringService::name),
     );
+    w.set_text(StringProp::KeyringKeptBy, view.keeper_name());
+    w.set_text(
+        StringProp::KeyringManager,
+        view.manager().unwrap_or_default(),
+    );
+    w.set_bool(BoolProp::KeyringTellsStatus, view.tells_status);
     w.set_bool(BoolProp::KeyringAsking, view.asking);
     w.set_bool(BoolProp::KeyringPrompting, view.prompts());
+    w.set_bool(BoolProp::KeyringUnsaved, view.unsaved);
     w.set_message(MessageProp::KeyringNotice, &view.notice());
 }
 

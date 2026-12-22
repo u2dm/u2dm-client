@@ -280,7 +280,9 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         UiCommand::Quit => true,
         UiCommand::OpenExternalLink(_) => phase != AppPhase::Blocked,
         UiCommand::RestoreSession => matches!(phase, AppPhase::Starting | AppPhase::RestorePaused),
-        UiCommand::OpenKeyring => matches!(phase, AppPhase::AwaitingKeyring(_)),
+        UiCommand::OpenKeyring | UiCommand::OpenKeyringManager => {
+            matches!(phase, AppPhase::AwaitingKeyring(_) | AppPhase::Syncing)
+        }
         UiCommand::CheckServer(_)
         | UiCommand::LoginPassword(_)
         | UiCommand::LoginOAuth

@@ -88,6 +88,10 @@ impl SettingsController {
         &self.values
     }
 
+    pub(super) fn shows(&self, page: SettingsPage) -> bool {
+        self.dialog.is_some_and(|dialog| dialog.shows(page))
+    }
+
     pub(super) fn open(&mut self, at: Option<SettingsPage>, ports: PagePorts) {
         if self.dialog.is_some() {
             if let Some(page) = at {
@@ -234,9 +238,7 @@ impl SettingsController {
         outcome: ActionOutcome,
         avatar: Option<String>,
     ) {
-        let shown = self
-            .dialog
-            .is_some_and(|dialog| dialog.shows(SettingsPage::Profiles));
+        let shown = self.shows(SettingsPage::Profiles);
         if let Some(failure) = self
             .profiles
             .written(generation, request, outcome, avatar, shown)
