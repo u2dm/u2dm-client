@@ -330,6 +330,7 @@ fn with_no_room_open_on_a_narrow_window_the_room_list_ends_above_the_dock() -> O
 fn a_space_index_over_the_call_ends_above_the_dock_which_offers_the_call() -> Outcome {
     let app = call_app("active", 900, 760)?;
     join(&app, RUST)?;
+    app.focus_composer()?;
     app.op(Op::SelectSpace {
         space_id: Some(SPACE_RUST.to_owned()),
     })?;

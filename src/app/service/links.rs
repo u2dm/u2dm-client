@@ -25,7 +25,7 @@ impl AppService {
         self.event_source.close();
         self.readers.close();
         self.invites.close();
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         self.room_previews.show(port, link, &membership);
     }
 
@@ -72,8 +72,9 @@ impl AppService {
             return Some(LinkTarget::Invite(room_id));
         }
         self.room_directory
-            .rail_route(&room_id)
-            .map(|_| LinkTarget::Space(room_id))
+            .space(&room_id)
+            .is_some()
+            .then_some(LinkTarget::Space(room_id))
     }
 
     async fn open_local(&mut self, target: LinkTarget, focus: TimelineFocus) {
@@ -100,9 +101,7 @@ impl AppService {
             }
             return;
         }
-        if !self.room_directory.lists(&self.selection, &room_id) {
-            self.handle_select_space(None);
-        }
+        self.show_level_of(&room_id);
         self.select_room_at(room_id, focus).await;
     }
 
@@ -118,7 +117,7 @@ impl AppService {
     }
 
     pub(super) async fn follow_previews(&mut self) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let resolved = self.room_previews.follow(&membership);
         self.open_previewed(resolved).await;
     }
@@ -127,7 +126,7 @@ impl AppService {
         let Some(port) = self.port(|a| &a.room_previews) else {
             return;
         };
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         self.room_previews.join(port, address, &membership);
     }
 
@@ -139,7 +138,7 @@ impl AppService {
 
     pub(super) async fn handle_preview(&mut self, event: PreviewEvent) {
         let port = self.port(|a| &a.room_previews);
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let resolved = match event {
             PreviewEvent::Landed {
                 generation,

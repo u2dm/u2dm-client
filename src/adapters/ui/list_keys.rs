@@ -19,10 +19,6 @@ pub(super) struct ListedRoom<S> {
     pub unread: bool,
 }
 
-pub(super) fn wants_reading(alert: bool, hint: bool, muted: bool) -> bool {
-    alert || (hint && !muted)
-}
-
 pub(super) fn room_beside<S: AsRef<str>>(
     rows: &[ListedRoom<S>],
     from: &str,

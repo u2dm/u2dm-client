@@ -2,8 +2,11 @@ use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, SPACE_INDEX};
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::SPACE_MATRIX;
+use u2dm_e2e::fixture::{
+    SPACE_MATRIX, SPACE_RUST, SPACE_RUST_WEB, SPACE_RUST_WEB_A11Y, SPACE_RUST_WEB_A11Y_READERS,
+};
 use u2dm_e2e::lookup::listed;
+use u2dm_e2e::sidebar::{list_space, until_level};
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::rooms::sheets::SpaceIndexDto;
 
@@ -108,4 +111,33 @@ fn a_joined_room_whose_echo_is_lost_stays_joining_until_the_index_closes() -> Ou
         .then_some(())
     })?;
     Ok(())
+}
+
+fn index_of(app: &App, space_name: &str) -> Result<SpaceIndexDto, Failure> {
+    app.until(&format!("every page of {space_name}'s index"), |view| {
+        (view.space_index.space_name == space_name && view.space_index.status == "complete")
+            .then(|| view.space_index.clone())
+    })
+}
+
+#[test]
+fn a_joined_subspace_opens_from_the_index_at_any_depth_and_the_index_follows() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    list_space(&app, SPACE_RUST)?;
+    app.op(Op::OpenSpaceIndex)?;
+    for (space_name, subspace) in [
+        ("Rust", SPACE_RUST_WEB),
+        ("Web", SPACE_RUST_WEB_A11Y),
+        ("Web Accessibility", SPACE_RUST_WEB_A11Y_READERS),
+    ] {
+        let index = index_of(&app, space_name)?;
+        assert_eq!(access_of(&index, subspace), Some("open-subspace"));
+        app.op(Op::OpenSpaceChild {
+            room_id: subspace.to_owned(),
+        })?;
+        let opened = until_level(&app, subspace)?;
+        assert_eq!(opened.space_id, SPACE_RUST);
+        assert_eq!(opened.listed_space.parent.as_deref(), Some(space_name));
+    }
+    index_of(&app, "Screen Readers").map(drop)
 }

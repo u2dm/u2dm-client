@@ -54,10 +54,11 @@ macro_rules! string_props {
         PinnedBody RoomView "RoomView" "pinned-body" set_pinned_body get_pinned_body;
         SelectedRoomId DirectoryView "DirectoryView" "selected-room-id" set_selected_room_id get_selected_room_id;
         SelectedSpaceId DirectoryView "DirectoryView" "selected-space-id" set_selected_space_id get_selected_space_id;
-        SelectedSpaceName DirectoryView "DirectoryView" "selected-space-name" set_selected_space_name get_selected_space_name;
-        SelectedSubspaceId DirectoryView "DirectoryView" "selected-subspace-id" set_selected_subspace_id get_selected_subspace_id;
         ListedSpaceName DirectoryView "DirectoryView" "listed-space-name" set_listed_space_name get_listed_space_name;
         ListedSpaceId DirectoryView "DirectoryView" "listed-space-id" set_listed_space_id get_listed_space_id;
+        ListedSpaceParent DirectoryView "DirectoryView" "listed-space-parent" set_listed_space_parent get_listed_space_parent;
+        OtherLevelRoomId DirectoryView "DirectoryView" "other-level-room-id" set_other_level_room_id get_other_level_room_id;
+        OtherLevelRoomName DirectoryView "DirectoryView" "other-level-room-name" set_other_level_room_name get_other_level_room_name;
         AttachmentFilename AttachmentView "AttachmentView" "filename" set_filename get_filename;
         AttachmentMimetype AttachmentView "AttachmentView" "mimetype" set_mimetype get_mimetype;
         AttachmentExtension AttachmentView "AttachmentView" "extension" set_extension get_extension;
@@ -388,14 +389,15 @@ macro_rules! simple_callbacks {
         on_send_call_reaction "send-call-reaction" send_call_reaction request(name "name" text)
             CallCommand::SendCallReaction;
         on_select_room "select-room" select_room room SelectRoom;
+        on_reveal_room "reveal-room" reveal_room room RevealRoom;
         on_open_notification "open-notification" open_notification room OpenNotification;
         on_select_space "select-space" select_space opt_room SelectSpace;
         on_select_direct "select-direct" select_direct plain SelectDirect;
-        on_select_subspace "select-subspace" select_subspace opt_room SelectSubspace;
         on_filter_rooms "filter-rooms" filter_rooms pass FilterRooms;
         on_fold_invites "fold-invites" fold_invites plain FoldInvites;
         on_unfold_invites "unfold-invites" unfold_invites plain UnfoldInvites;
         on_open_space "open-space" open_space room OpenSpace;
+        on_open_parent_space "open-parent-space" open_parent_space plain OpenParentSpace;
         on_open_space_index "open-space-index" open_space_index plain OpenSpaceIndex;
         on_close_space_index "close-space-index" close_space_index plain CloseSpaceIndex;
         on_page_space_index "page-space-index" page_space_index plain PageSpaceIndex;
@@ -629,6 +631,9 @@ macro_rules! bool_props {
         DirectAlert DirectoryView "DirectoryView" "direct-alert" set_direct_alert get_direct_alert;
         DirectMention DirectoryView "DirectoryView" "direct-mention" set_direct_mention get_direct_mention;
         DirectHint DirectoryView "DirectoryView" "direct-hint" set_direct_hint get_direct_hint;
+        BehindAlert DirectoryView "DirectoryView" "behind-alert" set_behind_alert get_behind_alert;
+        BehindMention DirectoryView "DirectoryView" "behind-mention" set_behind_mention get_behind_mention;
+        BehindHint DirectoryView "DirectoryView" "behind-hint" set_behind_hint get_behind_hint;
         InvitesPending DirectoryView "DirectoryView" "invites-pending" set_invites_pending get_invites_pending;
         ListedSpaceMayInvite DirectoryView "DirectoryView" "listed-space-may-invite" set_listed_space_may_invite get_listed_space_may_invite;
         ListedSpaceMayAddChildren DirectoryView "DirectoryView" "listed-space-may-add-children" set_listed_space_may_add_children get_listed_space_may_add_children;
@@ -753,7 +758,6 @@ macro_rules! int_props {
         PinnedIndex RoomView "RoomView" "pinned-index" set_pinned_index get_pinned_index;
         SelectedGeneration DirectoryView "DirectoryView" "selected-generation" set_selected_generation get_selected_generation;
         SelectedRoomRow DirectoryView "DirectoryView" "selected-room-row" set_selected_room_row get_selected_room_row;
-        SelectedRoomHeadings DirectoryView "DirectoryView" "selected-room-headings" set_selected_room_headings get_selected_room_headings;
         RoomsHeadingRow DirectoryView "DirectoryView" "rooms-heading-row" set_rooms_heading_row get_rooms_heading_row;
         SpacesHeadingRow DirectoryView "DirectoryView" "spaces-heading-row" set_spaces_heading_row get_spaces_heading_row;
         InviteColorIndex InviteView "InviteView" "color-index" set_color_index get_color_index;
@@ -764,6 +768,7 @@ macro_rules! int_props {
         RoomPreviewMembers RoomPreviewView "RoomPreviewView" "members" set_members get_members;
         ListedSpaceMembers DirectoryView "DirectoryView" "listed-space-members" set_listed_space_members get_listed_space_members;
         ListedSpaceColorIndex DirectoryView "DirectoryView" "listed-space-color-index" set_listed_space_color_index get_listed_space_color_index;
+        ListedSpaceDepth DirectoryView "DirectoryView" "listed-space-depth" set_listed_space_depth get_listed_space_depth;
         SpaceIndexPagesLanded SpaceIndexView "SpaceIndexView" "pages-landed" set_pages_landed get_pages_landed;
         AttachmentWidth AttachmentView "AttachmentView" "width" set_width get_width;
         AttachmentHeight AttachmentView "AttachmentView" "height" set_height get_height;
@@ -1088,7 +1093,6 @@ macro_rules! model_props {
         timeline Message SpliceModel RoomView "RoomView" "timeline" set_timeline;
         rooms Room VecModel DirectoryView "DirectoryView" "rooms" set_rooms;
         spaces Space VecModel DirectoryView "DirectoryView" "spaces" set_spaces;
-        subspaces Space VecModel DirectoryView "DirectoryView" "subspaces" set_subspaces;
         pack_rows PackRow SpliceModel PackView "PackView" "rows" set_rows;
         pack_tabs PackTab VecModel PackView "PackView" "packs" set_packs;
         space_children SpaceChild VecModel SpaceIndexView "SpaceIndexView" "rows" set_rows;
@@ -1783,7 +1787,6 @@ macro_rules! child_accesses {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         Open         Open         "open";
         OpenSubspace OpenSubspace "open-subspace";
-        Joined       Joined       "joined";
         Joining      Joining      "joining";
         Join         Join         "join";
         InviteOnly   InviteOnly   "invite-only";
@@ -2919,6 +2922,7 @@ macro_rules! room_fields {
         last_message_edited set_last_message_edited "last-message-edited" flag;
         last_message_time set_last_message_time "last-message-time" text;
         space_rooms set_space_rooms "space-rooms" int;
+        space_subspaces set_space_subspaces "space-subspaces" int;
         space_parent set_space_parent "space-parent" text;
         invite_count set_invite_count "invite-count" int;
         invite_kind set_invite_kind "invite-kind" enumk(InviteKind);

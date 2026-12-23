@@ -9,14 +9,21 @@ use crate::adapters::ui::decode::ShownAvatar;
 use crate::adapters::ui::dto::{
     INVITES_HEADING_ROW, ROOMS_HEADING_ROW, RoomRowKind, SPACES_HEADING_ROW, heading_to_dto,
     invite_to_dto, record_invite_avatar_need, record_removal_avatar_need, record_room_avatar_need,
-    removal_to_dto, request_space_match_avatar, room_to_dto, space_match_to_dto,
+    removal_to_dto, request_space_row_avatar, room_to_dto, space_row_to_dto,
 };
 use crate::adapters::ui::fields::RoomFields;
-use crate::commands::view::{DirectoryView, InvitesSection, SpaceMatch};
+use crate::commands::view::{DirectoryView, InvitesSection, RoomScope, SpaceRow};
 use crate::domain::departure::Removal;
 use crate::domain::invite::Invite;
 use crate::domain::room::Room;
 use crate::ports::media::MediaCache;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum SpacePlacement {
+    BeforeRooms,
+    #[default]
+    AfterRooms,
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct RoomListing<'a> {
@@ -24,12 +31,8 @@ pub struct RoomListing<'a> {
     pub invites_section: InvitesSection,
     pub rooms: &'a [Arc<Room>],
     pub removals: &'a [Arc<Removal>],
-    pub spaces: &'a [SpaceMatch],
-}
-
-pub struct ListedPlace {
-    pub row: usize,
-    pub headings_above: usize,
+    pub spaces: &'a [SpaceRow],
+    pub placement: SpacePlacement,
 }
 
 pub struct ListedHeadings {
@@ -44,7 +47,11 @@ impl<'a> RoomListing<'a> {
             invites_section: directory.invites_section,
             rooms: &directory.rooms,
             removals: &directory.removals,
-            spaces: &directory.space_matches,
+            spaces: &directory.space_rows,
+            placement: match directory.scope {
+                RoomScope::Space => SpacePlacement::BeforeRooms,
+                RoomScope::All | RoomScope::Direct => SpacePlacement::AfterRooms,
+            },
         }
     }
 
@@ -57,24 +64,40 @@ impl<'a> RoomListing<'a> {
 
     fn rows(self) -> Vec<ListedRow<'a>> {
         let invites = self.shown_invites();
-        let has_rooms = !self.rooms.is_empty() || !self.removals.is_empty();
-        let invites_heading =
-            (!self.invites.is_empty()).then_some(ListedRow::Heading(Heading::Invites {
+        let mut rows = Vec::new();
+        if !self.invites.is_empty() {
+            rows.push(ListedRow::Heading(Heading::Invites {
                 section: self.invites_section,
                 count: self.invites.len(),
             }));
-        let rooms_heading =
-            (!invites.is_empty() && has_rooms).then_some(ListedRow::Heading(Heading::Rooms));
-        let spaces_heading =
-            (!self.spaces.is_empty()).then_some(ListedRow::Heading(Heading::Spaces));
-        invites_heading
+        }
+        rows.extend(invites.iter().map(ListedRow::Invite));
+        match self.placement {
+            SpacePlacement::BeforeRooms => {
+                rows.extend(self.titled_spaces(!invites.is_empty()));
+                rows.extend(self.titled_rooms(!invites.is_empty() || !self.spaces.is_empty()));
+            }
+            SpacePlacement::AfterRooms => {
+                rows.extend(self.titled_rooms(!invites.is_empty()));
+                rows.extend(self.titled_spaces(true));
+            }
+        }
+        rows
+    }
+
+    fn titled_spaces(self, titled: bool) -> impl Iterator<Item = ListedRow<'a>> {
+        (titled && !self.spaces.is_empty())
+            .then_some(ListedRow::Heading(Heading::Spaces))
             .into_iter()
-            .chain(invites.iter().map(ListedRow::Invite))
-            .chain(rooms_heading)
-            .chain(self.rooms_by_activity())
-            .chain(spaces_heading)
             .chain(self.spaces.iter().map(ListedRow::Space))
-            .collect()
+    }
+
+    fn titled_rooms(self, titled: bool) -> impl Iterator<Item = ListedRow<'a>> {
+        let rooms = self.rooms_by_activity();
+        (titled && !rooms.is_empty())
+            .then_some(ListedRow::Heading(Heading::Rooms))
+            .into_iter()
+            .chain(rooms)
     }
 
     fn rooms_by_activity(self) -> Vec<ListedRow<'a>> {
@@ -111,20 +134,10 @@ impl<'a> RoomListing<'a> {
         }
     }
 
-    pub fn place_of(self, room_id: &str) -> Option<ListedPlace> {
-        let rows = self.rows();
-        let row = rows.iter().position(
+    pub fn row_of_room(self, room_id: &str) -> Option<usize> {
+        self.rows().iter().position(
             |listed| matches!(listed, ListedRow::Room(room) if room.id.as_ref() == room_id),
-        )?;
-        let headings_above = rows
-            .iter()
-            .take(row)
-            .filter(|listed| matches!(listed, ListedRow::Heading(_)))
-            .count();
-        Some(ListedPlace {
-            row,
-            headings_above,
-        })
+        )
     }
 }
 
@@ -173,7 +186,7 @@ enum ListedRow<'a> {
     Room(&'a Arc<Room>),
     Removal(&'a Arc<Removal>),
     Heading(Heading),
-    Space(&'a SpaceMatch),
+    Space(&'a SpaceRow),
 }
 
 impl ListedRow<'_> {
@@ -195,7 +208,7 @@ impl ListedRow<'_> {
             Self::Heading(heading) => {
                 heading_to_dto(heading.id(), heading.kind(), heading.invites()).into()
             }
-            Self::Space(space) => space_match_to_dto(space, media).into(),
+            Self::Space(space) => space_row_to_dto(space, media).into(),
         }
     }
 }
@@ -236,7 +249,7 @@ pub fn apply_rooms<B: UiBackend>(
         }
     }
     for space in listing.spaces {
-        if request_space_match_avatar(space, media) == ShownAvatar::StillExpected {
+        if request_space_row_avatar(space, media) == ShownAvatar::StillExpected {
             still_expected.insert(space.id.as_str());
         }
     }

@@ -5,7 +5,8 @@ use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{
     BOOK, MATRIX_HQ, RUST, SARAH_DM, SPACE_RUST, SPACE_RUST_INFRA, SPACE_RUST_WEB, SPACE_SOCIAL,
 };
-use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, TAB};
+use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, SHIFT, TAB};
+use u2dm_e2e::sidebar::{list_space, open_space, until_row_ringed};
 use u2dm_e2e::viewer::{VIEW_BANNER, closed, viewed, views_picture};
 use u2dm_e2e::zoom::Area;
 use u2dm_probe::command::{CreateRoom, ProbeCommand as Op};
@@ -47,20 +48,24 @@ const SIDEBAR_SEARCH: &str = "SidebarSearch";
 const HEADER_ROW: f64 = 52.0;
 const ROOM_ROW: &str = "RoomRow";
 const COLUMN_HEADER: &str = "RoomColumnHeader";
-const SUBSPACE_TAB: &str = "SubspaceTab";
+const PARENT_STRIP: &str = "ParentStrip";
+const PARENT_STRIP_ROW: f64 = 32.0;
 const SIDEBAR: &str = "Sidebar";
 const SOCIAL_BANNER: &str = "banner-social";
 const INFRA_BANNER: &str = "banner-rust-infra";
 const SOCIAL_NAME: &str = "Social";
 const RUST_SPACE_NAME: &str = "Rust";
 const SHORT_WINDOW: (u32, u32) = (900, 480);
+const SHORTEST_WINDOW: (u32, u32) = (900, 420);
+const SCROLL_DOWN_A_STEP: f64 = -20.0;
 const SCROLL_DOWN_A_LITTLE: f64 = -60.0;
 const SCROLL_DOWN_TO_THE_END: f64 = -900.0;
 const COPY_LINK: &str = "Copy link";
 const SPACE_TILE: &str = "SpaceTile";
 const CREATED_SPACE: &str = "!created-1:demo.local";
 const BANNER_SIZE: (i32, i32) = (1280, 720);
-const TABS_TO_THE_LISTED_SPACES_BANNER: usize = 3;
+const SOCIAL_FIRST_ROOM: &str = "sticker spam, unread";
+const STOPS_BACK_FROM_THE_FIRST_ROOM_TO_THE_BANNER: usize = 5;
 const ROW_RING_INSET: f64 = 4.0;
 const CREATED_SPACE_NAME: &str = "Hiking club";
 
@@ -161,15 +166,6 @@ fn lists_banner(view: &ViewDto, space_id: &str, state: &str) -> bool {
     listed.id == space_id && listed.banner.state == state
 }
 
-fn list_space(app: &App, space_id: &str) -> Outcome {
-    app.op(Op::SelectSpace {
-        space_id: Some(space_id.to_owned()),
-    })?;
-    app.until("the space listed", |view| {
-        (view.directory.listed_space.id == space_id).then_some(())
-    })
-}
-
 fn shown_of(app: &App, type_name: &str) -> Result<Vec<Element>, Failure> {
     let mut shown: Vec<Element> = app
         .elements(type_name)?
@@ -199,6 +195,15 @@ fn list_bands(app: &App) -> Result<Vec<Element>, Failure> {
         .collect())
 }
 
+fn bar_height(app: &App) -> Result<f64, Failure> {
+    let strip = if shown_of(app, PARENT_STRIP)?.is_empty() {
+        0.0
+    } else {
+        PARENT_STRIP_ROW
+    };
+    Ok(strip + HEADER_ROW)
+}
+
 fn space_unfolded(app: &App, name: &str) -> Result<Option<Element>, Failure> {
     let title = app
         .labelled(&format!("Actions for the space {name}"))?
@@ -212,7 +217,8 @@ fn space_unfolded(app: &App, name: &str) -> Result<Option<Element>, Failure> {
         return Ok(None);
     };
     let bottom = band.y + band.height;
-    let unfolded = (header.height - (HEADER_ROW + header.width / SIXTEEN_BY_NINE)).abs() < LEEWAY
+    let whole = bar_height(app)? + header.width / SIXTEEN_BY_NINE;
+    let unfolded = (header.height - whole).abs() < LEEWAY
         && (band.y - header.y).abs() < LEEWAY
         && (bottom - (header.y + header.height)).abs() < LEEWAY
         && title.y > bottom - HEADER_ROW
@@ -232,7 +238,8 @@ fn space_folded(app: &App) -> Result<Option<Element>, Failure> {
     let Some(header) = shown_of(app, COLUMN_HEADER)?.into_iter().next() else {
         return Ok(None);
     };
-    if (header.height - HEADER_ROW).abs() >= LEEWAY || !shown_of(app, SPACE_HEADER_BAND)?.is_empty()
+    if (header.height - bar_height(app)?).abs() >= LEEWAY
+        || !shown_of(app, SPACE_HEADER_BAND)?.is_empty()
     {
         return Ok(None);
     }
@@ -735,6 +742,7 @@ fn a_listed_spaces_banner_unfolds_behind_its_header_and_folds_into_its_room_list
     })?;
     assert_eq!(listed.banner.mxc.as_deref(), Some(SOCIAL_BANNER));
     assert!(listed.may_change_banner);
+    until_row_ringed(&app, SOCIAL_FIRST_ROOM)?;
     let unfolded = until_space_unfolded(&app, SOCIAL_NAME)?;
     let header = app.element(COLUMN_HEADER)?;
     assert_spans_the_column(&unfolded, &header);
@@ -782,7 +790,8 @@ fn a_listed_spaces_banner_unfolds_behind_its_header_and_folds_into_its_room_list
 }
 
 #[test]
-fn a_subspace_shows_its_own_banner_above_its_tabs_and_a_space_without_one_none() -> Outcome {
+fn a_subspace_shows_its_own_banner_with_the_way_back_on_it_and_a_space_without_one_none() -> Outcome
+{
     let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
     list_space(&app, SPACE_RUST)?;
@@ -792,27 +801,25 @@ fn a_subspace_shows_its_own_banner_above_its_tabs_and_a_space_without_one_none()
     app.until_shown(ROOM_ROW)?;
     assert!(shown_of(&app, SPACE_BAND)?.is_empty());
 
-    app.op(Op::SelectSubspace {
-        subspace_id: Some(SPACE_RUST_INFRA.to_owned()),
-    })?;
+    open_space(&app, SPACE_RUST_INFRA)?;
     let infra = app.until("Infra's own banner", |view| {
         lists_banner(view, SPACE_RUST_INFRA, "ready").then(|| view.directory.listed_space.clone())
     })?;
     assert_eq!(infra.banner.mxc.as_deref(), Some(INFRA_BANNER));
     let band = until_space_unfolded(&app, "Infra")?;
     assert_spans_the_column(&band, &app.element(COLUMN_HEADER)?);
-    let tabs = shown_of(&app, SUBSPACE_TAB)?;
-    assert!(!tabs.is_empty());
+    let strip = app.element(PARENT_STRIP)?;
     assert!(
-        tabs.iter()
-            .all(|tab| tab.y >= band.y + band.height - LEEWAY),
-        "the banner ends at {} under the tabs",
+        strip.y > band.y && strip.y + strip.height <= band.y + band.height - HEADER_ROW + LEEWAY,
+        "the way back lies from {} to {}, not on the banner that ends at {} with the title",
+        strip.y,
+        strip.y + strip.height,
         band.y + band.height
     );
+    app.golden_of("nested", SIDEBAR)?;
 
-    app.op(Op::SelectSubspace {
-        subspace_id: Some(SPACE_RUST_WEB.to_owned()),
-    })?;
+    list_space(&app, SPACE_RUST)?;
+    open_space(&app, SPACE_RUST_WEB)?;
     app.until("Web without a banner", |view| {
         lists_banner(view, SPACE_RUST_WEB, "none").then_some(())
     })?;
@@ -873,51 +880,80 @@ fn the_space_menu_adds_a_banner_to_the_listed_space_and_removes_it() -> Outcome 
 }
 
 #[test]
-fn a_banner_over_subspace_tabs_unfolds_above_them_and_folds_under_them() -> Outcome {
-    let (width, height) = SHORT_WINDOW;
+fn a_subspaces_banner_folds_under_the_way_back_and_moves_its_rows_by_the_scroll_alone() -> Outcome {
+    let (width, height) = SHORTEST_WINDOW;
     let app = App::launch(
         Demo::new()
             .with(ATTACHMENTS, PICK_A_BANNER)
             .window(width, height),
     )?;
     list_space(&app, SPACE_RUST)?;
-    app.until("Rust without a banner", |view| {
-        lists_banner(view, SPACE_RUST, "none").then_some(())
+    open_space(&app, SPACE_RUST_WEB)?;
+    app.until("Web without a banner", |view| {
+        lists_banner(view, SPACE_RUST_WEB, "none").then_some(())
     })?;
     app.op(Op::ChooseRoomBanner {
-        room_id: Some(SPACE_RUST.to_owned()),
+        room_id: Some(SPACE_RUST_WEB.to_owned()),
     })?;
-    app.until("Rust's chosen banner", |view| {
-        (lists_banner(view, SPACE_RUST, "ready") && !view.directory.listed_space.banner.busy)
+    app.until("Web's chosen banner", |view| {
+        (lists_banner(view, SPACE_RUST_WEB, "ready") && !view.directory.listed_space.banner.busy)
             .then_some(())
     })?;
-    let unfolded = until_space_unfolded(&app, RUST_SPACE_NAME)?;
-    let tabs = shown_of(&app, SUBSPACE_TAB)?;
-    assert!(!tabs.is_empty());
-    assert!(
-        tabs.iter()
-            .all(|tab| tab.y >= unfolded.y + unfolded.height - LEEWAY),
-        "the unfolded banner ends at {} among the tabs",
-        unfolded.y + unfolded.height
-    );
+    until_space_unfolded(&app, "Web")?;
 
     let first = first_of(&app, ROOM_ROW)?;
-    app.scroll_over(&first, 0.0, SCROLL_DOWN_A_LITTLE)?;
+    app.scroll_over(&first, 0.0, SCROLL_DOWN_A_STEP)?;
     let folded = until_space_folded(&app)?;
     assert_sixteen_by_nine(&folded);
+    let header = app.element(COLUMN_HEADER)?;
     assert!(
-        shown_of(&app, SUBSPACE_TAB)?
-            .iter()
-            .all(|tab| tab.y + tab.height <= folded.y - SCROLL_DOWN_A_LITTLE + LEEWAY),
-        "the folded banner starts at {} among the tabs",
-        folded.y
+        (folded.y - (header.y + header.height + SCROLL_DOWN_A_STEP)).abs() < LEEWAY,
+        "the folded banner starts at {}, the header ends at {}",
+        folded.y,
+        header.y + header.height
     );
     let moved = app.reread(&first)?;
     assert!(
-        (moved.y - (first.y + SCROLL_DOWN_A_LITTLE)).abs() < LEEWAY,
-        "the first room moved from {} to {}, not by the wheel alone",
+        (moved.y - (first.y + SCROLL_DOWN_A_STEP)).abs() < LEEWAY,
+        "the first row moved from {} to {}, not by the wheel alone",
         first.y,
         moved.y
+    );
+    Ok(())
+}
+
+#[test]
+fn a_level_opened_from_a_folded_banner_shows_its_own_unfolded_at_once() -> Outcome {
+    let (width, height) = SHORT_WINDOW;
+    let app = App::launch(Demo::new().window(width, height))?;
+    list_space(&app, SPACE_RUST)?;
+    open_space(&app, SPACE_RUST_INFRA)?;
+    app.until("Infra's banner", |view| {
+        lists_banner(view, SPACE_RUST_INFRA, "ready").then_some(())
+    })?;
+    list_space(&app, SPACE_SOCIAL)?;
+    app.until("Social's banner", |view| {
+        lists_banner(view, SPACE_SOCIAL, "ready").then_some(())
+    })?;
+    until_space_unfolded(&app, SOCIAL_NAME)?;
+    app.scroll_over(&first_of(&app, ROOM_ROW)?, 0.0, SCROLL_DOWN_A_LITTLE)?;
+    until_space_folded(&app)?;
+
+    let header = app.element(COLUMN_HEADER)?;
+    let bar = HEADER_ROW + PARENT_STRIP_ROW;
+    let unfolded = bar + header.width / SIXTEEN_BY_NINE;
+    open_space(&app, SPACE_RUST_INFRA)?;
+    let readings = app.readings_until("Infra's banner unfolded", &header, |reading| {
+        (reading.height - unfolded).abs() < LEEWAY
+    })?;
+    let heights: Vec<f64> = readings.iter().map(|reading| reading.height).collect();
+    assert!(
+        heights.iter().all(|height| {
+            [HEADER_ROW, bar, unfolded]
+                .iter()
+                .any(|still| (height - still).abs() < LEEWAY)
+        }),
+        "{heights:?}"
     );
     Ok(())
 }
@@ -966,9 +1002,7 @@ fn only_the_listed_spaces_menu_offers_its_banner_and_another_spaces_tile_none() 
     let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
     list_space(&app, SPACE_RUST)?;
-    app.op(Op::SelectSubspace {
-        subspace_id: Some(SPACE_RUST_INFRA.to_owned()),
-    })?;
+    open_space(&app, SPACE_RUST_INFRA)?;
     app.until("Infra's own banner", |view| {
         lists_banner(view, SPACE_RUST_INFRA, "ready").then_some(())
     })?;
@@ -1120,14 +1154,15 @@ fn a_listed_spaces_banner_opens_whole_from_its_header_and_from_its_room_list() -
     app.until("Social's banner", |view| {
         lists_banner(view, SPACE_SOCIAL, "ready").then_some(())
     })?;
+    until_row_ringed(&app, SOCIAL_FIRST_ROOM)?;
     until_space_unfolded(&app, SOCIAL_NAME)?;
     app.click(VIEW_BANNER)?;
     views_banner(&app, SOCIAL_NAME, SOCIAL_BANNER)?;
     app.key(ESCAPE)?;
     closed(&app)?;
 
-    for _ in 0..TABS_TO_THE_LISTED_SPACES_BANNER {
-        app.key(TAB)?;
+    for _ in 0..STOPS_BACK_FROM_THE_FIRST_ROOM_TO_THE_BANNER {
+        app.chord(&[SHIFT], TAB)?;
     }
     until_ringed(&app, VIEW_BANNER)?;
     app.key(ENTER)?;

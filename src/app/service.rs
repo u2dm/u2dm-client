@@ -472,13 +472,11 @@ impl AppService {
             UiCommand::SelectDirect => {
                 self.handle_select_direct();
             }
-            UiCommand::SelectSubspace(subspace) => {
-                self.handle_select_subspace(subspace);
-            }
             UiCommand::MoveSpace { from, to } => {
                 self.move_space(from, to);
             }
             opening @ (UiCommand::SelectRoom(_)
+            | UiCommand::RevealRoom(_)
             | UiCommand::OpenNotification(_)
             | UiCommand::OpenRoomLink(_)
             | UiCommand::OpenExternalLink(_)
@@ -496,6 +494,9 @@ impl AppService {
             }
             UiCommand::OpenSpace(space) => {
                 self.open_space(&space);
+            }
+            UiCommand::OpenParentSpace => {
+                self.open_parent_space();
             }
             UiCommand::OpenSpaceIndex => {
                 self.open_space_index();

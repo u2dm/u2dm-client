@@ -5,8 +5,6 @@ import {
 import { IconDisplay, IconSet } from "@lucide";
 
 import { SpaceRail } from "./space-rail.slint";
-import { SubspaceRail } from "./subspace-rail.slint";
-import { SubspaceTabs } from "./subspace-tabs.slint";
 import { AuthorWords, CallWords, MessagePreview, ServiceLabel } from "../../../messages.slint";
 import { HeaderTitle } from "./header-title.slint";
 import { RowTitle } from "./row-title.slint";
@@ -26,7 +24,7 @@ import { AppStyle, Fonts, IconSize, Metrics, Motion, Opacity, Radius, Size, Spac
 import { InviteKind, PictureSubject, RemovalKind, RoomCallMark, RoomRowKind, RoomScope, ServiceKind } from "../../../enums.slint";
 import { DirectoryView, SpaceIndexView } from "../../../views.slint";
 import { Actions } from "../../../actions.slint";
-import { FocusHome, FocusRegion, RoomMenu, RoomMenuOrigin, RoomSearch, Subspaces } from "../../../local.slint";
+import { FocusHome, FocusRegion, Overlays, RoomMenu, RoomMenuOrigin, RoomSearch } from "../../../local.slint";
 import { Shortcuts } from "../../../shortcuts.slint";
 
 component SidebarSearch inherits FocusScope {
@@ -263,6 +261,9 @@ global RowHeadings {
         if kind == RoomRowKind.rooms-heading {
             return @tr("RoomRow" => "Rooms");
         }
+        if DirectoryView.room-scope == RoomScope.space {
+            return @tr("RoomRow" => "Subspaces");
+        }
         return @tr("RoomRow" => "Spaces");
     }
 }
@@ -390,39 +391,61 @@ component RemovalSummary inherits VerticalLayout {
     }
 }
 
+global SpaceLine {
+    public pure function named(entry: RoomEntry) -> string {
+        if entry.space-parent != "" {
+            return @tr("{}, space in {}", entry.name, entry.space-parent);
+        }
+        if DirectoryView.room-scope == RoomScope.space {
+            return @tr("{}, subspace", entry.name);
+        }
+        return @tr("{}, space", entry.name);
+    }
+
+    public pure function from(entry: RoomEntry) -> string {
+        if entry.space-parent == "" {
+            return root.contents(entry);
+        }
+        return @tr("In {} · {}", entry.space-parent, root.contents(entry));
+    }
+
+    pure function contents(entry: RoomEntry) -> string {
+        if entry.space-rooms == 0 && entry.space-subspaces == 0 {
+            return @tr("No joined rooms");
+        }
+        if entry.space-subspaces == 0 {
+            return root.rooms(entry.space-rooms);
+        }
+        if entry.space-rooms == 0 {
+            return root.subspaces(entry.space-subspaces);
+        }
+        return @tr("{} · {}", root.rooms(entry.space-rooms), root.subspaces(entry.space-subspaces));
+    }
+
+    pure function rooms(count: int) -> string {
+        return @tr("{n} room" | "{n} rooms" % count);
+    }
+
+    pure function subspaces(count: int) -> string {
+        return @tr("{n} subspace" | "{n} subspaces" % count);
+    }
+}
+
 component SpaceSummary inherits VerticalLayout {
     in property <RoomEntry> entry;
-    in property <bool> has-unread;
 
+    horizontal-stretch: 1;
     alignment: center;
     spacing: Space.sm;
 
-    Text {
+    RowTitle {
         text: root.entry.name;
-        font-family: Fonts.emoji;
-        font-size: Fonts.body;
-        font-weight: Weight.semibold;
-        vertical-alignment: center;
-        overflow: elide;
     }
 
-    HorizontalLayout {
-        spacing: Space.md;
-
-        SecondaryText {
-            horizontal-stretch: 1;
-            text: root.entry.space-parent == ""
-                ? @tr("{n} room" | "{n} rooms" % root.entry.space-rooms)
-                : @tr("In {} · {n} room" | "In {} · {n} rooms" % root.entry.space-rooms, root.entry.space-parent);
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        if root.has-unread: UnreadDot {
-            cross-axis-self-alignment: center;
-            alert: root.entry.alert;
-            mention: root.entry.mention;
-        }
+    SecondaryText {
+        text: SpaceLine.from(root.entry);
+        vertical-alignment: center;
+        overflow: elide;
     }
 }
 
@@ -479,6 +502,7 @@ component RoomRow inherits ListItemArea {
     property <bool> folds-invites: RowHeadings.folds-invites(root.entry.kind);
     property <bool> unfolded: root.entry.kind == RoomRowKind.invites-unfolded;
     property <bool> has-face: !root.folds-invites;
+    property <bool> has-menu: root.is-room || root.is-space;
     property <bool> has-unread: root.entry.alert || root.entry.mention || root.entry.hint;
     property <bool> joined: root.selected && root.joins-timeline;
 
@@ -492,28 +516,23 @@ component RoomRow inherits ListItemArea {
         if entry.kind == RoomRowKind.removal {
             return RemovalLine.describe(entry);
         }
-        if entry.kind == RoomRowKind.space && entry.space-parent != "" {
-            return @tr("{}, space in {}", entry.name, entry.space-parent);
-        }
-        if entry.kind == RoomRowKind.space {
-            return @tr("{}, space", entry.name);
-        }
+        let name = entry.kind == RoomRowKind.space ? SpaceLine.named(entry) : entry.name;
         if entry.mention {
-            return @tr("{}, mentions you", entry.name);
+            return @tr("{}, mentions you", name);
         }
         if entry.alert {
-            return @tr("{}, unread", entry.name);
+            return @tr("{}, unread", name);
         }
         if entry.muted && entry.hint {
-            return @tr("{}, muted, new activity", entry.name);
+            return @tr("{}, muted, new activity", name);
         }
         if entry.muted {
-            return @tr("{}, muted", entry.name);
+            return @tr("{}, muted", name);
         }
         if entry.hint {
-            return @tr("{}, new activity", entry.name);
+            return @tr("{}, new activity", name);
         }
-        return entry.name;
+        return name;
     }
 
     pure function fill(selected: bool, hovered: bool) -> color {
@@ -558,12 +577,12 @@ component RoomRow inherits ListItemArea {
             Actions.request-room-avatar(root.entry.id);
         }
         if root.cursor && root.cursor-waits {
-            root.take-focus();
+            root.take-cursor();
         }
     }
 
     context-menu-requested => {
-        if !root.is-room {
+        if !root.has-menu {
             return EventResult.reject;
         }
         RoomMenu.open(
@@ -575,7 +594,7 @@ component RoomRow inherits ListItemArea {
         return EventResult.accept;
     }
 
-    if root.is-room: ContextPress {
+    if root.has-menu: ContextPress {
         hovered: root.has-hover && Interaction.actionable(root.enabled, root.above-modal);
         pressed => {
             RoomMenu.open(
@@ -603,9 +622,17 @@ component RoomRow inherits ListItemArea {
             initial: root.entry.initial;
         }
 
-        if root.has-unread: UnreadDot {
+        if root.is-space: SpaceBadge {
             x: collapsed-avatar.x + collapsed-avatar.width - self.width + Space.xs;
             y: collapsed-avatar.y + collapsed-avatar.height - self.height + Space.xs;
+            cutout: AppStyle.nav;
+        }
+
+        if root.has-unread: UnreadDot {
+            x: collapsed-avatar.x + collapsed-avatar.width - self.width + Space.xs;
+            y: root.is-space
+                ? collapsed-avatar.y - Space.xs
+                : collapsed-avatar.y + collapsed-avatar.height - self.height + Space.xs;
             ringed: true;
             alert: root.entry.alert;
             mention: root.entry.mention;
@@ -699,7 +726,7 @@ component RoomRow inherits ListItemArea {
     if !root.collapsed && root.is-space: HorizontalLayout {
         padding-left: Space.lg;
         padding-right: Space.lg;
-        spacing: Space.lg;
+        spacing: Space.md;
 
         Rectangle {
             cross-axis-self-alignment: center;
@@ -723,8 +750,21 @@ component RoomRow inherits ListItemArea {
         }
 
         SpaceSummary {
+            padding-left: Space.lg - Space.md;
             entry: root.entry;
-            has-unread: root.has-unread;
+        }
+
+        if root.has-unread: UnreadDot {
+            cross-axis-self-alignment: center;
+            alert: root.entry.alert;
+            mention: root.entry.mention;
+        }
+
+        IconDisplay {
+            cross-axis-self-alignment: center;
+            icon: IconSet.ChevronRight;
+            size: IconSize.sm;
+            stroke: AppStyle.foreground-muted;
         }
     }
 
@@ -776,53 +816,159 @@ component RoomRow inherits ListItemArea {
     }
 }
 
+component ParentStrip inherits ClickArea {
+    in property <bool> collapsed;
+    in property <float> unfold;
+
+    property <bool> has-unread: DirectoryView.behind-alert || DirectoryView.behind-mention || DirectoryView.behind-hint;
+    property <color> ink: AppStyle.over-banner(AppStyle.on-banner, AppStyle.foreground-muted, root.unfold);
+    property <int> focus-asks: FocusHome.asks;
+
+    pure function elsewhere() -> string {
+        if DirectoryView.behind-mention {
+            return @tr("Mentions in other rooms");
+        }
+        if DirectoryView.behind-alert {
+            return @tr("Unread messages in other rooms");
+        }
+        if DirectoryView.behind-hint {
+            return @tr("New activity in other rooms");
+        }
+        return "";
+    }
+
+    label: @tr("Back to {}", DirectoryView.listed-space-parent);
+    accessible-description: root.elsewhere();
+    ring-radius: Metrics.sidebar-tab-radius;
+    ring-halo: root.unfold > 0;
+    region: FocusRegion.rooms;
+    place: "back";
+
+    changed focus-asks => {
+        if FocusHome.asked == FocusRegion.rooms && FocusHome.asked-place == "back" {
+            self.take-focus();
+        }
+    }
+
+    Rectangle {
+        border-radius: Metrics.sidebar-tab-radius;
+        background: AppStyle.state-layer(root.ink, root.has-hover, false);
+    }
+
+    HorizontalLayout {
+        alignment: root.collapsed ? center : stretch;
+        padding-left: root.collapsed ? 0 : Space.xs;
+        padding-right: root.collapsed ? 0 : Space.lg - Space.sm;
+        spacing: root.collapsed ? Space.xs : Space.sm;
+
+        IconDisplay {
+            cross-axis-self-alignment: center;
+            icon: IconSet.ChevronLeft;
+            size: IconSize.sm;
+            stroke: root.ink;
+        }
+
+        if !root.collapsed: Text {
+            horizontal-stretch: 1;
+            text: DirectoryView.listed-space-parent;
+            font-family: Fonts.emoji;
+            font-size: Fonts.label;
+            font-weight: Weight.semibold;
+            vertical-alignment: center;
+            overflow: elide;
+            color: root.ink;
+            accessible-role: none;
+        }
+
+        if root.has-unread: UnreadDot {
+            cross-axis-self-alignment: center;
+            ringed: true;
+            cutout: AppStyle.over-banner(AppStyle.on-banner, AppStyle.nav, root.unfold);
+            alert: DirectoryView.behind-alert;
+            mention: DirectoryView.behind-mention;
+        }
+    }
+}
+
 component RoomColumnHeader inherits Rectangle {
     in property <bool> collapsed;
     in property <bool> above-modal;
     in property <float> unfold;
     in property <length> band;
-    in property <length> tabs;
     in property <length> scrolled;
-    in property <bool> junction-shown;
-    in property <length> junction-top;
+    in property <bool> meets-selected;
+    in property <bool> awaited;
     out property <bool> search-focused: search.visible && search.field-focused;
     out property <bool> search-shown: search.visible;
 
     callback search-accepted();
+    callback left-level(bool);
 
     property <bool> in-space: DirectoryView.room-scope == RoomScope.space;
+    property <bool> nested: root.in-space && DirectoryView.listed-space-depth > 0;
+    property <length> strip: root.nested ? Metrics.parent-strip : 0px;
+    property <length> bar-height: root.strip + Metrics.header-row;
     property <length> index-button-inset: Space.md;
     property <length> button-pitch: Size.lg + root.index-button-inset;
+    property <length> title-room: root.width - Space.sm - Size.lg - 2 * root.index-button-inset;
+    property <length> title-width: name.preferred-width + Space.sm + IconSize.sm + Space.lg;
+    property <int> fitting-actions: floor(
+        (root.title-room - min(root.title-width, Metrics.space-title-min)) / root.button-pitch);
     property <bool> offers-invite: !root.collapsed && root.in-space
-        && DirectoryView.listed-space-may-invite;
+        && DirectoryView.listed-space-may-invite
+        && root.fitting-actions >= 1;
     property <bool> offers-new-room: !root.collapsed && root.in-space
-        && DirectoryView.listed-space-may-add-children;
+        && DirectoryView.listed-space-may-add-children
+        && root.fitting-actions >= (DirectoryView.listed-space-may-invite ? 2 : 1);
     property <int> space-actions: (root.offers-invite ? 1 : 0) + (root.offers-new-room ? 1 : 0);
-    property <length> picture-top: (1 - root.unfold) * (Metrics.header-row + root.tabs + root.scrolled);
-    property <length> picture-bottom: Metrics.header-row + root.band + root.scrolled + (1 - root.unfold) * root.tabs;
-    property <length> list-top: root.height + root.tabs;
+    property <length> picture-top: (1 - root.unfold) * (root.bar-height + root.scrolled);
+    property <length> picture-bottom: root.bar-height + root.band + root.scrolled;
+    property <length> bar-top: max(0px, root.unfold * (root.band + root.scrolled));
     property <color> ink: AppStyle.over-banner(AppStyle.on-banner, Palette.foreground, root.unfold);
     property <color> icon-ink: AppStyle.over-banner(AppStyle.on-banner, AppStyle.foreground-muted, root.unfold);
 
-    height: Metrics.header-row + root.band * root.unfold;
+    height: root.bar-height + root.band * root.unfold;
+
+    name := Text {
+        x: 0;
+        y: 0;
+        visible: false;
+        text: DirectoryView.listed-space-name;
+        font-family: Fonts.emoji;
+        font-size: Fonts.title;
+        font-weight: Weight.bold;
+        accessible-role: none;
+    }
 
     if root.unfold > 0: SpaceHeaderBand {
         y: root.picture-top;
         width: root.width;
         height: max(0px, root.picture-bottom - root.picture-top);
-        veil: Metrics.header-row + Metrics.banner-veil-fade;
+        veil: root.bar-height + Metrics.banner-veil-fade;
         veiled: root.unfold;
         above-modal: root.above-modal;
     }
 
-    if root.unfold >= 1 && root.junction-shown
-        && root.junction-top < root.list-top + Metrics.sidebar-tab-radius: SelectionCorner {
+    if root.meets-selected: SelectionCorner {
         x: root.width - Metrics.sidebar-tab-radius;
-        y: max(root.junction-top, root.list-top) - Metrics.sidebar-tab-radius;
+        y: root.height - Metrics.sidebar-tab-radius;
     }
 
-    bar := Rectangle {
-        y: max(0px, root.unfold * (root.band + root.scrolled));
+    if root.nested: ParentStrip {
+        x: Space.sm;
+        y: root.bar-top + Space.sm;
+        width: root.width - 2 * Space.sm;
+        height: root.strip - Space.sm;
+        collapsed: root.collapsed;
+        above-modal: root.above-modal;
+        unfold: root.unfold;
+        clicked => {
+            root.left-level(self.pressed);
+        }
+    }
+
+    Rectangle {
+        y: root.bar-top + root.strip;
         height: Metrics.header-row;
 
         search := SidebarSearch {
@@ -841,8 +987,7 @@ component RoomColumnHeader inherits Rectangle {
 
             x: Space.sm;
             y: Space.sm;
-            width: parent.width - self.x - Size.lg - 2 * root.index-button-inset
-                - root.space-actions * root.button-pitch;
+            width: root.title-room - root.space-actions * root.button-pitch;
             height: parent.height - 2 * Space.sm;
             above-modal: root.above-modal;
             ring-radius: Metrics.sidebar-tab-radius;
@@ -940,6 +1085,11 @@ component RoomColumnHeader inherits Rectangle {
             region: FocusRegion.rooms;
             place: "index";
             property <int> focus-asks: FocusHome.asks;
+            init => {
+                if root.awaited {
+                    self.take-focus();
+                }
+            }
             changed focus-asks => {
                 if FocusHome.asked == FocusRegion.rooms && FocusHome.asked-place == "index" {
                     self.take-focus();
@@ -956,8 +1106,11 @@ component RoomColumnHeader inherits Rectangle {
     }
 }
 
+component PressGuard inherits TouchArea {
+    mouse-cursor: pointer;
+}
+
 export component Sidebar inherits Rectangle {
-    in property <length> subrail-width: Metrics.subspace-rail;
     in property <bool> above-modal: false;
     in property <bool> collapsed: false;
     in property <bool> joins-timeline: false;
@@ -979,6 +1132,12 @@ export component Sidebar inherits Rectangle {
         - (DirectoryView.rooms-heading-row >= 0 ? 1 : 0)
         - (DirectoryView.spaces-heading-row >= 0 ? 1 : 0);
     property <string> selected-room: DirectoryView.selected-room-id;
+    property <string> level: DirectoryView.room-scope == RoomScope.direct ? "direct" : DirectoryView.listed-space-id;
+    property <string> shown-level;
+    property <string> awaited-row;
+    property <bool> arriving;
+    property <bool> header-awaited;
+    property <bool> guards-presses;
     property <int> focus-asks: FocusHome.asks;
     property <string> typed;
     property <bool> shows-space-band: !root.collapsed
@@ -994,7 +1153,7 @@ export component Sidebar inherits Rectangle {
     property <length> header-growth: root.band-height * root.unfold;
 
     animate unfolded {
-        duration: Motion.travel(Motion.slow);
+        duration: root.arriving ? 0ms : Motion.travel(Motion.slow);
         easing: ease-in-out;
     }
 
@@ -1037,8 +1196,64 @@ export component Sidebar inherits Rectangle {
         return EventResult.accept;
     }
 
+    pure function keyboard-in-column() -> bool {
+        return FocusHome.region == FocusRegion.rooms && Overlays.top == 0;
+    }
+
+    pure function keyboard-in-list() -> bool {
+        return root.keyboard-in-column()
+            && (FocusHome.row || FocusHome.place == "back" || FocusHome.place == "search")
+            && !RoomSearch.sought
+            && !header.search-focused;
+    }
+
+    function arrive-at(row: int, key: string) {
+        room-keys.cursor = row;
+        room-keys.cursor-key = key;
+        room-list.ensure-row-visible(row, ScrollBehavior.instant);
+    }
+
+    function settle-level() {
+        let left = root.shown-level;
+        let left-row = Actions.room-row-of(left, DirectoryView.rooms);
+        let awaited = root.awaited-row;
+        let row-awaited = Actions.room-row-of(awaited, DirectoryView.rooms);
+        root.shown-level = root.level;
+        root.awaited-row = "";
+        root.arriving = true;
+        arrival.running = true;
+        arrival.restart();
+        room-list.content-y = 0px;
+        if row-awaited >= 0 && root.keyboard-in-column() {
+            root.arrive-at(row-awaited, awaited);
+            room-keys.focus-cursor();
+            return;
+        }
+        if left-row >= 0 {
+            root.arrive-at(left-row, left);
+            if root.keyboard-in-list() {
+                room-keys.focus-cursor();
+            }
+            return;
+        }
+        root.arrive-at(0, root.selected-room);
+        if root.keyboard-in-list() {
+            if DirectoryView.rooms.length > 0 {
+                room-keys.move-to(0, 1);
+            } else {
+                root.header-awaited = true;
+                FocusHome.ask-at(FocusRegion.rooms, "index");
+            }
+        }
+    }
+
     init => {
         room-keys.cursor-key = root.selected-room;
+        root.shown-level = root.level;
+    }
+
+    changed level => {
+        root.settle-level();
     }
 
     changed selected-room => {
@@ -1048,6 +1263,7 @@ export component Sidebar inherits Rectangle {
     }
 
     changed focus-asks => {
+        root.awaited-row = "";
         if FocusHome.asked != FocusRegion.rooms {
             return;
         }
@@ -1060,6 +1276,33 @@ export component Sidebar inherits Rectangle {
             room-keys.focus-cursor();
         } else if place == "banner" && root.unfold <= 0 {
             room-keys.focus-cursor();
+        } else {
+            root.awaited-row = place;
+        }
+    }
+
+    function guard-presses() {
+        root.guards-presses = true;
+        second-press.running = true;
+        second-press.restart();
+    }
+
+    second-press := Timer {
+        interval: Motion.second-press;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.guards-presses = false;
+        }
+    }
+
+    arrival := Timer {
+        interval: Motion.slow;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.arriving = false;
+            root.header-awaited = false;
         }
     }
 
@@ -1120,24 +1363,9 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        if Subspaces.in-column(root.collapsed): RegionScope {
-            width: root.subrail-width;
-            region: FocusRegion.rail;
-
-            SubspaceRail {
-                above-modal: root.above-modal;
-                offers-tabs: !root.collapsed;
-            }
-        }
-
         room-column := RegionScope {
             region: FocusRegion.rooms;
 
-            property <length> selected-top: list-area.y + room-list.y + room-list.content-y
-                + (DirectoryView.selected-room-row - DirectoryView.selected-room-headings) * root.row-height
-                + DirectoryView.selected-room-headings * root.heading-height;
-            property <length> selected-bottom: self.selected-top + root.row-height;
-            property <length> list-bottom: list-area.y + list-area.height;
             property <bool> shows-junction: root.joins-timeline && DirectoryView.selected-room-row >= 0;
             property <bool> scrolled-lately: false;
             property <bool> pointer-at-scrollbar: list-area.has-hover
@@ -1152,38 +1380,25 @@ export component Sidebar inherits Rectangle {
                 }
             }
 
-            if room-column.shows-junction && root.band-inset == 0
-                && room-column.selected-top >= list-area.y
-                && room-column.selected-top < room-column.list-bottom: SelectionCorner {
-                x: room-column.width - Metrics.sidebar-tab-radius;
-                y: room-column.selected-top - Metrics.sidebar-tab-radius;
-            }
-
-            if room-column.shows-junction && root.band-inset == 0
-                && room-column.selected-bottom > list-area.y
-                && room-column.selected-bottom <= room-column.list-bottom: SelectionCorner {
-                x: room-column.width - Metrics.sidebar-tab-radius;
-                y: room-column.selected-bottom - Stroke.hairline;
-                below: true;
-            }
-
             VerticalLayout {
                 header := RoomColumnHeader {
                     collapsed: root.collapsed;
                     above-modal: root.above-modal;
                     unfold: root.unfold;
                     band: root.band-height;
-                    tabs: list-area.y - self.height;
                     scrolled: min(0px, room-list.content-y);
-                    junction-shown: room-column.shows-junction;
-                    junction-top: room-column.selected-top + root.band-inset;
+                    meets-selected: room-column.shows-junction && DirectoryView.selected-room-row == 0
+                        && (root.band-inset > 0 ? root.unfold >= 1 : room-list.content-y >= 0);
+                    awaited: root.header-awaited;
                     search-accepted => {
                         root.open-first-match();
                     }
-                }
-
-                if Subspaces.in-tabs(root.collapsed): SubspaceTabs {
-                    above-modal: root.above-modal;
+                    left-level(by-pointer) => {
+                        if by-pointer {
+                            root.guard-presses();
+                        }
+                        Actions.open-parent-space();
+                    }
                 }
 
                 if root.finds-nothing: RetryNotice {
@@ -1237,7 +1452,7 @@ export component Sidebar inherits Rectangle {
 
                                 for room[idx] in DirectoryView.rooms: row := Rectangle {
                                     property <length> inset: idx == 0 ? root.band-inset : 0px;
-                                    property <bool> joined: room-column.shows-junction && root.band-inset > 0
+                                    property <bool> joined: room-column.shows-junction
                                         && room.kind == RoomRowKind.room && room.id == DirectoryView.selected-room-id;
 
                                     height: self.inset + (RowHeadings.is-short(room.kind) ? root.heading-height : root.row-height);
@@ -1288,6 +1503,9 @@ export component Sidebar inherits Rectangle {
                                             if room.kind == RoomRowKind.room && (header.search-focused || self.has-focus) {
                                                 RoomSearch.opened-room = room.id;
                                             }
+                                            if room.kind == RoomRowKind.space && self.pressed {
+                                                root.guard-presses();
+                                            }
                                             room-keys.took(idx, room.id);
                                             root.open-row(room);
                                         }
@@ -1298,6 +1516,8 @@ export component Sidebar inherits Rectangle {
                     }
                 }
             }
+
+            if root.guards-presses: PressGuard { }
         }
     }
 }

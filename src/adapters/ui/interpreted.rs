@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[cfg(feature = "demo")]
 use std::time::Duration;
 
-use names::{callback, focus_keeper, notification_text, shortcuts, window_props};
+use names::{callback, directory, focus_keeper, notification_text, shortcuts, window_props};
 use slint::ModelRc;
 #[cfg(feature = "demo")]
 use slint_interpreter::ComponentHandle;
@@ -136,6 +136,16 @@ impl UiBackend for InterpretedBackend {
 
     fn attach_models(window: &ComponentInstance, models: &Models<Self>) {
         model_props!(attach_interpreted_models window models;);
+    }
+
+    fn start_room_list_over(window: &ComponentInstance, models: &Models<Self>) {
+        let rows = ModelRc::new(Rc::clone(&models.rooms));
+        set_global(
+            window,
+            directory::NAME,
+            directory::ROOMS,
+            Value::Model(rows),
+        );
     }
 
     fn bind_browse_packs(

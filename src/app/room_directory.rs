@@ -1,3 +1,4 @@
+mod levels;
 mod listing;
 mod rail;
 mod space_graph;
@@ -37,12 +38,6 @@ pub(super) struct RoomMeta {
     pub(super) messages: MessagePermissions,
 }
 
-#[derive(Default)]
-pub(super) struct ReconcileOutcome {
-    pub(super) space_dropped: bool,
-    pub(super) subspace_dropped: bool,
-}
-
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum InvitesFold {
     #[default]
@@ -54,7 +49,6 @@ pub(super) struct Membership<'a> {
     rooms: HashSet<&'a str>,
     spaces: &'a HashMap<String, usize>,
     space_list: &'a [Space],
-    rail: &'a [String],
 }
 
 impl Membership<'_> {
@@ -64,10 +58,6 @@ impl Membership<'_> {
 
     pub(super) fn has_space(&self, id: &str) -> bool {
         self.spaces.contains_key(id)
-    }
-
-    pub(super) fn in_rail(&self, id: &str) -> bool {
-        self.rail.iter().any(|child| child == id)
     }
 
     pub(super) fn has_joined(&self, id: &str) -> bool {
@@ -385,7 +375,7 @@ impl RoomDirectory {
     }
 
     fn invites_section(&self, sel: &Selection) -> InvitesSection {
-        let searching = !self.query.is_empty() && !matches!(sel.filter, RoomFilter::Space { .. });
+        let searching = !self.query.is_empty() && !matches!(sel.filter, RoomFilter::Space(_));
         match (searching, self.invites_fold) {
             (true, _) => InvitesSection::Matches,
             (false, InvitesFold::Folded) => InvitesSection::Folded,
@@ -393,47 +383,24 @@ impl RoomDirectory {
         }
     }
 
-    pub(super) fn reconcile(&self, sel: &mut Selection) -> ReconcileOutcome {
-        let RoomFilter::Space { space, subspace } = &mut sel.filter else {
-            return ReconcileOutcome::default();
+    pub(super) fn reconcile(&self, sel: &mut Selection) {
+        let Some(path) = sel.path() else {
+            return;
         };
-        let Some(parent) = self.space(space) else {
-            sel.filter = RoomFilter::All;
-            return ReconcileOutcome {
-                space_dropped: true,
-                subspace_dropped: true,
-            };
-        };
-
-        let subspace_gone = subspace.as_ref().is_some_and(|id| {
-            !parent
-                .child_space_ids
-                .iter()
-                .any(|child| child == id.as_ref())
-        });
-        if subspace_gone {
-            *subspace = None;
-        }
-
-        ReconcileOutcome {
-            space_dropped: false,
-            subspace_dropped: subspace_gone,
-        }
+        sel.filter = self
+            .settled_path(path)
+            .map_or(RoomFilter::All, RoomFilter::Space);
     }
 
     pub(super) fn space_name(&self, id: &str) -> Option<&str> {
         self.space(id).map(|space| space.name.as_str())
     }
 
-    pub(super) fn membership(&self, sel: &Selection) -> Membership<'_> {
+    pub(super) fn membership(&self) -> Membership<'_> {
         Membership {
             rooms: self.all_rooms.iter().map(|room| room.id.as_ref()).collect(),
             spaces: &self.graph.index,
             space_list: &self.spaces,
-            rail: sel
-                .space()
-                .and_then(|id| self.space(id))
-                .map_or(&[] as &[String], |space| space.child_space_ids.as_slice()),
         }
     }
 
@@ -455,25 +422,31 @@ impl RoomDirectory {
     pub(super) fn emit_directory(&mut self, sel: &Selection) {
         if mem::take(&mut self.rail_dirty) {
             self.emit_spaces();
-            self.emit_subspaces(sel);
-            self.emit_listed_space(sel);
             self.emit_rail_flags();
         }
-        self.emit_rooms(sel);
+        self.emit_listing(sel);
     }
 
-    pub(super) fn emit_rooms(&self, sel: &Selection) {
+    pub(super) fn emit_listing(&self, sel: &Selection) {
+        let scope = sel.scope();
+        let space_id = sel.space_id_str();
+        let listed_space = self.heading(sel);
+        let space_rows = self.space_rows(sel);
+        let other_levels = self.other_levels(sel);
         let rooms = self.listed(&self.listable, sel);
         let invites = self.listed(&self.invites, sel);
         let invites_section = self.invites_section(sel);
         let removals = self.listed(&self.removals, sel);
-        let space_matches = self.space_matches(sel);
         self.output.publish(Box::new(move |view| {
+            view.directory.scope = scope;
+            view.directory.space_id = space_id;
+            view.directory.listed_space = listed_space;
+            view.directory.space_rows = space_rows;
+            view.directory.other_levels = other_levels;
             view.directory.rooms = rooms;
             view.directory.invites = invites;
             view.directory.invites_section = invites_section;
             view.directory.removals = removals;
-            view.directory.space_matches = space_matches;
         }));
     }
 

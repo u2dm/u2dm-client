@@ -295,14 +295,15 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         UiCommand::Logout => matches!(phase, AppPhase::Syncing | AppPhase::SoftLoggedOut),
         UiCommand::SelectSpace(_)
         | UiCommand::SelectDirect
-        | UiCommand::SelectSubspace(_)
         | UiCommand::MoveSpace { .. }
         | UiCommand::SelectRoom(_)
+        | UiCommand::RevealRoom(_)
         | UiCommand::OpenNotification(_)
         | UiCommand::FilterRooms(_)
         | UiCommand::FoldInvites
         | UiCommand::UnfoldInvites
         | UiCommand::OpenSpace(_)
+        | UiCommand::OpenParentSpace
         | UiCommand::OpenSpaceIndex
         | UiCommand::CloseSpaceIndex
         | UiCommand::PageSpaceIndex

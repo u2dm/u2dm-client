@@ -44,7 +44,7 @@ pub(super) use self::rooms::{
     SPACES_HEADING_ROW, SpaceChildDto, SpaceDto, heading_to_dto, invite_avatar_path, invite_to_dto,
     load_room_info_avatar, log_line_to_dto, prefetch_space_avatar, record_invite_avatar_need,
     record_removal_avatar_need, record_room_avatar_need, removal_avatar_path, removal_shape,
-    removal_to_dto, request_space_child_avatar, request_space_match_avatar,
-    room_preview_avatar_path, room_to_dto, space_child_to_dto, space_match_to_dto, space_to_dto,
+    removal_to_dto, request_space_child_avatar, request_space_row_avatar, room_preview_avatar_path,
+    room_to_dto, space_child_to_dto, space_row_to_dto, space_to_dto,
 };
 pub(super) use self::rules::{KeywordDto, keyword_to_dto};

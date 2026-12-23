@@ -81,9 +81,17 @@ impl Room {
         self.alert() || self.mention() || self.hint()
     }
 
+    pub fn wants_reading(&self) -> bool {
+        wants_reading(self.alert(), self.hint(), self.muted())
+    }
+
     pub fn readable_by_anyone(&self) -> bool {
         self.history_visibility == HistoryVisibility::WorldReadable && !self.is_encrypted
     }
+}
+
+pub const fn wants_reading(alert: bool, hint: bool, muted: bool) -> bool {
+    alert || (hint && !muted)
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

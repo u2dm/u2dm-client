@@ -111,7 +111,7 @@ use crate::domain::message::{
 };
 use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::{AvatarChoice, Trigger, new_profile_id};
-use crate::domain::room::NotifyMode;
+use crate::domain::room::{NotifyMode, wants_reading};
 use crate::domain::room_creation::{RoomAccess, RoomKind};
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_log::LogLevel;
@@ -699,6 +699,11 @@ impl UiBackend for CompiledBackend {
         model_props!(attach_compiled_models window models;);
     }
 
+    fn start_room_list_over(window: &AppWindow, models: &Models<Self>) {
+        let rows = ModelRc::new(Rc::clone(&models.rooms));
+        window.global::<DirectoryView>().set_rooms(rows);
+    }
+
     fn bind_browse_packs(window: &AppWindow, browse: impl Fn(PackSurface, &str, i32) + 'static) {
         actions(window).on_browse_packs(move |surface, query, emote_columns| {
             if let Some(surface) = pack_surface_named(surface.slint_name()) {
@@ -853,7 +858,7 @@ impl SlintUiAdapter {
                 .iter()
                 .map(|row| list_keys::ListedRoom {
                     joined: row.kind == RoomRowKind::Room.slint(),
-                    unread: list_keys::wants_reading(row.alert, row.hint, row.muted),
+                    unread: wants_reading(row.alert, row.hint, row.muted),
                     id: row.id,
                 })
                 .collect();

@@ -64,6 +64,11 @@ pub mod callback {
     pub const USER_ACTIVITY_CHANGED: &str = "user-activity-changed";
 }
 
+pub mod directory {
+    pub const NAME: &str = "DirectoryView";
+    pub const ROOMS: &str = "rooms";
+}
+
 pub mod emoji_store {
     pub const NAME: &str = "EmojiStore";
     pub const ROWS: &str = "rows";

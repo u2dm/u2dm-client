@@ -484,12 +484,7 @@ fn show_selected_room_avatar(
 
 fn publish_selected_room_row(w: &impl UiProps, listing: RoomListing<'_>) {
     let selected = w.get_string(StringProp::SelectedRoomId);
-    let place = listing.place_of(selected.as_str());
-    let row = row_index(place.as_ref().map(|place| place.row));
-    let headings = place
-        .and_then(|place| i32::try_from(place.headings_above).ok())
-        .unwrap_or_default();
-    w.set_int(IntProp::SelectedRoomHeadings, headings);
+    let row = row_index(listing.row_of_room(selected.as_str()));
     w.set_int(IntProp::SelectedRoomRow, row);
 }
 
@@ -505,7 +500,6 @@ fn clear_selected_room(w: &impl UiProps) {
     w.set_int(IntProp::SelectedRoomColorIndex, 0);
     w.set_image(ImageProp::SelectedRoomAvatar, None);
     w.set_int(IntProp::SelectedRoomRow, NO_ROW);
-    w.set_int(IntProp::SelectedRoomHeadings, 0);
     w.set_int(IntProp::SelectedRoomMembers, 0);
     w.set_bool(BoolProp::SelectedRoomEncrypted, false);
     w.set_bool(BoolProp::SelectedRoomReadableByAnyone, false);

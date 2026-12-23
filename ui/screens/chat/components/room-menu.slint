@@ -7,7 +7,7 @@ import { CopyNotice } from "../../../components/copy-notice.slint";
 import { ConfirmChoice, Confirmations, MenuCard, MenuConfirmation } from "../../../components/menu.slint";
 import { MenuRow } from "../../../components/menu-row.slint";
 import { ModalHost, Placement } from "../../../components/overlay.slint";
-import { CallPanel, LocalState, MessageMenu, Overlays, RoomMenu, RoomMenuOrigin, Shell, SpaceIndexEntry, SpaceOrder, SubspacePlacement, Subspaces } from "../../../local.slint";
+import { CallPanel, LocalState, MessageMenu, Overlays, RoomMenu, RoomMenuOrigin, Shell, SpaceIndexEntry, SpaceOrder } from "../../../local.slint";
 import { Actions } from "../../../actions.slint";
 import { DirectoryView, RoomMenuView, SpaceIndexView } from "../../../views.slint";
 import { NotifyMode } from "../../../enums.slint";
@@ -24,8 +24,6 @@ enum RoomMenuAction {
     add-banner,
     choose-banner,
     remove-banner,
-    subspaces-in-column,
-    subspaces-as-tabs,
     move-up,
     move-down,
     copy-link,
@@ -94,12 +92,6 @@ global RoomMenuActions {
         if action == RoomMenuAction.remove-banner {
             return @tr("Remove banner");
         }
-        if action == RoomMenuAction.subspaces-in-column {
-            return @tr("Show subspaces as a list");
-        }
-        if action == RoomMenuAction.subspaces-as-tabs {
-            return @tr("Show subspaces as tabs");
-        }
         if action == RoomMenuAction.move-up {
             return @tr("Move up");
         }
@@ -145,12 +137,6 @@ global RoomMenuActions {
         }
         if action == RoomMenuAction.remove-banner {
             return IconSet.Trash2;
-        }
-        if action == RoomMenuAction.subspaces-in-column {
-            return IconSet.PanelLeftOpen;
-        }
-        if action == RoomMenuAction.subspaces-as-tabs {
-            return IconSet.PanelTopOpen;
         }
         if action == RoomMenuAction.move-up {
             return IconSet.ArrowUp;
@@ -263,11 +249,6 @@ component RoomMenuCard inherits MenuCard {
         if RoomMenu.key == DirectoryView.listed-space-id && DirectoryView.listed-space-may-change-banner
             && DirectoryView.listed-space-banner-known {
             root.offer-banner-actions();
-        }
-        if RoomMenu.origin == RoomMenuOrigin.space-header && DirectoryView.subspaces.length > 0 {
-            root.offered.push(Subspaces.placement == SubspacePlacement.tabs
-                ? RoomMenuAction.subspaces-in-column
-                : RoomMenuAction.subspaces-as-tabs);
         }
         if RoomMenu.rail-slot > 0 {
             root.offered.push(RoomMenuAction.move-up);
@@ -630,16 +611,6 @@ export component RoomMenuOverlay inherits Rectangle {
         if action == RoomMenuAction.remove-banner {
             RoomMenu.close();
             Actions.remove-room-banner(id);
-            return;
-        }
-        if action == RoomMenuAction.subspaces-in-column {
-            Subspaces.place(SubspacePlacement.column, false);
-            RoomMenu.close();
-            return;
-        }
-        if action == RoomMenuAction.subspaces-as-tabs {
-            Subspaces.place(SubspacePlacement.tabs, false);
-            RoomMenu.close();
             return;
         }
         if action == RoomMenuAction.move-up || action == RoomMenuAction.move-down {

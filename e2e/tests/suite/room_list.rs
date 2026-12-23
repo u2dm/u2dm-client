@@ -1,37 +1,133 @@
+use serde_json::{Value, json};
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::Demo;
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{SPACE_RUST, SPACE_RUST_INFRA, SPACE_RUST_WEB};
-use u2dm_probe::command::ProbeCommand as Op;
+use u2dm_e2e::fixture::{
+    DESIGN, FRONTEND, MATRIX_HQ, RUST, SPACE_RUST, SPACE_RUST_INFRA, SPACE_RUST_WEB,
+    SPACE_RUST_WEB_A11Y, SPACE_RUST_WEB_A11Y_READERS, demo_data,
+};
+use u2dm_e2e::key::{ALT, DOWN, END, ENTER, SHIFT, TAB, UP};
+use u2dm_e2e::sidebar::{
+    back_to, guards_presses, list_space, listed_names, open_row, open_space, rows, subspace_ids,
+    until_level, until_row, until_row_ringed, until_rows,
+};
+use u2dm_e2e::viewer::ringed;
+use u2dm_probe::command::{OpenRoomLink, ProbeCommand as Op};
+use u2dm_probe::view::rooms::{DirectoryDto, SpaceRowDto};
 
-const WEB_ROOMS: [&str; 2] = ["Design Team", "Frontend Guild"];
-const TAB: &str = "SubspaceTab";
+const WINDOW: (u32, u32) = (900, 760);
+const SHORT_WINDOW: (u32, u32) = (900, 420);
 const LAST_MESSAGES: [(&str, &str); 4] = [
     ("Sarah Chen", "11:"),
     ("Design Team", "Fri"),
     ("devops on-call", "Sun"),
     ("Retro Gaming", "12/11/26"),
 ];
+const SIDEBAR: &str = "Sidebar";
+const SIDEBAR_WIDTH: &str = "Sidebar width";
+const FOLDED_SIDEBAR: f64 = 140.0;
+const LEEWAY: f64 = 0.5;
+const HEADING: &str = "RowHeading";
+const TEXT: &str = "Text";
+const INVITES_ROW: &str = "1 invite";
+const RUST_ROW: &str = "Rust Programming";
+const WEB_ROW: &str = "Web, subspace, mentions you";
+const INFRA_ROW: &str = "Infra, subspace, new activity";
+const A11Y_ROW: &str = "Web Accessibility, subspace";
+const READERS_ROW: &str = "Screen Readers, subspace";
+const DESIGN_ROW: &str = "Design Team, mentions you";
+const DESIGN_TEAM_READ: &str = "Design Team";
+const FRONTEND_ROW: &str = "Frontend Guild";
+const TOPICS: usize = 8;
+const LAST_TOPIC: &str = "!space-topic-8:demo.local";
+const LAST_TOPIC_ROW: &str = "Topic 8, subspace";
+const BROWSE_ROOMS: &str = "Browse rooms in this space";
+const DOUBLE_CLICK_TRIES: usize = 5;
+const STOPS_FROM_BROWSE_ROOMS_TO_THE_STRIP: usize = 4;
+const OPEN_SPACE: &str = "OpenSpace";
+const DISMISS_TOAST: &str = "DismissToast";
 
-fn tab_labels(app: &App) -> Result<Vec<String>, Failure> {
-    let mut tabs: Vec<Element> = app
-        .elements(TAB)?
-        .into_iter()
-        .filter(Element::shown)
+fn launch() -> Result<App, Failure> {
+    let (width, height) = WINDOW;
+    App::launch(Demo::new().window(width, height))
+}
+
+fn launch_with_a_long_list_in_web() -> Result<App, Failure> {
+    let (width, height) = SHORT_WINDOW;
+    App::launch(
+        Demo::new()
+            .window(width, height)
+            .fixture(web_with_topics()?),
+    )
+}
+
+fn web_with_topics() -> Result<Value, Failure> {
+    let mut data = demo_data()?;
+    let ids: Vec<Value> = (1..=TOPICS)
+        .map(|topic| json!(format!("!space-topic-{topic}:demo.local")))
         .collect();
-    tabs.sort_by(|left, right| left.x.total_cmp(&right.x));
-    Ok(tabs.into_iter().filter_map(|tab| tab.label).collect())
+    let topics = ids.iter().zip(1..).map(|(id, topic)| {
+        json!({ "id": id, "name": format!("Topic {topic}"), "members": 1, "rooms": [] })
+    });
+    let spaces = data
+        .get_mut("spaces")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| Failure::new("the demo data lists no spaces"))?;
+    spaces.extend(topics);
+    spaces
+        .iter_mut()
+        .find(|space| space.get("id") == Some(&json!(SPACE_RUST_WEB)))
+        .and_then(|web| web.get_mut("spaces"))
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| Failure::new("the demo data gives Web no subspaces"))?
+        .extend(ids);
+    Ok(data)
+}
+
+fn until_wholly_in_view(app: &App, label: &str) -> Outcome {
+    let bottom = f64::from(SHORT_WINDOW.1);
+    app.until_inspected(&format!("the whole row {label:?} in view"), |app| {
+        let header = app.element("RoomColumnHeader")?;
+        Ok(rows(app)?
+            .iter()
+            .any(|row| {
+                row.label.as_deref() == Some(label)
+                    && row.y >= header.y + header.height - LEEWAY
+                    && row.y + row.height <= bottom + LEEWAY
+            })
+            .then_some(()))
+    })
 }
 
 fn texts_of_rows(app: &App) -> Result<Vec<Vec<String>>, Failure> {
     app.elements("RoomRow")?
         .iter()
-        .map(|row| {
-            let texts = app.descendants(row, "Text")?;
-            Ok(texts.into_iter().filter_map(|text| text.label).collect())
-        })
+        .map(|row| texts_of(app, row))
         .collect()
+}
+
+fn texts_of(app: &App, element: &Element) -> Result<Vec<String>, Failure> {
+    let texts = app.descendants(element, TEXT)?;
+    Ok(texts.into_iter().filter_map(|text| text.label).collect())
+}
+
+fn sidebar_handle(app: &App) -> Result<Element, Failure> {
+    app.until_inspected("the sidebar's resize handle", |app| {
+        Ok(app
+            .labelled(SIDEBAR_WIDTH)?
+            .into_iter()
+            .find(|element| element.is("ResizeHandle") && element.shown()))
+    })
+}
+
+fn summary(space: &SpaceRowDto) -> (&str, usize, usize) {
+    (space.id.as_str(), space.rooms, space.subspaces)
+}
+
+fn above(directory: &DirectoryDto) -> (Option<&str>, usize) {
+    let listed = &directory.listed_space;
+    (listed.parent.as_deref(), listed.depth)
 }
 
 #[test]
@@ -52,55 +148,281 @@ fn a_row_dates_its_last_message_by_time_today_by_weekday_this_week_and_by_date_b
 }
 
 #[test]
-fn a_space_lists_its_subspaces_as_tabs_and_a_picked_tab_lists_its_rooms() -> Outcome {
-    let app = App::launch(Demo::new().window(900, 760))?;
-    app.until("Rust in the rail", |view| {
-        view.directory
-            .spaces
-            .iter()
-            .any(|space| space.id == SPACE_RUST)
-            .then_some(())
-    })?;
-    app.op(Op::SelectSpace {
-        space_id: Some(SPACE_RUST.to_owned()),
-    })?;
-    let rust = app.until("Rust's rooms and subspaces", |view| {
-        (view.directory.space_id == SPACE_RUST && !view.directory.subspaces.is_empty())
-            .then(|| view.directory.clone())
-    })?;
-    assert_eq!(rust.space_name, "Rust");
-    assert_eq!(rust.subspace_id, "");
-    let subspaces: Vec<&str> = rust
-        .subspaces
-        .iter()
-        .map(|space| space.id.as_str())
-        .collect();
-    assert_eq!(subspaces, [SPACE_RUST_WEB, SPACE_RUST_INFRA]);
-    let tabs = app.until_inspected("the tabs on screen", |app| {
-        let tabs = tab_labels(app)?;
-        Ok((tabs.len() == 3).then_some(tabs))
-    })?;
+fn a_space_lists_its_subspaces_then_the_rooms_directly_in_it() -> Outcome {
+    let app = launch()?;
+    let rust = list_space(&app, SPACE_RUST)?;
+    assert_eq!(rust.space_id, SPACE_RUST);
+    assert_eq!(rust.listed_space.name, "Rust");
+    assert_eq!(above(&rust), (None, 0));
+    let subspaces: Vec<_> = rust.space_rows.iter().map(summary).collect();
     assert_eq!(
-        tabs,
-        ["All in Rust", "Web, mentions you", "Infra, new activity"]
+        subspaces,
+        [(SPACE_RUST_WEB, 2, 1), (SPACE_RUST_INFRA, 2, 0)]
     );
+    assert_eq!(listed_names(&app.view()?), ["Rust Programming"]);
 
-    app.op(Op::SelectSubspace {
-        subspace_id: Some(SPACE_RUST_WEB.to_owned()),
+    let rows = until_rows(&app, &[INVITES_ROW, WEB_ROW, INFRA_ROW, RUST_ROW])?;
+    let headings: Vec<Element> = app
+        .elements(HEADING)?
+        .into_iter()
+        .filter(Element::shown)
+        .collect();
+    let [heading] = headings.as_slice() else {
+        return Err(Failure::new(format!(
+            "{} headings are shown",
+            headings.len()
+        )));
+    };
+    assert_eq!(texts_of(&app, heading)?, ["Rooms"]);
+    let bounds: Vec<f64> = rows.iter().map(|row| row.y).collect();
+    assert!(
+        bounds.get(2) < Some(&heading.y) && Some(&heading.y) < bounds.get(3),
+        "the heading at {} is not between the subspaces and the rooms at {bounds:?}",
+        heading.y
+    );
+    app.golden_of("top-level", SIDEBAR)
+}
+
+#[test]
+fn a_row_opens_each_subspace_down_to_the_fourth_level_and_the_strip_leads_back_up() -> Outcome {
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    assert!(app.elements("ParentStrip")?.is_empty());
+
+    open_row(&app, WEB_ROW)?;
+    let web = until_level(&app, SPACE_RUST_WEB)?;
+    assert_eq!(web.space_id, SPACE_RUST);
+    assert_eq!(above(&web), (Some("Rust"), 1));
+    let subspaces: Vec<_> = web.space_rows.iter().map(summary).collect();
+    assert_eq!(subspaces, [(SPACE_RUST_WEB_A11Y, 1, 1)]);
+    until_rows(&app, &[A11Y_ROW, DESIGN_ROW, FRONTEND_ROW])?;
+    app.golden_of("nested", SIDEBAR)?;
+
+    open_row(&app, A11Y_ROW)?;
+    let accessibility = until_level(&app, SPACE_RUST_WEB_A11Y)?;
+    assert_eq!(above(&accessibility), (Some("Web"), 2));
+    until_rows(&app, &[READERS_ROW, FRONTEND_ROW])?;
+
+    open_row(&app, READERS_ROW)?;
+    let readers = until_level(&app, SPACE_RUST_WEB_A11Y_READERS)?;
+    assert_eq!(readers.space_id, SPACE_RUST);
+    assert_eq!(above(&readers), (Some("Web Accessibility"), 3));
+    assert!(readers.rooms.is_empty() && readers.space_rows.is_empty());
+
+    back_to(&app, "Web Accessibility")?;
+    until_level(&app, SPACE_RUST_WEB_A11Y)?;
+    back_to(&app, "Web")?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    back_to(&app, "Rust")?;
+    let rust = until_level(&app, SPACE_RUST)?;
+    assert_eq!(above(&rust), (None, 0));
+    app.until_inspected("no strip over the top level", |app| {
+        Ok(app.elements("ParentStrip")?.is_empty().then_some(()))
+    })
+}
+
+#[test]
+fn a_double_click_on_a_subspace_opens_one_level() -> Outcome {
+    let app = launch()?;
+    for opened in 1..=DOUBLE_CLICK_TRIES {
+        list_space(&app, SPACE_RUST)?;
+        open_row(&app, WEB_ROW)?;
+        until_level(&app, SPACE_RUST_WEB)?;
+        app.click_element(&until_row(&app, A11Y_ROW)?)?;
+        if !guards_presses(&app)? {
+            continue;
+        }
+        app.op(Op::DismissToast)?;
+        app.until_handled("the command after the second press", DISMISS_TOAST)?;
+        assert_eq!(app.handled_times(OPEN_SPACE), opened);
+
+        open_row(&app, A11Y_ROW)?;
+        until_level(&app, SPACE_RUST_WEB_A11Y)?;
+        return Ok(());
+    }
+    Err(Failure::new(format!(
+        "none of {DOUBLE_CLICK_TRIES} second presses came soon enough after the first"
+    )))
+}
+
+#[test]
+fn a_room_opened_by_its_link_shows_the_level_that_holds_it() -> Outcome {
+    let app = launch()?;
+    let follow_link_to = |room_id: &str| {
+        app.op(Op::OpenRoomLink(OpenRoomLink {
+            room_id: Some(room_id.to_owned()),
+            ..OpenRoomLink::default()
+        }))?;
+        app.until_timeline(&format!("{room_id} open"), |timeline| {
+            (timeline.selected_room_id == room_id).then_some(())
+        })
+    };
+
+    list_space(&app, SPACE_RUST)?;
+    follow_link_to(DESIGN)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+
+    open_space(&app, SPACE_RUST_WEB_A11Y)?;
+    follow_link_to(FRONTEND)?;
+    assert_eq!(app.view()?.directory.listed_space.id, SPACE_RUST_WEB_A11Y);
+
+    follow_link_to(RUST)?;
+    until_level(&app, SPACE_RUST)?;
+
+    follow_link_to(MATRIX_HQ)?;
+    app.until("all rooms listed around a room outside Rust", |view| {
+        (view.directory.scope == "all").then_some(())
+    })
+}
+
+#[test]
+fn the_next_unread_room_key_opens_the_level_of_an_unread_room_the_list_does_not_show() -> Outcome {
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    app.select_room(RUST)?;
+    let elsewhere = app.until("Rust read, and Design Team unread in Web", |view| {
+        let others = &view.directory.other_levels;
+        (others.unread_room_id.as_deref() == Some(DESIGN)
+            && view.directory.rooms.iter().all(|room| !room.alert))
+        .then(|| others.clone())
     })?;
-    let web = app.until("Web's rooms listed", |view| {
-        let directory = &view.directory;
-        let rooms: Vec<&str> = directory
-            .rooms
-            .iter()
-            .map(|room| room.name.as_str())
-            .collect();
-        (directory.subspace_id == SPACE_RUST_WEB
-            && directory.listed_space.id == SPACE_RUST_WEB
-            && rooms == WEB_ROOMS)
-            .then(|| directory.clone())
+    assert_eq!(elsewhere.unread_room_name.as_deref(), Some("Design Team"));
+    assert!(!elsewhere.behind_alert && !elsewhere.behind_mention && !elsewhere.behind_hint);
+
+    app.chord(&[ALT, SHIFT], DOWN)?;
+    app.until_timeline("Design Team open", |timeline| {
+        (timeline.selected_room_id == DESIGN).then_some(())
     })?;
-    assert_eq!(web.listed_space.name, "Web");
-    app.until_shown("RoomRow")?;
-    app.golden_of("web-picked", "Sidebar")
+    until_level(&app, SPACE_RUST_WEB)?;
+    Ok(())
+}
+
+#[test]
+fn leaving_the_subspace_you_are_in_shows_the_space_above_it() -> Outcome {
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    open_space(&app, SPACE_RUST_WEB)?;
+    open_space(&app, SPACE_RUST_WEB_A11Y)?;
+    app.op(Op::OpenLeaveSpace {
+        space_id: SPACE_RUST_WEB_A11Y.to_owned(),
+    })?;
+    app.until("the leave offered", |view| {
+        view.leave_space.standing.is_some().then_some(())
+    })?;
+    app.op(Op::LeaveSpace {
+        space_id: SPACE_RUST_WEB_A11Y.to_owned(),
+        with_rooms: false,
+    })?;
+    let web = until_level(&app, SPACE_RUST_WEB)?;
+    assert_eq!(web.space_id, SPACE_RUST);
+    assert_eq!(above(&web), (Some("Rust"), 1));
+    assert!(!subspace_ids(&web).contains(&SPACE_RUST_WEB_A11Y));
+    Ok(())
+}
+
+fn onto_the_strip(app: &App, label: &str) -> Outcome {
+    for _ in 0..STOPS_FROM_BROWSE_ROOMS_TO_THE_STRIP {
+        app.chord(&[SHIFT], TAB)?;
+    }
+    ringed(app, label)
+}
+
+#[test]
+fn enter_opens_a_subspace_on_its_first_row_and_the_strip_gives_back_the_row_it_left() -> Outcome {
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    until_row_ringed(&app, INVITES_ROW)?;
+    app.key(DOWN)?;
+    until_row_ringed(&app, WEB_ROW)?;
+    app.key(ENTER)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, A11Y_ROW)?;
+    app.key(ENTER)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y)?;
+    until_row_ringed(&app, READERS_ROW)?;
+    app.key(ENTER)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y_READERS)?;
+    ringed(&app, BROWSE_ROOMS)?;
+
+    onto_the_strip(&app, "Back to Web Accessibility")?;
+    app.key(ENTER)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y)?;
+    until_row_ringed(&app, READERS_ROW)?;
+
+    app.chord(&[SHIFT], TAB)?;
+    ringed(&app, BROWSE_ROOMS)?;
+    onto_the_strip(&app, "Back to Web")?;
+    app.key(ENTER)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, A11Y_ROW)
+}
+
+#[test]
+fn going_back_up_shows_the_row_it_left_however_far_down_the_list_that_is() -> Outcome {
+    let app = launch_with_a_long_list_in_web()?;
+    list_space(&app, SPACE_RUST)?;
+    open_space(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, A11Y_ROW)?;
+    app.key(END)?;
+    until_row_ringed(&app, FRONTEND_ROW)?;
+    app.key(UP)?;
+    until_row_ringed(&app, DESIGN_ROW)?;
+    app.key(UP)?;
+    until_row_ringed(&app, LAST_TOPIC_ROW)?;
+
+    app.key(ENTER)?;
+    until_level(&app, LAST_TOPIC)?;
+    ringed(&app, BROWSE_ROOMS)?;
+    onto_the_strip(&app, "Back to Web")?;
+    app.key(ENTER)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, LAST_TOPIC_ROW)?;
+    until_wholly_in_view(&app, LAST_TOPIC_ROW)?;
+
+    app.select_room(FRONTEND)?;
+    app.focus_composer()?;
+    open_space(&app, LAST_TOPIC)?;
+    app.op(Op::OpenParentSpace)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_wholly_in_view(&app, LAST_TOPIC_ROW)
+}
+
+#[test]
+fn the_unread_room_key_keeps_the_keyboard_on_a_row_far_down_the_level_it_opens() -> Outcome {
+    let app = launch_with_a_long_list_in_web()?;
+    list_space(&app, SPACE_RUST)?;
+    until_row_ringed(&app, INVITES_ROW)?;
+    app.select_room(RUST)?;
+    app.until("Rust read, and Design Team unread in Web", |view| {
+        (view.directory.other_levels.unread_room_id.as_deref() == Some(DESIGN)
+            && view.directory.rooms.iter().all(|room| !room.alert))
+        .then_some(())
+    })?;
+    app.chord(&[ALT, SHIFT], DOWN)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, DESIGN_TEAM_READ)?;
+    until_wholly_in_view(&app, DESIGN_TEAM_READ)
+}
+
+#[test]
+fn the_folded_sidebar_keeps_the_subspaces_and_the_way_back() -> Outcome {
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    let open = app.element(SIDEBAR)?;
+    app.click_element(&sidebar_handle(&app)?)?;
+    let folded = app.until_inspected("the sidebar folded", |app| {
+        let sidebar = app.element(SIDEBAR)?;
+        Ok(((sidebar.width - FOLDED_SIDEBAR).abs() < LEEWAY).then_some(sidebar))
+    })?;
+    assert!(folded.width < open.width);
+
+    open_row(&app, WEB_ROW)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_rows(&app, &[A11Y_ROW, DESIGN_ROW, FRONTEND_ROW])?;
+    app.golden_of("nested", SIDEBAR)?;
+
+    back_to(&app, "Rust")?;
+    until_level(&app, SPACE_RUST)?;
+    until_rows(&app, &[INVITES_ROW, WEB_ROW, INFRA_ROW, RUST_ROW])?;
+    Ok(())
 }

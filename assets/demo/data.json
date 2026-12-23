@@ -335,7 +335,14 @@
       "id": "!space-rust-web-a11y:demo.local",
       "name": "Web Accessibility",
       "members": 57,
-      "rooms": ["!frontend:demo.local"]
+      "rooms": ["!frontend:demo.local"],
+      "spaces": ["!space-rust-web-a11y-readers:demo.local"]
+    },
+    {
+      "id": "!space-rust-web-a11y-readers:demo.local",
+      "name": "Screen Readers",
+      "members": 18,
+      "rooms": ["!matrix-a11y:demo.local"]
     },
     {
       "id": "!space-rust-infra:demo.local",

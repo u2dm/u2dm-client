@@ -6,6 +6,7 @@ use crate::domain::room::Space;
 pub(super) struct SpaceGraph {
     pub(super) index: HashMap<String, usize>,
     pub(super) root_indices: Vec<usize>,
+    room_parents: HashMap<String, Vec<usize>>,
     room_ancestors: HashMap<String, Vec<usize>>,
 }
 
@@ -38,8 +39,12 @@ impl SpaceGraph {
             mark_reachable(spaces, &index, [i], &mut reachable);
         }
 
+        let mut room_parents: HashMap<String, Vec<usize>> = HashMap::new();
         let mut room_ancestors: HashMap<String, Vec<usize>> = HashMap::new();
         for (i, space) in spaces.iter().enumerate() {
+            for room_id in &space.child_room_ids {
+                room_parents.entry(room_id.clone()).or_default().push(i);
+            }
             for room_id in descendant_rooms(spaces, &index, space) {
                 room_ancestors
                     .entry(room_id.to_owned())
@@ -51,6 +56,7 @@ impl SpaceGraph {
         Self {
             index,
             root_indices,
+            room_parents,
             room_ancestors,
         }
     }
@@ -59,6 +65,12 @@ impl SpaceGraph {
         self.room_ancestors
             .get(room_id)
             .map_or(&[] as &[usize], Vec::as_slice)
+    }
+
+    pub(super) fn lists_room(&self, space_index: usize, room_id: &str) -> bool {
+        self.room_parents
+            .get(room_id)
+            .is_some_and(|parents| parents.contains(&space_index))
     }
 
     pub(super) fn contains_room(&self, space_index: usize, room_id: &str) -> bool {

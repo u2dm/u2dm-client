@@ -1,3 +1,12 @@
+use std::fs;
+
+use serde_json::Value;
+
+use crate::failure::Failure;
+use crate::run_dir;
+
+const DEMO_DATA: &str = "assets/demo/data.json";
+
 pub const RUST: &str = "!rust:demo.local";
 pub const STICKER_SPAM: &str = "!stickers:demo.local";
 pub const MATRIX_HQ: &str = "!matrixhq:demo.local";
@@ -21,6 +30,7 @@ pub const RETRO: &str = "!retro:demo.local";
 pub const SPACE_RUST: &str = "!space-rust:demo.local";
 pub const SPACE_RUST_WEB: &str = "!space-rust-web:demo.local";
 pub const SPACE_RUST_WEB_A11Y: &str = "!space-rust-web-a11y:demo.local";
+pub const SPACE_RUST_WEB_A11Y_READERS: &str = "!space-rust-web-a11y-readers:demo.local";
 pub const SPACE_RUST_INFRA: &str = "!space-rust-infra:demo.local";
 pub const SPACE_MATRIX: &str = "!space-matrix:demo.local";
 pub const SPACE_DESIGN: &str = "!space-design:demo.local";
@@ -36,3 +46,11 @@ pub const VERA: &str = "@vera:matrix.org";
 pub const NINA: &str = "@nina:matrix.org";
 pub const PRIYA: &str = "@priya:matrix.org";
 pub const JORDAN: &str = "@jordan:matrix.org";
+
+pub fn demo_data() -> Result<Value, Failure> {
+    let file = run_dir::repo_root().join(DEMO_DATA);
+    let text = fs::read_to_string(&file)
+        .map_err(|e| Failure::new(format!("cannot read {}: {e}", file.display())))?;
+    serde_json::from_str(&text)
+        .map_err(|e| Failure::new(format!("{} is not JSON: {e}", file.display())))
+}

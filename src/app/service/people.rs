@@ -32,7 +32,7 @@ impl AppService {
     }
 
     pub(super) fn follow_invite_people(&mut self) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         self.invite_people.follow(&membership);
     }
 

@@ -105,6 +105,7 @@ pub trait UiBackend: Sized + 'static {
 
     fn models() -> Rc<Models<Self>>;
     fn attach_models(window: &Self::Window, models: &Models<Self>);
+    fn start_room_list_over(window: &Self::Window, models: &Models<Self>);
     fn bind_browse_packs(window: &Self::Window, browse: impl Fn(PackSurface, &str, i32) + 'static);
     fn bind_show_spoilers(window: &Self::Window, show: impl Fn(&str, bool) + 'static);
     fn bind_window_hooks(window: &Self::Window, hooks: WindowHooks);

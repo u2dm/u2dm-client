@@ -20,15 +20,14 @@ pub enum ProbeCommand {
         space_id: Option<String>,
     },
     SelectDirect,
-    SelectSubspace {
-        #[serde(default)]
-        subspace_id: Option<String>,
-    },
     MoveSpace {
         from: usize,
         to: usize,
     },
     SelectRoom {
+        room_id: String,
+    },
+    RevealRoom {
         room_id: String,
     },
     FilterRooms {
@@ -39,6 +38,7 @@ pub enum ProbeCommand {
     OpenSpace {
         space_id: String,
     },
+    OpenParentSpace,
     OpenSpaceIndex,
     CloseSpaceIndex,
     PageSpaceIndex,

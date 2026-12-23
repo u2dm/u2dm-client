@@ -1,8 +1,8 @@
 mod sheets;
 
 use u2dm_probe::view::rooms::{
-    DirectoryDto, InviteDto, MessagePermissionsDto, PollPermissionsDto, RemovalDto, RoomDto,
-    SpaceDto, SpaceHeadingDto, SpaceMatchDto,
+    DirectoryDto, InviteDto, MessagePermissionsDto, OtherLevelsDto, PollPermissionsDto, RemovalDto,
+    RoomDto, SpaceDto, SpaceHeadingDto, SpaceRowDto,
 };
 
 use self::sheets::{banner, history_visibility};
@@ -12,7 +12,9 @@ pub(super) use self::sheets::{
 };
 use super::calls::room_call;
 use crate::adapters::demo::probe::names;
-use crate::commands::view::{DirectoryView, InvitesSection, RoomBannersView, SpaceMatch};
+use crate::commands::view::{
+    DirectoryView, InvitesSection, OtherLevels, RoomBannersView, SpaceRow,
+};
 use crate::domain::departure::Removal;
 use crate::domain::invite::Invite;
 use crate::domain::member_name::NamedUser;
@@ -79,15 +81,26 @@ fn space(source: &Space) -> SpaceDto {
     }
 }
 
-fn space_match(source: &SpaceMatch) -> SpaceMatchDto {
-    SpaceMatchDto {
+fn space_row(source: &SpaceRow) -> SpaceRowDto {
+    SpaceRowDto {
         id: source.id.clone(),
         name: source.name.clone(),
         parent: source.parent.clone(),
         rooms: source.rooms,
+        subspaces: source.subspaces,
         alert: source.flags.alert,
         mention: source.flags.mention,
         hint: source.flags.hint,
+    }
+}
+
+fn other_levels(source: &OtherLevels) -> OtherLevelsDto {
+    OtherLevelsDto {
+        behind_alert: source.behind.alert,
+        behind_mention: source.behind.mention,
+        behind_hint: source.behind.hint,
+        unread_room_id: source.unread_room.as_ref().map(|room| room.id.to_string()),
+        unread_room_name: source.unread_room.as_ref().map(|room| room.name.clone()),
     }
 }
 
@@ -95,8 +108,6 @@ pub(super) fn directory(source: &DirectoryView, banners: &RoomBannersView) -> Di
     DirectoryDto {
         scope: names::room_scope(source.scope).to_owned(),
         space_id: source.space_id.clone(),
-        space_name: source.space_name.clone(),
-        subspace_id: source.subspace_id.clone(),
         listed_space: SpaceHeadingDto {
             id: source.listed_space.id.clone(),
             name: source.listed_space.name.clone(),
@@ -104,11 +115,14 @@ pub(super) fn directory(source: &DirectoryView, banners: &RoomBannersView) -> Di
             may_invite: source.listed_space.may_invite,
             may_add_children: source.listed_space.may_add_children,
             may_change_banner: source.listed_space.may_change_banner,
+            parent: source.listed_space.parent.clone(),
+            depth: source.listed_space.depth,
             banner: banner(
                 &banners.space,
                 Some(source.listed_space.id.as_str()).filter(|id| !id.is_empty()),
             ),
         },
+        other_levels: other_levels(&source.other_levels),
         direct_alert: source.direct_flags.alert,
         direct_mention: source.direct_flags.mention,
         direct_hint: source.direct_flags.hint,
@@ -118,9 +132,8 @@ pub(super) fn directory(source: &DirectoryView, banners: &RoomBannersView) -> Di
         invites_section: invites_section_word(source.invites_section).to_owned(),
         removals: source.removals.iter().map(|entry| removal(entry)).collect(),
         rooms: source.rooms.iter().map(|entry| room(entry)).collect(),
-        space_matches: source.space_matches.iter().map(space_match).collect(),
+        space_rows: source.space_rows.iter().map(space_row).collect(),
         spaces: source.spaces.iter().map(space).collect(),
-        subspaces: source.subspaces.iter().map(space).collect(),
     }
 }
 

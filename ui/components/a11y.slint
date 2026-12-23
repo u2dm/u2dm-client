@@ -375,6 +375,11 @@ export component ListItemArea inherits ClickArea {
 
     callback cursor-taken();
 
+    public function take-cursor() {
+        root.take-focus();
+        root.cursor-taken();
+    }
+
     accessible-role: list-item;
     accessible-item-selectable: true;
     accessible-item-selected: root.selected;

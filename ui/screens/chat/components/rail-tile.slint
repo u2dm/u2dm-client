@@ -65,9 +65,7 @@ export component RailTileFace inherits Rectangle {
     in property <length> glyph-initial-size: Glyph.sm;
     in property <string> glyph-initial-family: Fonts.emoji;
     in property <length> caption-gap;
-    in property <int> caption-weight: Weight.regular;
     in property <string> caption-family: Fonts.emoji;
-    in property <length> dot-diameter: Metrics.unread-dot;
 
     property <bool> has-unread: root.alert || root.mention || root.hint;
 
@@ -107,7 +105,6 @@ export component RailTileFace inherits Rectangle {
         text: root.caption;
         font-family: root.caption-family;
         font-size: Fonts.caption-small;
-        font-weight: root.caption-weight;
         horizontal-alignment: center;
         overflow: elide;
         color: root.selected ? Palette.foreground : AppStyle.foreground-muted;
@@ -116,7 +113,6 @@ export component RailTileFace inherits Rectangle {
     if root.has-unread: UnreadDot {
         x: glyph.x + glyph.width - glyph.border-radius * Metrics.corner-arc-inset - self.width / 2;
         y: glyph.y + glyph.border-radius * Metrics.corner-arc-inset - self.height / 2;
-        diameter: root.dot-diameter;
         ringed: true;
         alert: root.alert;
         mention: root.mention;

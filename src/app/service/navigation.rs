@@ -38,18 +38,6 @@ impl AppService {
         }
     }
 
-    pub(super) fn publish_selection(&self) {
-        let scope = self.selection.scope();
-        let space_id = self.selection.space_id_str();
-        let subspace_id = self.selection.subspace_id_str();
-        self.output.publish(Box::new(move |view| {
-            view.directory.scope = scope;
-            view.directory.space_id = space_id;
-            view.directory.subspace_id = subspace_id;
-        }));
-        self.room_directory.emit_listed_space(&self.selection);
-    }
-
     async fn emit_selected_room(&mut self, room: EmittedRoom) {
         let effect = Effect::SelectedRoom {
             id: room.id.clone(),
@@ -96,49 +84,54 @@ impl AppService {
     pub(super) fn handle_select_space(&mut self, space: Option<RoomId>) {
         self.selection.set_space(space);
         self.show_selected_scope();
-        self.follow_space_index();
     }
 
     pub(super) fn handle_select_direct(&mut self) {
         self.selection.set_direct();
         self.show_selected_scope();
-        self.follow_space_index();
     }
 
-    fn show_selected_scope(&self) {
-        self.publish_selection();
-        self.room_directory.emit_subspaces(&self.selection);
-        self.room_directory.emit_rooms(&self.selection);
-    }
-
-    pub(super) fn handle_select_subspace(&mut self, subspace: Option<RoomId>) {
-        self.selection.set_subspace(subspace);
-        self.publish_selection();
-        self.room_directory.emit_rooms(&self.selection);
+    fn show_selected_scope(&mut self) {
+        self.room_directory.emit_listing(&self.selection);
         self.follow_space_index();
     }
 
     pub(super) fn filter_rooms(&mut self, query: &str) {
         if self.room_directory.search(TitleQuery::new(query)) {
-            self.room_directory.emit_rooms(&self.selection);
+            self.room_directory.emit_listing(&self.selection);
         }
     }
 
     pub(super) fn fold_invites(&mut self, fold: InvitesFold) {
         if self.room_directory.fold_invites(fold) {
-            self.room_directory.emit_rooms(&self.selection);
+            self.room_directory.emit_listing(&self.selection);
         }
     }
 
     pub(super) fn open_space(&mut self, space: &RoomId) {
-        let Some(route) = self.room_directory.rail_route(space) else {
-            tracing::debug!(%space, "ignoring an open for a space the rail does not show");
+        let Some(path) = self.room_directory.path_to(&self.selection, space) else {
+            tracing::debug!(%space, "ignoring an open for a space that is not joined");
             return;
         };
-        self.selection.set_space(Some(route.space));
-        self.selection.set_subspace(route.subspace);
+        self.selection.set_path(path);
         self.show_selected_scope();
-        self.follow_space_index();
+    }
+
+    pub(super) fn open_parent_space(&mut self) {
+        if self.selection.leave_level() {
+            self.show_selected_scope();
+        }
+    }
+
+    pub(super) fn show_level_of(&mut self, room_id: &RoomId) {
+        if self.room_directory.lists(&self.selection, room_id) {
+            return;
+        }
+        match self.room_directory.level_holding(&self.selection, room_id) {
+            Some(path) => self.selection.set_path(path),
+            None => self.selection.set_space(None),
+        }
+        self.show_selected_scope();
     }
 
     pub(super) fn listed_space(&self) -> Option<ListedSpace> {
@@ -189,12 +182,18 @@ impl AppService {
     pub(super) async fn open_room_from(&mut self, opening: UiCommand) {
         match opening {
             UiCommand::SelectRoom(room_id) => self.select_room(room_id).await,
+            UiCommand::RevealRoom(room_id) => self.reveal_room(room_id).await,
             UiCommand::OpenNotification(room_id) => self.open_notification(room_id).await,
             UiCommand::OpenRoomLink(link) => self.route_room_link(link).await,
             UiCommand::OpenExternalLink(link) => self.open_external_link(link).await,
             UiCommand::FindRoom(entry) => self.find_room(entry).await,
             other => tracing::warn!(command = %other, "this command opens no room"),
         }
+    }
+
+    async fn reveal_room(&mut self, room_id: RoomId) {
+        self.show_level_of(&room_id);
+        self.select_room(room_id).await;
     }
 
     async fn open_notification(&mut self, room_id: RoomId) {
@@ -207,10 +206,7 @@ impl AppService {
         if self.selection.room.as_ref() == Some(&room_id) {
             return;
         }
-        if !self.room_directory.lists(&self.selection, &room_id) {
-            self.handle_select_space(None);
-        }
-        self.select_room(room_id).await;
+        self.reveal_room(room_id).await;
     }
 
     pub(super) fn settle_notice(&mut self, session: u64, notice: PushNotice) {

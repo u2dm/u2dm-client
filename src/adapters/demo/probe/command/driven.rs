@@ -122,15 +122,14 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::ReauthOauth => UiCommand::ReauthOAuth,
         ProbeCommand::SelectSpace { space_id } => UiCommand::SelectSpace(space_id.map(RoomId::new)),
         ProbeCommand::SelectDirect => UiCommand::SelectDirect,
-        ProbeCommand::SelectSubspace { subspace_id } => {
-            UiCommand::SelectSubspace(subspace_id.map(RoomId::new))
-        }
         ProbeCommand::MoveSpace { from, to } => UiCommand::MoveSpace { from, to },
         ProbeCommand::SelectRoom { room_id } => UiCommand::SelectRoom(RoomId::new(room_id)),
+        ProbeCommand::RevealRoom { room_id } => UiCommand::RevealRoom(RoomId::new(room_id)),
         ProbeCommand::FilterRooms { query } => UiCommand::FilterRooms(query),
         ProbeCommand::FoldInvites => UiCommand::FoldInvites,
         ProbeCommand::UnfoldInvites => UiCommand::UnfoldInvites,
         ProbeCommand::OpenSpace { space_id } => UiCommand::OpenSpace(RoomId::new(space_id)),
+        ProbeCommand::OpenParentSpace => UiCommand::OpenParentSpace,
         ProbeCommand::OpenSpaceIndex => UiCommand::OpenSpaceIndex,
         ProbeCommand::CloseSpaceIndex => UiCommand::CloseSpaceIndex,
         ProbeCommand::PageSpaceIndex => UiCommand::PageSpaceIndex,

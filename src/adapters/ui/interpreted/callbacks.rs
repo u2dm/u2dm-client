@@ -34,6 +34,7 @@ use crate::adapters::ui::{
 use crate::app::input::CommandSender;
 use crate::commands::ui::{ComposerActivity, TimelineVisibility, ViewportChanged, WindowAttention};
 use crate::domain::profile_book::new_profile_id;
+use crate::domain::room::wants_reading;
 use crate::error::{AppError, Result};
 
 pub(super) fn bind(
@@ -647,11 +648,7 @@ fn listed_rooms(rows: Option<&Value>) -> Vec<list_keys::ListedRoom<String>> {
         .filter_map(|row| match row {
             Value::Struct(row) => Some(list_keys::ListedRoom {
                 joined: row.get_field("kind") == Some(&room),
-                unread: list_keys::wants_reading(
-                    flag(&row, "alert"),
-                    flag(&row, "hint"),
-                    flag(&row, "muted"),
-                ),
+                unread: wants_reading(flag(&row, "alert"), flag(&row, "hint"), flag(&row, "muted")),
                 id: field(&row, "id"),
             }),
             _ => None,

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use u2dm_probe::catalog::Catalog;
 use u2dm_probe::timeline::TimelineDump;
 
-use crate::demo::{Demo, SETTINGS};
+use crate::demo::{DATA, Demo, SETTINGS};
 use crate::failure::Failure;
 use crate::probe::Probe;
 use crate::run_dir::{self, XDG_CACHE, XDG_CONFIG, XDG_DATA, XDG_RUNTIME, XDG_STATE};
@@ -27,6 +27,7 @@ const STARTUP_POLL: Duration = Duration::from_millis(100);
 const LOG: &str = "app.log";
 const LAUNCH_RECORD: &str = "app.json";
 const STORED_SETTINGS: &str = "settings.json";
+const OWN_FIXTURE: &str = "data.json";
 const LOG_TAIL_LINES: usize = 30;
 
 const DROPPED: [&str; 8] = [
@@ -64,7 +65,7 @@ struct LaunchRecord<'a> {
 
 pub(crate) fn start(demo: Demo, dir: &Path) -> Result<Launched, Failure> {
     let binary = binary()?;
-    let demo = keep_settings(demo, dir)?;
+    let demo = keep_fixture(keep_settings(demo, dir)?, dir)?;
     demo.check(catalog(&binary)?)?;
     let arguments = demo.arguments();
     let demo_variables = demo.into_variables()?;
@@ -110,10 +111,22 @@ fn keep_settings(demo: Demo, dir: &Path) -> Result<Demo, Failure> {
     let Some(stored) = demo.stored_settings() else {
         return Ok(demo);
     };
-    let file = dir.join(STORED_SETTINGS);
-    fs::write(&file, stored.to_string())
-        .map_err(|e| Failure::new(format!("cannot write {}: {e}", file.display())))?;
+    let file = write_json(dir.join(STORED_SETTINGS), stored)?;
     Ok(demo.with(SETTINGS, &format!("file={}", file.display())))
+}
+
+fn keep_fixture(demo: Demo, dir: &Path) -> Result<Demo, Failure> {
+    let Some(data) = demo.own_fixture() else {
+        return Ok(demo);
+    };
+    let file = write_json(dir.join(OWN_FIXTURE), data)?;
+    Ok(demo.with(DATA, &file.display().to_string()))
+}
+
+fn write_json(file: PathBuf, value: &Value) -> Result<PathBuf, Failure> {
+    fs::write(&file, value.to_string())
+        .map_err(|e| Failure::new(format!("cannot write {}: {e}", file.display())))?;
+    Ok(file)
 }
 
 pub(crate) fn wait_up(child: &mut Child, probe: &Probe, dir: &Path) -> Result<(), Failure> {

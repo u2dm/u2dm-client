@@ -28,7 +28,7 @@ impl AppService {
             return;
         };
         let target = self.listed_space();
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         self.space_index.follow(port, target, &membership);
     }
 
@@ -36,7 +36,7 @@ impl AppService {
         if !self.space_index.is_tracking() {
             return;
         }
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         self.space_index.membership_changed(&membership);
     }
 
@@ -49,7 +49,7 @@ impl AppService {
                 let Some(port) = self.port(|a| &a.space_index) else {
                     return;
                 };
-                let membership = self.room_directory.membership(&self.selection);
+                let membership = self.room_directory.membership();
                 self.space_index
                     .fetched(port, generation, outcome, &membership);
             }
@@ -61,7 +61,7 @@ impl AppService {
                 name,
                 outcome,
             } => {
-                let membership = self.room_directory.membership(&self.selection);
+                let membership = self.room_directory.membership();
                 self.space_index
                     .join_settled(room_id, &name, outcome, &membership);
             }
@@ -72,16 +72,16 @@ impl AppService {
         let Some(port) = self.port(|a| &a.space_index) else {
             return;
         };
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         self.space_index.join(port, room_id, &membership);
     }
 
     pub(super) async fn open_space_child(&mut self, room_id: RoomId) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let target = self.space_index.open_target(&room_id, &membership);
         match target {
             Some(ChildTarget::Room) => self.select_room(room_id).await,
-            Some(ChildTarget::Subspace) => self.handle_select_subspace(Some(room_id)),
+            Some(ChildTarget::Subspace) => self.open_space(&room_id),
             None => {
                 tracing::debug!(%room_id, "ignoring an open for a space index row that cannot open");
             }

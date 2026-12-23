@@ -79,18 +79,16 @@ export global WindowView {
 export global DirectoryView {
     in property <[RoomEntry]> rooms;
     in property <[SpaceEntry]> spaces;
-    in property <[SpaceEntry]> subspaces;
     in property <string> selected-room-id;
     in property <int> selected-room-row: -1;
-    in property <int> selected-room-headings;
     in property <int> rooms-heading-row: -1;
     in property <int> spaces-heading-row: -1;
     in property <RoomScope> room-scope: RoomScope.all;
     in property <string> selected-space-id;
-    in property <string> selected-space-name;
-    in property <string> selected-subspace-id;
     in property <string> listed-space-id;
     in property <string> listed-space-name;
+    in property <string> listed-space-parent;
+    in property <int> listed-space-depth;
     in property <int> listed-space-members;
     in property <bool> listed-space-may-invite;
     in property <bool> listed-space-may-add-children;
@@ -102,6 +100,11 @@ export global DirectoryView {
     in property <bool> listed-space-banner-known;
     in property <bool> listed-space-banner-set;
     in property <bool> listed-space-banner-busy;
+    in property <bool> behind-alert;
+    in property <bool> behind-mention;
+    in property <bool> behind-hint;
+    in property <string> other-level-room-id;
+    in property <string> other-level-room-name;
     in property <bool> direct-alert;
     in property <bool> direct-mention;
     in property <bool> direct-hint;

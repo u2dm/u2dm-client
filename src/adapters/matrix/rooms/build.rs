@@ -11,7 +11,9 @@ use matrix_sdk::ruma::events::poll::unstable_start::SyncUnstablePollStartEvent;
 use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
 use matrix_sdk::ruma::events::rtc::notification::CallIntent;
-use matrix_sdk::ruma::events::space::child::SpaceChildEventContent;
+use matrix_sdk::ruma::events::space::child::{
+    OriginalSyncSpaceChildEvent, SpaceChildEventContent, SpaceChildOrd,
+};
 use matrix_sdk::ruma::events::space_order::SpaceOrderEventContent;
 use matrix_sdk::ruma::events::{
     AnyMessageLikeEventContent, AnySyncMessageLikeEvent, AnySyncStateEvent, AnySyncTimelineEvent,
@@ -337,16 +339,27 @@ pub(super) async fn space_child_vias(space: &Room) -> Vec<(String, Vec<String>)>
             return Vec::new();
         }
     };
-    events
-        .into_iter()
-        .filter_map(|raw| match raw.deserialize() {
-            Ok(SyncOrStrippedState::Sync(SyncStateEvent::Original(event)))
-                if !event.content.via.is_empty() =>
+    let events: Vec<_> = events
+        .iter()
+        .filter_map(|raw| raw.deserialize().ok())
+        .collect();
+    let mut children: Vec<&OriginalSyncSpaceChildEvent> = events
+        .iter()
+        .filter_map(|event| match event {
+            SyncOrStrippedState::Sync(SyncStateEvent::Original(child))
+                if !child.content.via.is_empty() =>
             {
-                let via = event.content.via.iter().map(ToString::to_string).collect();
-                Some((event.state_key.to_string(), via))
+                Some(child)
             }
             _ => None,
+        })
+        .collect();
+    children.sort_by(SpaceChildOrd::cmp_space_child);
+    children
+        .into_iter()
+        .map(|child| {
+            let via = child.content.via.iter().map(ToString::to_string).collect();
+            (child.state_key.to_string(), via)
         })
         .collect()
 }

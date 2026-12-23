@@ -60,10 +60,7 @@ impl AppService {
             return;
         }
         if self.room_directory.store_spaces(spaces) {
-            let outcome = self.room_directory.reconcile(&mut self.selection);
-            if outcome.space_dropped || outcome.subspace_dropped {
-                self.publish_selection();
-            }
+            self.room_directory.reconcile(&mut self.selection);
             self.room_directory.emit_directory(&self.selection);
             self.notifications.directory_changed(&self.room_directory);
             self.follow_space_index();

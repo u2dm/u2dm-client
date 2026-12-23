@@ -1,71 +1,9 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::RoomDirectory;
-use crate::app::selection::Selection;
-use crate::commands::view::SpaceHeading;
-use crate::domain::room::{RoomId, Space, UnreadFlags};
-
-pub(in crate::app) struct RailRoute {
-    pub(in crate::app) space: RoomId,
-    pub(in crate::app) subspace: Option<RoomId>,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct RailPlace {
-    pub(super) space: usize,
-    pub(super) parent: Option<usize>,
-}
+use crate::domain::room::{Space, UnreadFlags};
 
 impl RoomDirectory {
-    pub(in crate::app) fn rail_route(&self, id: &RoomId) -> Option<RailRoute> {
-        let index = self.graph.index.get(id.as_ref()).copied()?;
-        let place = self
-            .rail_places()
-            .into_iter()
-            .find(|place| place.space == index)?;
-        let route = match place.parent.and_then(|parent| self.spaces.get(parent)) {
-            Some(parent) => RailRoute {
-                space: RoomId::new(parent.id.clone()),
-                subspace: Some(id.clone()),
-            },
-            None => RailRoute {
-                space: id.clone(),
-                subspace: None,
-            },
-        };
-        Some(route)
-    }
-
-    pub(super) fn rail_places(&self) -> Vec<RailPlace> {
-        let roots = self.ordered_root_indices();
-        let mut claimed: HashSet<usize> = roots.iter().copied().collect();
-        let mut places = Vec::with_capacity(self.spaces.len());
-        for root in roots {
-            places.push(RailPlace {
-                space: root,
-                parent: None,
-            });
-            for child in self.child_space_indices(root) {
-                if claimed.insert(child) {
-                    places.push(RailPlace {
-                        space: child,
-                        parent: Some(root),
-                    });
-                }
-            }
-        }
-        places
-    }
-
-    fn child_space_indices(&self, space_index: usize) -> impl Iterator<Item = usize> + '_ {
-        self.spaces
-            .get(space_index)
-            .into_iter()
-            .flat_map(|space| space.child_space_ids.iter())
-            .filter_map(|id| self.graph.index.get(id).copied())
-    }
-
     pub(super) fn emit_spaces(&self) {
         let spaces: Vec<Space> = self
             .ordered_root_indices()
@@ -75,48 +13,6 @@ impl RoomDirectory {
         let spaces: Arc<[Space]> = spaces.into();
         self.output
             .publish(Box::new(move |view| view.directory.spaces = spaces));
-    }
-
-    pub(in crate::app) fn emit_subspaces(&self, sel: &Selection) {
-        let subspaces: Vec<Space> = sel
-            .space()
-            .and_then(|id| self.space(id))
-            .map(|space| {
-                space
-                    .child_space_ids
-                    .iter()
-                    .filter_map(|child| self.graph.index.get(child).copied())
-                    .filter_map(|i| self.space_with_flags(i))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let subspaces: Arc<[Space]> = subspaces.into();
-        self.output
-            .publish(Box::new(move |view| view.directory.subspaces = subspaces));
-    }
-
-    pub(in crate::app) fn emit_listed_space(&self, sel: &Selection) {
-        let heading = sel
-            .listed_space()
-            .and_then(|id| self.space(id))
-            .map(|space| SpaceHeading {
-                id: space.id.clone(),
-                name: space.name.clone(),
-                member_count: space.member_count,
-                may_invite: space.powers.invite,
-                may_add_children: space.powers.add_children,
-                may_change_banner: space.powers.change_banner,
-            })
-            .unwrap_or_default();
-        let space_name = sel
-            .space()
-            .and_then(|id| self.space_name(id))
-            .unwrap_or_default()
-            .to_owned();
-        self.output.publish(Box::new(move |view| {
-            view.directory.listed_space = heading;
-            view.directory.space_name = space_name;
-        }));
     }
 
     pub(super) fn emit_rail_flags(&self) {

@@ -115,16 +115,13 @@ pub fn spaces_with(joined: &[RoomId], overrides: &RoomOverrides) -> Vec<Space> {
         )
         .filter(|space| !overrides.left.contains(&space.id))
         .collect();
-    for space in &mut spaces {
-        if let Some(children) = overrides.created_children.get(&space.id) {
-            space.child_room_ids.extend(children.iter().cloned());
-        }
-    }
     let joined_spaces: HashSet<String> = spaces.iter().map(|space| space.id.clone()).collect();
     for space in &mut spaces {
+        let created = overrides.created_children.get(&space.id);
         (space.child_space_ids, space.child_room_ids) = mem::take(&mut space.child_room_ids)
             .into_iter()
             .chain(mem::take(&mut space.child_space_ids))
+            .chain(created.into_iter().flatten().cloned())
             .partition(|child| joined_spaces.contains(child));
     }
     spaces

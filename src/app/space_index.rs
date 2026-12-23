@@ -349,8 +349,7 @@ impl SpaceIndex {
         match access(&child, membership, false) {
             ChildAccess::Open => Some(ChildTarget::Room),
             ChildAccess::OpenSubspace => Some(ChildTarget::Subspace),
-            ChildAccess::Joined
-            | ChildAccess::Joining
+            ChildAccess::Joining
             | ChildAccess::Join
             | ChildAccess::InviteOnly
             | ChildAccess::Knock
@@ -471,11 +470,7 @@ impl SpaceIndex {
 
 fn access(child: &SpaceChild, membership: &Membership<'_>, joining: bool) -> ChildAccess {
     if membership.has_space(&child.id) {
-        return if membership.in_rail(&child.id) {
-            ChildAccess::OpenSubspace
-        } else {
-            ChildAccess::Joined
-        };
+        return ChildAccess::OpenSubspace;
     }
     if membership.has_room(&child.id) {
         return ChildAccess::Open;

@@ -36,16 +36,31 @@ pub struct SpaceHeading {
     pub may_invite: bool,
     pub may_add_children: bool,
     pub may_change_banner: bool,
+    pub parent: Option<String>,
+    pub depth: usize,
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct SpaceMatch {
+pub struct SpaceRow {
     pub id: String,
     pub name: String,
     pub avatar_mxc: Option<String>,
     pub parent: Option<String>,
     pub rooms: usize,
+    pub subspaces: usize,
     pub flags: UnreadFlags,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct UnreadRoom {
+    pub id: RoomId,
+    pub name: String,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct OtherLevels {
+    pub behind: UnreadFlags,
+    pub unread_room: Option<UnreadRoom>,
 }
 
 #[derive(Clone, Default)]
@@ -54,17 +69,21 @@ pub struct DirectoryView {
     pub invites: InviteList,
     pub invites_section: InvitesSection,
     pub removals: RemovalList,
-    pub space_matches: Arc<[SpaceMatch]>,
+    pub space_rows: Arc<[SpaceRow]>,
     pub spaces: Arc<[Space]>,
-    pub subspaces: Arc<[Space]>,
     pub scope: RoomScope,
     pub space_id: String,
-    pub space_name: String,
-    pub subspace_id: String,
     pub listed_space: SpaceHeading,
+    pub other_levels: OtherLevels,
     pub direct_flags: UnreadFlags,
     pub invites_pending: bool,
     pub attention: usize,
+}
+
+impl DirectoryView {
+    pub fn lists_level_of(&self, other: &Self) -> bool {
+        self.scope == other.scope && self.listed_space.id == other.listed_space.id
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -225,7 +244,6 @@ pub enum SpaceIndexStatus {
 pub enum ChildAccess {
     Open,
     OpenSubspace,
-    Joined,
     Joining,
     Join,
     InviteOnly,

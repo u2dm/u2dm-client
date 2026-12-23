@@ -905,40 +905,6 @@ export global Polls {
     }
 }
 
-export enum SubspacePlacement { tabs, column }
-
-export global Subspaces {
-    in-out property <SubspacePlacement> placement: SubspacePlacement.tabs;
-    property <bool> refocus-switch;
-
-    public pure function in-column(collapsed: bool) -> bool {
-        return DirectoryView.subspaces.length > 0
-            && (root.placement == SubspacePlacement.column || collapsed);
-    }
-
-    public pure function in-tabs(collapsed: bool) -> bool {
-        return DirectoryView.subspaces.length > 0
-            && root.placement == SubspacePlacement.tabs
-            && !collapsed;
-    }
-
-    public function place(placement: SubspacePlacement, keyboard: bool) {
-        root.placement = placement;
-        root.refocus-switch = keyboard;
-    }
-
-    public function take-refocus() -> bool {
-        let refocus = root.refocus-switch;
-        root.refocus-switch = false;
-        return refocus;
-    }
-
-    public function forget() {
-        root.placement = SubspacePlacement.tabs;
-        root.refocus-switch = false;
-    }
-}
-
 export global RoomSearch {
     in-out property <string> query;
     in-out property <string> opened-room;
@@ -1193,7 +1159,6 @@ export global LocalState {
         RoomSearch.opened-room = "";
         RoomSearch.sought = false;
         TimelineCursor.leave();
-        Subspaces.forget();
         TextSelection.clear();
         Reactions.close();
         MessageMenu.close();

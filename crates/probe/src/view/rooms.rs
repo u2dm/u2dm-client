@@ -81,18 +81,30 @@ pub struct SpaceHeadingDto {
     pub may_invite: bool,
     pub may_add_children: bool,
     pub may_change_banner: bool,
+    pub parent: Option<String>,
+    pub depth: usize,
     pub banner: BannerDto,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct SpaceMatchDto {
+pub struct SpaceRowDto {
     pub id: String,
     pub name: String,
     pub parent: Option<String>,
     pub rooms: usize,
+    pub subspaces: usize,
     pub alert: bool,
     pub mention: bool,
     pub hint: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct OtherLevelsDto {
+    pub behind_alert: bool,
+    pub behind_mention: bool,
+    pub behind_hint: bool,
+    pub unread_room_id: Option<String>,
+    pub unread_room_name: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -126,9 +138,8 @@ pub struct RemovalDto {
 pub struct DirectoryDto {
     pub scope: String,
     pub space_id: String,
-    pub space_name: String,
-    pub subspace_id: String,
     pub listed_space: SpaceHeadingDto,
+    pub other_levels: OtherLevelsDto,
     pub direct_alert: bool,
     pub direct_mention: bool,
     pub direct_hint: bool,
@@ -138,7 +149,6 @@ pub struct DirectoryDto {
     pub invites_section: String,
     pub removals: Vec<RemovalDto>,
     pub rooms: Vec<RoomDto>,
-    pub space_matches: Vec<SpaceMatchDto>,
+    pub space_rows: Vec<SpaceRowDto>,
     pub spaces: Vec<SpaceDto>,
-    pub subspaces: Vec<SpaceDto>,
 }

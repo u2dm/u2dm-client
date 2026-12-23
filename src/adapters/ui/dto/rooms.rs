@@ -11,7 +11,7 @@ use crate::adapters::ui::present::{
     room_activity_label, sender_initial, service_kind, service_target,
 };
 use crate::adapters::ui::schema::{define_ui_enum, room_call_marks, room_row_kinds};
-use crate::commands::view::{ChildAccess, RoomCard, SpaceIndexRow, SpaceMatch};
+use crate::commands::view::{ChildAccess, RoomCard, SpaceIndexRow, SpaceRow};
 use crate::domain::departure::{Removal, RemovalKind};
 use crate::domain::invite::{Invite, InviteKind};
 use crate::domain::member_name::isolated;
@@ -55,6 +55,7 @@ pub struct RoomDto {
     pub last_message_edited: bool,
     pub last_message_time: SharedString,
     pub space_rooms: i32,
+    pub space_subspaces: i32,
     pub space_parent: SharedString,
     pub invite_count: i32,
     pub invite_kind: InviteKind,
@@ -262,20 +263,21 @@ pub fn record_invite_avatar_need(invite: &Invite, media: &dyn MediaCache) -> Sho
     )
 }
 
-pub fn space_match_to_dto(m: &SpaceMatch, media: &dyn MediaCache) -> RoomDto {
-    let avatar = space_match_avatar_path(m, media).and_then(|path| peek_avatar(&path));
+pub fn space_row_to_dto(space: &SpaceRow, media: &dyn MediaCache) -> RoomDto {
+    let avatar = space_row_avatar_path(space, media).and_then(|path| peek_avatar(&path));
     RoomDto {
-        name: SharedString::from(&m.name),
-        initial: SharedString::from(avatar_initials(&m.name)),
-        color_index: avatar_color_index(&m.id),
-        alert: m.flags.alert,
-        mention: m.flags.mention,
-        hint: m.flags.hint,
-        space_rooms: saturating_i32(m.rooms),
-        space_parent: SharedString::from(m.parent.as_deref().unwrap_or_default()),
+        name: SharedString::from(&space.name),
+        initial: SharedString::from(avatar_initials(&space.name)),
+        color_index: avatar_color_index(&space.id),
+        alert: space.flags.alert,
+        mention: space.flags.mention,
+        hint: space.flags.hint,
+        space_rooms: saturating_i32(space.rooms),
+        space_subspaces: saturating_i32(space.subspaces),
+        space_parent: SharedString::from(space.parent.as_deref().unwrap_or_default()),
         has_avatar: avatar.is_some(),
         avatar,
-        ..bare_row_dto(&m.id, RoomRowKind::Space)
+        ..bare_row_dto(&space.id, RoomRowKind::Space)
     }
 }
 
@@ -301,6 +303,7 @@ fn bare_row_dto(id: &str, kind: RoomRowKind) -> RoomDto {
         last_message_edited: false,
         last_message_time: SharedString::new(),
         space_rooms: 0,
+        space_subspaces: 0,
         space_parent: SharedString::new(),
         invite_count: 0,
         invite_kind: InviteKind::Room,
@@ -314,16 +317,16 @@ fn bare_row_dto(id: &str, kind: RoomRowKind) -> RoomDto {
     }
 }
 
-pub fn request_space_match_avatar(m: &SpaceMatch, media: &dyn MediaCache) -> ShownAvatar {
-    let path = space_match_avatar_path(m, media);
-    let slot = AvatarSlot::Space(m.id.clone());
+pub fn request_space_row_avatar(space: &SpaceRow, media: &dyn MediaCache) -> ShownAvatar {
+    let path = space_row_avatar_path(space, media);
+    let slot = AvatarSlot::Space(space.id.clone());
     let shown = record_avatar_need(&slot, path.as_deref());
     load_avatar_async(path.as_deref(), slot);
     shown
 }
 
-fn space_match_avatar_path(m: &SpaceMatch, media: &dyn MediaCache) -> Option<PathBuf> {
-    media.space_avatar_path(m.avatar_mxc.as_deref()?)
+fn space_row_avatar_path(space: &SpaceRow, media: &dyn MediaCache) -> Option<PathBuf> {
+    media.space_avatar_path(space.avatar_mxc.as_deref()?)
 }
 
 pub fn space_to_dto(s: &Space, media: &dyn MediaCache) -> SpaceDto {

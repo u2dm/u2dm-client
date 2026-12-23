@@ -165,12 +165,10 @@ pub(super) fn apply_avatar_ready<B: UiBackend>(
     };
     patch_rows_by_id(&*models.rooms, &targets.rooms, &B::Room::id, show_room);
     patch_rows_by_id(&*models.rooms, &targets.spaces, &B::Room::id, show_room);
-    for spaces in [&models.spaces, &models.subspaces] {
-        patch_rows_by_id(&**spaces, &targets.spaces, &B::Space::id, |entry| {
-            entry.set_avatar(image.clone());
-            entry.set_has_avatar(true);
-        });
-    }
+    patch_rows_by_id(&*models.spaces, &targets.spaces, &B::Space::id, |entry| {
+        entry.set_avatar(image.clone());
+        entry.set_has_avatar(true);
+    });
     if !targets.space_children.is_empty() {
         patch_rows_by_id(
             &*models.space_children,

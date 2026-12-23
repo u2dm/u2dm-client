@@ -11,7 +11,9 @@ use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
 use crate::adapters::ui::reconcile::{RoomListing, apply_rooms, apply_rows, rows_to_redo};
 use crate::adapters::ui::rows::row_index;
 use crate::adapters::ui::tray::refresh_tray;
-use crate::commands::view::{DirectoryView, RoomMenuTarget, SpaceHeading, SpaceIndexView};
+use crate::commands::view::{
+    DirectoryView, OtherLevels, RoomMenuTarget, SpaceHeading, SpaceIndexView,
+};
 use crate::util::saturating_i32;
 
 pub(super) fn apply_room_menu(w: &impl UiProps, menu: Option<&RoomMenuTarget>) {
@@ -48,25 +50,27 @@ pub(super) fn apply_directory<B: UiBackend>(
         invites,
         invites_section,
         removals,
-        space_matches,
+        space_rows,
         spaces,
-        subspaces,
         scope,
         space_id,
-        space_name,
-        subspace_id,
         listed_space,
+        other_levels,
         direct_flags,
         invites_pending,
         attention,
     } = directory;
 
+    if last.is_some_and(|l| !l.lists_level_of(directory)) {
+        B::start_room_list_over(w, ctx.models);
+    }
     if last.is_none_or(|l| {
         !Arc::ptr_eq(&l.rooms, rooms)
             || !Arc::ptr_eq(&l.invites, invites)
             || l.invites_section != *invites_section
             || !Arc::ptr_eq(&l.removals, removals)
-            || l.space_matches != *space_matches
+            || l.space_rows != *space_rows
+            || l.scope != *scope
     }) {
         apply_rooms::<B>(
             &ctx.models.rooms,
@@ -78,20 +82,15 @@ pub(super) fn apply_directory<B: UiBackend>(
         publish_selected_room_row(w, RoomListing::of(directory));
         publish_heading_rows(w, RoomListing::of(directory));
     }
-    for (model, listed, shown) in [
-        (&ctx.models.spaces, spaces, last.map(|l| &l.spaces)),
-        (&ctx.models.subspaces, subspaces, last.map(|l| &l.subspaces)),
-    ] {
-        if shown.is_none_or(|shown| !Arc::ptr_eq(shown, listed)) {
-            apply_rows(
-                model,
-                listed.as_ref(),
-                &[],
-                ctx.media,
-                &|space| space_to_dto(space, ctx.media).into(),
-                &|entry| entry.id(),
-            );
-        }
+    if last.is_none_or(|l| !Arc::ptr_eq(&l.spaces, spaces)) {
+        apply_rows(
+            &ctx.models.spaces,
+            spaces.as_ref(),
+            &[],
+            ctx.media,
+            &|space| space_to_dto(space, ctx.media).into(),
+            &|entry| entry.id(),
+        );
     }
     if last.is_none_or(|l| l.scope != *scope) {
         w.set_room_scope(*scope);
@@ -99,14 +98,11 @@ pub(super) fn apply_directory<B: UiBackend>(
     if last.is_none_or(|l| l.space_id != *space_id) {
         w.set_text(StringProp::SelectedSpaceId, space_id);
     }
-    if last.is_none_or(|l| l.space_name != *space_name) {
-        w.set_text(StringProp::SelectedSpaceName, space_name);
-    }
-    if last.is_none_or(|l| l.subspace_id != *subspace_id) {
-        w.set_text(StringProp::SelectedSubspaceId, subspace_id);
-    }
     if last.is_none_or(|l| l.listed_space != *listed_space) {
         apply_listed_space(w, listed_space);
+    }
+    if last.is_none_or(|l| l.other_levels != *other_levels) {
+        apply_other_levels(w, other_levels);
     }
     if last.is_none_or(|l| l.direct_flags != *direct_flags) {
         w.set_bool(BoolProp::DirectAlert, direct_flags.alert);
@@ -142,6 +138,29 @@ fn apply_listed_space(w: &impl UiProps, listed_space: &SpaceHeading) {
         IntProp::ListedSpaceColorIndex,
         avatar_color_index(&listed_space.id),
     );
+    w.set_int(
+        IntProp::ListedSpaceDepth,
+        saturating_i32(listed_space.depth),
+    );
+    w.set_text(
+        StringProp::ListedSpaceParent,
+        listed_space.parent.as_deref().unwrap_or_default(),
+    );
+}
+
+fn apply_other_levels(w: &impl UiProps, other_levels: &OtherLevels) {
+    let OtherLevels {
+        behind,
+        unread_room,
+    } = other_levels;
+    w.set_bool(BoolProp::BehindAlert, behind.alert);
+    w.set_bool(BoolProp::BehindMention, behind.mention);
+    w.set_bool(BoolProp::BehindHint, behind.hint);
+    let (id, name) = unread_room
+        .as_ref()
+        .map_or(("", ""), |room| (room.id.as_ref(), room.name.as_str()));
+    w.set_text(StringProp::OtherLevelRoomId, id);
+    w.set_text(StringProp::OtherLevelRoomName, name);
 }
 
 pub(super) fn apply_space_index<B: UiBackend>(

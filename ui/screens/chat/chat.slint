@@ -13,7 +13,7 @@ import { AppStyle, Metrics, Motion, Space } from "../../theme.slint";
 import { Toast } from "../../components/toast.slint";
 import { CallView, DirectoryView, RoomInfoView, RoomView, SpaceIndexView, WindowView } from "../../views.slint";
 import { Actions } from "../../actions.slint";
-import { CallDrag, CallMode, CallPanel, CallSize, FocusHome, FocusKeeper, FocusRegion, LocalState, MessageMenu, Overlays, Probe, QuitKey, RoomMenu, RoomSearch, ScreenKey, ScreenKeys, SettingsEntry, Shell, Subspaces } from "../../local.slint";
+import { CallDrag, CallMode, CallPanel, CallSize, FocusHome, FocusKeeper, FocusRegion, LocalState, MessageMenu, Overlays, Probe, QuitKey, RoomMenu, RoomSearch, ScreenKey, ScreenKeys, SettingsEntry, Shell } from "../../local.slint";
 import { Announcer, RegionScope } from "../../components/a11y.slint";
 import { Shortcuts } from "../../shortcuts.slint";
 
@@ -48,9 +48,6 @@ export component ChatScreen inherits FocusScope {
     property <bool> nav-collapsed: root.sidebar-width <= Metrics.sidebar-collapsed;
     property <bool> in-space: DirectoryView.room-scope == RoomScope.space;
 
-    property <length> subrail-width: Metrics.subspace-rail;
-    property <length> subrail-inset: Subspaces.in-column(root.nav-collapsed) ? root.subrail-width : 0;
-
     property <bool> room-info-pane-fits: root.width >= Metrics.room-info-pane-breakpoint;
     property <bool> room-info-pane-up: Shell.room-info-pane-open && root.room-info-pane-fits;
     property <bool> room-info-pane-shown: root.room-info-pane-up
@@ -61,10 +58,9 @@ export component ChatScreen inherits FocusScope {
 
     property <length> widest-usable-sidebar: max(
         Metrics.sidebar-min,
-        root.width - Metrics.timeline-min - root.subrail-inset - root.room-info-pane-floor,
+        root.width - Metrics.timeline-min - root.room-info-pane-floor,
     );
-    property <length> nav-width: min(root.sidebar-width, root.widest-usable-sidebar)
-        + root.subrail-inset;
+    property <length> nav-width: min(root.sidebar-width, root.widest-usable-sidebar);
 
     property <length> timeline-x: root.compact ? 0 : root.nav-width;
     property <length> widest-usable-pane: max(
@@ -240,12 +236,16 @@ export component ChatScreen inherits FocusScope {
 
     function switch-room(from: FocusRegion, forward: bool, unread: bool) {
         let row = Actions.room-beside(DirectoryView.selected-room-id, DirectoryView.rooms, forward, unread);
-        if row < 0 {
-            if unread {
-                room-news.say(@tr("No unread rooms"));
-            }
-            return;
+        if row >= 0 {
+            root.go-to-room(from, DirectoryView.rooms[row].id, DirectoryView.rooms[row].name, true);
+        } else if unread && DirectoryView.other-level-room-id != "" {
+            root.go-to-room(from, DirectoryView.other-level-room-id, DirectoryView.other-level-room-name, false);
+        } else if unread {
+            room-news.say(@tr("No unread rooms"));
         }
+    }
+
+    function go-to-room(from: FocusRegion, id: string, name: string, listed: bool) {
         root.close-popups();
         if from == FocusRegion.timeline {
             FocusHome.ask-anew(FocusRegion.composer);
@@ -253,14 +253,18 @@ export component ChatScreen inherits FocusScope {
         if from == FocusRegion.space-index {
             FocusHome.forget();
         }
-        Actions.select-room(DirectoryView.rooms[row].id);
+        if listed {
+            Actions.select-room(id);
+        } else {
+            Actions.reveal-room(id);
+        }
         if from == FocusRegion.rooms {
-            FocusHome.ask-at(FocusRegion.rooms, DirectoryView.rooms[row].id);
+            FocusHome.ask-at(FocusRegion.rooms, id);
         }
         if from == FocusRegion.pane {
             FocusHome.ask-anew(FocusRegion.pane);
         }
-        room-news.say(DirectoryView.rooms[row].name);
+        room-news.say(name);
     }
 
     property <int> region-count: 9;
@@ -773,7 +777,6 @@ export component ChatScreen inherits FocusScope {
         y: 0;
         width: root.nav-width;
         height: root.height;
-        subrail-width: root.subrail-width;
         collapsed: root.nav-collapsed;
         joins-timeline: !SpaceIndexView.visible;
     }
@@ -820,7 +823,6 @@ export component ChatScreen inherits FocusScope {
         y: 0;
         width: root.width;
         height: root.height - root.dock-height;
-        subrail-width: root.subrail-width;
         above-modal: Shell.nav-on-top;
         room-selected => {
             root.close-nav();

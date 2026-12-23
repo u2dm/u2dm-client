@@ -92,6 +92,7 @@ pub struct Demo {
     pace: Option<f64>,
     env: Vec<(String, String)>,
     settings: Option<Value>,
+    fixture: Option<Value>,
     in_background: bool,
 }
 
@@ -137,6 +138,12 @@ impl Demo {
     }
 
     #[must_use]
+    pub fn fixture(mut self, data: Value) -> Self {
+        self.fixture = Some(data);
+        self
+    }
+
+    #[must_use]
     pub fn in_background(mut self) -> Self {
         self.in_background = true;
         self
@@ -144,6 +151,10 @@ impl Demo {
 
     pub(crate) fn stored_settings(&self) -> Option<&Value> {
         self.settings.as_ref()
+    }
+
+    pub(crate) fn own_fixture(&self) -> Option<&Value> {
+        self.fixture.as_ref()
     }
 
     pub(crate) fn arguments(&self) -> Vec<&'static str> {

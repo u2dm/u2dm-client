@@ -10,7 +10,7 @@ use crate::domain::user_info::server_part;
 
 impl AppService {
     pub(super) async fn follow_invites(&mut self) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let arrival = self
             .invites
             .follow(self.room_directory.invites(), &membership);
@@ -31,7 +31,7 @@ impl AppService {
         answer: Answer,
         outcome: ActionOutcome,
     ) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let arrival = self
             .invites
             .answered(room_id, name, answer, outcome, &membership);
@@ -42,14 +42,14 @@ impl AppService {
         let Some(port) = self.port(|a| &a.upgrades) else {
             return;
         };
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         self.upgrades
             .join(port, toward, self.room_directory.room(room_id), &membership);
         self.refresh_upgrades();
     }
 
     pub(super) async fn settle_upgrade_join(&mut self, joined: UpgradeJoined) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let arrival = self
             .upgrades
             .settled(joined, &membership, self.selection.room.as_ref());
@@ -57,7 +57,7 @@ impl AppService {
     }
 
     pub(super) async fn follow_upgrades(&mut self) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let arrival = self
             .upgrades
             .follow(&membership, self.selection.room.as_ref());
@@ -77,7 +77,7 @@ impl AppService {
             .room
             .as_ref()
             .and_then(|room_id| self.room_directory.room(room_id));
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         self.upgrades.refresh(selected, &membership);
     }
 
@@ -107,13 +107,13 @@ impl AppService {
     }
 
     pub(super) async fn settle_room_creation(&mut self, settled: CreationSettled) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let created = self.room_creation.settled(settled, &membership);
         self.open_created(created).await;
     }
 
     pub(super) async fn follow_creations(&mut self) {
-        let membership = self.room_directory.membership(&self.selection);
+        let membership = self.room_directory.membership();
         let created = self.room_creation.follow(&membership);
         self.open_created(created).await;
     }
