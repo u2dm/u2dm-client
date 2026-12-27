@@ -9,6 +9,7 @@ pub(crate) const PACE_VAR: &str = "U2DM_E2E_PACE";
 const SUITE_PACE: f64 = 0.5;
 const SUITE_CLOCK: &str = "2026-12-19T12:00";
 const FRAME_PERIOD_MS: u32 = 40;
+const SLOW_ANIMATIONS: (&str, &str) = ("SLINT_SLOW_ANIMATIONS", "10");
 const SILENT: &str = "silent";
 const IN_BACKGROUND: &str = "--background";
 const DEMO_PREFIX: &str = "U2DM_DEMO_";
@@ -129,6 +130,12 @@ impl Demo {
     pub fn env(mut self, key: &str, value: &str) -> Self {
         self.env.push((key.to_owned(), value.to_owned()));
         self
+    }
+
+    #[must_use]
+    pub fn slow_motion(self) -> Self {
+        let (key, factor) = SLOW_ANIMATIONS;
+        self.env(key, factor)
     }
 
     #[must_use]

@@ -71,6 +71,12 @@ export global FocusTrail {
         root.seeded = true;
     }
 
+    public function slide-to(x: length) {
+        if root.live {
+            root.x = x;
+        }
+    }
+
     public function leave() {
         root.live = false;
         root.left-at = animation-tick();
@@ -107,6 +113,7 @@ export component FocusRing inherits Rectangle {
     property <length> corner: root.landed ? root.radius : root.from-radius;
     property <float> shown: root.landed || root.travels ? 1 : 0;
     property <bool> start-evaluated;
+    property <length> window-x: root.absolute-position.x;
     property <easing> flow: cubic-bezier(0.32, 0.72, 0, 1);
 
     animate left {
@@ -155,6 +162,10 @@ export component FocusRing inherits Rectangle {
         FocusTrail.arrive(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.radius);
         FocusReveal.ask-in(root.region, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
         settle.running = true;
+    }
+
+    changed window-x => {
+        FocusTrail.slide-to(root.window-x);
     }
 
     settle := Timer {

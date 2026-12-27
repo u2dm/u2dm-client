@@ -1,11 +1,11 @@
 use serde_json::{Value, json};
 use u2dm_e2e::app::App;
-use u2dm_e2e::demo::Demo;
+use u2dm_e2e::demo::{Demo, MOTION};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{
     DESIGN, FRONTEND, MATRIX_HQ, RUST, SPACE_RUST, SPACE_RUST_INFRA, SPACE_RUST_WEB,
-    SPACE_RUST_WEB_A11Y, SPACE_RUST_WEB_A11Y_READERS, demo_data,
+    SPACE_RUST_WEB_A11Y, SPACE_RUST_WEB_A11Y_READERS, SPACE_SOCIAL, demo_data,
 };
 use u2dm_e2e::key::{ALT, BACKSPACE, DOWN, END, ENTER, LEFT, RIGHT, SHIFT, TAB, UP};
 use u2dm_e2e::sidebar::{
@@ -28,6 +28,12 @@ const SIDEBAR: &str = "Sidebar";
 const SIDEBAR_WIDTH: &str = "Sidebar width";
 const FOLDED_SIDEBAR: f64 = 140.0;
 const LEEWAY: f64 = 0.5;
+const LEVEL_SLIDE: f64 = 24.0;
+const COLUMN_HEADER: &str = "RoomColumnHeader";
+const SELECTION_JOINT: &str = "SelectionJoint";
+const FOCUS_RING: &str = "FocusRing";
+const RECTANGLE: &str = "Rectangle";
+const CLICK_AREA: &str = "ClickArea";
 const HEADING: &str = "RowHeading";
 const TEXT: &str = "Text";
 const INVITES_ROW: &str = "1 invite";
@@ -39,6 +45,8 @@ const READERS_ROW: &str = "Screen Readers, subspace, no joined rooms";
 const DESIGN_ROW: &str = "Design Team, mentions you";
 const DESIGN_TEAM_READ: &str = "Design Team";
 const FRONTEND_ROW: &str = "Frontend Guild";
+const LINUX_ROW: &str = "linux ricing, muted, new activity";
+const TRIP_ROW: &str = "weekend-trip 🏔️, unread";
 const TOPICS: usize = 8;
 const LAST_TOPIC: &str = "!space-topic-8:demo.local";
 const LAST_TOPIC_ROW: &str = "Topic 8, subspace, no joined rooms";
@@ -92,7 +100,7 @@ fn web_with_topics() -> Result<Value, Failure> {
 fn until_wholly_in_view(app: &App, label: &str) -> Outcome {
     let bottom = f64::from(SHORT_WINDOW.1);
     app.until_inspected(&format!("the whole row {label:?} in view"), |app| {
-        let header = app.element("RoomColumnHeader")?;
+        let header = app.element(COLUMN_HEADER)?;
         Ok(rows(app)?
             .iter()
             .any(|row| {
@@ -102,6 +110,60 @@ fn until_wholly_in_view(app: &App, label: &str) -> Outcome {
             })
             .then_some(()))
     })
+}
+
+fn launch_in_slow_motion() -> Result<App, Failure> {
+    let (width, height) = WINDOW;
+    App::launch(Demo::new().window(width, height).slow_motion())
+}
+
+fn beside_the_middle_of_the_column(element: &Element, column: &Element) -> f64 {
+    element.centre().0 - column.centre().0
+}
+
+fn way_into_place(app: &App, element: &Element) -> Result<Vec<f64>, Failure> {
+    let column = app.element(COLUMN_HEADER)?;
+    let readings = app.readings_until("the level in its place", element, |reading| {
+        beside_the_middle_of_the_column(reading, &column).abs() < LEEWAY
+    })?;
+    Ok(readings
+        .iter()
+        .map(|reading| beside_the_middle_of_the_column(reading, &column))
+        .collect())
+}
+
+fn way_of_row(app: &App, label: &str) -> Result<Vec<f64>, Failure> {
+    way_into_place(app, &until_row(app, label)?)
+}
+
+fn browse_button(app: &App) -> Result<Element, Failure> {
+    app.until_inspected("the button of the empty level", |app| {
+        Ok(app
+            .labelled(BROWSE_ROOMS)?
+            .into_iter()
+            .find(|element| element.is(CLICK_AREA) && element.shown()))
+    })
+}
+
+fn ring_and_what_it_draws(app: &App) -> Result<(Element, Element), Failure> {
+    app.until_inspected("the focus ring drawn", |app| {
+        let Some(ring) = app.elements(FOCUS_RING)?.into_iter().find(Element::shown) else {
+            return Ok(None);
+        };
+        let drawn = app.descendants(&ring, RECTANGLE)?.into_iter().next();
+        Ok(drawn.map(|drawn| (ring, drawn)))
+    })
+}
+
+fn comes_from_the_right(way: &[f64]) -> bool {
+    way.first()
+        .is_some_and(|start| (LEEWAY..=LEVEL_SLIDE).contains(start))
+        && way.is_sorted_by(|earlier, later| earlier >= later)
+}
+
+fn comes_from_the_left(way: &[f64]) -> bool {
+    let mirrored: Vec<f64> = way.iter().map(|beside| -beside).collect();
+    comes_from_the_right(&mirrored)
 }
 
 fn texts_of_rows(app: &App) -> Result<Vec<Vec<String>>, Failure> {
@@ -236,6 +298,133 @@ fn a_row_opens_each_subspace_down_to_the_fourth_level_and_the_strip_leads_back_u
     app.until_inspected("no strip over the top level", |app| {
         Ok(app.elements("ParentStrip")?.is_empty().then_some(()))
     })
+}
+
+#[test]
+fn a_level_slides_in_from_the_right_when_opened_and_from_the_left_on_the_way_up() -> Outcome {
+    let app = launch_in_slow_motion()?;
+    list_space(&app, SPACE_RUST)?;
+    until_row(&app, WEB_ROW)?;
+    open_space(&app, SPACE_RUST_WEB)?;
+    let opened = way_of_row(&app, A11Y_ROW)?;
+    assert!(comes_from_the_right(&opened), "{opened:?}");
+
+    open_space(&app, SPACE_RUST_WEB_A11Y_READERS)?;
+    let notice = way_into_place(&app, &browse_button(&app)?)?;
+    assert!(comes_from_the_right(&notice), "{notice:?}");
+
+    app.op(Op::OpenParentSpace)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y)?;
+    let above = way_of_row(&app, READERS_ROW)?;
+    assert!(comes_from_the_left(&above), "{above:?}");
+
+    app.op(Op::SelectSpace {
+        space_id: Some(SPACE_RUST.to_owned()),
+    })?;
+    until_level(&app, SPACE_RUST)?;
+    let top = way_of_row(&app, WEB_ROW)?;
+    assert!(comes_from_the_left(&top), "{top:?}");
+    Ok(())
+}
+
+#[test]
+fn a_level_beside_the_one_listed_or_in_another_space_does_not_slide() -> Outcome {
+    let app = launch_in_slow_motion()?;
+    list_space(&app, SPACE_RUST)?;
+    let first = way_of_row(&app, WEB_ROW)?;
+    assert_eq!(first.len(), 1, "{first:?}");
+
+    open_space(&app, SPACE_RUST_WEB)?;
+    way_of_row(&app, A11Y_ROW)?;
+    open_space(&app, SPACE_RUST_INFRA)?;
+    let beside = way_of_row(&app, LINUX_ROW)?;
+    assert_eq!(beside.len(), 1, "{beside:?}");
+
+    list_space(&app, SPACE_SOCIAL)?;
+    let elsewhere = way_of_row(&app, TRIP_ROW)?;
+    assert_eq!(elsewhere.len(), 1, "{elsewhere:?}");
+    Ok(())
+}
+
+#[test]
+fn with_reduced_motion_a_level_is_in_its_place_at_once() -> Outcome {
+    let (width, height) = WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(MOTION, "reduced")
+            .window(width, height)
+            .slow_motion(),
+    )?;
+    app.until_logged(
+        "the desktop's preference followed",
+        "the UI follows the desktop's motion preference",
+    )?;
+    list_space(&app, SPACE_RUST)?;
+    until_row(&app, WEB_ROW)?;
+    open_space(&app, SPACE_RUST_WEB)?;
+    let opened = way_of_row(&app, A11Y_ROW)?;
+    assert_eq!(opened.len(), 1, "{opened:?}");
+    app.op(Op::OpenParentSpace)?;
+    until_level(&app, SPACE_RUST)?;
+    let above = way_of_row(&app, WEB_ROW)?;
+    assert_eq!(above.len(), 1, "{above:?}");
+    Ok(())
+}
+
+#[test]
+fn the_open_rooms_tab_stays_joined_to_the_timeline_while_its_level_slides_in() -> Outcome {
+    let app = launch_in_slow_motion()?;
+    app.select_room(RUST)?;
+    open_space(&app, SPACE_RUST_WEB)?;
+    way_of_row(&app, A11Y_ROW)?;
+    app.op(Op::OpenParentSpace)?;
+    until_level(&app, SPACE_RUST)?;
+
+    let row = until_row(&app, RUST_ROW)?;
+    let column = app.element(COLUMN_HEADER)?;
+    let joint = app.element(SELECTION_JOINT)?;
+    let row = app.reread(&row)?;
+    assert!(
+        beside_the_middle_of_the_column(&row, &column) < -LEEWAY,
+        "{row:?} is in its place already"
+    );
+    assert!(
+        ((joint.x + joint.width) - (column.x + column.width)).abs() < LEEWAY,
+        "{joint:?} does not reach the end of {column:?}"
+    );
+    assert!(
+        joint.x < row.x + row.width,
+        "{joint:?} does not meet {row:?}"
+    );
+
+    way_into_place(&app, &row)?;
+    app.until_inspected("the row at the timeline by itself", |app| {
+        Ok(app.elements(SELECTION_JOINT)?.is_empty().then_some(()))
+    })
+}
+
+#[test]
+fn the_ring_goes_straight_down_from_a_row_that_slid_in() -> Outcome {
+    let app = launch_in_slow_motion()?;
+    list_space(&app, SPACE_RUST)?;
+    until_row_ringed(&app, INVITES_ROW)?;
+    app.key(DOWN)?;
+    until_row_ringed(&app, WEB_ROW)?;
+    app.key(RIGHT)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, A11Y_ROW)?;
+    let slid = way_of_row(&app, A11Y_ROW)?;
+    assert!(comes_from_the_right(&slid), "{slid:?}");
+
+    app.key(DOWN)?;
+    until_row_ringed(&app, DESIGN_ROW)?;
+    let (ring, drawn) = ring_and_what_it_draws(&app)?;
+    assert!(
+        (drawn.x - ring.x).abs() < LEEWAY,
+        "the ring travels {} px beside its row",
+        drawn.x - ring.x
+    );
+    Ok(())
 }
 
 #[test]

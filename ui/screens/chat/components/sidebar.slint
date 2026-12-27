@@ -512,6 +512,10 @@ component SelectionCorner inherits Path {
         : "M 0 \{root.radius} A \{root.radius} \{root.radius} 0 0 0 \{root.radius} 0 L \{root.side} 0 L \{root.side} \{root.side} L 0 \{root.side} Z";
 }
 
+component SelectionJoint inherits Rectangle {
+    background: AppStyle.canvas;
+}
+
 component RoomRow inherits ListItemArea {
     in property <RoomEntry> entry;
     in property <bool> collapsed;
@@ -1196,6 +1200,8 @@ export component Sidebar inherits Rectangle {
     property <string> selected-room: DirectoryView.selected-room-id;
     property <string> level: DirectoryView.room-scope == RoomScope.direct ? "direct" : DirectoryView.listed-space-id;
     property <string> shown-level;
+    property <string> shown-root;
+    property <int> shown-depth;
     property <string> awaited-row;
     property <bool> arriving;
     property <bool> control-awaited;
@@ -1212,10 +1218,16 @@ export component Sidebar inherits Rectangle {
         ? root.band-height
         : 0px;
     property <length> header-growth: root.band-height * root.unfold;
+    property <length> slide;
+    property <bool> sliding;
 
     animate unfolded {
         duration: root.arriving ? 0ms : Motion.travel(Motion.slow);
         easing: ease-in-out;
+    }
+    animate slide {
+        duration: root.sliding ? Motion.travel(Motion.slow) : 0ms;
+        easing: ease-out;
     }
 
     background: AppStyle.nav;
@@ -1298,12 +1310,34 @@ export component Sidebar inherits Rectangle {
         room-list.ensure-row-visible(row, ScrollBehavior.instant);
     }
 
+    pure function start-of-slide() -> length {
+        if DirectoryView.selected-space-id != root.shown-root
+            || DirectoryView.listed-space-depth == root.shown-depth {
+            return 0px;
+        }
+        return DirectoryView.listed-space-depth > root.shown-depth ? Metrics.level-slide : -Metrics.level-slide;
+    }
+
+    function slide-in(from: length) {
+        root.sliding = false;
+        root.slide = from;
+        root.sliding = from != 0px;
+        root.slide = 0px;
+    }
+
+    function note-level() {
+        root.shown-level = root.level;
+        root.shown-root = DirectoryView.selected-space-id;
+        root.shown-depth = DirectoryView.listed-space-depth;
+    }
+
     function settle-level() {
         let left = root.shown-level;
         let left-row = Actions.room-row-of(left, DirectoryView.rooms);
         let awaited = root.awaited-row;
         let row-awaited = Actions.room-row-of(awaited, DirectoryView.rooms);
-        root.shown-level = root.level;
+        root.slide-in(root.start-of-slide());
+        root.note-level();
         root.awaited-row = "";
         root.typed = "";
         root.arriving = true;
@@ -1353,7 +1387,7 @@ export component Sidebar inherits Rectangle {
 
     init => {
         room-keys.cursor-key = root.selected-room;
-        root.shown-level = root.level;
+        root.note-level();
     }
 
     changed level => {
@@ -1524,6 +1558,8 @@ export component Sidebar inherits Rectangle {
                 }
 
                 if root.offers-browsing: RetryNotice {
+                    padding-left: Space.xxl + root.slide;
+                    padding-right: Space.xxl - root.slide;
                     text: root.empty-words;
                     live: false;
                     shows-icon: true;
@@ -1601,7 +1637,15 @@ export component Sidebar inherits Rectangle {
                                         below: true;
                                     }
 
+                                    if row.joined && root.slide < 0: SelectionJoint {
+                                        x: row.width + root.slide - Stroke.hairline;
+                                        y: row.inset;
+                                        width: Stroke.hairline - root.slide;
+                                        height: row.height - row.inset;
+                                    }
+
                                     if RowHeadings.is-heading(room.kind): RowHeading {
+                                        x: root.slide;
                                         y: row.inset;
                                         height: row.height - row.inset;
                                         kind: room.kind;
@@ -1609,6 +1653,7 @@ export component Sidebar inherits Rectangle {
                                     }
 
                                     if !RowHeadings.is-heading(room.kind): RoomRow {
+                                        x: root.slide;
                                         y: row.inset;
                                         height: row.height - row.inset;
                                         index: root.position(idx);
