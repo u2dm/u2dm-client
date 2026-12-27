@@ -171,7 +171,9 @@ pub(super) fn apply_space_index<B: UiBackend>(
 ) {
     let SpaceIndexView {
         status,
+        space_id,
         space_name,
+        parent,
         rows,
         avatars_ready,
         pages_landed,
@@ -180,8 +182,17 @@ pub(super) fn apply_space_index<B: UiBackend>(
     if last.is_none_or(|l| l.status != *status) {
         w.set_space_index_status(*status);
     }
+    if last.is_none_or(|l| l.space_id != *space_id) {
+        w.set_text(StringProp::SpaceIndexSpaceId, space_id);
+    }
     if last.is_none_or(|l| l.space_name != *space_name) {
         w.set_text(StringProp::SpaceIndexName, space_name);
+    }
+    if last.is_none_or(|l| l.parent != *parent) {
+        w.set_text(
+            StringProp::SpaceIndexParent,
+            parent.as_deref().unwrap_or_default(),
+        );
     }
     if last.is_none_or(|l| l.pages_landed != *pages_landed) {
         w.set_int(IntProp::SpaceIndexPagesLanded, *pages_landed);

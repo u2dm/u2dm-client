@@ -132,7 +132,9 @@ macro_rules! string_props {
         SheetBridgesFirst CallView "CallView" "sheet-bridges-first" set_sheet_bridges_first get_sheet_bridges_first;
         SheetBridgesSecond CallView "CallView" "sheet-bridges-second" set_sheet_bridges_second get_sheet_bridges_second;
         DeviceNewsName CallView "CallView" "device-news-name" set_device_news_name get_device_news_name;
+        SpaceIndexSpaceId SpaceIndexView "SpaceIndexView" "space-id" set_space_id get_space_id;
         SpaceIndexName SpaceIndexView "SpaceIndexView" "space-name" set_space_name get_space_name;
+        SpaceIndexParent SpaceIndexView "SpaceIndexView" "parent-name" set_parent_name get_parent_name;
         RoomInfoRoomId RoomInfoView "RoomInfoView" "room-id" set_room_id get_room_id;
         RoomInfoName RoomInfoView "RoomInfoView" "name" set_name get_name;
         RoomInfoInitial RoomInfoView "RoomInfoView" "initial" set_initial get_initial;

@@ -19,8 +19,8 @@ const SUBSPACE_MENU: [&str; 5] = [
     "Copy link",
     "Leave space",
 ];
-const WEB_ROW: &str = "Web, subspace, mentions you";
-const INFRA_ROW: &str = "Infra, subspace, new activity";
+const WEB_ROW: &str = "Web, subspace, 2 rooms, 1 subspace, mentions you";
+const INFRA_ROW: &str = "Infra, subspace, 2 rooms, new activity";
 const TRIP_NAME: &str = "weekend-trip 🏔️";
 const TRIP_LINK: &str = "https://matrix.to/#/!trip:demo.local?via=demo.local";
 

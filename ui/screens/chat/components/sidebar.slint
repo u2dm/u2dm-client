@@ -10,21 +10,31 @@ import { HeaderTitle } from "./header-title.slint";
 import { RowTitle } from "./row-title.slint";
 import { Avatar } from "../../../components/avatar.slint";
 import { BannerImage } from "../../../components/banner-image.slint";
-import { ClickArea, Interaction, ListItemArea, RegionScope, RovingList } from "../../../components/a11y.slint";
+import {
+    Announcer,
+    ClickArea,
+    Interaction,
+    ListItemArea,
+    RegionScope,
+    RovingList,
+    SettledAnnouncer,
+} from "../../../components/a11y.slint";
 import { UnreadDot } from "./unread-dot.slint";
 import { SpaceBadge } from "./space-badge.slint";
 import { RoomEntry } from "../../../types.slint";
-import { HeaderIconButton } from "../../../components/button.slint";
+import { AppButton, HeaderIconButton } from "../../../components/button.slint";
 import { RetryNotice } from "../../../components/retry-notice.slint";
 import { SearchField } from "../../../components/search-field.slint";
 import { SecondaryText } from "../../../components/text-roles.slint";
 import { ContextPress } from "./context-press.slint";
+import { LevelKeys } from "./level-keys.slint";
+import { PressGuard } from "./press-guard.slint";
 import { BannerOpener } from "./viewer/picture-opener.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Opacity, Radius, Size, Space, Stroke, Weight } from "../../../theme.slint";
 import { InviteKind, PictureSubject, RemovalKind, RoomCallMark, RoomRowKind, RoomScope, ServiceKind } from "../../../enums.slint";
 import { DirectoryView, SpaceIndexView } from "../../../views.slint";
 import { Actions } from "../../../actions.slint";
-import { FocusHome, FocusRegion, Overlays, RoomMenu, RoomMenuOrigin, RoomSearch } from "../../../local.slint";
+import { FocusHome, FocusRegion, Overlays, RoomMenu, RoomMenuOrigin, RoomSearch, SpaceIndexEntry } from "../../../local.slint";
 import { Shortcuts } from "../../../shortcuts.slint";
 
 component SidebarSearch inherits FocusScope {
@@ -392,7 +402,7 @@ component RemovalSummary inherits VerticalLayout {
 }
 
 global SpaceLine {
-    public pure function named(entry: RoomEntry) -> string {
+    pure function named(entry: RoomEntry) -> string {
         if entry.space-parent != "" {
             return @tr("{}, space in {}", entry.name, entry.space-parent);
         }
@@ -400,6 +410,20 @@ global SpaceLine {
             return @tr("{}, subspace", entry.name);
         }
         return @tr("{}, space", entry.name);
+    }
+
+    public pure function describe(entry: RoomEntry) -> string {
+        let name = root.named(entry);
+        if entry.space-rooms == 0 && entry.space-subspaces == 0 {
+            return @tr("{}, no joined rooms", name);
+        }
+        if entry.space-subspaces == 0 {
+            return @tr("{}, {}", name, root.rooms(entry.space-rooms));
+        }
+        if entry.space-rooms == 0 {
+            return @tr("{}, {}", name, root.subspaces(entry.space-subspaces));
+        }
+        return @tr("{}, {}, {}", name, root.rooms(entry.space-rooms), root.subspaces(entry.space-subspaces));
     }
 
     public pure function from(entry: RoomEntry) -> string {
@@ -516,7 +540,7 @@ component RoomRow inherits ListItemArea {
         if entry.kind == RoomRowKind.removal {
             return RemovalLine.describe(entry);
         }
-        let name = entry.kind == RoomRowKind.space ? SpaceLine.named(entry) : entry.name;
+        let name = entry.kind == RoomRowKind.space ? SpaceLine.describe(entry) : entry.name;
         if entry.mention {
             return @tr("{}, mentions you", name);
         }
@@ -900,12 +924,12 @@ component RoomColumnHeader inherits Rectangle {
     in property <bool> awaited;
     out property <bool> search-focused: search.visible && search.field-focused;
     out property <bool> search-shown: search.visible;
+    out property <bool> nested: root.in-space && DirectoryView.listed-space-depth > 0;
 
     callback search-accepted();
     callback left-level(bool);
 
     property <bool> in-space: DirectoryView.room-scope == RoomScope.space;
-    property <bool> nested: root.in-space && DirectoryView.listed-space-depth > 0;
     property <length> strip: root.nested ? Metrics.parent-strip : 0px;
     property <length> bar-height: root.strip + Metrics.header-row;
     property <length> index-button-inset: Space.md;
@@ -1106,8 +1130,41 @@ component RoomColumnHeader inherits Rectangle {
     }
 }
 
-component PressGuard inherits TouchArea {
-    mouse-cursor: pointer;
+component BrowseRooms inherits HorizontalLayout {
+    in property <bool> above-modal;
+    in property <bool> awaited;
+
+    property <int> focus-asks: FocusHome.asks;
+
+    alignment: center;
+
+    init => {
+        if root.awaited {
+            browse.take-focus();
+        }
+    }
+
+    changed focus-asks => {
+        if FocusHome.asked == FocusRegion.rooms && FocusHome.asked-place == "browse" {
+            browse.take-focus();
+        }
+    }
+
+    browse := AppButton {
+        text: @tr("Browse rooms");
+        filled: false;
+        above-modal: root.above-modal;
+        region: FocusRegion.rooms;
+        place: "browse";
+        clicked => {
+            if !SpaceIndexView.visible {
+                SpaceIndexEntry.by-keys = self.has-focus;
+                Actions.open-space-index();
+            } else if self.has-focus {
+                FocusHome.ask-anew(FocusRegion.space-index);
+            }
+        }
+    }
 }
 
 export component Sidebar inherits Rectangle {
@@ -1125,6 +1182,11 @@ export component Sidebar inherits Rectangle {
         && !root.collapsed
         && DirectoryView.room-scope != RoomScope.space
         && DirectoryView.rooms.length == 0;
+    property <bool> level-empty: DirectoryView.room-scope == RoomScope.space && DirectoryView.rooms.length == 0;
+    property <bool> offers-browsing: root.level-empty && !root.collapsed;
+    property <string> empty-words: root.offers-browsing
+        ? @tr("You have not joined any rooms in {}.", DirectoryView.listed-space-name)
+        : "";
     property <bool> invites-titled: DirectoryView.rooms.length > 0
         && DirectoryView.rooms[0].kind == RoomRowKind.invites-heading;
     property <int> listed: DirectoryView.rooms.length
@@ -1136,8 +1198,7 @@ export component Sidebar inherits Rectangle {
     property <string> shown-level;
     property <string> awaited-row;
     property <bool> arriving;
-    property <bool> header-awaited;
-    property <bool> guards-presses;
+    property <bool> control-awaited;
     property <int> focus-asks: FocusHome.asks;
     property <string> typed;
     property <bool> shows-space-band: !root.collapsed
@@ -1200,11 +1261,35 @@ export component Sidebar inherits Rectangle {
         return FocusHome.region == FocusRegion.rooms && Overlays.top == 0;
     }
 
+    pure function keyboard-on-rows() -> bool {
+        return root.keyboard-in-column() && (FocusHome.row || FocusHome.place == "browse");
+    }
+
     pure function keyboard-in-list() -> bool {
-        return root.keyboard-in-column()
-            && (FocusHome.row || FocusHome.place == "back" || FocusHome.place == "search")
+        return (root.keyboard-on-rows()
+                || (root.keyboard-in-column() && (FocusHome.place == "back" || FocusHome.place == "search")))
             && !RoomSearch.sought
             && !header.search-focused;
+    }
+
+    function list-key(event: KeyEvent) -> EventResult {
+        let row = DirectoryView.rooms[room-keys.cursor];
+        if LevelKeys.open(event) && row.kind == RoomRowKind.space {
+            if !event.repeat {
+                root.open-row(row);
+            }
+            return EventResult.accept;
+        }
+        if event.text == Key.Backspace && Interaction.unmodified(event) && root.typed != "" {
+            root.typed = "";
+            return EventResult.accept;
+        }
+        return root.type-ahead(event);
+    }
+
+    function leave-level() {
+        root.awaited-row = DirectoryView.listed-space-id;
+        Actions.open-parent-space();
     }
 
     function arrive-at(row: int, key: string) {
@@ -1220,6 +1305,7 @@ export component Sidebar inherits Rectangle {
         let row-awaited = Actions.room-row-of(awaited, DirectoryView.rooms);
         root.shown-level = root.level;
         root.awaited-row = "";
+        root.typed = "";
         root.arriving = true;
         arrival.running = true;
         arrival.restart();
@@ -1241,10 +1327,28 @@ export component Sidebar inherits Rectangle {
             if DirectoryView.rooms.length > 0 {
                 room-keys.move-to(0, 1);
             } else {
-                root.header-awaited = true;
-                FocusHome.ask-at(FocusRegion.rooms, "index");
+                root.focus-empty-level();
             }
         }
+    }
+
+    function focus-empty-level() {
+        root.control-awaited = true;
+        arrival.running = true;
+        arrival.restart();
+        FocusHome.ask-at(FocusRegion.rooms, root.offers-browsing ? "browse" : "index");
+    }
+
+    function say-level() {
+        if DirectoryView.room-scope == RoomScope.space && !root.offers-browsing && !SpaceIndexView.visible {
+            level-news.say(DirectoryView.listed-space-name);
+        }
+    }
+
+    level-news := Announcer { }
+
+    SettledAnnouncer {
+        words: SpaceIndexView.visible ? "" : root.empty-words;
     }
 
     init => {
@@ -1262,13 +1366,26 @@ export component Sidebar inherits Rectangle {
         }
     }
 
+    changed offers-browsing => {
+        if !root.keyboard-on-rows() {
+            return;
+        }
+        if DirectoryView.rooms.length > 0 {
+            room-keys.focus-cursor();
+        } else {
+            root.focus-empty-level();
+        }
+    }
+
     changed focus-asks => {
         root.awaited-row = "";
         if FocusHome.asked != FocusRegion.rooms {
             return;
         }
-        let place = FocusHome.asked-place;
-        if place != "" && Actions.room-row-of(place, DirectoryView.rooms) >= 0 {
+        let place = FocusHome.asked-place == "browse" && !root.offers-browsing ? "" : FocusHome.asked-place;
+        if place == "" && root.level-empty {
+            root.focus-empty-level();
+        } else if place != "" && Actions.room-row-of(place, DirectoryView.rooms) >= 0 {
             room-keys.cursor-key = place;
             room-keys.focus-cursor();
         } else if place == "" && DirectoryView.rooms.length > 0
@@ -1281,28 +1398,16 @@ export component Sidebar inherits Rectangle {
         }
     }
 
-    function guard-presses() {
-        root.guards-presses = true;
-        second-press.running = true;
-        second-press.restart();
-    }
-
-    second-press := Timer {
-        interval: Motion.second-press;
-        running: false;
-        triggered => {
-            self.running = false;
-            root.guards-presses = false;
-        }
-    }
-
     arrival := Timer {
         interval: Motion.slow;
         running: false;
         triggered => {
             self.running = false;
-            root.arriving = false;
-            root.header-awaited = false;
+            root.control-awaited = false;
+            if root.arriving {
+                root.arriving = false;
+                root.say-level();
+            }
         }
     }
 
@@ -1365,6 +1470,15 @@ export component Sidebar inherits Rectangle {
 
         room-column := RegionScope {
             region: FocusRegion.rooms;
+            key-pressed(event) => {
+                if !header.nested || !LevelKeys.leave(event) {
+                    return reject;
+                }
+                if !event.repeat {
+                    root.leave-level();
+                }
+                return accept;
+            }
 
             property <bool> shows-junction: root.joins-timeline && DirectoryView.selected-room-row >= 0;
             property <bool> scrolled-lately: false;
@@ -1389,13 +1503,13 @@ export component Sidebar inherits Rectangle {
                     scrolled: min(0px, room-list.content-y);
                     meets-selected: room-column.shows-junction && DirectoryView.selected-room-row == 0
                         && (root.band-inset > 0 ? root.unfold >= 1 : room-list.content-y >= 0);
-                    awaited: root.header-awaited;
+                    awaited: root.control-awaited && root.collapsed;
                     search-accepted => {
                         root.open-first-match();
                     }
                     left-level(by-pointer) => {
                         if by-pointer {
-                            root.guard-presses();
+                            press-guard.guard();
                         }
                         Actions.open-parent-space();
                     }
@@ -1407,6 +1521,18 @@ export component Sidebar inherits Rectangle {
                         : @tr("No rooms or spaces match your search.");
                     shows-icon: true;
                     icon: IconSet.SearchX;
+                }
+
+                if root.offers-browsing: RetryNotice {
+                    text: root.empty-words;
+                    live: false;
+                    shows-icon: true;
+                    icon: IconSet.Compass;
+
+                    BrowseRooms {
+                        above-modal: root.above-modal;
+                        awaited: root.control-awaited;
+                    }
                 }
 
                 list-area := TouchArea {
@@ -1431,7 +1557,7 @@ export component Sidebar inherits Rectangle {
                                 root.reveal-row(row);
                             }
                             other-key(event) => {
-                                return root.type-ahead(event);
+                                return root.list-key(event);
                             }
 
                             room-list := ListView {
@@ -1504,7 +1630,7 @@ export component Sidebar inherits Rectangle {
                                                 RoomSearch.opened-room = room.id;
                                             }
                                             if room.kind == RoomRowKind.space && self.pressed {
-                                                root.guard-presses();
+                                                press-guard.guard();
                                             }
                                             room-keys.took(idx, room.id);
                                             root.open-row(room);
@@ -1517,7 +1643,7 @@ export component Sidebar inherits Rectangle {
                 }
             }
 
-            if root.guards-presses: PressGuard { }
+            press-guard := PressGuard { }
         }
     }
 }

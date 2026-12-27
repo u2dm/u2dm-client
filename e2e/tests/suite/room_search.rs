@@ -15,7 +15,9 @@ use u2dm_probe::view::rooms::{DirectoryDto, SpaceRowDto};
 
 const WEB_ROOMS: [&str; 2] = ["Design Team", "Frontend Guild"];
 const ROOM_SEARCH: &str = "Room search";
-const BROWSE_ROOMS: &str = "Browse rooms in this space";
+const BROWSE_ROOMS: &str = "Browse rooms";
+const WEB_ROW: &str = "Web, space in Rust, 2 rooms, 1 subspace, mentions you";
+const READERS_ROW: &str = "Screen Readers, space in Web Accessibility, no joined rooms";
 
 fn search(app: &App, query: &str) -> Outcome {
     app.until("the room list", |view| {
@@ -52,7 +54,10 @@ fn a_search_lists_the_matching_rooms_then_the_matching_spaces() -> Outcome {
     assert_eq!(counts, [(2, 0)]);
     until_rows(
         &app,
-        &["Design Team, mentions you", "Design, space, mentions you"],
+        &[
+            "Design Team, mentions you",
+            "Design, space, 2 rooms, mentions you",
+        ],
     )?;
     Ok(())
 }
@@ -75,12 +80,12 @@ fn a_search_finds_a_subspace_under_its_space_and_opening_it_selects_both() -> Ou
     until_rows(
         &app,
         &[
-            "Web, space in Rust, mentions you",
-            "Web Accessibility, space in Web",
+            WEB_ROW,
+            "Web Accessibility, space in Web, 1 room, 1 subspace",
         ],
     )?;
 
-    open_row(&app, "Web, space in Rust, mentions you")?;
+    open_row(&app, WEB_ROW)?;
     let opened = app.until("Web's rooms listed", |view| {
         (view.directory.listed_space.id == SPACE_RUST_WEB && listed_names(view) == WEB_ROOMS)
             .then(|| view.directory.clone())
@@ -96,8 +101,8 @@ fn a_search_finds_a_subspace_under_its_space_and_opening_it_selects_both() -> Ou
 fn a_search_reaches_a_subspace_three_levels_down_and_opens_it_with_its_way_back() -> Outcome {
     let app = App::launch(Demo::new().window(900, 760))?;
     search(&app, "screen readers")?;
-    until_rows(&app, &["Screen Readers, space in Web Accessibility"])?;
-    open_row(&app, "Screen Readers, space in Web Accessibility")?;
+    until_rows(&app, &[READERS_ROW])?;
+    open_row(&app, READERS_ROW)?;
     let opened = until_level(&app, SPACE_RUST_WEB_A11Y_READERS)?;
     assert_eq!(opened.space_id, SPACE_RUST);
     assert_eq!(
@@ -121,16 +126,12 @@ fn type_and_open_the_first_match(app: &App, query: &str, match_row: &str) -> Out
 #[test]
 fn enter_in_the_search_opens_a_level_and_gives_it_the_keyboard_with_or_without_rows() -> Outcome {
     let app = App::launch(Demo::new().window(900, 760))?;
-    type_and_open_the_first_match(&app, "infra", "Infra, space in Rust, new activity")?;
+    type_and_open_the_first_match(&app, "infra", "Infra, space in Rust, 2 rooms, new activity")?;
     until_level(&app, SPACE_RUST_INFRA)?;
     until_row_ringed(&app, "linux ricing, muted, new activity")?;
 
     app.chord(&[CONTROL], "k")?;
-    type_and_open_the_first_match(
-        &app,
-        "screen readers",
-        "Screen Readers, space in Web Accessibility",
-    )?;
+    type_and_open_the_first_match(&app, "screen readers", READERS_ROW)?;
     until_level(&app, SPACE_RUST_WEB_A11Y_READERS)?;
     ringed(&app, BROWSE_ROOMS)
 }

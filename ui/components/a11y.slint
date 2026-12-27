@@ -475,9 +475,9 @@ export component RovingList inherits FocusScope {
             root.leave-to(forward);
             return;
         }
-        if forward {
+        if root.count > 0 && forward {
             tail.focus();
-        } else {
+        } else if root.count > 0 {
             head.focus();
         }
         FocusKeeper.step(forward);
@@ -485,6 +485,10 @@ export component RovingList inherits FocusScope {
 
     focus-on-tab-navigation: false;
     focus-on-click: false;
+
+    capture-key-pressed(event) => {
+        return event.repeat && Interaction.activates(event.text) ? EventResult.accept : EventResult.reject;
+    }
 
     key-pressed(event) => {
         root.relocate();

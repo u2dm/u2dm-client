@@ -135,13 +135,13 @@ impl AppService {
     }
 
     pub(super) fn listed_space(&self) -> Option<ListedSpace> {
-        let id = self.selection.listed_space()?.clone();
-        let name = self
-            .room_directory
-            .space_name(&id)
-            .unwrap_or_default()
-            .to_owned();
-        Some(ListedSpace { id, name })
+        let path = self.selection.path()?;
+        let name_of = |id: &RoomId| self.room_directory.space_name(id).map(str::to_owned);
+        Some(ListedSpace {
+            id: path.listed().clone(),
+            name: name_of(path.listed()).unwrap_or_default(),
+            parent: path.parent().and_then(name_of),
+        })
     }
 
     pub(super) async fn select_room(&mut self, room_id: RoomId) {

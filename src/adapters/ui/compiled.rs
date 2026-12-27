@@ -848,6 +848,10 @@ impl SlintUiAdapter {
         actions(win)
             .on_room_row_of(|id, rows| list_keys::row_with_id(rows.iter().map(|row| row.id), &id));
 
+        actions(win).on_space_child_row_of(|id, rows| {
+            list_keys::row_with_id(rows.iter().map(|row| row.id), &id)
+        });
+
         actions(win).on_room_row_starting_with(|prefix, rows, after| {
             let names: Vec<SharedString> = rows.iter().map(|row| row.name).collect();
             list_keys::row_starting_with(&names, &prefix, after)

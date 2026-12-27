@@ -526,14 +526,21 @@ impl SlintUiAdapter {
 
         bind_action(&self.instance, callback::ROOM_ROW_OF, |args| {
             num(list_keys::row_with_id(
-                room_fields(args.get(1), "id"),
+                row_fields(args.get(1), "id"),
+                &string_arg(args, 0),
+            ))
+        })?;
+
+        bind_action(&self.instance, callback::SPACE_CHILD_ROW_OF, |args| {
+            num(list_keys::row_with_id(
+                row_fields(args.get(1), "id"),
                 &string_arg(args, 0),
             ))
         })?;
 
         bind_action(&self.instance, callback::ROOM_ROW_STARTING_WITH, |args| {
             num(list_keys::row_starting_with(
-                &room_fields(args.get(1), "name"),
+                &row_fields(args.get(1), "name"),
                 &string_arg(args, 0),
                 int_arg(args, 2).unwrap_or(-1),
             ))
@@ -656,7 +663,7 @@ fn listed_rooms(rows: Option<&Value>) -> Vec<list_keys::ListedRoom<String>> {
         .collect()
 }
 
-fn room_fields(rows: Option<&Value>, name: &str) -> Vec<String> {
+fn row_fields(rows: Option<&Value>, name: &str) -> Vec<String> {
     model_of(rows)
         .iter()
         .map(|row| match row {

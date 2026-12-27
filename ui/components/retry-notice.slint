@@ -1,6 +1,7 @@
 import { Icon, IconDisplay } from "@lucide";
 
 import { AppButton } from "./button.slint";
+import { FocusHome, FocusRegion } from "../local.slint";
 import { AppStyle, Fonts, IconSize, Space } from "../theme.slint";
 
 export component RetryNotice inherits VerticalLayout {
@@ -9,6 +10,9 @@ export component RetryNotice inherits VerticalLayout {
     in property <bool> above-modal;
     in property <bool> shows-icon: false;
     in property <Icon> icon;
+    in property <bool> live: true;
+    in property <FocusRegion> region: FocusRegion.none;
+    in property <bool> awaited;
 
     callback retry();
 
@@ -32,19 +36,38 @@ export component RetryNotice inherits VerticalLayout {
         font-size: Fonts.body-small;
         horizontal-alignment: center;
         wrap: word-wrap;
-        accessible-live-region: root.failed ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+        accessible-live-region: !root.live ? AccessibleLiveness.off
+            : root.failed ? AccessibleLiveness.assertive
+            : AccessibleLiveness.polite;
     }
 
     if root.failed: HorizontalLayout {
         alignment: center;
 
         AppButton {
+            property <int> focus-asks: FocusHome.asks;
+
             text: @tr("Retry");
             filled: false;
             above-modal: root.above-modal;
+            region: root.region;
+            place: "retry";
+            init => {
+                if root.awaited {
+                    self.take-focus();
+                }
+            }
+            changed focus-asks => {
+                if root.region != FocusRegion.none && FocusHome.asked == root.region
+                    && FocusHome.asked-place == "retry" {
+                    self.take-focus();
+                }
+            }
             clicked => {
                 root.retry();
             }
         }
     }
+
+    @children
 }

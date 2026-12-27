@@ -9,6 +9,7 @@ use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{ALEX, DESIGN, JORDAN, LINUX, NADIA, RUST, SARAH_DM, SPACE_RUST};
 use u2dm_e2e::key::{RIGHT, TAB, UP};
 use u2dm_e2e::lookup::{listed, plain};
+use u2dm_e2e::viewer::announced;
 use u2dm_e2e::zoom::{Area, ZoomView};
 use u2dm_probe::command::{JoinCall, ProbeCommand as Op};
 use u2dm_probe::timeline::call::CallTileDump;
@@ -150,18 +151,6 @@ fn proposal(sheet: &CallSheetDto) -> (&str, bool, bool, bool) {
         sheet.microphone,
         sheet.camera,
     )
-}
-
-fn announced(app: &App, words: &str) -> Outcome {
-    app.until_inspected(&format!("the call announcer saying {words:?}"), |app| {
-        let said = app.elements("Announcer")?.iter().any(|announcer| {
-            announcer
-                .label
-                .as_deref()
-                .is_some_and(|label| plain(label.trim()) == words)
-        });
-        Ok(said.then_some(()))
-    })
 }
 
 fn edge(app: &App, label: &str) -> Result<Element, Failure> {

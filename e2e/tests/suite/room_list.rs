@@ -7,12 +7,12 @@ use u2dm_e2e::fixture::{
     DESIGN, FRONTEND, MATRIX_HQ, RUST, SPACE_RUST, SPACE_RUST_INFRA, SPACE_RUST_WEB,
     SPACE_RUST_WEB_A11Y, SPACE_RUST_WEB_A11Y_READERS, demo_data,
 };
-use u2dm_e2e::key::{ALT, DOWN, END, ENTER, SHIFT, TAB, UP};
+use u2dm_e2e::key::{ALT, BACKSPACE, DOWN, END, ENTER, LEFT, RIGHT, SHIFT, TAB, UP};
 use u2dm_e2e::sidebar::{
     back_to, guards_presses, list_space, listed_names, open_row, open_space, rows, subspace_ids,
     until_level, until_row, until_row_ringed, until_rows,
 };
-use u2dm_e2e::viewer::ringed;
+use u2dm_e2e::viewer::{announced, ringed};
 use u2dm_probe::command::{OpenRoomLink, ProbeCommand as Op};
 use u2dm_probe::view::rooms::{DirectoryDto, SpaceRowDto};
 
@@ -32,20 +32,24 @@ const HEADING: &str = "RowHeading";
 const TEXT: &str = "Text";
 const INVITES_ROW: &str = "1 invite";
 const RUST_ROW: &str = "Rust Programming";
-const WEB_ROW: &str = "Web, subspace, mentions you";
-const INFRA_ROW: &str = "Infra, subspace, new activity";
-const A11Y_ROW: &str = "Web Accessibility, subspace";
-const READERS_ROW: &str = "Screen Readers, subspace";
+const WEB_ROW: &str = "Web, subspace, 2 rooms, 1 subspace, mentions you";
+const INFRA_ROW: &str = "Infra, subspace, 2 rooms, new activity";
+const A11Y_ROW: &str = "Web Accessibility, subspace, 1 room, 1 subspace";
+const READERS_ROW: &str = "Screen Readers, subspace, no joined rooms";
 const DESIGN_ROW: &str = "Design Team, mentions you";
 const DESIGN_TEAM_READ: &str = "Design Team";
 const FRONTEND_ROW: &str = "Frontend Guild";
 const TOPICS: usize = 8;
 const LAST_TOPIC: &str = "!space-topic-8:demo.local";
-const LAST_TOPIC_ROW: &str = "Topic 8, subspace";
-const BROWSE_ROOMS: &str = "Browse rooms in this space";
+const LAST_TOPIC_ROW: &str = "Topic 8, subspace, no joined rooms";
+const COMPASS: &str = "Browse rooms in this space";
+const BROWSE_ROOMS: &str = "Browse rooms";
+const NO_JOINED_ROOMS: &str = "You have not joined any rooms in Screen Readers.";
+const CLOSE_THE_INDEX: &str = "Close the room index";
 const DOUBLE_CLICK_TRIES: usize = 5;
-const STOPS_FROM_BROWSE_ROOMS_TO_THE_STRIP: usize = 4;
+const STOPS_FROM_THE_COMPASS_TO_THE_STRIP: usize = 4;
 const OPEN_SPACE: &str = "OpenSpace";
+const OPEN_PARENT_SPACE: &str = "OpenParentSpace";
 const DISMISS_TOAST: &str = "DismissToast";
 
 fn launch() -> Result<App, Failure> {
@@ -119,6 +123,19 @@ fn sidebar_handle(app: &App) -> Result<Element, Failure> {
             .into_iter()
             .find(|element| element.is("ResizeHandle") && element.shown()))
     })
+}
+
+fn fold_the_sidebar(app: &App) -> Result<Element, Failure> {
+    app.click_element(&sidebar_handle(app)?)?;
+    app.until_inspected("the sidebar folded", |app| {
+        let sidebar = app.element(SIDEBAR)?;
+        Ok(((sidebar.width - FOLDED_SIDEBAR).abs() < LEEWAY).then_some(sidebar))
+    })
+}
+
+fn until_commands_so_far_are_handled(app: &App) -> Outcome {
+    app.op(Op::DismissToast)?;
+    app.until_handled("the command after the keys", DISMISS_TOAST)
 }
 
 fn summary(space: &SpaceRowDto) -> (&str, usize, usize) {
@@ -232,8 +249,7 @@ fn a_double_click_on_a_subspace_opens_one_level() -> Outcome {
         if !guards_presses(&app)? {
             continue;
         }
-        app.op(Op::DismissToast)?;
-        app.until_handled("the command after the second press", DISMISS_TOAST)?;
+        until_commands_so_far_are_handled(&app)?;
         assert_eq!(app.handled_times(OPEN_SPACE), opened);
 
         open_row(&app, A11Y_ROW)?;
@@ -320,8 +336,10 @@ fn leaving_the_subspace_you_are_in_shows_the_space_above_it() -> Outcome {
     Ok(())
 }
 
-fn onto_the_strip(app: &App, label: &str) -> Outcome {
-    for _ in 0..STOPS_FROM_BROWSE_ROOMS_TO_THE_STRIP {
+fn from_the_list_onto_the_strip(app: &App, label: &str) -> Outcome {
+    app.chord(&[SHIFT], TAB)?;
+    ringed(app, COMPASS)?;
+    for _ in 0..STOPS_FROM_THE_COMPASS_TO_THE_STRIP {
         app.chord(&[SHIFT], TAB)?;
     }
     ringed(app, label)
@@ -344,17 +362,103 @@ fn enter_opens_a_subspace_on_its_first_row_and_the_strip_gives_back_the_row_it_l
     until_level(&app, SPACE_RUST_WEB_A11Y_READERS)?;
     ringed(&app, BROWSE_ROOMS)?;
 
-    onto_the_strip(&app, "Back to Web Accessibility")?;
+    from_the_list_onto_the_strip(&app, "Back to Web Accessibility")?;
     app.key(ENTER)?;
     until_level(&app, SPACE_RUST_WEB_A11Y)?;
     until_row_ringed(&app, READERS_ROW)?;
 
-    app.chord(&[SHIFT], TAB)?;
-    ringed(&app, BROWSE_ROOMS)?;
-    onto_the_strip(&app, "Back to Web")?;
+    from_the_list_onto_the_strip(&app, "Back to Web")?;
     app.key(ENTER)?;
     until_level(&app, SPACE_RUST_WEB)?;
     until_row_ringed(&app, A11Y_ROW)
+}
+
+#[test]
+fn right_opens_a_subspace_and_left_or_backspace_goes_back_up_through_every_level() -> Outcome {
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    until_row_ringed(&app, INVITES_ROW)?;
+    app.key(RIGHT)?;
+    app.key(LEFT)?;
+    app.key(BACKSPACE)?;
+    app.key(DOWN)?;
+    until_row_ringed(&app, WEB_ROW)?;
+
+    app.key(RIGHT)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, A11Y_ROW)?;
+    app.key(RIGHT)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y)?;
+    until_row_ringed(&app, READERS_ROW)?;
+    app.key(RIGHT)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y_READERS)?;
+    ringed(&app, BROWSE_ROOMS)?;
+
+    app.key(LEFT)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y)?;
+    until_row_ringed(&app, READERS_ROW)?;
+    app.key(BACKSPACE)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, A11Y_ROW)?;
+    from_the_list_onto_the_strip(&app, "Back to Rust")?;
+    app.key(LEFT)?;
+    until_level(&app, SPACE_RUST)?;
+    until_row_ringed(&app, WEB_ROW)?;
+    announced(&app, "Rust")?;
+
+    until_commands_so_far_are_handled(&app)?;
+    assert_eq!(app.handled_times(OPEN_SPACE), 3);
+    assert_eq!(app.handled_times(OPEN_PARENT_SPACE), 3);
+    Ok(())
+}
+
+#[test]
+fn backspace_clears_the_letters_typed_to_find_a_row_before_it_goes_up() -> Outcome {
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    until_row_ringed(&app, INVITES_ROW)?;
+    app.key(DOWN)?;
+    app.key(RIGHT)?;
+    until_level(&app, SPACE_RUST_WEB)?;
+    until_row_ringed(&app, A11Y_ROW)?;
+    app.key("f")?;
+    app.key(BACKSPACE)?;
+    until_row_ringed(&app, FRONTEND_ROW)?;
+    until_commands_so_far_are_handled(&app)?;
+    assert_eq!(app.handled_times(OPEN_PARENT_SPACE), 0);
+
+    app.key(BACKSPACE)?;
+    until_level(&app, SPACE_RUST)?;
+    until_row_ringed(&app, WEB_ROW)
+}
+
+#[test]
+fn a_level_without_joined_rooms_says_so_and_offers_to_browse_them() -> Outcome {
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    until_row_ringed(&app, INVITES_ROW)?;
+    open_space(&app, SPACE_RUST_WEB)?;
+    announced(&app, "Web")?;
+    open_space(&app, SPACE_RUST_WEB_A11Y_READERS)?;
+    announced(&app, NO_JOINED_ROOMS)?;
+    ringed(&app, BROWSE_ROOMS)?;
+    app.golden_of("no-joined-rooms", SIDEBAR)?;
+
+    app.key(ENTER)?;
+    app.until("the rooms of Screen Readers", |view| {
+        let index = &view.space_index;
+        (index.space_name == "Screen Readers" && index.status == "complete").then_some(())
+    })?;
+    ringed(&app, CLOSE_THE_INDEX)?;
+    app.key(ENTER)?;
+    app.until("the index closed", |view| {
+        (view.space_index.status == "closed").then_some(())
+    })?;
+
+    app.click(BROWSE_ROOMS)?;
+    app.until("the index open again", |view| {
+        (view.space_index.status == "complete").then_some(())
+    })
 }
 
 #[test]
@@ -373,7 +477,7 @@ fn going_back_up_shows_the_row_it_left_however_far_down_the_list_that_is() -> Ou
     app.key(ENTER)?;
     until_level(&app, LAST_TOPIC)?;
     ringed(&app, BROWSE_ROOMS)?;
-    onto_the_strip(&app, "Back to Web")?;
+    from_the_list_onto_the_strip(&app, "Back to Web")?;
     app.key(ENTER)?;
     until_level(&app, SPACE_RUST_WEB)?;
     until_row_ringed(&app, LAST_TOPIC_ROW)?;
@@ -409,11 +513,7 @@ fn the_folded_sidebar_keeps_the_subspaces_and_the_way_back() -> Outcome {
     let app = launch()?;
     list_space(&app, SPACE_RUST)?;
     let open = app.element(SIDEBAR)?;
-    app.click_element(&sidebar_handle(&app)?)?;
-    let folded = app.until_inspected("the sidebar folded", |app| {
-        let sidebar = app.element(SIDEBAR)?;
-        Ok(((sidebar.width - FOLDED_SIDEBAR).abs() < LEEWAY).then_some(sidebar))
-    })?;
+    let folded = fold_the_sidebar(&app)?;
     assert!(folded.width < open.width);
 
     open_row(&app, WEB_ROW)?;
@@ -425,4 +525,24 @@ fn the_folded_sidebar_keeps_the_subspaces_and_the_way_back() -> Outcome {
     until_level(&app, SPACE_RUST)?;
     until_rows(&app, &[INVITES_ROW, WEB_ROW, INFRA_ROW, RUST_ROW])?;
     Ok(())
+}
+
+#[test]
+fn the_folded_sidebar_gives_the_keyboard_to_its_compass_on_a_level_without_joined_rooms() -> Outcome
+{
+    let app = launch()?;
+    list_space(&app, SPACE_RUST)?;
+    open_space(&app, SPACE_RUST_WEB_A11Y)?;
+    until_row_ringed(&app, READERS_ROW)?;
+    fold_the_sidebar(&app)?;
+
+    app.key(RIGHT)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y_READERS)?;
+    ringed(&app, COMPASS)?;
+    assert!(app.labelled(NO_JOINED_ROOMS)?.is_empty());
+    announced(&app, "Screen Readers")?;
+
+    app.key(LEFT)?;
+    until_level(&app, SPACE_RUST_WEB_A11Y)?;
+    until_row_ringed(&app, READERS_ROW)
 }

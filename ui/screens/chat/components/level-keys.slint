@@ -1,0 +1,12 @@
+import { Interaction } from "../../../components/a11y.slint";
+
+export global LevelKeys {
+    public pure function open(event: KeyEvent) -> bool {
+        return Interaction.unmodified(event) && event.text == Key.RightArrow;
+    }
+
+    public pure function leave(event: KeyEvent) -> bool {
+        return Interaction.unmodified(event)
+            && (event.text == Key.LeftArrow || event.text == Key.Backspace);
+    }
+}

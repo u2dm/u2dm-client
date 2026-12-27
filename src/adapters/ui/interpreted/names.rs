@@ -28,6 +28,7 @@ pub mod callback {
     pub const POLL_ANSWER_TEXTS: &str = "poll-answer-texts";
     pub const SETTINGS_MATCHES: &str = "settings-matches";
     pub const ROOM_ROW_OF: &str = "room-row-of";
+    pub const SPACE_CHILD_ROW_OF: &str = "space-child-row-of";
     pub const ROOM_ROW_STARTING_WITH: &str = "room-row-starting-with";
     pub const ROOM_BESIDE: &str = "room-beside";
     pub const ROOM_LOG_TEXT: &str = "room-log-text";

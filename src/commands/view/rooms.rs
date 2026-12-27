@@ -261,7 +261,9 @@ pub struct SpaceIndexRow {
 #[derive(Clone, Default)]
 pub struct SpaceIndexView {
     pub status: SpaceIndexStatus,
+    pub space_id: String,
     pub space_name: String,
+    pub parent: Option<String>,
     pub rows: Arc<[SpaceIndexRow]>,
     pub avatars_ready: usize,
     pub pages_landed: i32,

@@ -525,6 +525,17 @@ export component KeyboardPage inherits VerticalLayout {
         }
 
         FixedKeysRow {
+            text: @tr("Open a subspace");
+            first: { key: Key.RightArrow };
+        }
+
+        FixedKeysRow {
+            text: @tr("Go back to the parent space");
+            first: { key: Key.LeftArrow };
+            second: { key: Key.Backspace };
+        }
+
+        FixedKeysRow {
             text: @tr("Close, cancel or go back");
             first: { key: Key.Escape };
         }

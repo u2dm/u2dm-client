@@ -10,10 +10,10 @@ use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{ALEX, MATRIX_HQ, MUSIC, RUST, SARAH, SARAH_DM, TRIP, VERA};
 use u2dm_e2e::key::{CONTROL, DOWN, ENTER, ESCAPE, F11, LEFT, RIGHT, TAB};
-use u2dm_e2e::lookup::{plain, row};
+use u2dm_e2e::lookup::row;
 use u2dm_e2e::viewer::{
-    VIEW_AVATAR, VIEW_BANNER, closed, past_the_opening_double_click, ringed, viewed, viewer_where,
-    views_picture,
+    VIEW_AVATAR, VIEW_BANNER, announced, closed, past_the_opening_double_click, ringed, viewed,
+    viewer_where, views_picture,
 };
 use u2dm_e2e::zoom::{Area, Point, ZoomView};
 use u2dm_probe::command::{ClickTray, PickAttachment, ProbeCommand as Op, SendAttachment};
@@ -102,7 +102,6 @@ const MUTE: &str = "Mute";
 const UNMUTE: &str = "Unmute";
 const SEEK: &str = "Seek";
 const SPACE: &str = " ";
-const ANNOUNCER: &str = "Announcer";
 const CONTROLS: &str = "VideoControls";
 const OPEN_VIDEO_EXTERNALLY: &str = "Try opening this video in another application";
 const VIEW_EARLIER: &str = "ViewEarlier";
@@ -212,18 +211,6 @@ fn views_whole(app: &App, event_id: &str) -> Outcome {
 fn every_command_so_far_handled(app: &App) -> Outcome {
     app.op(Op::DismissToast)?;
     app.until_handled("the commands before this one", DISMISS_TOAST)
-}
-
-fn announced(app: &App, words: &str) -> Outcome {
-    app.until_inspected(&format!("the viewer saying {words:?}"), |app| {
-        let said = app.elements(ANNOUNCER)?.iter().any(|announcer| {
-            announcer
-                .label
-                .as_deref()
-                .is_some_and(|label| plain(label.trim()) == words)
-        });
-        Ok(said.then_some(()))
-    })
 }
 
 fn clip_playing(app: &App) -> Result<ViewerDump, Failure> {

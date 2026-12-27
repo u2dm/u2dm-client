@@ -9,6 +9,7 @@ use crate::zoom::Area;
 pub const VIEW_AVATAR: &str = "View avatar";
 pub const VIEW_BANNER: &str = "View banner";
 const FOCUS_RING: &str = "FocusRing";
+const ANNOUNCER: &str = "Announcer";
 const RING_OUTSET: f64 = 4.0;
 
 pub fn viewer_where(
@@ -47,6 +48,18 @@ pub fn closed(app: &App) -> Outcome {
 pub fn past_the_opening_double_click(app: &App) -> Outcome {
     app.until_inspected("the viewer open longer than a double click", |app| {
         Ok((!app.viewer_opening()?).then_some(()))
+    })
+}
+
+pub fn announced(app: &App, words: &str) -> Outcome {
+    app.until_inspected(&format!("the app saying {words:?}"), |app| {
+        let said = app.elements(ANNOUNCER)?.iter().any(|announcer| {
+            announcer
+                .label
+                .as_deref()
+                .is_some_and(|label| plain(label.trim()) == words)
+        });
+        Ok(said.then_some(()))
     })
 }
 

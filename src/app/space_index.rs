@@ -14,10 +14,11 @@ use crate::domain::space_index::{HierarchyPage, SpaceChild};
 use crate::ports::matrix::SpaceIndexPort;
 use crate::ports::output::AppOutputPort;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct ListedSpace {
     pub(super) id: RoomId,
     pub(super) name: String,
+    pub(super) parent: Option<String>,
 }
 
 pub(super) enum PageOutcome {
@@ -139,9 +140,9 @@ impl SpaceIndex {
         match target {
             None => self.close(),
             Some(target) if target.id == open.space.id => {
-                let renamed = open.space.name != target.name;
-                open.space.name = target.name;
-                if self.rederive(membership) || renamed {
+                let changed = open.space != target;
+                open.space = target;
+                if self.rederive(membership) || changed {
                     self.publish();
                 }
             }
@@ -458,7 +459,9 @@ impl SpaceIndex {
             .as_ref()
             .map_or_else(SpaceIndexView::default, |open| SpaceIndexView {
                 status: open.fetch.status(),
+                space_id: open.space.id.to_string(),
                 space_name: open.space.name.clone(),
+                parent: open.space.parent.clone(),
                 rows: Arc::clone(&open.rows),
                 avatars_ready: open.avatars_ready,
                 pages_landed: self.pages_landed,

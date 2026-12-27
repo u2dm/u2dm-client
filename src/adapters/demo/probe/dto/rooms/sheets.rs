@@ -201,6 +201,7 @@ pub(in crate::adapters::demo::probe::dto) fn space_index(source: &SpaceIndexView
     SpaceIndexDto {
         status: names::space_index_status(source.status).to_owned(),
         space_name: source.space_name.clone(),
+        parent: source.parent.clone(),
         avatars_ready: source.avatars_ready,
         pages_landed: source.pages_landed,
         rows: source.rows.iter().map(space_child).collect(),

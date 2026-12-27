@@ -3,18 +3,20 @@ import { IconSet } from "@lucide";
 
 import { Avatar } from "../../../components/avatar.slint";
 import { AppButton, HeaderIconButton } from "../../../components/button.slint";
-import { ListItemArea, RovingList } from "../../../components/a11y.slint";
+import { Announcer, ListItemArea, RegionScope, RovingList, SettledAnnouncer } from "../../../components/a11y.slint";
 import { RetryNotice } from "../../../components/retry-notice.slint";
 import { StatusPill } from "../../../components/status-pill.slint";
 import { SecondaryText } from "../../../components/text-roles.slint";
+import { LevelKeys } from "./level-keys.slint";
+import { PressGuard } from "./press-guard.slint";
 import { RowTitle } from "./row-title.slint";
 import { SpaceBadge } from "./space-badge.slint";
 import { SpaceChildEntry } from "../../../types.slint";
-import { AppStyle, Fonts, Metrics, Space, Stroke, Weight } from "../../../theme.slint";
+import { AppStyle, Fonts, Metrics, Motion, Space, Stroke, Weight } from "../../../theme.slint";
 import { ChildAccess, SpaceIndexStatus } from "../../../enums.slint";
 import { SpaceIndexView } from "../../../views.slint";
 import { Actions } from "../../../actions.slint";
-import { FocusHome, FocusRegion, Shell, SpaceIndexEntry } from "../../../local.slint";
+import { FocusHome, FocusRegion, Overlays, Shell, SpaceIndexEntry } from "../../../local.slint";
 
 export global ChildAccessText {
     public pure function reason(access: ChildAccess) -> string {
@@ -198,7 +200,13 @@ component ChildRow inherits ListItemArea {
 
 component SpaceIndexHeader inherits Rectangle {
     in property <string> title;
+    in property <string> parent-name;
     in property <bool> above-modal;
+    in property <bool> back-awaited;
+
+    callback left-level();
+
+    property <bool> nested: root.parent-name != "";
 
     height: Metrics.header-row;
     background: AppStyle.canvas;
@@ -214,9 +222,33 @@ component SpaceIndexHeader inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: Space.lg;
+        padding-left: root.nested ? Space.sm : Space.lg;
         padding-right: Space.sm;
         spacing: Space.md;
+
+        if root.nested: HeaderIconButton {
+            property <int> focus-asks: FocusHome.asks;
+
+            cross-axis-self-alignment: center;
+            icon: IconSet.ArrowLeft;
+            label: @tr("Back to {}", root.parent-name);
+            above-modal: root.above-modal;
+            region: FocusRegion.space-index;
+            place: "back";
+            init => {
+                if root.back-awaited {
+                    self.take-focus();
+                }
+            }
+            changed focus-asks => {
+                if FocusHome.asked == FocusRegion.space-index && FocusHome.asked-place == "back" {
+                    self.take-focus();
+                }
+            }
+            clicked => {
+                root.left-level();
+            }
+        }
 
         Text {
             horizontal-stretch: 1;
@@ -253,7 +285,20 @@ export component SpaceIndexPane inherits Rectangle {
     in property <bool> above-modal: false;
 
     property <SpaceIndexStatus> status: SpaceIndexView.status;
+    property <string> space: SpaceIndexView.space-id;
+    property <string> shown-space;
+    property <bool> nested: SpaceIndexView.parent-name != "";
     property <bool> has-rows: SpaceIndexView.rows.length > 0;
+    property <bool> awaits-rows: !root.has-rows
+        && (root.status == SpaceIndexStatus.loading
+            || root.status == SpaceIndexStatus.partial
+            || root.status == SpaceIndexStatus.loading-more);
+    property <bool> failed: root.status == SpaceIndexStatus.failed;
+    property <string> notice: root.failed ? @tr("Could not load the rooms in this space.")
+        : root.status == SpaceIndexStatus.complete && !root.has-rows ? @tr("This space has no rooms you can see.")
+        : "";
+    property <bool> arriving;
+    property <bool> control-awaited;
     property <bool> shows-footer: root.status == SpaceIndexStatus.loading-more
         || root.status == SpaceIndexStatus.more-failed;
     property <length> rows-height: SpaceIndexView.rows.length * Metrics.index-row;
@@ -287,7 +332,49 @@ export component SpaceIndexPane inherits Rectangle {
         }
     }
 
+    function focus-rows() {
+        if root.has-rows {
+            child-keys.focus-cursor();
+        } else if root.awaits-rows {
+            child-keys.focus();
+        } else {
+            root.control-awaited = true;
+            root.restart-arrival();
+            FocusHome.ask-at(FocusRegion.space-index, root.failed ? "retry" : root.nested ? "back" : "close");
+        }
+    }
+
+    function restart-arrival() {
+        arrival.running = true;
+        arrival.restart();
+    }
+
+    function settle-level() {
+        child-keys.cursor = 0;
+        child-keys.cursor-key = root.shown-space;
+        root.shown-space = root.space;
+        rows-view.content-y = 0px;
+        press-guard.guard();
+        root.arriving = true;
+        root.restart-arrival();
+        if FocusHome.region == FocusRegion.space-index && Overlays.top == 0 {
+            root.focus-rows();
+        }
+    }
+
+    function list-key(event: KeyEvent) -> EventResult {
+        let row = SpaceIndexView.rows[child-keys.cursor];
+        if !LevelKeys.open(event) || row.access != ChildAccess.open-subspace {
+            return EventResult.reject;
+        }
+        if !event.repeat {
+            ChildActions.act(row);
+        }
+        return EventResult.accept;
+    }
+
     init => {
+        root.shown-space = root.space;
         root.page-if-wanted();
     }
 
@@ -295,17 +382,27 @@ export component SpaceIndexPane inherits Rectangle {
         root.page-if-wanted();
     }
 
+    changed space => {
+        if root.space != "" {
+            root.settle-level();
+        }
+    }
+
+    changed awaits-rows => {
+        if !root.awaits-rows && child-keys.has-focus {
+            root.focus-rows();
+        }
+    }
+
     changed focus-asks => {
         if FocusHome.asked != FocusRegion.space-index {
             return;
         }
         let place = FocusHome.asked-place;
-        if place != "" && place == child-keys.cursor-key {
-            child-keys.focus-cursor();
-        } else if place == "" && root.has-rows {
-            child-keys.focus-cursor();
-        } else if place == "" || place == "close" {
+        if place == "close" || (place == "" && root.awaits-rows) {
             header.focus-close();
+        } else if !(place == "back" && root.nested) && !(place == "retry" && root.failed) {
+            root.focus-rows();
         }
     }
 
@@ -313,87 +410,134 @@ export component SpaceIndexPane inherits Rectangle {
     accessible-role: main;
     accessible-label: root.title(SpaceIndexView.space-name);
 
-    VerticalLayout {
-        header := SpaceIndexHeader {
-            title: root.title(SpaceIndexView.space-name);
-            above-modal: root.above-modal;
+    level-news := Announcer { }
+
+    arrival := Timer {
+        interval: Motion.slow;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.control-awaited = false;
+            if root.arriving && !child-keys.has-focus {
+                level-news.say(root.title(SpaceIndexView.space-name));
+            }
+            root.arriving = false;
+        }
+    }
+
+    SettledAnnouncer {
+        words: root.notice;
+    }
+
+    RegionScope {
+        region: FocusRegion.space-index;
+        key-pressed(event) => {
+            if !root.nested || !LevelKeys.leave(event) {
+                return reject;
+            }
+            if !event.repeat {
+                Actions.open-parent-space();
+            }
+            return accept;
         }
 
-        Rectangle {
-            vertical-stretch: 1;
-
-            child-keys := RovingList {
-                count: SpaceIndexView.rows.length;
-                unbuilt-rows: true;
+        VerticalLayout {
+            header := SpaceIndexHeader {
+                title: root.title(SpaceIndexView.space-name);
+                parent-name: SpaceIndexView.parent-name;
                 above-modal: root.above-modal;
-                page: max(1, floor(rows-view.visible-height / Metrics.index-row));
-                reveal(row) => {
-                    rows-view.content-y = -clamp(
-                        row * Metrics.index-row - (rows-view.visible-height - Metrics.index-row) / 2,
-                        0px,
-                        max(0px, rows-view.content-height - rows-view.visible-height));
+                back-awaited: root.control-awaited && !root.failed;
+                left-level => {
+                    press-guard.guard();
+                    Actions.open-parent-space();
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+
+                child-keys := RovingList {
+                    count: SpaceIndexView.rows.length;
+                    unbuilt-rows: true;
+                    above-modal: root.above-modal;
+                    locates: true;
+                    page: max(1, floor(rows-view.visible-height / Metrics.index-row));
+                    locate(key) => {
+                        return Actions.space-child-row-of(key, SpaceIndexView.rows);
+                    }
+                    other-key(event) => {
+                        return root.list-key(event);
+                    }
+                    reveal(row) => {
+                        rows-view.content-y = -clamp(
+                            row * Metrics.index-row - (rows-view.visible-height - Metrics.index-row) / 2,
+                            0px,
+                            max(0px, rows-view.content-height - rows-view.visible-height));
+                    }
+
+                    rows-view := ListView {
+                        accessible-role: list;
+                        accessible-label: @tr("Rooms in this space");
+                        accessible-item-count: SpaceIndexView.rows.length;
+
+                        for child[idx] in SpaceIndexView.rows: ChildRow {
+                            height: Metrics.index-row;
+                            index: idx;
+                            entry: child;
+                            above-modal: root.above-modal;
+                            tab-stop: child-keys.items-tab-stop;
+                            cursor: idx == child-keys.cursor;
+                            cursor-asks: child-keys.asks;
+                            cursor-waits: child-keys.waiting;
+                            cursor-taken => {
+                                child-keys.took(idx, child.id);
+                            }
+                        }
+                    }
                 }
 
-                rows-view := ListView {
-                    accessible-role: list;
-                    accessible-label: @tr("Rooms in this space");
-                    accessible-item-count: SpaceIndexView.rows.length;
+                if root.status == SpaceIndexStatus.loading: Spinner {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    indeterminate: true;
+                }
 
-                    for child[idx] in SpaceIndexView.rows: ChildRow {
-                        height: Metrics.index-row;
-                        index: idx;
-                        entry: child;
-                        above-modal: root.above-modal;
-                        tab-stop: child-keys.items-tab-stop;
-                        cursor: idx == child-keys.cursor;
-                        cursor-asks: child-keys.asks;
-                        cursor-waits: child-keys.waiting;
-                        cursor-taken => {
-                            child-keys.took(idx, child.id);
+                if root.notice != "": RetryNotice {
+                    text: root.notice;
+                    failed: root.failed;
+                    live: false;
+                    above-modal: root.above-modal;
+                    shows-icon: true;
+                    icon: root.failed ? IconSet.CircleAlert : IconSet.Compass;
+                    region: FocusRegion.space-index;
+                    awaited: root.control-awaited;
+                    retry => {
+                        if FocusHome.region == FocusRegion.space-index {
+                            child-keys.focus();
                         }
+                        Actions.retry-space-index();
                     }
                 }
             }
 
-            if root.status == SpaceIndexStatus.loading: Spinner {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                indeterminate: true;
-            }
+            if root.shows-footer: Rectangle {
+                height: Metrics.index-footer;
 
-            if root.status == SpaceIndexStatus.failed: RetryNotice {
-                text: @tr("Could not load the rooms in this space.");
-                failed: true;
-                above-modal: root.above-modal;
-                shows-icon: true;
-                icon: IconSet.CircleAlert;
-                retry => {
-                    Actions.retry-space-index();
-                }
-            }
-
-            if root.status == SpaceIndexStatus.complete && !root.has-rows: RetryNotice {
-                text: @tr("This space has no rooms you can see.");
-                shows-icon: true;
-                icon: IconSet.Compass;
-            }
-        }
-
-        if root.shows-footer: Rectangle {
-            height: Metrics.index-footer;
-
-            StatusPill {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                text: root.footer-words(root.status);
-                loading: root.status == SpaceIndexStatus.loading-more;
-                show-retry: root.status == SpaceIndexStatus.more-failed;
-                retry-label: @tr("Retry loading more rooms");
-                above-modal: root.above-modal;
-                retry => {
-                    Actions.retry-space-index();
+                StatusPill {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    text: root.footer-words(root.status);
+                    loading: root.status == SpaceIndexStatus.loading-more;
+                    show-retry: root.status == SpaceIndexStatus.more-failed;
+                    retry-label: @tr("Retry loading more rooms");
+                    above-modal: root.above-modal;
+                    retry => {
+                        Actions.retry-space-index();
+                    }
                 }
             }
         }
     }
+
+    press-guard := PressGuard { }
 }

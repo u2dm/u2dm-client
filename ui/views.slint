@@ -116,7 +116,9 @@ export global DirectoryView {
 export global SpaceIndexView {
     in property <SpaceIndexStatus> status: SpaceIndexStatus.closed;
     out property <bool> visible: root.status != SpaceIndexStatus.closed;
+    in property <string> space-id;
     in property <string> space-name;
+    in property <string> parent-name;
     in property <[SpaceChildEntry]> rows;
     in property <int> pages-landed;
 }

@@ -1,0 +1,26 @@
+import { Motion } from "../../../theme.slint";
+
+component PressCatcher inherits TouchArea {
+    mouse-cursor: pointer;
+}
+
+export component PressGuard inherits Rectangle {
+    property <bool> guarding;
+
+    public function guard() {
+        root.guarding = true;
+        second-press.running = true;
+        second-press.restart();
+    }
+
+    second-press := Timer {
+        interval: Motion.second-press;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.guarding = false;
+        }
+    }
+
+    if root.guarding: PressCatcher { }
+}

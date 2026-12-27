@@ -129,6 +129,7 @@ pub struct LeaveSpaceDto {
 pub struct SpaceIndexDto {
     pub status: String,
     pub space_name: String,
+    pub parent: Option<String>,
     pub avatars_ready: usize,
     pub pages_landed: i32,
     pub rows: Vec<SpaceChildDto>,

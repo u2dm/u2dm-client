@@ -9,7 +9,7 @@ use crate::zoom::Area;
 
 const ROW: &str = "RoomRow";
 const FOCUS_RING: &str = "FocusRing";
-const PRESS_GUARD: &str = "PressGuard";
+const PRESS_CATCHER: &str = "PressCatcher";
 const ROW_RING_INSET: f64 = 4.0;
 
 pub fn listed_names(view: &ViewDto) -> Vec<&str> {
@@ -75,7 +75,7 @@ pub fn until_row_ringed(app: &App, label: &str) -> Outcome {
 }
 
 pub fn guards_presses(app: &App) -> Result<bool, Failure> {
-    Ok(!app.elements(PRESS_GUARD)?.is_empty())
+    Ok(!app.elements(PRESS_CATCHER)?.is_empty())
 }
 
 fn until_presses_are_taken(app: &App) -> Outcome {
