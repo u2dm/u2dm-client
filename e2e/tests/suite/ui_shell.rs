@@ -137,11 +137,7 @@ fn a_long_file_name_wraps_in_the_toast_beside_a_dismiss_button_in_reach() -> Out
     app.until("the file saved", |view| {
         (view.toast.kind == FILE_SAVED).then_some(())
     })?;
-    app.until_shown(TOAST)?;
-
-    let toast = app.element(TOAST)?;
-    let past = app.reaching_past(&toast, &TOAST_PARTS)?;
-    assert!(past.is_empty(), "past {toast:?}: {past:#?}");
+    app.holding_inside(TOAST, &TOAST_PARTS)?;
 
     app.click(DISMISS)?;
     app.until("the toast dismissed", |view| {

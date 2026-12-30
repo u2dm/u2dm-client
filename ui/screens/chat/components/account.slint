@@ -7,7 +7,7 @@ import { UserDeviceEntry } from "../../../types.slint";
 import { UserMessages } from "../../../messages.slint";
 import { Actions } from "../../../actions.slint";
 import { MetaTip, Reactions } from "../../../local.slint";
-import { AppStyle, Fonts, IconSize, Radius, Space, Weight } from "../../../theme.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Radius, Space, Weight } from "../../../theme.slint";
 import { AppButton, BackButton } from "../../../components/button.slint";
 import { ErrorBanner, NoticeBanner } from "../../../components/banner.slint";
 import { CheckRow } from "../../../components/check-row.slint";
@@ -292,6 +292,7 @@ component OwnSessionRow inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 spacing: Space.xs;
+                min-width: Metrics.session-lines-min;
                 horizontal-stretch: 1;
 
                 Text {
@@ -386,6 +387,7 @@ component OwnSessionRow inherits Rectangle {
                 font-size: Fonts.body-small;
                 vertical-alignment: center;
                 wrap: word-wrap;
+                min-width: 0;
             }
 
             AppButton {

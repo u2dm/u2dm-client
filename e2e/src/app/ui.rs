@@ -77,6 +77,16 @@ impl App {
         Ok(past)
     }
 
+    pub fn holding_inside(&self, holder: &str, type_names: &[&str]) -> Result<Element, Failure> {
+        self.until_shown(holder)?;
+        let holder = self.element(holder)?;
+        let past = self.reaching_past(&holder, type_names)?;
+        if past.is_empty() {
+            return Ok(holder);
+        }
+        Err(self.failure(format!("past {holder:?}: {past:#?}")))
+    }
+
     pub fn reread(&self, element: &Element) -> Result<Element, Failure> {
         self.inspector
             .element(&element.handle)

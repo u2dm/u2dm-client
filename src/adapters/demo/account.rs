@@ -312,7 +312,7 @@ fn initial_sessions(now: u64) -> Vec<OwnSession> {
             device_id: "WEBFIREFOX".to_owned(),
             name: Some("Element on Firefox".to_owned()),
             last_seen_ms: Some(now.saturating_sub(2 * DAY_MS)),
-            last_seen_ip: Some("198.51.100.7".to_owned()),
+            last_seen_ip: Some("2001:db8:85a3:8d3:1319:8a2e:370:7348".to_owned()),
             trust: DeviceTrust::Verified,
         },
         OwnSession {

@@ -1,7 +1,9 @@
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, ROOM_INFO};
 use u2dm_e2e::failure::Outcome;
-use u2dm_e2e::fixture::{MATRIX_HQ, NADIA, OHIO, RUST, TRIP};
+use u2dm_e2e::fixture::{
+    MATRIX_HQ, NADIA, OHIO, RUST, TRIP, demo_data_naming_room, word_longer_than_a_line,
+};
 use u2dm_e2e::key::{ENTER, ESCAPE, F6, SHIFT, TAB};
 use u2dm_e2e::lookup::{listed, plain};
 use u2dm_e2e::viewer::{VIEW_AVATAR, closed, ringed, views_picture};
@@ -14,6 +16,8 @@ const SHORT_WINDOW: (u32, u32) = (900, 480);
 const RUST_NAME: &str = "Rust Programming";
 const NOTIFICATIONS: &str = "Notifications: All messages";
 const AVATAR_SIZE: (i32, i32) = (256, 256);
+const SHEET: &str = "RoomInfoSheet";
+const ERROR: &str = "ErrorBanner";
 
 fn names(info: &RoomInfoDto) -> Vec<String> {
     info.rows
@@ -144,6 +148,28 @@ fn a_failed_member_list_is_retried_and_failed_changes_stay_on_the_sheet() -> Out
     assert!(!stayed.room_info.leaving);
     assert!(listed(&stayed, TRIP));
     assert_eq!(stayed.toast.kind, "none");
+    Ok(())
+}
+
+#[test]
+fn a_long_room_name_wraps_in_the_error_of_a_leave_that_failed() -> Outcome {
+    let name = word_longer_than_a_line();
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_INFO, "leave-fails")
+            .window(900, 760)
+            .fixture(demo_data_naming_room(TRIP, &name)?),
+    )?;
+    app.select_room(TRIP)?;
+    app.op(Op::OpenRoomInfo { room_id: None })?;
+    app.op(Op::LeaveRoom { room_id: None })?;
+    app.until("the leave failed", |view| {
+        (view.room_info.error.kind == "leave-room-failed").then_some(())
+    })?;
+
+    let error = app.holding_inside(ERROR, &["Text"])?;
+    let sheet = app.element(SHEET)?;
+    assert!(error.inside(&sheet), "{error:?} past {sheet:?}");
     Ok(())
 }
 

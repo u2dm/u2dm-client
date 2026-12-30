@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::{Value, json};
 
-use crate::failure::Failure;
+use crate::failure::{Failure, Outcome};
 use crate::run_dir;
 
 const DEMO_DATA: &str = "assets/demo/data.json";
@@ -65,6 +65,51 @@ pub fn demo_data_with(room: &str, messages: &[Value]) -> Result<Value, Failure> 
         .ok_or_else(|| Failure::new(format!("the demo data gives {room} no messages")))?;
     *timeline = json!(messages);
     Ok(data)
+}
+
+pub fn demo_data_naming(user_id: &str, name: &str) -> Result<Value, Failure> {
+    let mut data = demo_data()?;
+    let messages = data
+        .get_mut("timelines")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| Failure::new("the demo data has no timelines"))?
+        .values_mut()
+        .filter_map(Value::as_array_mut)
+        .flatten();
+    rename(messages, "sender", user_id, name)?;
+    Ok(data)
+}
+
+pub fn demo_data_naming_room(room: &str, name: &str) -> Result<Value, Failure> {
+    let mut data = demo_data()?;
+    let rooms = data
+        .get_mut("rooms")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| Failure::new("the demo data lists no rooms"))?;
+    rename(rooms, "id", room, name)?;
+    Ok(data)
+}
+
+fn rename<'a>(
+    entries: impl IntoIterator<Item = &'a mut Value>,
+    id_key: &str,
+    id: &str,
+    name: &str,
+) -> Outcome {
+    let mut renamed = false;
+    for entry in entries {
+        if entry.get(id_key).and_then(Value::as_str) == Some(id)
+            && let Some(fields) = entry.as_object_mut()
+        {
+            fields.insert("name".to_owned(), json!(name));
+            renamed = true;
+        }
+    }
+    if renamed {
+        Ok(())
+    } else {
+        Err(Failure::new(format!("the demo data has no {id} to name")))
+    }
 }
 
 pub fn word_longer_than_a_line() -> String {

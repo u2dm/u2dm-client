@@ -207,11 +207,8 @@ fn a_long_answer_and_a_long_voter_wrap_in_the_votes_list_beside_every_count() ->
     let app = App::launch(Demo::new().fixture(demo_data_with(DEVOPS, &[poll])?))?;
     app.select_room(DEVOPS)?;
     app.click(VIEW_VOTES)?;
-    app.until_shown(VOTES_LIST)?;
 
-    let list = app.element(VOTES_LIST)?;
-    let past = app.reaching_past(&list, &[TEXT])?;
-    assert!(past.is_empty(), "{past:#?}");
+    let list = app.holding_inside(VOTES_LIST, &[TEXT])?;
     let texts = app.descendants(&list, TEXT)?;
     for count in ["2", "1"] {
         assert!(

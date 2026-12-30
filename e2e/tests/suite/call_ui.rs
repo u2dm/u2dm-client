@@ -1,17 +1,20 @@
 use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::calls::{
-    LIVE, call_dump, call_in, call_where, composer_hidden, join, staged, tile_says,
+    LIVE, call_dump, call_in, call_where, composer_hidden, join, notice_kind, staged, tile_says,
 };
 use u2dm_e2e::demo::{CALLS, Demo};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{ALEX, DESIGN, JORDAN, LINUX, NADIA, RUST, SARAH_DM, SPACE_RUST};
+use u2dm_e2e::fixture::{
+    ALEX, DESIGN, JORDAN, LINUX, NADIA, PRIYA, RUST, SARAH_DM, SPACE_RUST, demo_data_naming,
+    word_longer_than_a_line,
+};
 use u2dm_e2e::key::{RIGHT, TAB, UP};
 use u2dm_e2e::lookup::{listed, plain};
 use u2dm_e2e::viewer::announced;
 use u2dm_e2e::zoom::{Area, ZoomView};
-use u2dm_probe::command::{JoinCall, ProbeCommand as Op};
+use u2dm_probe::command::{JoinCall, OpenCallSheet, ProbeCommand as Op};
 use u2dm_probe::timeline::call::CallTileDump;
 use u2dm_probe::view::calls::ActiveCallDto;
 use u2dm_probe::view::calls::sheet::CallSheetDto;
@@ -54,9 +57,20 @@ const FOCUS_RING: &str = "FocusRing";
 const ZOOM_IN: &str = "Zoom in";
 const ZOOM_OUT: &str = "Zoom out";
 const FIT_THE_SCREEN: &str = "Fit the whole screen";
+const DIALOG: &str = "DialogCard";
+const LINE_PARTS: [&str; 2] = ["Text", "LinkButton"];
 
 fn call_app(flags: &str, width: u32, height: u32) -> Result<App, Failure> {
     App::launch(Demo::new().with(CALLS, flags).window(width, height))
+}
+
+fn call_app_naming(flags: &str, user_id: &str, name: &str) -> Result<App, Failure> {
+    App::launch(
+        Demo::new()
+            .with(CALLS, flags)
+            .window(900, 760)
+            .fixture(demo_data_naming(user_id, name)?),
+    )
 }
 
 fn isolated(name: &str) -> String {
@@ -1197,6 +1211,76 @@ fn a_picker_closed_twice_says_sharing_did_not_start_and_offers_the_room_logs() -
     })?;
     says(&app, "Screen sharing did not start")?;
     app.until_labelled("Show the room logs of Rust Programming")?;
+    Ok(())
+}
+
+#[test]
+fn a_long_name_wraps_in_the_calls_status_beside_its_buttons() -> Outcome {
+    let name = word_longer_than_a_line();
+    let app = call_app_naming("active,unreceived-media", NADIA, &name)?;
+    join(&app, DESIGN)?;
+    call_where(&app, "Nadia and Jordan not received", |call| {
+        notice_kind(call) == Some("audio-not-received")
+    })?;
+    says(
+        &app,
+        &format!(
+            "Media from {} and 1 other person could not be received",
+            isolated(&name)
+        ),
+    )?;
+    app.holding_inside("CallStatus", &LINE_PARTS)?;
+
+    app.click("Show the connection details")?;
+    app.until_labelled("Connection details")?;
+    Ok(())
+}
+
+#[test]
+fn a_long_name_wraps_beside_view_when_the_call_with_a_share_is_folded() -> Outcome {
+    let name = word_longer_than_a_line();
+    let app = call_app_naming("active,screen-share", NADIA, &name)?;
+    join(&app, DESIGN)?;
+    call_where(&app, "Nadia's screen on the stage", |call| {
+        staged(call) == Some(NADIA_SCREEN)
+    })?;
+    app.click(HIDE_THE_CALL)?;
+    says(
+        &app,
+        &format!("{} is sharing their screen", isolated(&name)),
+    )?;
+    app.holding_inside("ShareStatus", &LINE_PARTS)?;
+
+    app.click(&format!("View {}'s screen", isolated(&name)))?;
+    call_dump(&app, "the stage open again", |call| call.media_shown)?;
+    Ok(())
+}
+
+#[test]
+fn a_long_name_wraps_where_the_call_says_who_bridges_it() -> Outcome {
+    let name = word_longer_than_a_line();
+    let bridges = format!(
+        "{} bridges the call outside end-to-end encryption",
+        isolated(&name)
+    );
+    let app = call_app_naming("active,bridge", PRIYA, &name)?;
+    app.select_room(DESIGN)?;
+    app.op(Op::OpenCallSheet(OpenCallSheet {
+        join: true,
+        ..OpenCallSheet::default()
+    }))?;
+    says(&app, &bridges)?;
+    app.holding_inside(DIALOG, &["Text"])?;
+
+    app.click("Join call")?;
+    call_in(&app, DESIGN, LIVE)?;
+    app.click("More call options")?;
+    app.click("Connection details...")?;
+    says(
+        &app,
+        &format!("The call is end-to-end encrypted, but {bridges}"),
+    )?;
+    app.holding_inside(DIALOG, &["Text"])?;
     Ok(())
 }
 

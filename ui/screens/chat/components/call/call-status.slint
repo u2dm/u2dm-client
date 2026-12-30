@@ -108,6 +108,7 @@ export component CallStatus inherits VerticalLayout {
             color: root.trouble ? AppStyle.danger-muted : AppStyle.foreground-muted;
             vertical-alignment: center;
             wrap: word-wrap;
+            min-width: 0;
         }
 
         if root.offers-details: LinkButton {
@@ -207,6 +208,7 @@ export component ShareStatus inherits HorizontalLayout {
         text: CallWords.unseen-shares(CallView.first-sharer, CallView.share-count);
         vertical-alignment: center;
         wrap: word-wrap;
+        min-width: 0;
     }
 
     view-link := LinkButton {

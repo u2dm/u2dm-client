@@ -27,6 +27,7 @@ export component NoticeBanner inherits Rectangle {
             text: root.text;
             font-size: Fonts.body-small;
             wrap: word-wrap;
+            min-width: 0;
             horizontal-stretch: 1;
             color: AppStyle.foreground-muted;
             accessible-live-region: AccessibleLiveness.polite;
@@ -61,6 +62,7 @@ export component ErrorBanner inherits Rectangle {
                 text: UserMessages.text(message.kind, message.detail);
                 font-size: Fonts.body-small;
                 wrap: word-wrap;
+                min-width: 0;
                 horizontal-stretch: 1;
                 color: AppStyle.danger;
                 accessible-live-region: AccessibleLiveness.assertive;

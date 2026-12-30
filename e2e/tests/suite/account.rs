@@ -1,8 +1,11 @@
+use std::net::Ipv6Addr;
+
 use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{ACCOUNT, Demo, ENCRYPTION};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
+use u2dm_e2e::fixture::word_longer_than_a_line;
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::account::{AccountDto, LogoutDto};
 
@@ -13,6 +16,9 @@ const BOT: &str = "NIOBOT";
 const PASSWORD_FIELD: &str = "Account password";
 const PASSWORD: &str = "demo password";
 const NOT_OPENING_A_BROWSER: &str = "demo mode: not opening a real browser";
+const SIGN_OUT: &str = "Sign out";
+const DIALOG: &str = "DialogCard";
+const DIALOG_PARTS: [&str; 2] = ["Text", "AppButton"];
 const COMPARE_THE_EMOJI: &str =
     "Check that the same emoji appear in the same order on both devices.";
 const KEYS_AT_RISK: &str = "None of your other sessions is verified, and your message keys are not backed up. If you log out now, you will permanently lose access to your encrypted messages.";
@@ -98,6 +104,23 @@ fn browser_opened(app: &App, url: &str) -> Outcome {
     .map(drop)
 }
 
+fn press_in(app: &App, session: &str, button: &str) -> Outcome {
+    let pressed = app.until_inspected(&format!("{button:?} in {session:?}"), |app| {
+        let Some(row) = app
+            .labelled(session)?
+            .into_iter()
+            .find(|element| element.is("OwnSessionRow") && element.shown())
+        else {
+            return Ok(None);
+        };
+        Ok(app
+            .descendants(&row, "ClickArea")?
+            .into_iter()
+            .find(|area| area.shown() && area.label.as_deref() == Some(button)))
+    })?;
+    app.click_element(&pressed)
+}
+
 fn not_shown(app: &App, label: &str) -> Result<bool, Failure> {
     Ok(!app.labelled(label)?.iter().any(Element::shown))
 }
@@ -174,6 +197,49 @@ fn the_old_tablet_is_renamed_then_signed_out_after_a_wrong_and_the_right_passwor
         ]
     );
     app.until_labelled("Signed out of Tablet in the drawer.")?;
+    Ok(())
+}
+
+#[test]
+fn a_long_session_name_wraps_beside_the_buttons_that_sign_it_out() -> Outcome {
+    let name = word_longer_than_a_line();
+    let session = format!("Session {name}, {IPHONE}: Verified");
+    let app = App::launch(Demo::new().window(900, 1100))?;
+    opened(&app)?;
+    app.op(Op::RenameSession {
+        device_id: IPHONE.to_owned(),
+        name: name.clone(),
+    })?;
+    app.until_labelled(&session)?;
+    settled(&app, "the rename landed")?;
+
+    press_in(&app, &session, SIGN_OUT)?;
+    app.until_labelled(&format!(
+        "Sign out of {name}? It stops receiving your messages."
+    ))?;
+    app.holding_inside(DIALOG, &DIALOG_PARTS)?;
+
+    press_in(&app, &session, SIGN_OUT)?;
+    at_step(&app, "authenticating")?;
+    answer_password(&app, PASSWORD)?;
+    noticed_without(&app, "the session signed out", &[IPHONE])?;
+    app.until_labelled(&format!("Signed out of {name}."))?;
+    app.holding_inside(DIALOG, &DIALOG_PARTS)?;
+    Ok(())
+}
+
+#[test]
+fn an_ipv6_address_wraps_beside_its_sessions_buttons_in_the_narrowest_window() -> Outcome {
+    let app = App::launch(Demo::new().window(360, 1300))?;
+    let account = opened(&app)?;
+    let ipv6 = account
+        .sessions
+        .iter()
+        .flatten()
+        .filter_map(|session| session.last_seen_ip.as_deref())
+        .any(|address| address.parse::<Ipv6Addr>().is_ok());
+    assert!(ipv6, "{:#?}", account.sessions);
+    app.holding_inside(DIALOG, &DIALOG_PARTS)?;
     Ok(())
 }
 

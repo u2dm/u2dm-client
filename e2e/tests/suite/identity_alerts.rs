@@ -2,12 +2,16 @@ use serde_json::Value;
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, IDENTITY};
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{DESIGN, JORDAN, NADIA, SARAH, SARAH_DM};
+use u2dm_e2e::fixture::{
+    DESIGN, JORDAN, NADIA, SARAH, SARAH_DM, demo_data_naming, word_longer_than_a_line,
+};
 use u2dm_probe::command::{ProbeCommand as Op, SendMessage};
 use u2dm_probe::view::account::IdentityAlertDto;
 
 const HELD: &str = "held until you withdraw";
 const SENT: &str = "sent once withdrawn";
+const BANNER: &str = "IdentityBanner";
+const BANNER_PARTS: [&str; 2] = ["Text", "LinkButton"];
 
 fn identified(name: &str, user_id: &str) -> String {
     format!("\u{2068}\u{2068}{name}\u{2069} ({user_id})\u{2069}")
@@ -140,4 +144,29 @@ fn a_lost_verification_holds_sends_until_withdrawn_and_the_sheet_says_no_longer_
             .any(|row| row.is_own && row.body == SENT)
             .then_some(())
     })
+}
+
+#[test]
+fn a_long_name_wraps_in_the_alert_beside_a_button_in_reach() -> Outcome {
+    let name = word_longer_than_a_line();
+    let app = App::launch(
+        Demo::new()
+            .with(IDENTITY, "reset")
+            .window(900, 760)
+            .fixture(demo_data_naming(JORDAN, &name)?),
+    )?;
+    app.select_room(DESIGN)?;
+    alert_about(&app, JORDAN)?;
+    app.holding_inside(BANNER, &BANNER_PARTS)?;
+
+    app.click(&format!(
+        "Accept the new identity of {}",
+        identified(&name, JORDAN)
+    ))?;
+    answered(
+        &app,
+        "the new identity accepted",
+        "demo: accepting a new identity",
+        JORDAN,
+    )
 }
