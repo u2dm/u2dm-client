@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use slint::platform::WindowEvent as SlintEvent;
 use slint::winit_030::EventResult;
-use slint::winit_030::winit::dpi::{LogicalPosition, PhysicalPosition};
+use slint::winit_030::winit::dpi::PhysicalPosition;
 use slint::winit_030::winit::event::{MouseScrollDelta, TouchPhase, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition as SlintPosition, Timer, TimerMode, Weak, Window};
+use slint::{ComponentHandle, LogicalPosition, Timer, TimerMode, Weak, Window};
 
 use super::backend::UiBackend;
 use super::finger_direction::FingerDirection;
@@ -59,7 +59,7 @@ struct Swipe<B: UiBackend> {
 struct State<B: UiBackend> {
     weak: Weak<B::Window>,
     gesture: Cell<Gesture>,
-    pointer: Cell<Option<SlintPosition>>,
+    pointer: Cell<Option<LogicalPosition>>,
 }
 
 impl<B: UiBackend> Swipe<B> {
@@ -68,8 +68,7 @@ impl<B: UiBackend> Swipe<B> {
         match event {
             WindowEvent::MouseWheel { delta, phase, .. } => self.wheel(window, *delta, *phase),
             WindowEvent::CursorMoved { position, .. } => {
-                let at = logical(window, *position);
-                self.state.pointer.set(Some(SlintPosition::new(at.x, at.y)));
+                self.state.pointer.set(Some(logical(window, *position)));
                 EventResult::Propagate
             }
             WindowEvent::CursorLeft { .. } => {
@@ -188,8 +187,9 @@ impl<B: UiBackend> State<B> {
     }
 }
 
-fn logical(window: &Window, physical: PhysicalPosition<f64>) -> LogicalPosition<f32> {
-    physical.to_logical(f64::from(window.scale_factor()))
+pub fn logical(window: &Window, physical: PhysicalPosition<f64>) -> LogicalPosition {
+    let logical = physical.to_logical(f64::from(window.scale_factor()));
+    LogicalPosition::new(logical.x, logical.y)
 }
 
 #[allow(clippy::cast_possible_truncation)]

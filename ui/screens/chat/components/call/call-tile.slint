@@ -56,7 +56,7 @@ component ReactionBadge inherits Rectangle {
     accessible-role: image;
     accessible-label: CallWords.reacted(root.name, root.emoji);
 
-    animate opacity { duration: Motion.travel(Motion.normal); }
+    animate opacity { duration: Motion.normal; }
 
     init => {
         self.opacity = 1;

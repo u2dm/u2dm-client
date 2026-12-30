@@ -9,6 +9,7 @@ mod backend;
 mod call;
 mod call_video;
 mod call_window;
+mod calm_scroll;
 mod chime;
 mod clipboard;
 mod clock;

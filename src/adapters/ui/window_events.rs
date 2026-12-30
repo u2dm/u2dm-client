@@ -8,6 +8,7 @@ use slint::winit_030::{EventResult, WinitWindowAccessor};
 use super::activity::activity_watch;
 use super::backend::UiBackend;
 use super::call_window::take_token;
+use super::calm_scroll::calm_scroll;
 use super::context_press::context_press;
 use super::focus::keeper::{FocusKeeper, step_focus};
 use super::focus::{call_input_modality, focus_mirror, input_modality};
@@ -27,6 +28,7 @@ pub fn install_window_events<B: UiBackend>(window: &B::Window) {
     let activity: Activity = Rc::new(RefCell::new(activity_watch::<B>(window)));
     ACTIVITY.set(Some(Rc::clone(&activity)));
     let mut swipe = reply_swipe::<B>(window);
+    let mut scroll = calm_scroll();
     let mut menu = context_press::<B>(window);
     let keeper = FocusKeeper::install(window, B::recover_focus);
     let stepped = window.as_weak();
@@ -46,10 +48,12 @@ pub fn install_window_events<B: UiBackend>(window: &B::Window) {
             (activity.borrow_mut())(event);
             take_token::<B>(event, &main);
             menu(event);
-            if keeper.take(slint_window, event) == EventResult::PreventDefault {
+            if keeper.take(slint_window, event) == EventResult::PreventDefault
+                || swipe(slint_window, event) == EventResult::PreventDefault
+            {
                 return EventResult::PreventDefault;
             }
-            swipe(slint_window, event)
+            scroll(slint_window, event)
         });
 }
 
@@ -57,6 +61,7 @@ pub fn install_call_window_events<B: UiBackend>(call: &B::CallWindow, main: &B::
     let activity = ACTIVITY.with_borrow(Clone::clone);
     let main = main.as_weak();
     let mut modality = call_input_modality::<B>(call);
+    let mut scroll = calm_scroll();
     let keeper = FocusKeeper::install(call, B::recover_call_focus);
     call.window()
         .on_winit_window_event(move |slint_window, event| {
@@ -65,6 +70,9 @@ pub fn install_call_window_events<B: UiBackend>(call: &B::CallWindow, main: &B::
                 (activity.borrow_mut())(event);
             }
             take_token::<B>(event, &main);
-            keeper.take(slint_window, event)
+            if keeper.take(slint_window, event) == EventResult::PreventDefault {
+                return EventResult::PreventDefault;
+            }
+            scroll(slint_window, event)
         });
 }
