@@ -4,7 +4,7 @@ use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::dto::rich_text;
 use super::{data, media};
 use crate::domain::location::Location;
-use crate::domain::media::FileMeta;
+use crate::domain::media::{FileMeta, ImageMeta};
 use crate::domain::message::{MessageBody, SendState, TimelineMessage};
 
 const ENV_VAR: &str = "U2DM_DEMO_MSGTYPES";
@@ -42,6 +42,12 @@ pub const CATALOG: Scenarios = Scenarios {
             value: "unknown",
             effect: "messages of msgtypes no client knows, with and without a fallback body",
             note: "",
+        },
+        Flag {
+            value: "long-word",
+            effect: "a notice, an emote, a photo that never loads, a file, a location and an \
+                     unknown msgtype, each with one word longer than a line",
+            note: "excluded from `all`",
         },
         Flag {
             value: "all",
@@ -144,6 +150,10 @@ const UNKNOWN: &[(&str, &str)] = &[
     ("org.example.unknown", ""),
 ];
 
+const SYLLABLE: &str = "hug";
+const SYLLABLES_PAST_A_LINE: usize = 40;
+const NEVER_LOADED: &str = "demo-msgtypes-never-loaded";
+
 #[derive(Default, Clone, Copy)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct Scenario {
@@ -152,11 +162,12 @@ pub struct Scenario {
     pub file: bool,
     pub location: bool,
     pub unknown: bool,
+    pub long_word: bool,
 }
 
 impl Scenario {
     fn any(self) -> bool {
-        self.notice || self.emote || self.file || self.location || self.unknown
+        self.notice || self.emote || self.file || self.location || self.unknown || self.long_word
     }
 }
 
@@ -172,6 +183,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "file" => scenario.file = true,
         "location" => scenario.location = true,
         "unknown" => scenario.unknown = true,
+        "long-word" => scenario.long_word = true,
         "all" => {
             scenario.notice = true;
             scenario.emote = true;
@@ -209,6 +221,9 @@ pub fn apply_scenario(messages: &mut Vec<TimelineMessage>) {
     }
     if scenario.unknown {
         appended.unknown();
+    }
+    if scenario.long_word {
+        appended.long_words();
     }
     messages.extend(appended.messages);
 }
@@ -259,6 +274,37 @@ impl Appended {
                 fallback: (*fallback).to_owned(),
             };
             self.theirs("unknown", index, body);
+        }
+    }
+
+    fn long_words(&mut self) {
+        let word = SYLLABLE.repeat(SYLLABLES_PAST_A_LINE);
+        let bodies = [
+            MessageBody::Notice(rich_text(&word, None)),
+            MessageBody::Emote(rich_text(&word, None)),
+            MessageBody::Image {
+                caption: Some(rich_text(&word, None)),
+                meta: ImageMeta {
+                    thumbnail: Some(media::content_of(NEVER_LOADED)),
+                    ..ImageMeta::default()
+                },
+            },
+            MessageBody::File {
+                caption: Some(rich_text(&word, None)),
+                meta: FileMeta {
+                    filename: word.clone(),
+                    mimetype: None,
+                    size: None,
+                },
+            },
+            location(&word, OWN_LOCATION.1),
+            MessageBody::Unsupported {
+                kind: word.clone(),
+                fallback: word,
+            },
+        ];
+        for (index, body) in bodies.into_iter().enumerate() {
+            self.theirs("long-word", index, body);
         }
     }
 

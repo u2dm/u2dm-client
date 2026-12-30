@@ -21,6 +21,7 @@ component BodyPieceView inherits HorizontalLayout {
     padding-right: root.piece.spaced ? Metrics.word-space : 0;
 
     if root.piece.art == EmojiArt.text: StyledText {
+        min-width: 0;
         text: root.piece.styled;
         default-font-family: Fonts.emoji;
         default-font-size: Fonts.body;
@@ -158,6 +159,7 @@ export component TextMessage inherits Rectangle {
 
     content := VerticalLayout {
         if !root.selecting && !root.inline: StyledText {
+            min-width: 0;
             text: root.msg.styled;
             default-font-family: Fonts.emoji;
             default-font-size: Fonts.body;

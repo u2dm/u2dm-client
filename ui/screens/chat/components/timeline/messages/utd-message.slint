@@ -66,6 +66,7 @@ export component UtdMessage inherits Rectangle {
             }
 
             if root.refused: StyledText {
+                min-width: 0;
                 text: @markdown("*\{root.reason()}* ([\{root.proposal.label}](\{root.proposal.url}))");
                 default-font-size: Fonts.label;
                 default-color: root.muted;
@@ -84,6 +85,7 @@ export component UtdMessage inherits Rectangle {
                 color: root.muted;
                 vertical-alignment: center;
                 wrap: word-wrap;
+                min-width: 0;
             }
         }
 

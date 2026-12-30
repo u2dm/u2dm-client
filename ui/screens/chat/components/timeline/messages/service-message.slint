@@ -1,5 +1,5 @@
 import { MessageEntry } from "../../../../../types.slint";
-import { AppStyle, Fonts, Space } from "../../../../../theme.slint";
+import { AppStyle, Fonts, Metrics, Radius, Space } from "../../../../../theme.slint";
 import { CallWords, ServiceLabel, UpgradeLinks } from "../../../../../messages.slint";
 import { LinkButton } from "../../../../../components/button.slint";
 import { Actions } from "../../../../../actions.slint";
@@ -27,6 +27,8 @@ export component ServiceMessage inherits VerticalLayout {
         || (CallView.offer == CallOffer.refused && !root.call-here);
     property <bool> offers-call: root.call-row && root.room-offers && (root.joins || root.calls-back);
 
+    padding-left: Metrics.timeline-inset;
+    padding-right: Metrics.timeline-inset;
     padding-top: Space.sm;
     padding-bottom: Space.sm;
     spacing: Space.xs;
@@ -35,9 +37,8 @@ export component ServiceMessage inherits VerticalLayout {
         alignment: center;
 
         Rectangle {
-            width: content.preferred-width;
             height: content.preferred-height;
-            border-radius: self.height / 2;
+            border-radius: min(self.height / 2, Radius.lg);
             background: AppStyle.overlay-hover;
 
             content := HorizontalLayout {
@@ -59,6 +60,7 @@ export component ServiceMessage inherits VerticalLayout {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     wrap: word-wrap;
+                    min-width: 0;
                 }
 
                 if Readers.counted(root.msg): ReaderCount {
