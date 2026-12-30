@@ -60,6 +60,23 @@ impl App {
             .map_err(|e| self.failure(e))
     }
 
+    pub fn reaching_past(
+        &self,
+        holder: &Element,
+        type_names: &[&str],
+    ) -> Result<Vec<Element>, Failure> {
+        let mut past = Vec::new();
+        for type_name in type_names {
+            let parts = self.descendants(holder, type_name)?;
+            past.extend(
+                parts
+                    .into_iter()
+                    .filter(|part| part.shown() && !part.inside(holder)),
+            );
+        }
+        Ok(past)
+    }
+
     pub fn reread(&self, element: &Element) -> Result<Element, Failure> {
         self.inspector
             .element(&element.handle)

@@ -25,6 +25,7 @@ export component Toast inherits Rectangle {
             text: UserMessages.text(RoomView.toast-message, RoomView.toast-detail);
             color: root.is-file-saved ? Palette.foreground : AppStyle.danger-muted;
             wrap: word-wrap;
+            min-width: 0;
             vertical-alignment: center;
             accessible-live-region: root.is-file-saved ? AccessibleLiveness.polite : AccessibleLiveness.assertive;
         }

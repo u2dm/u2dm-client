@@ -1,18 +1,27 @@
 use u2dm_e2e::app::App;
-use u2dm_e2e::demo::{Demo, TIMELINE};
+use u2dm_e2e::demo::{ATTACHMENTS, Demo, TIMELINE};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::RUST;
 use u2dm_e2e::key::ESCAPE;
+use u2dm_probe::command::ProbeCommand as Op;
 
 const BELOW_THE_COMPACT_BREAKPOINT: (u32, u32) = (700, 900);
 const WIDE: (u32, u32) = (1440, 900);
+const NARROWEST: (u32, u32) = (360, 760);
 const BACK_TO_THE_ROOM_LIST: &str = "Back to the room list";
 const SIDEBAR_WIDTH: &str = "Sidebar width";
 const EMOJI_PICKER: &str = "Emoji, emotes and stickers";
 const GRIP: &str = "ResizeHandle::grip";
 const WIDENED_BY: f64 = 80.0;
 const SAME_PLACE: f64 = 0.5;
+const CHART: &str = "demo-rust-chart";
+const LONG_FILE_NAME: &str =
+    "IMG_20261229_123456_HDR_edited_final_version_for_the_family_album_2.jpg";
+const FILE_SAVED: &str = "file-saved";
+const TOAST: &str = "Toast";
+const TOAST_PARTS: [&str; 2] = ["Text", "IconButton"];
+const DISMISS: &str = "Dismiss";
 
 fn sidebar(app: &App) -> Result<Element, Failure> {
     app.element("Sidebar")
@@ -107,5 +116,35 @@ fn the_sidebars_grip_hides_while_a_popup_floats_over_the_chat() -> Outcome {
     app.key(ESCAPE)?;
     app.until_inspected("the grip back once the picker closed", |app| {
         Ok(shown_grip(app, &handle)?.map(|_| ()))
+    })
+}
+
+#[test]
+fn a_long_file_name_wraps_in_the_toast_beside_a_dismiss_button_in_reach() -> Outcome {
+    const RUN: &str = "a_long_file_name_wraps_in_the_toast_beside_a_dismiss_button_in_reach";
+    let (width, height) = NARROWEST;
+    let app = App::launch(
+        Demo::new()
+            .with(ATTACHMENTS, &format!("save-to=target/e2e/ui_shell/{RUN}"))
+            .window(width, height),
+    )?;
+    app.select_room(RUST)?;
+    app.op(Op::SaveFile {
+        event_id: CHART.to_owned(),
+        filename: LONG_FILE_NAME.to_owned(),
+        mimetype: None,
+    })?;
+    app.until("the file saved", |view| {
+        (view.toast.kind == FILE_SAVED).then_some(())
+    })?;
+    app.until_shown(TOAST)?;
+
+    let toast = app.element(TOAST)?;
+    let past = app.reaching_past(&toast, &TOAST_PARTS)?;
+    assert!(past.is_empty(), "past {toast:?}: {past:#?}");
+
+    app.click(DISMISS)?;
+    app.until("the toast dismissed", |view| {
+        (view.toast.kind == "none").then_some(())
     })
 }

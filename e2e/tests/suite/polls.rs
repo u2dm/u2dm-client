@@ -1,7 +1,10 @@
+use serde_json::json;
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, POLLS, TIMELINE};
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{BOOK, TRIP};
+use u2dm_e2e::fixture::{
+    BOOK, DEVOPS, KAI, MARCUS, SARAH, TRIP, demo_data_with, word_longer_than_a_line,
+};
 use u2dm_e2e::lookup::{room, row, timeline_effects};
 use u2dm_probe::command::{EditPoll, ProbeCommand as Op};
 use u2dm_probe::timeline::row::TimelineRowDump;
@@ -17,6 +20,9 @@ const VENUE_ANSWERS: [&str; 3] = [
     "the library basement",
     "the park, weather permitting",
 ];
+const VIEW_VOTES: &str = "View votes";
+const VOTES_LIST: &str = "PollVoters";
+const TEXT: &str = "Text";
 
 fn mine(poll: &TimelineRowDump) -> Vec<&str> {
     poll.poll_answers
@@ -179,5 +185,42 @@ fn an_unanswered_own_poll_edit_keeps_two_answers_then_the_room_bars_voting() -> 
             })
             .map(drop)
     })?;
+    Ok(())
+}
+
+#[test]
+fn a_long_answer_and_a_long_voter_wrap_in_the_votes_list_beside_every_count() -> Outcome {
+    let word = word_longer_than_a_line();
+    let poll = json!({
+        "id": "poll",
+        "sender": KAI,
+        "name": "Kai",
+        "body": "Which one?",
+        "poll": {
+            "max": 1,
+            "answers": [
+                { "id": "long", "text": word, "voters": [SARAH, MARCUS] },
+                { "id": "short", "text": "no", "voters": [format!("@{word}:matrix.org")] },
+            ],
+        },
+    });
+    let app = App::launch(Demo::new().fixture(demo_data_with(DEVOPS, &[poll])?))?;
+    app.select_room(DEVOPS)?;
+    app.click(VIEW_VOTES)?;
+    app.until_shown(VOTES_LIST)?;
+
+    let list = app.element(VOTES_LIST)?;
+    let past = app.reaching_past(&list, &[TEXT])?;
+    assert!(past.is_empty(), "{past:#?}");
+    let texts = app.descendants(&list, TEXT)?;
+    for count in ["2", "1"] {
+        assert!(
+            texts
+                .iter()
+                .filter(|text| text.shown())
+                .any(|text| text.label.as_deref() == Some(count)),
+            "no count {count}: {texts:#?}"
+        );
+    }
     Ok(())
 }

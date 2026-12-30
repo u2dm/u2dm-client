@@ -1,11 +1,13 @@
 use std::fs;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::failure::Failure;
 use crate::run_dir;
 
 const DEMO_DATA: &str = "assets/demo/data.json";
+const SYLLABLE: &str = "hug";
+const SYLLABLES_PAST_A_LINE: usize = 40;
 
 pub const RUST: &str = "!rust:demo.local";
 pub const STICKER_SPAM: &str = "!stickers:demo.local";
@@ -53,4 +55,18 @@ pub fn demo_data() -> Result<Value, Failure> {
         .map_err(|e| Failure::new(format!("cannot read {}: {e}", file.display())))?;
     serde_json::from_str(&text)
         .map_err(|e| Failure::new(format!("{} is not JSON: {e}", file.display())))
+}
+
+pub fn demo_data_with(room: &str, messages: &[Value]) -> Result<Value, Failure> {
+    let mut data = demo_data()?;
+    let timeline = data
+        .get_mut("timelines")
+        .and_then(|timelines| timelines.get_mut(room))
+        .ok_or_else(|| Failure::new(format!("the demo data gives {room} no messages")))?;
+    *timeline = json!(messages);
+    Ok(data)
+}
+
+pub fn word_longer_than_a_line() -> String {
+    SYLLABLE.repeat(SYLLABLES_PAST_A_LINE)
 }

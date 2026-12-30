@@ -3,7 +3,7 @@ use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, MSGTYPES};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::{ALEX, DEVOPS, KAI, demo_data};
+use u2dm_e2e::fixture::{ALEX, DEVOPS, KAI, demo_data_with, word_longer_than_a_line};
 use u2dm_probe::command::ProbeCommand as Op;
 
 const NARROW: (u16, u16) = (900, 760);
@@ -25,8 +25,6 @@ const TEXT_INPUT: &str = "TextInput";
 const TEXTS: [&str; 3] = ["StyledText", "Text", TEXT_INPUT];
 const LONG_WORD: &str = "long-word";
 const LONG_WORDS: usize = 6;
-const SYLLABLE: &str = "hug";
-const SYLLABLES_PAST_A_LINE: usize = 40;
 const SAME_PLACE: f64 = 0.5;
 
 #[derive(Debug)]
@@ -177,7 +175,7 @@ fn a_wide_timeline_lines_your_messages_up_on_the_left_beside_your_avatar_until_i
 }
 
 fn messages_of_one_long_word() -> Vec<Value> {
-    let word = SYLLABLE.repeat(SYLLABLES_PAST_A_LINE);
+    let word = word_longer_than_a_line();
     vec![
         json!({ "id": "plain", "sender": KAI, "name": "Kai", "body": word }),
         json!({ "id": "yours", "sender": ALEX, "name": "You", "body": word }),
@@ -213,16 +211,6 @@ fn messages_of_one_long_word() -> Vec<Value> {
     ]
 }
 
-fn devops_with(messages: &[Value]) -> Result<Value, Failure> {
-    let mut data = demo_data()?;
-    let timeline = data
-        .get_mut("timelines")
-        .and_then(|timelines| timelines.get_mut(DEVOPS))
-        .ok_or_else(|| Failure::new("the demo data gives devops no messages"))?;
-    *timeline = json!(messages);
-    Ok(data)
-}
-
 fn past_an_edge(app: &App, timeline: &Element, rows: usize) -> Result<Vec<String>, Failure> {
     let shown = app.until_inspected("every message of the room in its row", |app| {
         let mut shown = app.elements(ROW)?;
@@ -235,14 +223,11 @@ fn past_an_edge(app: &App, timeline: &Element, rows: usize) -> Result<Vec<String
         if !holder.inside(timeline) {
             past.push(format!("a bubble past the timeline: {holder:?}"));
         }
-        for kind in TEXTS {
-            past.extend(
-                app.descendants(&holder, kind)?
-                    .iter()
-                    .filter(|text| text.shown() && !text.inside(&holder))
-                    .map(|text| format!("a text past its bubble or row: {text:?} in {row:?}")),
-            );
-        }
+        past.extend(
+            app.reaching_past(&holder, &TEXTS)?
+                .iter()
+                .map(|text| format!("a text past its bubble or row: {text:?} in {row:?}")),
+        );
     }
     Ok(past)
 }
@@ -254,7 +239,7 @@ fn a_word_longer_than_a_line_wraps_inside_its_bubble_and_the_timeline() -> Outco
     let app = App::launch(
         Demo::new()
             .with(MSGTYPES, LONG_WORD)
-            .fixture(devops_with(&messages)?),
+            .fixture(demo_data_with(DEVOPS, &messages)?),
     )?;
     app.select_room(DEVOPS)?;
     for (window, column) in [
