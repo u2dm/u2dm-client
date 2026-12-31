@@ -4,6 +4,7 @@ mod crypto_ports;
 mod media_ports;
 mod people_ports;
 mod profile_port;
+mod room_address_port;
 mod room_edit_port;
 mod room_ports;
 mod rule_ports;
@@ -38,6 +39,7 @@ use crate::domain::invite::Invite;
 use crate::domain::link::LauncherSafeUrl;
 use crate::domain::message::TimelineMessage;
 use crate::domain::room::{Room, RoomId, Space};
+use crate::domain::room_addresses::ServerAddresses;
 use crate::domain::room_edit::RoomSettings;
 use crate::domain::settings::RowFilter;
 use crate::domain::sync::SyncEvent;
@@ -252,6 +254,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
     let room_info = Arc::clone(&authed);
     let room_banners = Arc::clone(&authed);
     let room_edit = Arc::clone(&authed);
+    let room_addresses = Arc::clone(&authed);
     let user_info = Arc::clone(&authed);
     let image_packs = Arc::clone(&authed);
     let account = Arc::clone(&authed);
@@ -282,6 +285,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
         room_info,
         room_banners,
         room_edit,
+        room_addresses,
         user_info,
         image_packs,
         account,
@@ -383,6 +387,7 @@ struct DemoAuthed {
     pin_boards: Mutex<HashMap<RoomId, watch::Sender<Vec<String>>>>,
     banner_boards: Mutex<HashMap<RoomId, watch::Sender<Option<Banner>>>>,
     settings_boards: Mutex<HashMap<RoomId, watch::Sender<RoomSettings>>>,
+    server_addresses: Mutex<HashMap<RoomId, ServerAddresses>>,
     deleted: Arc<Mutex<HashSet<String>>>,
     ignored: user_info::IgnoreList,
     memberships: Mutex<HashMap<(RoomId, String), RoomMembership>>,

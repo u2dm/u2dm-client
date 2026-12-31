@@ -1,7 +1,7 @@
 import { FixedDialogCard, ModalHost } from "../../../../components/overlay.slint";
 import { RoomEditForm } from "./form.slint";
 import { AppStyle, Metrics } from "../../../../theme.slint";
-import { Actions } from "../../../../actions.slint";
+import { RoomEditDraft } from "../../../../local.slint";
 
 export component RoomEditDialog inherits ModalHost {
     dim-opacity: AppStyle.dialog-scrim;
@@ -14,7 +14,7 @@ export component RoomEditDialog inherits ModalHost {
         form.focus-first();
     }
     dismissed => {
-        Actions.cancel-room-edit();
+        RoomEditDraft.step-back();
     }
 
     FixedDialogCard {

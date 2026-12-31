@@ -11,6 +11,7 @@ pub const VIEW_BANNER: &str = "View banner";
 const FOCUS_RING: &str = "FocusRing";
 const ANNOUNCER: &str = "Announcer";
 const RING_OUTSET: f64 = 4.0;
+const RING_INSET: f64 = 2.0;
 
 pub fn viewer_where(
     app: &App,
@@ -72,8 +73,11 @@ pub fn ringed(app: &App, label: &str) -> Outcome {
             .filter(|element| element.shown())
             .any(|element| {
                 let around = Area::of(element).grown(RING_OUTSET);
+                let within = Area::of(element).grown(-RING_INSET);
                 rings.iter().any(|ring| {
-                    ring.shown() && (ring.covers(element) || Area::of(ring).near(&around))
+                    let area = Area::of(ring);
+                    ring.shown()
+                        && (ring.covers(element) || area.near(&around) || area.near(&within))
                 })
             });
         Ok(on_it.then_some(()))

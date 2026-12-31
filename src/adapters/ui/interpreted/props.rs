@@ -26,12 +26,12 @@ use crate::adapters::ui::viewer::ViewedMark;
 use crate::commands::effects::VerificationActivity;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{
-    AccountActivity, AccountRule, AccountStep, AttachmentKind, AuthStage, CallPhase, CameraView,
-    ChildAccess, CreateRoomStatus, DeviceTrouble, DirectChat, DownloadedMedia, EncryptionActivity,
-    EncryptionStep, HandView, JoinRefusal, KeyringState, LoginActivity, LoginStep, MicrophoneView,
-    PendingAnswer, PendingModeration, PeopleSearchStatus, PreviewTrouble, ReactionView,
-    ReadersStatus, RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsPage,
-    SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    AccountActivity, AccountRule, AccountStep, AddressesStatus, AttachmentKind, AuthStage,
+    CallPhase, CameraView, ChildAccess, CreateRoomStatus, DeviceTrouble, DirectChat,
+    DownloadedMedia, EncryptionActivity, EncryptionStep, HandView, JoinRefusal, KeyringState,
+    LoginActivity, LoginStep, MicrophoneView, PendingAnswer, PendingModeration, PeopleSearchStatus,
+    PreviewTrouble, ReactionView, ReadersStatus, RoomEditPage, RoomInfoPlacement, RoomPreviewSheet,
+    RoomScope, RosterStatus, SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -43,6 +43,7 @@ use crate::domain::media::AudioKind;
 use crate::domain::message::MessagePreviewKind;
 use crate::domain::presence::PresenceLine;
 use crate::domain::room::NotifyMode;
+use crate::domain::room_access::JoinPolicy;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_info::MemberRole;
 use crate::domain::server_rules::RoomDefault;

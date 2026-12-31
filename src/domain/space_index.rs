@@ -1,15 +1,5 @@
 use crate::domain::room::RoomId;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum JoinRule {
-    Public,
-    Restricted { allowed: Vec<RoomId> },
-    KnockRestricted { allowed: Vec<RoomId> },
-    Knock,
-    Invite,
-    Private,
-    Unsupported,
-}
+use crate::domain::room_access::JoinRule;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChildKind {

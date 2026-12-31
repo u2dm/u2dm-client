@@ -1,15 +1,27 @@
 use std::collections::BTreeSet;
 
+use crate::domain::room_access::{JoinRule, RoomVersion};
+use crate::domain::room_addresses::RoomAddresses;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RoomSetting {
     Name,
     Topic,
     Avatar,
     Banner,
+    Access,
+    Addresses,
 }
 
 impl RoomSetting {
-    const ALL: [Self; 4] = [Self::Name, Self::Topic, Self::Avatar, Self::Banner];
+    const ALL: [Self; 6] = [
+        Self::Name,
+        Self::Topic,
+        Self::Avatar,
+        Self::Banner,
+        Self::Access,
+        Self::Addresses,
+    ];
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -39,6 +51,9 @@ pub struct RoomSettings {
     pub name: String,
     pub topic: String,
     pub avatar_mxc: Option<String>,
+    pub join_rule: JoinRule,
+    pub addresses: RoomAddresses,
+    pub version: RoomVersion,
     pub powers: EditPowers,
 }
 

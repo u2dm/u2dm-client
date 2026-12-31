@@ -4,22 +4,29 @@ use std::time::Duration;
 use async_trait::async_trait;
 use matrix_sdk::Room;
 use matrix_sdk::ruma::events::room::name::RoomNameEventContent;
-use serde_json::{Map, Value};
+use matrix_sdk::ruma::room::JoinRuleSummary;
+use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 use super::pictures::{picture_content, uploaded_picture};
-use super::state_writes::{refuse_unpermitted, write_setting};
+use super::state_writes::{current_content, refuse_unpermitted, write_setting};
 use crate::adapters::markdown::topic_content;
 use crate::adapters::matrix::permissions::edit_powers;
+use crate::adapters::matrix::room_state::{join_rule, room_version};
 use crate::adapters::matrix::session::ClientHandle;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
+use crate::domain::room_access::JoinRule;
+use crate::domain::room_addresses::RoomAddresses;
 use crate::domain::room_edit::{RoomSetting, RoomSettings};
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomEditPort;
 
 const NEW_AVATAR_WAIT: Duration = Duration::from_secs(5);
+const RULE_FIELD: &str = "join_rule";
+const ALLOW_FIELD: &str = "allow";
+const MEMBERSHIP_CONDITION: &str = "m.room_membership";
 
 async fn settings_of(room: &Room) -> RoomSettings {
     let levels = room.power_levels_or_default().await;
@@ -27,8 +34,74 @@ async fn settings_of(room: &Room) -> RoomSettings {
         name: room.name().unwrap_or_default(),
         topic: room.topic().unwrap_or_default(),
         avatar_mxc: room.avatar_url().map(|mxc| mxc.to_string()),
+        join_rule: room
+            .join_rule()
+            .map(|rule| join_rule(&JoinRuleSummary::from(rule)))
+            .unwrap_or_default(),
+        addresses: RoomAddresses::new(
+            room.canonical_alias().map(|alias| alias.to_string()),
+            room.alt_aliases().iter().map(ToString::to_string),
+        ),
+        version: room_version(room.version().as_ref()),
         powers: edit_powers(&levels, room.own_user_id()),
     }
+}
+
+fn admitted_room(condition: &Value) -> Option<&str> {
+    (condition.get("type")?.as_str()? == MEMBERSHIP_CONDITION)
+        .then(|| condition.get("room_id")?.as_str())
+        .flatten()
+}
+
+fn conditions_admitting(present: &[Value], allowed: &[RoomId]) -> Vec<Value> {
+    let kept = present
+        .iter()
+        .filter(|condition| {
+            admitted_room(condition).is_none_or(|room| allowed.iter().any(|id| id.as_ref() == room))
+        })
+        .cloned();
+    let added = allowed
+        .iter()
+        .filter(|id| {
+            !present
+                .iter()
+                .any(|condition| admitted_room(condition) == Some(id.as_ref()))
+        })
+        .map(|id| json!({ "type": MEMBERSHIP_CONDITION, "room_id": id.as_ref() }));
+    kept.chain(added).collect()
+}
+
+fn admitting(mut content: Map<String, Value>, allowed: &[RoomId]) -> Map<String, Value> {
+    let conditions = conditions_admitting(
+        content
+            .get(ALLOW_FIELD)
+            .and_then(Value::as_array)
+            .map_or(&[] as &[_], Vec::as_slice),
+        allowed,
+    );
+    content.insert(ALLOW_FIELD.to_owned(), Value::Array(conditions));
+    content
+}
+
+async fn join_rule_content(room: &Room, rule: &JoinRule) -> Result<Map<String, Value>> {
+    let (name, mut content) = match rule {
+        JoinRule::Public => ("public", Map::new()),
+        JoinRule::Invite => ("invite", Map::new()),
+        JoinRule::Knock => ("knock", Map::new()),
+        JoinRule::Restricted { allowed } => {
+            let present = current_content(room, RoomSetting::Access).await?;
+            ("restricted", admitting(present, allowed))
+        }
+        JoinRule::KnockRestricted { allowed } => {
+            let present = current_content(room, RoomSetting::Access).await?;
+            ("knock_restricted", admitting(present, allowed))
+        }
+        JoinRule::Private | JoinRule::Unsupported => {
+            return Err(AppError::Other(format!("not a rule to write: {rule:?}")));
+        }
+    };
+    content.insert(RULE_FIELD.to_owned(), Value::from(name));
+    Ok(content)
 }
 
 async fn follow(room: &Room, settings_tx: mpsc::Sender<RoomSettings>) {
@@ -122,5 +195,13 @@ impl RoomEditPort for MatrixRoomEdit {
     async fn remove_avatar(&self, room_id: &RoomId) -> Result<()> {
         let room = self.permitted_room(room_id, RoomSetting::Avatar).await?;
         write_setting(&room, RoomSetting::Avatar, &Map::<String, Value>::new()).await
+    }
+
+    async fn set_join_rule(&self, room_id: &RoomId, rule: &JoinRule) -> Result<()> {
+        let room = self.permitted_room(room_id, RoomSetting::Access).await?;
+        let content = join_rule_content(&room, rule).await?;
+        write_setting(&room, RoomSetting::Access, &content).await?;
+        tracing::info!(%room_id, ?rule, "changed who can join the room");
+        Ok(())
     }
 }

@@ -5,10 +5,10 @@ use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{RUST, SPACE_RUST, SPACE_RUST_WEB, SPACE_SOCIAL};
 use u2dm_e2e::key::{DOWN, END, ENTER, ESCAPE, MENU};
 use u2dm_e2e::room_form::{
-    AVATAR_CHANGED, BANNER_CHANGED, BANNER_REMOVED, CANCEL, CARD, FIRST_AVATAR, FIRST_BANNER, NAME,
-    NAME_CHANGED, NOTHING_TO_EDIT, PICK, REMOVE_BANNER, SAVE, TOPIC_CHANGED, changes_sent,
-    choose_avatar, choose_banner, fill, form_where, press, refusals, shown_buttons, typed,
-    until_band_pictured, until_button, until_closed, until_typed,
+    AVATAR_CHANGED, BANNER_CHANGED, BANNER_REMOVED, CANCEL, CARD, EVERYTHING, FIRST_AVATAR,
+    FIRST_BANNER, NAME, NAME_CHANGED, NOTHING_TO_EDIT, PICK, REMOVE_BANNER, SAVE, TOPIC_CHANGED,
+    changes_sent, choose_avatar, choose_banner, fill, form_where, press, refusals, shown_buttons,
+    typed, until_band_pictured, until_button, until_closed, until_typed,
 };
 use u2dm_e2e::sidebar::{list_space, until_row_ringed};
 use u2dm_e2e::viewer::ringed;
@@ -95,7 +95,7 @@ fn saving_a_space_shows_its_name_and_pictures_in_its_header_and_the_rail() -> Ou
     press(&app, EDIT_SPACE)?;
     let opened = until_form(&app, SPACE_RUST)?;
     assert!(opened.is_space);
-    assert_eq!(opened.may_change, ["name", "topic", "avatar", "banner"]);
+    assert_eq!(opened.may_change, EVERYTHING);
     until_typed(&app, NAME, RUST_NAME)?;
     until_typed(&app, DESCRIPTION, RUST_DESCRIPTION)?;
     ringed(&app, NAME)?;

@@ -97,6 +97,8 @@ pub(super) fn written_as(setting: RoomSetting) -> StateEventType {
         RoomSetting::Topic => StateEventType::RoomTopic,
         RoomSetting::Avatar => StateEventType::RoomAvatar,
         RoomSetting::Banner => StateEventType::from(UNSTABLE_BANNER_TYPE),
+        RoomSetting::Access => StateEventType::RoomJoinRules,
+        RoomSetting::Addresses => StateEventType::RoomCanonicalAlias,
     }
 }
 

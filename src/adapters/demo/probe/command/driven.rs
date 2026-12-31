@@ -12,8 +12,9 @@ use super::Rejected;
 use super::drafts::{emote_of, message_edit, poll_draft, room_draft};
 use super::targets::{
     Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
-    one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_default,
-    room_notify, room_picture, send_as, setting_change, settings_page, shortcut_change, target,
+    one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_access,
+    room_default, room_edit_page, room_notify, room_picture, send_as, setting_change,
+    settings_page, shortcut_change, target,
 };
 use crate::adapters::demo::invites::Cue;
 use crate::adapters::demo::{attachments, keyring};
@@ -316,6 +317,57 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                 topic,
             });
         }
+        ProbeCommand::ShowRoomEditPage { page } => return room_edit_page(&page),
+        ProbeCommand::ChooseRoomAccess { room_id, policy } => {
+            return room_access(room_id, &policy, selected);
+        }
+        ProbeCommand::AdmitSpace {
+            room_id,
+            space_id,
+            admitted,
+        } => {
+            return in_room(room_id, selected, |room_id| RoomEditCommand::AdmitSpace {
+                room_id,
+                space_id: RoomId::new(space_id),
+                admitted,
+            });
+        }
+        ProbeCommand::AddRoomAddress { room_id, address } => {
+            return in_room(room_id, selected, |room_id| RoomEditCommand::AddAddress {
+                room_id,
+                typed: address,
+            });
+        }
+        ProbeCommand::PublishRoomAddress { room_id, address } => {
+            return in_room(room_id, selected, |room_id| {
+                RoomEditCommand::PublishAddress {
+                    room_id,
+                    alias: address,
+                }
+            });
+        }
+        ProbeCommand::MakeMainAddress { room_id, address } => {
+            return in_room(room_id, selected, |room_id| {
+                RoomEditCommand::MakeMainAddress {
+                    room_id,
+                    alias: address,
+                }
+            });
+        }
+        ProbeCommand::RemoveRoomAddress { room_id, address } => {
+            return in_room(room_id, selected, |room_id| {
+                RoomEditCommand::RemoveAddress {
+                    room_id,
+                    alias: address,
+                }
+            });
+        }
+        ProbeCommand::ListRoomInDirectory { room_id, listed } => {
+            return in_room(room_id, selected, |room_id| {
+                RoomEditCommand::ListInDirectory { room_id, listed }
+            });
+        }
+        ProbeCommand::RetryRoomAddresses => RoomEditCommand::RetryAddresses.into(),
         ProbeCommand::OpenRoomMenu { room_id } => {
             return in_room(room_id, selected, UiCommand::OpenRoomMenu);
         }

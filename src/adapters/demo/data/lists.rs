@@ -12,6 +12,7 @@ use crate::domain::invite::Invite;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessagePreviewKind, RichText, ServiceEvent};
 use crate::domain::room::{NotifyMode, Room, RoomId, Space, SpacePowers, UnreadMentions};
+use crate::domain::room_access::JoinRule;
 use crate::domain::room_edit::RoomSettings;
 use crate::domain::room_info::RoomAbout;
 use crate::domain::user_info::{UserId, localpart};
@@ -64,6 +65,7 @@ pub struct Created {
     pub name: String,
     pub topic: Option<String>,
     pub alias: Option<String>,
+    pub join_rule: JoinRule,
     pub encrypted: bool,
     pub at_ms: u64,
 }
@@ -319,6 +321,7 @@ fn edited_when_saved(mut room: Room, edited: &HashMap<String, RoomSettings>) -> 
     if settings.avatar_mxc.is_some() || !room.is_direct {
         room.avatar_mxc.clone_from(&settings.avatar_mxc);
     }
+    room.canonical_alias = settings.addresses.main().map(str::to_owned);
     room
 }
 

@@ -1,4 +1,5 @@
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
@@ -47,6 +48,41 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "access-fails",
+            effect: "changing who can join fails",
+            note: "",
+        },
+        Flag {
+            value: "addresses-fail",
+            effect: "the addresses on your homeserver fail to load the first time",
+            note: "Retry loads them",
+        },
+        Flag {
+            value: "addresses-late",
+            effect: "the addresses on your homeserver arrive ~1.5s after they were read there",
+            note: "a change made meanwhile is not among them, so they are asked for again",
+        },
+        Flag {
+            value: "address-refused",
+            effect: "the homeserver does not allow you to add an address",
+            note: "",
+        },
+        Flag {
+            value: "publish-fails",
+            effect: "every change to the addresses the room publishes fails",
+            note: "an address you add is created, and stays unpublished",
+        },
+        Flag {
+            value: "removal-fails",
+            effect: "deleting an address fails",
+            note: "one the room published is no longer published, and stays",
+        },
+        Flag {
+            value: "listing-refused",
+            effect: "the homeserver does not allow listing the room in its directory",
+            note: "",
+        },
+        Flag {
             value: "no-permission",
             effect: "no room or space lets you change anything, so neither room info nor the menu of a room or a space offers Edit",
             note: "",
@@ -62,6 +98,8 @@ pub const CATALOG: Scenarios = Scenarios {
         "a banner is written and answered by U2DM_DEMO_ROOM_BANNERS",
         "a change reaches the room and the room list ~0.4s after it is sent, and the timeline gets no row for it",
         "a direct chat starts without a name or a picture of its own",
+        "an address whose name a room of the demo has is taken",
+        "a room's join rule, version and addresses come from its access in data.json; one without it needs an invite",
     ],
 };
 const SLOW_DELAY: Duration = Duration::from_millis(1500);
@@ -76,6 +114,13 @@ pub struct Scenario {
     pub topic_fails: bool,
     pub topic_is_too_long: bool,
     pub avatar_fails: bool,
+    pub access_fails: bool,
+    pub first_load_fails: bool,
+    pub addresses_are_late: bool,
+    pub address_refused: bool,
+    pub publish_fails: bool,
+    pub removal_fails: bool,
+    pub listing_refused: bool,
     pub no_permission: bool,
     pub only_topic: bool,
 }
@@ -93,6 +138,13 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "topic-fails" => scenario.topic_fails = true,
         "topic-too-long" => scenario.topic_is_too_long = true,
         "avatar-fails" => scenario.avatar_fails = true,
+        "access-fails" => scenario.access_fails = true,
+        "addresses-fail" => scenario.first_load_fails = true,
+        "addresses-late" => scenario.addresses_are_late = true,
+        "address-refused" => scenario.address_refused = true,
+        "publish-fails" => scenario.publish_fails = true,
+        "removal-fails" => scenario.removal_fails = true,
+        "listing-refused" => scenario.listing_refused = true,
         "no-permission" => scenario.no_permission = true,
         "only-topic" => scenario.only_topic = true,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
@@ -105,13 +157,26 @@ pub async fn pause() {
     }
 }
 
+pub async fn pause_loading_addresses() {
+    if scenario().is_slow || scenario().addresses_are_late {
+        sleep(SLOW_DELAY).await;
+    }
+}
+
+pub fn addresses_fail_to_load_now() -> bool {
+    static FAILED: AtomicBool = AtomicBool::new(false);
+    scenario().first_load_fails && !FAILED.swap(true, Ordering::Relaxed)
+}
+
 pub fn powers() -> EditPowers {
     let scenario = scenario();
     EditPowers::of(|setting| match setting {
         _ if scenario.no_permission => false,
         RoomSetting::Topic => true,
         _ if scenario.only_topic => false,
-        RoomSetting::Name | RoomSetting::Avatar => true,
+        RoomSetting::Name | RoomSetting::Avatar | RoomSetting::Access | RoomSetting::Addresses => {
+            true
+        }
         RoomSetting::Banner => room_banners::may_change_banner(),
     })
 }

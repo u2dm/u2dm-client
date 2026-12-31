@@ -68,10 +68,10 @@ export component CallsPage inherits VerticalLayout {
             key: SettingKey.call-layout;
             label: SettingsWords.label(SettingKey.call-layout);
             options: [
-                SettingsWords.call-layout(CallLayout.automatic),
-                SettingsWords.call-layout(CallLayout.call-and-chat),
-                SettingsWords.call-layout(CallLayout.call-only),
-                SettingsWords.call-layout(CallLayout.chat-only),
+                { text: SettingsWords.call-layout(CallLayout.automatic) },
+                { text: SettingsWords.call-layout(CallLayout.call-and-chat) },
+                { text: SettingsWords.call-layout(CallLayout.call-only) },
+                { text: SettingsWords.call-layout(CallLayout.chat-only) },
             ];
             selected: SettingsView.call-layout == CallLayout.call-and-chat ? 1
                 : SettingsView.call-layout == CallLayout.call-only ? 2

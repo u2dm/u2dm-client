@@ -1,5 +1,5 @@
 use super::ActionOutcome;
-use crate::app::room_edit::Detail;
+use crate::app::room_edit::{AddressOutcome, Detail};
 use crate::app::room_info::RosterOutcome;
 use crate::app::room_preview::JoinedRoom;
 use crate::app::space_index::{JoinOutcome, PageOutcome};
@@ -11,6 +11,7 @@ use crate::domain::image_pack::PackId;
 use crate::domain::matrix_link::RoomAddress;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
+use crate::domain::room_addresses::ServerAddresses;
 use crate::domain::room_creation::CreateResult;
 use crate::domain::room_edit::{RoomPicture, RoomSettings};
 use crate::domain::room_info::RoomAbout;
@@ -187,6 +188,26 @@ pub(in crate::app) enum RoomEditEvent {
         room_id: RoomId,
         outcome: Result<Detail, UserMessage>,
     },
+    RuleWritten {
+        form: i32,
+        request: u64,
+        outcome: Result<(), UserMessage>,
+    },
+    AddressesFound {
+        form: i32,
+        request: u64,
+        found: Option<ServerAddresses>,
+    },
+    AddressChanged {
+        form: i32,
+        request: u64,
+        outcome: AddressOutcome,
+    },
+    ListingChanged {
+        form: i32,
+        request: u64,
+        outcome: Result<(), UserMessage>,
+    },
 }
 
 impl RoomEditEvent {
@@ -195,6 +216,10 @@ impl RoomEditEvent {
             Self::Followed { .. } => "RoomSettingsFollowed",
             Self::Picked { .. } => "RoomPicturePicked",
             Self::Written { .. } => "RoomSettingWritten",
+            Self::RuleWritten { .. } => "RoomJoinRuleWritten",
+            Self::AddressesFound { .. } => "RoomAddressesFound",
+            Self::AddressChanged { .. } => "RoomAddressChanged",
+            Self::ListingChanged { .. } => "RoomListingChanged",
         }
     }
 }

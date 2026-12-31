@@ -24,18 +24,19 @@ use super::decode::{
     set_avatar_ready, set_image_ready,
 };
 use super::dto::{
-    BodyLineDto, CallConnectionDto, CallDeviceDto, CallPersonDto, CallTileDto, IgnoredPersonDto,
-    InviteeDto, KeywordDto, LogLineDto, MediaFailureKind, MediaState, MemberRowDto, MessageDto,
-    MessageLinkDto, PackBrowse, PackRowDto, PackSurface, PackTabDto, REVEALABLE, RoomDto, RowBody,
-    SavedProfileDto, SpaceChildDto, SpaceDto, ThumbUpdate, UserDeviceDto, decode_failure_kind,
-    enrich_to_update, message_links,
+    AdmittedSpaceDto, BodyLineDto, CallConnectionDto, CallDeviceDto, CallPersonDto, CallTileDto,
+    IgnoredPersonDto, InviteeDto, KeywordDto, LogLineDto, MediaFailureKind, MediaState,
+    MemberRowDto, MessageDto, MessageLinkDto, PackBrowse, PackRowDto, PackSurface, PackTabDto,
+    REVEALABLE, RoomAddressDto, RoomDto, RowBody, SavedProfileDto, SpaceChildDto, SpaceDto,
+    ThumbUpdate, UserDeviceDto, decode_failure_kind, enrich_to_update, message_links,
 };
 use super::fields::{
-    BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields, CallPersonFields,
-    CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields, LogLineFields,
-    MemberRowFields, MessageFields, MessageLinkFields, PackCellFields, PackRowFields,
-    PackTabFields, PollAnswerFields, ProfileTriggerFields, ReactionFields, ReactorFields,
-    RoomFields, SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
+    AdmittedSpaceFields, BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields,
+    CallPersonFields, CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields,
+    LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, PackCellFields,
+    PackRowFields, PackTabFields, PollAnswerFields, ProfileTriggerFields, ReactionFields,
+    ReactorFields, RoomAddressFields, RoomFields, SavedProfileFields, SpaceChildFields,
+    SpaceFields, UserDeviceFields,
 };
 use super::handoff::follow_handoffs;
 use super::keyring_notice::install_notifier;
@@ -87,6 +88,12 @@ pub trait UiBackend: Sized + 'static {
     type CallDevice: CallDeviceFields<Self> + Clone + PartialEq + From<CallDeviceDto> + 'static;
     type UserDevice: UserDeviceFields<Self> + Clone + PartialEq + From<UserDeviceDto> + 'static;
     type Keyword: KeywordFields<Self> + Clone + PartialEq + From<KeywordDto> + 'static;
+    type AdmittedSpace: AdmittedSpaceFields<Self>
+        + Clone
+        + PartialEq
+        + From<AdmittedSpaceDto>
+        + 'static;
+    type RoomAddress: RoomAddressFields<Self> + Clone + PartialEq + From<RoomAddressDto> + 'static;
     type IgnoredPerson: IgnoredPersonFields<Self>
         + Clone
         + PartialEq

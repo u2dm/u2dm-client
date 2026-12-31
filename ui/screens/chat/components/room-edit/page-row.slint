@@ -1,0 +1,48 @@
+import { IconDisplay, IconSet } from "@lucide";
+
+import { ShadedClickArea } from "../../../../components/state-layer.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Opacity, Radius, Space, Stroke } from "../../../../theme.slint";
+
+export component PageRow inherits ShadedClickArea {
+    in property <string> text;
+    in property <string> value;
+
+    height: Metrics.settings-row;
+    opacity: root.enabled ? 1 : Opacity.disabled;
+    background: AppStyle.control;
+    ring-radius: Radius.sm;
+    ring-inset: Stroke.emphasis;
+    label: @tr("{}: {}", root.text, root.value);
+
+    HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.md;
+        spacing: Space.md;
+
+        Text {
+            horizontal-stretch: 0;
+            text: root.text;
+            font-size: Fonts.label;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.value;
+            font-size: Fonts.label;
+            color: AppStyle.overlay-foreground-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        IconDisplay {
+            cross-axis-self-alignment: center;
+            icon: IconSet.ChevronRight;
+            size: IconSize.sm;
+            stroke: AppStyle.overlay-foreground-muted;
+        }
+    }
+}

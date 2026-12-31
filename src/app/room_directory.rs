@@ -22,8 +22,8 @@ use crate::domain::poll::PollPermissions;
 use crate::domain::room::{
     Room, RoomId, RoomList, Space, SpacePowers, UnreadFlags, UnreadMentions, without_replaced,
 };
+use crate::domain::room_access::JoinRule;
 use crate::domain::room_search::TitleQuery;
-use crate::domain::space_index::JoinRule;
 use crate::ports::output::AppOutputPort;
 
 #[derive(Default, PartialEq, Eq)]
@@ -496,6 +496,24 @@ impl RoomDirectory {
 
     pub(super) fn space(&self, id: &str) -> Option<&Space> {
         self.graph.index.get(id).and_then(|&i| self.spaces.get(i))
+    }
+
+    pub(super) fn joined_name(&self, id: &str) -> Option<&str> {
+        self.space_name(id)
+            .or_else(|| self.room(id).map(|room| room.display_name.as_str()))
+    }
+
+    pub(super) fn parents_of(&self, child: &str) -> impl Iterator<Item = RoomId> {
+        self.spaces
+            .iter()
+            .filter(move |space| {
+                space
+                    .child_room_ids
+                    .iter()
+                    .chain(&space.child_space_ids)
+                    .any(|id| id == child)
+            })
+            .map(|space| RoomId::new(space.id.clone()))
     }
 
     pub(super) fn space_departure(&self, space_id: &str) -> SpaceDeparture {

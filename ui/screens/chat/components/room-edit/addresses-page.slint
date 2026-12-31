@@ -1,0 +1,330 @@
+import { Palette } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+
+import { AppButton, IconButton, LinkButton } from "../../../../components/button.slint";
+import { SwitchRow } from "../../../../components/switch-row.slint";
+import { TextField } from "../../../../components/text-field.slint";
+import { SectionLabel } from "../../../../components/text-roles.slint";
+import { AddressesStatus, AddressStanding } from "../../../../enums.slint";
+import { FocusHome, FocusRegion, RoomEditDraft } from "../../../../local.slint";
+import { RoomAddressEntry } from "../../../../types.slint";
+import { RoomEditView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { AppStyle, Fonts, Metrics, Size, Space } from "../../../../theme.slint";
+import { NoteRow, SettingsGroup } from "../settings/group.slint";
+import { EditPage } from "./page.slint";
+
+component AddressLine inherits Rectangle {
+    in property <RoomAddressEntry> entry;
+    in property <bool> changeable;
+    in property <bool> idle;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+
+    callback publish();
+    callback make-main();
+    callback remove();
+
+    property <string> alias: root.entry.alias;
+    property <bool> is-main: root.entry.standing == AddressStanding.main;
+    property <bool> unpublished: root.entry.standing == AddressStanding.unpublished;
+    property <int> focus-asks: FocusHome.asks;
+
+    height: max(Metrics.settings-row, line.preferred-height + Space.md);
+    background: AppStyle.control;
+
+    changed focus-asks => {
+        if root.changeable && FocusHome.asks-for(root.region, remove-button.place) {
+            remove-button.take-focus();
+        }
+    }
+
+    line := HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.sm;
+        spacing: Space.md;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+
+            Text {
+                text: root.alias;
+                font-size: Fonts.label;
+                wrap: word-wrap;
+                min-width: 0;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: Space.md;
+                min-height: root.is-main || root.unpublished || root.changeable ? Size.target-min : 0px;
+
+                if root.is-main || root.unpublished: Text {
+                    text: root.is-main ? @tr("Main address") : @tr("Not published");
+                    font-size: Fonts.body-small;
+                    color: AppStyle.overlay-foreground-muted;
+                    vertical-alignment: center;
+                }
+
+                if root.changeable && !root.is-main: LinkButton {
+                    property <int> focus-asks: FocusHome.asks;
+
+                    min-height: Size.target-min;
+                    text: root.unpublished ? @tr("Publish") : @tr("Make main");
+                    label: root.unpublished
+                        ? @tr("Publish {}", root.alias)
+                        : @tr("Make {} the main address", root.alias);
+                    enabled: root.idle;
+                    above-modal: root.above-modal;
+                    region: root.region;
+                    place: "edit-main-" + root.alias;
+                    clicked => {
+                        if self.has-focus {
+                            remove-button.take-focus();
+                        }
+                        if root.unpublished {
+                            root.publish();
+                        } else {
+                            root.make-main();
+                        }
+                    }
+                    changed focus-asks => {
+                        if FocusHome.asks-for(self.region, self.place) {
+                            self.take-focus();
+                        }
+                    }
+                }
+            }
+        }
+
+        remove-button := IconButton {
+            cross-axis-self-alignment: center;
+            visible: root.changeable;
+            size: Size.md;
+            icon: IconSet.X;
+            label: @tr("Remove {}", root.alias);
+            enabled: root.changeable && (root.idle || root.entry.busy);
+            busy: root.entry.busy;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-remove-" + root.alias;
+            clicked => {
+                root.remove();
+            }
+        }
+    }
+}
+
+component FailedLine inherits Rectangle {
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+
+    callback retry();
+
+    property <int> focus-asks: FocusHome.asks;
+
+    height: max(Metrics.settings-row, line.preferred-height);
+    background: AppStyle.control;
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, retry-button.place) {
+            retry-button.take-focus();
+        }
+    }
+
+    line := HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.sm;
+        padding-top: Space.sm;
+        padding-bottom: Space.sm;
+        spacing: Space.md;
+
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Could not load the addresses on {}", RoomEditView.server);
+            font-size: Fonts.label;
+            color: AppStyle.danger-muted;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            min-width: 0;
+            accessible-live-region: AccessibleLiveness.assertive;
+        }
+
+        retry-button := AppButton {
+            cross-axis-self-alignment: center;
+            horizontal-stretch: 0;
+            height: Size.lg;
+            text: @tr("Retry");
+            filled: false;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-retry";
+            clicked => {
+                root.retry();
+            }
+        }
+    }
+}
+
+export component AddressesPage inherits EditPage {
+    property <bool> may-change: RoomEditView.may-change-addresses;
+    property <bool> idle: !RoomEditView.addresses-busy;
+    property <bool> can-add: root.may-change && root.idle && RoomEditDraft.address != "";
+    property <int> address-asks: FocusHome.asks;
+
+    function park-focus() {
+        if !root.holds-keyboard {
+            return;
+        }
+        if root.may-change {
+            root.focus-address();
+        } else {
+            root.focus-back();
+        }
+    }
+
+    function focus-address() {
+        address-field.focus-input();
+        root.entered-address();
+    }
+
+    function entered-address() {
+        if root.region != FocusRegion.none {
+            FocusHome.entered(root.region, "edit-new-address");
+        }
+    }
+
+    function add() {
+        if root.can-add {
+            root.focus-address();
+            Actions.add-room-address({ room-id: RoomEditView.room-id, typed: RoomEditDraft.address });
+        }
+    }
+
+    changed address-asks => {
+        if root.may-change && FocusHome.asks-for(root.region, "edit-new-address") {
+            root.focus-address();
+        }
+    }
+
+    title: @tr("Addresses");
+
+    SettingsGroup {
+        note: root.may-change ? "" : @tr("You do not have permission to change the addresses");
+
+        for entry in RoomEditView.addresses: AddressLine {
+            entry: entry;
+            changeable: root.may-change;
+            idle: root.idle;
+            above-modal: root.above-modal;
+            region: root.region;
+            publish => {
+                Actions.publish-room-address({ room-id: RoomEditView.room-id, alias: entry.alias });
+            }
+            make-main => {
+                Actions.make-main-address({ room-id: RoomEditView.room-id, alias: entry.alias });
+            }
+            remove => {
+                root.park-focus();
+                Actions.remove-room-address({ room-id: RoomEditView.room-id, alias: entry.alias });
+            }
+        }
+
+        if RoomEditView.addresses-status == AddressesStatus.loading: NoteRow {
+            text: @tr("Loading addresses...");
+        }
+
+        if RoomEditView.addresses-status == AddressesStatus.ready && RoomEditView.addresses.length == 0: NoteRow {
+            text: @tr("No addresses");
+        }
+
+        if RoomEditView.addresses-status == AddressesStatus.failed: FailedLine {
+            above-modal: root.above-modal;
+            region: root.region;
+            retry => {
+                root.park-focus();
+                Actions.retry-room-addresses();
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: Space.sm;
+
+        SectionLabel {
+            text: address-field.label;
+            accessible-role: none;
+        }
+
+        HorizontalLayout {
+            spacing: Space.md;
+
+            address-field := TextField {
+                horizontal-stretch: 1;
+                icon: IconSet.Hash;
+                label: @tr("New address on {}", RoomEditView.server);
+                placeholder: @tr("address");
+                enabled: root.may-change;
+                read-only: RoomEditView.adding-address;
+                above-modal: root.above-modal;
+                text <=> RoomEditDraft.address;
+                accepted => {
+                    root.add();
+                }
+                changed has-focus => {
+                    if self.has-focus {
+                        root.entered-address();
+                    }
+                }
+            }
+
+            AppButton {
+                property <int> focus-asks: FocusHome.asks;
+
+                horizontal-stretch: 0;
+                text: @tr("Add");
+                filled: false;
+                enabled: root.can-add || self.busy;
+                busy: RoomEditView.adding-address;
+                above-modal: root.above-modal;
+                region: root.region;
+                place: "edit-add-address";
+                clicked => {
+                    root.add();
+                }
+                changed focus-asks => {
+                    if FocusHome.asks-for(self.region, self.place) {
+                        self.take-focus();
+                    }
+                }
+            }
+        }
+    }
+
+    if RoomEditView.addresses-status == AddressesStatus.ready: SettingsGroup {
+        SwitchRow {
+            property <int> focus-asks: FocusHome.asks;
+
+            text: @tr("List in the {} directory", RoomEditView.server);
+            detail: RoomEditView.is-space
+                ? @tr("Anyone can find the space by searching there")
+                : @tr("Anyone can find the room by searching there");
+            on: RoomEditView.listed;
+            enabled: root.may-change;
+            reason: @tr("You do not have permission to change the addresses");
+            busy: RoomEditView.listing-busy;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-listed";
+            toggled(on) => {
+                Actions.list-room-in-directory({ room-id: RoomEditView.room-id, listed: on });
+            }
+            changed focus-asks => {
+                if FocusHome.asks-for(self.region, self.place) {
+                    self.take-focus();
+                }
+            }
+        }
+    }
+}

@@ -10,10 +10,12 @@ use crate::domain::invite::{Invite, InviteKind};
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessagePreviewKind, RichText};
 use crate::domain::room::{NotifyMode, Room, RoomId, Space, UnreadMentions};
+use crate::domain::room_access::{JoinRule, RoomVersion};
+use crate::domain::room_addresses::RoomAddresses;
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_state::HistoryVisibility;
-use crate::domain::space_index::{ChildKind, JoinRule, SpaceChild};
+use crate::domain::space_index::{ChildKind, SpaceChild};
 use crate::domain::user_info::UserId;
 
 #[derive(Deserialize)]
@@ -124,6 +126,66 @@ pub struct RoomDto {
     pub successor: Option<String>,
     #[serde(default)]
     pub predecessor: Option<String>,
+    #[serde(default)]
+    pub access: AccessDto,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct AccessDto {
+    #[serde(default)]
+    join_rule: Option<JoinRuleDto>,
+    #[serde(default)]
+    allowed: Vec<String>,
+    #[serde(default)]
+    version: VersionDto,
+    #[serde(default)]
+    alias: Option<String>,
+    #[serde(default)]
+    other_aliases: Vec<String>,
+    #[serde(default)]
+    pub unpublished_aliases: Vec<String>,
+    #[serde(default)]
+    pub listed: bool,
+}
+
+#[derive(Deserialize, Default, Clone, Copy)]
+enum VersionDto {
+    #[serde(rename = "6")]
+    BeforeSpaces,
+    #[default]
+    #[serde(rename = "11")]
+    Current,
+}
+
+impl VersionDto {
+    fn to_version(self) -> RoomVersion {
+        let (id, admits_spaces) = match self {
+            Self::BeforeSpaces => ("6", false),
+            Self::Current => ("11", true),
+        };
+        RoomVersion {
+            id: id.to_owned(),
+            admits_spaces,
+        }
+    }
+}
+
+impl AccessDto {
+    pub fn rule(&self) -> JoinRule {
+        self.join_rule.map_or_else(JoinRule::default, |rule| {
+            rule.to_rule(self.allowed.iter().map(RoomId::new).collect())
+        })
+    }
+
+    pub fn version(&self) -> RoomVersion {
+        self.version.to_version()
+    }
+
+    pub fn addresses(&self, alias: Option<&str>) -> RoomAddresses {
+        let main = alias.map(str::to_owned).or_else(|| self.alias.clone());
+        RoomAddresses::new(main, self.other_aliases.iter().cloned())
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -176,6 +238,8 @@ pub struct SpaceDto {
     rooms: Vec<String>,
     #[serde(default)]
     spaces: Vec<String>,
+    #[serde(default)]
+    pub access: AccessDto,
 }
 
 #[derive(Deserialize)]

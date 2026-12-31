@@ -2,42 +2,73 @@ import { Palette } from "std-widgets.slint";
 import { IconDisplay, IconSet } from "@lucide";
 
 import { SettingKey } from "../enums.slint";
-import { FocusReveal, RovingKeys } from "./a11y.slint";
+import { FocusHome, FocusRegion } from "../local.slint";
+import { FocusReveal, Interaction, RovingKeys } from "./a11y.slint";
+import { DotPulse } from "./dot-pulse.slint";
 import { ShadedClickArea } from "./state-layer.slint";
 import { SoughtTint } from "./sought-tint.slint";
-import { AppStyle, Fonts, IconSize, Metrics, Radius, Space, Stroke, Weight } from "../theme.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Opacity, Radius, Space, Stroke, Weight } from "../theme.slint";
+
+export struct Choice {
+    text: string,
+    detail: string,
+    refusal: string,
+}
 
 component ChoiceLine inherits ShadedClickArea {
-    in property <string> text;
+    in property <Choice> choice;
     in property <bool> checked;
+    in property <bool> busy;
+
+    property <string> note: root.choice.refusal == "" ? root.choice.detail : root.choice.refusal;
 
     height: max(Metrics.settings-row, content.preferred-height + Space.md);
+    opacity: root.enabled ? 1 : Opacity.disabled;
     background: AppStyle.control;
     ring-radius: Radius.sm;
     ring-inset: Stroke.emphasis;
-    above-modal: true;
     focusable: false;
-    label: root.text;
+    label: root.choice.text;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.checked;
+    accessible-description: root.note;
 
     content := HorizontalLayout {
         padding-left: Space.lg;
         padding-right: Space.lg;
         spacing: Space.lg;
 
-        Text {
+        VerticalLayout {
             horizontal-stretch: 1;
-            text: root.text;
-            font-size: Fonts.label;
-            font-weight: Weight.semibold;
-            vertical-alignment: center;
-            wrap: word-wrap;
-            accessible-role: none;
+            alignment: center;
+            spacing: Space.xs;
+
+            Text {
+                text: root.choice.text;
+                font-size: Fonts.label;
+                font-weight: Weight.semibold;
+                wrap: word-wrap;
+                min-width: 0;
+                accessible-role: none;
+            }
+
+            if root.note != "": Text {
+                text: root.note;
+                font-size: Fonts.body-small;
+                color: AppStyle.overlay-foreground-muted;
+                wrap: word-wrap;
+                min-width: 0;
+                accessible-role: none;
+            }
         }
 
-        IconDisplay {
+        if root.checked && root.busy: DotPulse {
+            cross-axis-self-alignment: center;
+            dot-size: Space.sm;
+        }
+
+        if !root.checked || !root.busy: IconDisplay {
             cross-axis-self-alignment: center;
             icon: IconSet.Check;
             size: IconSize.sm;
@@ -48,16 +79,26 @@ component ChoiceLine inherits ShadedClickArea {
 }
 
 export component ChoiceGroup inherits Rectangle {
-    in property <[string]> options;
+    in property <[Choice]> options;
     in property <int> selected: 0;
     in property <string> label;
+    in property <string> reason;
+    in property <bool> enabled: true;
+    in property <bool> busy;
+    in property <bool> above-modal: true;
+    in property <FocusRegion> region: FocusRegion.none;
+    in property <string> place;
     in property <SettingKey> key;
 
     callback chose(int);
 
+    property <int> focus-asks: FocusHome.asks;
+
     function choose(index: int) {
-        keys.cursor = index;
-        root.chose(index);
+        if root.enabled && !root.busy && root.options[index].refusal == "" {
+            keys.cursor = index;
+            root.chose(index);
+        }
     }
 
     public function take-focus() {
@@ -67,18 +108,29 @@ export component ChoiceGroup inherits Rectangle {
 
     accessible-role: radio-group;
     accessible-label: root.label;
+    accessible-description: root.enabled ? "" : root.reason;
     accessible-item-count: root.options.length;
     accessible-delegate-focus: keys.cursor < 0 ? root.selected : keys.cursor;
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, root.place) {
+            root.take-focus();
+        }
+    }
 
     keys := RovingKeys {
         count: root.options.length;
         cursor: root.selected;
+        focus-on-tab-navigation: Interaction.actionable(root.enabled, root.above-modal);
         activated(index) => {
             root.choose(index);
         }
         changed has-focus => {
             if self.has-focus {
-                FocusReveal.ask(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+                FocusReveal.ask-in(root.region, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+                if root.region != FocusRegion.none {
+                    FocusHome.entered(root.region, root.place);
+                }
             }
         }
     }
@@ -87,8 +139,11 @@ export component ChoiceGroup inherits Rectangle {
         spacing: Stroke.hairline;
 
         for option[index] in root.options: ChoiceLine {
-            text: option;
+            choice: option;
             checked: index == root.selected;
+            busy: root.busy;
+            enabled: root.enabled && option.refusal == "";
+            above-modal: root.above-modal;
             accessible-item-index: index;
             roving-focus: keys.has-focus && keys.cursor == index;
             clicked => {

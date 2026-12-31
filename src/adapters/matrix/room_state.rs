@@ -6,8 +6,8 @@ use matrix_sdk::ruma::room_version_rules::EventIdFormatVersion;
 
 use crate::domain::event_size::EventIds;
 use crate::domain::room::RoomId;
+use crate::domain::room_access::{JoinRule, RoomVersion};
 use crate::domain::room_state::{GuestAccess, HistoryVisibility};
-use crate::domain::space_index::JoinRule;
 
 pub(super) fn join_rule(summary: &JoinRuleSummary) -> JoinRule {
     match summary {
@@ -30,6 +30,15 @@ fn allowed_rooms(rule: &RestrictedSummary) -> Vec<RoomId> {
         .iter()
         .map(|id| RoomId::new(id.to_string()))
         .collect()
+}
+
+pub(super) fn room_version(version: Option<&RoomVersionId>) -> RoomVersion {
+    RoomVersion {
+        id: version.map(ToString::to_string).unwrap_or_default(),
+        admits_spaces: version
+            .and_then(RoomVersionId::rules)
+            .is_none_or(|rules| rules.authorization.restricted_join_rule),
+    }
 }
 
 pub(super) fn event_ids(version: Option<&RoomVersionId>) -> EventIds {

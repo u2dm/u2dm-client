@@ -99,7 +99,7 @@ impl DemoAuthed {
         })
     }
 
-    fn created(&self, room_id: &RoomId) -> Option<data::Created> {
+    pub(super) fn created(&self, room_id: &RoomId) -> Option<data::Created> {
         current_lists(&self.lists)
             .overrides
             .created
@@ -303,12 +303,14 @@ impl RoomInfoPort for DemoAuthed {
             .about_at_first(room_id)
             .ok_or_else(|| unavailable("this room's details"))?;
         let overrides = current_lists(&self.lists).overrides;
+        let Some(settings) = overrides.edited.get(room_id.as_ref()) else {
+            return Ok(about);
+        };
         let written = about.topic.as_ref().map_or("", |topic| &topic.plain);
-        if let Some(settings) = overrides.edited.get(room_id.as_ref())
-            && settings.topic != written
-        {
+        if settings.topic != written {
             about.topic = room_edit::shown_topic(&settings.topic);
         }
+        about.link = data::room_link(room_id, settings.addresses.main());
         Ok(about)
     }
 
@@ -358,7 +360,13 @@ impl RoomInfoPort for DemoAuthed {
     async fn room_link(&self, room_id: &RoomId) -> Result<String> {
         room_info::pause().await;
         unavailable_if(room_info::scenario().link_fails, "room links")?;
-        data::room_link_of(room_id).ok_or_else(|| unavailable("this room's link"))
+        current_lists(&self.lists)
+            .overrides
+            .edited
+            .get(room_id.as_ref())
+            .map(|settings| data::room_link(room_id, settings.addresses.main()))
+            .or_else(|| data::room_link_of(room_id))
+            .ok_or_else(|| unavailable("this room's link"))
     }
 
     async fn event_link(&self, room_id: &RoomId, event_id: &str) -> Result<String> {

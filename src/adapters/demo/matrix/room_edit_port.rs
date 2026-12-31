@@ -2,10 +2,13 @@ use async_trait::async_trait;
 use tokio::sync::{mpsc, watch};
 
 use super::{DemoAuthed, ListKind, announce_lists, current_lists, unavailable_if};
+use crate::adapters::demo::data::{self, AccessAtFirst};
 use crate::adapters::demo::uploads::{UploadedAs, upload};
 use crate::adapters::demo::{attachments, room_edit};
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
+use crate::domain::room_access::JoinRule;
+use crate::domain::room_addresses::{RoomAddresses, ServerAddresses};
 use crate::domain::room_edit::RoomSettings;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomEditPort;
@@ -78,10 +81,22 @@ impl RoomEditPort for DemoAuthed {
         self.echo_setting(room_id, |settings| settings.avatar_mxc = None);
         Ok(())
     }
+
+    async fn set_join_rule(&self, room_id: &RoomId, rule: &JoinRule) -> Result<()> {
+        room_edit::pause().await;
+        unavailable_if(
+            room_edit::scenario().access_fails,
+            "changing who can join a room",
+        )?;
+        tracing::info!(%room_id, ?rule, "demo: who can join the room is changed");
+        let rule = rule.clone();
+        self.echo_setting(room_id, move |settings| settings.join_rule = rule);
+        Ok(())
+    }
 }
 
 impl DemoAuthed {
-    fn settings_board(&self, room_id: &RoomId) -> Option<watch::Sender<RoomSettings>> {
+    pub(super) fn settings_board(&self, room_id: &RoomId) -> Option<watch::Sender<RoomSettings>> {
         let mut boards = self.settings_boards.lock().ok()?;
         let board = boards
             .entry(room_id.clone())
@@ -89,8 +104,33 @@ impl DemoAuthed {
         Some(board.clone())
     }
 
+    pub(super) fn access_at_first(&self, room_id: &RoomId) -> AccessAtFirst {
+        let fixture = data::access_at_first(room_id);
+        let Some(created) = self.created(room_id) else {
+            return fixture;
+        };
+        AccessAtFirst {
+            on_server: ServerAddresses {
+                local: created.alias.iter().cloned().collect(),
+                listed: false,
+            },
+            addresses: RoomAddresses::new(created.alias, []),
+            join_rule: created.join_rule,
+            ..fixture
+        }
+    }
+
     fn settings_at_first(&self, room_id: &RoomId) -> RoomSettings {
+        let AccessAtFirst {
+            join_rule,
+            version,
+            addresses,
+            on_server: _,
+        } = self.access_at_first(room_id);
         let unset = RoomSettings {
+            join_rule,
+            version,
+            addresses,
             powers: room_edit::powers(),
             ..RoomSettings::default()
         };
@@ -124,7 +164,7 @@ impl DemoAuthed {
         }
     }
 
-    fn echo_setting(
+    pub(super) fn echo_setting(
         &self,
         room_id: &RoomId,
         change: impl FnOnce(&mut RoomSettings) + Send + 'static,

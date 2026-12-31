@@ -21,7 +21,9 @@ use super::dto::{
     request_mention_avatar, request_reader_avatar, request_saved_profile_avatar,
     request_space_child_avatar,
 };
-use crate::commands::view::{CallTile, InviteeRow, RosterRow, SavedProfileRow, SpaceIndexRow};
+use crate::commands::view::{
+    AddressRow, AdmittedSpace, CallTile, InviteeRow, RosterRow, SavedProfileRow, SpaceIndexRow,
+};
 use crate::domain::room::Space;
 use crate::domain::room_info::{Reader, RosterMember};
 use crate::ports::media::MediaCache;
@@ -55,6 +57,18 @@ impl SameItem for RosterRow {
 }
 
 impl SameItem for InviteeRow {
+    fn same_item(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl SameItem for AdmittedSpace {
+    fn same_item(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl SameItem for AddressRow {
     fn same_item(&self, other: &Self) -> bool {
         self == other
     }
@@ -236,7 +250,7 @@ type IndexById<'a> = HashMap<&'a str, usize>;
 
 type ItemById<'a, S> = HashMap<&'a str, &'a S>;
 
-fn apply_reconcile<S: SameItem, T: Clone + PartialEq + 'static>(
+pub(super) fn apply_reconcile<S: SameItem, T: Clone + PartialEq + 'static>(
     model: &VecModel<T>,
     items: &[S],
     previous: &[S],

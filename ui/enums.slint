@@ -178,6 +178,14 @@ export enum UserMessageKind {
     room-avatar-remove-failed,
     banner-change-failed,
     banner-remove-failed,
+    room-access-change-failed,
+    room-address-add-failed,
+    room-address-refused,
+    room-address-publish-failed,
+    room-address-remove-failed,
+    main-address-change-failed,
+    directory-listing-refused,
+    directory-listing-failed,
     profile-banner-change-failed,
     profile-banner-remove-failed,
     mark-read-failed,
@@ -1089,6 +1097,32 @@ export enum PictureSubject {
 export enum RoomPicture {
     avatar,
     banner,
+}
+
+export enum RoomEditPage {
+    form,
+    access,
+    addresses,
+}
+
+export enum JoinPolicy {
+    invited,
+    spaces,
+    anyone,
+    asking,
+    other,
+}
+
+export enum AddressStanding {
+    main,
+    published,
+    unpublished,
+}
+
+export enum AddressesStatus {
+    loading,
+    ready,
+    failed,
 }
 
 export enum ServiceKind {

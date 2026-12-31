@@ -190,6 +190,25 @@ pub(super) fn room_picture(
         .ok_or_else(|| Rejected(format!("{picture} is not a picture of a room")))
 }
 
+pub(super) fn room_edit_page(page: &str) -> Result<Driven, Rejected> {
+    names::room_edit_page_named(page)
+        .map(|page| Driven::Command(RoomEditCommand::ShowPage(page).into()))
+        .ok_or_else(|| Rejected(format!("{page} is not a page of the form")))
+}
+
+pub(super) fn room_access(
+    explicit: Option<String>,
+    policy: &str,
+    selected: Selection<'_>,
+) -> Result<Driven, Rejected> {
+    let policy = names::join_policy_named(policy)
+        .ok_or_else(|| Rejected(format!("{policy} does not say who can join")))?;
+    in_room(explicit, selected, |room_id| RoomEditCommand::Admit {
+        room_id,
+        policy,
+    })
+}
+
 pub(super) fn leave_space(with_rooms: bool) -> impl FnOnce(RoomId) -> DepartureCommand {
     move |space_id| DepartureCommand::LeaveSpace {
         space_id,

@@ -213,6 +213,46 @@ pub enum ProbeCommand {
         picture: String,
     },
     SaveRoomEdit(SaveRoomEdit),
+    ShowRoomEditPage {
+        page: String,
+    },
+    ChooseRoomAccess {
+        #[serde(default)]
+        room_id: Option<String>,
+        policy: String,
+    },
+    AdmitSpace {
+        #[serde(default)]
+        room_id: Option<String>,
+        space_id: String,
+        admitted: bool,
+    },
+    AddRoomAddress {
+        #[serde(default)]
+        room_id: Option<String>,
+        address: String,
+    },
+    PublishRoomAddress {
+        #[serde(default)]
+        room_id: Option<String>,
+        address: String,
+    },
+    MakeMainAddress {
+        #[serde(default)]
+        room_id: Option<String>,
+        address: String,
+    },
+    RemoveRoomAddress {
+        #[serde(default)]
+        room_id: Option<String>,
+        address: String,
+    },
+    ListRoomInDirectory {
+        #[serde(default)]
+        room_id: Option<String>,
+        listed: bool,
+    },
+    RetryRoomAddresses,
     OpenRoomMenu {
         #[serde(default)]
         room_id: Option<String>,

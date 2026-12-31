@@ -197,6 +197,50 @@ pub struct RoomEditDto {
     pub picking: Option<String>,
     pub saving: bool,
     pub errors: Vec<MessageDto>,
+    pub page: String,
+    pub page_error: MessageDto,
+    pub access: AccessFormDto,
+    pub addresses: AddressFormDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AccessFormDto {
+    pub policy: String,
+    pub version: String,
+    pub admits_spaces: bool,
+    pub busy: bool,
+    pub spaces: Vec<AdmittedSpaceDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AdmittedSpaceDto {
+    pub id: String,
+    pub name: Option<String>,
+    pub admitted: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AddressFormDto {
+    pub published: usize,
+    pub status: String,
+    pub rows: Vec<AddressRowDto>,
+    pub busy: bool,
+    pub adding: bool,
+    pub added: i32,
+    pub listing: ListingDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ListingDto {
+    pub listed: bool,
+    pub busy: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AddressRowDto {
+    pub alias: String,
+    pub standing: String,
+    pub busy: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

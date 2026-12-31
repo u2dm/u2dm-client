@@ -1,6 +1,7 @@
 pub const ESCAPE: &str = "\u{1b}";
 pub const TAB: &str = "\t";
 pub const ENTER: &str = "\n";
+pub const SPACE: &str = " ";
 pub const BACKSPACE: &str = "\u{8}";
 pub const DELETE: &str = "\u{7f}";
 pub const SHIFT: &str = "\u{10}";

@@ -1,13 +1,14 @@
 use strum::Display as StrumDisplay;
 
 use super::UiCommand;
-use crate::commands::view::{SettingsLayout, SettingsPage};
+use crate::commands::view::{RoomEditPage, SettingsLayout, SettingsPage};
 use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
 use crate::domain::capabilities::AccountPage;
 use crate::domain::encryption::KeyPassphrase;
 use crate::domain::profile_book::ProfileEdit;
 use crate::domain::room::RoomId;
+use crate::domain::room_access::JoinPolicy;
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault};
 use crate::domain::settings::SettingChange;
@@ -63,13 +64,47 @@ pub enum RoomEditCommand {
         name: String,
         topic: String,
     },
+    #[strum(to_string = "ShowRoomEditPage")]
+    ShowPage(RoomEditPage),
+    #[strum(to_string = "ChooseRoomAccess({room_id})")]
+    Admit { room_id: RoomId, policy: JoinPolicy },
+    #[strum(to_string = "AdmitSpace({room_id}, {space_id}, {admitted})")]
+    AdmitSpace {
+        room_id: RoomId,
+        space_id: RoomId,
+        admitted: bool,
+    },
+    #[strum(to_string = "AddRoomAddress({room_id})")]
+    AddAddress { room_id: RoomId, typed: String },
+    #[strum(to_string = "PublishAddress({room_id})")]
+    PublishAddress { room_id: RoomId, alias: String },
+    #[strum(to_string = "MakeMainAddress({room_id})")]
+    MakeMainAddress { room_id: RoomId, alias: String },
+    #[strum(to_string = "RemoveRoomAddress({room_id})")]
+    RemoveAddress { room_id: RoomId, alias: String },
+    #[strum(to_string = "ListRoomInDirectory({room_id}, {listed})")]
+    ListInDirectory { room_id: RoomId, listed: bool },
+    #[strum(to_string = "RetryRoomAddresses")]
+    RetryAddresses,
 }
 
 impl RoomEditCommand {
     pub fn room_id(&self) -> Option<&RoomId> {
         match self {
-            Self::Open(room_id) | Self::Save { room_id, .. } => Some(room_id),
-            Self::Cancel | Self::Pick(_) | Self::Remove(_) => None,
+            Self::Open(room_id)
+            | Self::Save { room_id, .. }
+            | Self::Admit { room_id, .. }
+            | Self::AdmitSpace { room_id, .. }
+            | Self::AddAddress { room_id, .. }
+            | Self::PublishAddress { room_id, .. }
+            | Self::MakeMainAddress { room_id, .. }
+            | Self::RemoveAddress { room_id, .. }
+            | Self::ListInDirectory { room_id, .. } => Some(room_id),
+            Self::Cancel
+            | Self::Pick(_)
+            | Self::Remove(_)
+            | Self::ShowPage(_)
+            | Self::RetryAddresses => None,
         }
     }
 }

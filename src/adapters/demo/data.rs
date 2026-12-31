@@ -1,3 +1,4 @@
+mod access;
 mod history;
 mod lists;
 mod people;
@@ -8,6 +9,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::sync::OnceLock;
 
+pub(super) use self::access::{AccessAtFirst, access_at_first};
 pub(super) use self::history::{
     latest_pinnable, messages, own_member_name, own_sender_name, pinned_message, pinned_messages,
 };
@@ -26,7 +28,7 @@ pub(super) use self::sent::{
 };
 pub(super) use self::spaces::{
     alias_target, event_link, fixture_banner, is_member, is_unjoined_avatar, predecessor_of,
-    room_about, room_card, room_link_of, space_children, spaces_with, successor_of,
+    room_about, room_card, room_link, room_link_of, space_children, spaces_with, successor_of,
 };
 use super::dto::DemoData;
 use super::media;

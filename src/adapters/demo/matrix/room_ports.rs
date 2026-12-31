@@ -13,6 +13,7 @@ use crate::domain::departure::AdminStanding;
 use crate::domain::matrix_link::RoomAddress;
 use crate::domain::push::PushNotice;
 use crate::domain::room::RoomId;
+use crate::domain::room_access::JoinRule;
 use crate::domain::room_creation::{
     ChildLink, CreateFailure, CreateResult, CreatedRoom, JoinAccess, RoomBlueprint, RoomKind, Shape,
 };
@@ -38,12 +39,16 @@ impl RoomCreationPort for DemoAuthed {
             return Err(CreateFailure::Failed);
         }
         let own_server = server_part(data::own_user());
-        let alias = match blueprint.access() {
+        let (join_rule, alias) = match blueprint.access() {
             JoinAccess::Public(address) if self.address_taken(address.as_str()) => {
                 return Err(CreateFailure::AddressTaken);
             }
-            JoinAccess::Public(address) => Some(address.alias_on(own_server)),
-            JoinAccess::InviteOnly | JoinAccess::SpaceMembers(_) => None,
+            JoinAccess::Public(address) => (JoinRule::Public, Some(address.alias_on(own_server))),
+            JoinAccess::InviteOnly => (JoinRule::Invite, None),
+            JoinAccess::SpaceMembers(space) => {
+                let allowed = vec![space.clone()];
+                (JoinRule::Restricted { allowed }, None)
+            }
         };
         let serial = self
             .creations
@@ -65,6 +70,7 @@ impl RoomCreationPort for DemoAuthed {
             name: blueprint.name().to_owned(),
             topic: blueprint.topic().map(str::to_owned),
             alias,
+            join_rule,
             encrypted: matches!(blueprint.shape(), Shape::Room { encrypted: true }),
             at_ms: unix_now_ms(),
         };

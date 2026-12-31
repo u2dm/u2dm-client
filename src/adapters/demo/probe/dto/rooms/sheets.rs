@@ -1,7 +1,8 @@
 use u2dm_probe::view::rooms::sheets::{
-    BannerDto, CreateRoomDto, EditedPictureDto, InvitePeopleDto, InviteSheetDto, InviteeDto,
-    LeaveSpaceDto, MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoomEditDto, RoomInfoDto,
-    RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
+    AccessFormDto, AddressFormDto, AddressRowDto, AdmittedSpaceDto, BannerDto, CreateRoomDto,
+    EditedPictureDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto, ListingDto,
+    MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoomEditDto, RoomInfoDto, RoomLogDto,
+    RoomMenuDto, RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
 };
 
 use super::{invite, removal};
@@ -15,12 +16,13 @@ use crate::commands::view::{
     SpaceIndexView, UpgradeView,
 };
 use crate::domain::departure::AdminStanding;
+use crate::domain::room_access::JoinRule;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSetting;
 use crate::domain::room_info::RosterSection;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_state::HistoryVisibility;
-use crate::domain::space_index::{ChildKind, JoinRule};
+use crate::domain::space_index::ChildKind;
 
 pub(in crate::adapters::demo::probe::dto) fn create_room(source: &CreateRoomView) -> CreateRoomDto {
     CreateRoomDto {
@@ -275,6 +277,8 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
         ("topic", RoomSetting::Topic),
         ("avatar", RoomSetting::Avatar),
         ("banner", RoomSetting::Banner),
+        ("access", RoomSetting::Access),
+        ("addresses", RoomSetting::Addresses),
     ];
     RoomEditDto {
         room_id: source.room_id.to_string(),
@@ -294,6 +298,54 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
             .map(|picture| names::room_picture(picture).to_owned()),
         saving: source.saving,
         errors: source.errors.iter().map(message).collect(),
+        page: names::room_edit_page(source.page).to_owned(),
+        page_error: message(&source.page_error),
+        access: access_form(source),
+        addresses: address_form(source),
+    }
+}
+
+fn access_form(source: &RoomForm) -> AccessFormDto {
+    let version = &source.settings.version;
+    AccessFormDto {
+        policy: names::join_policy(source.access.policy).to_owned(),
+        version: version.id.clone(),
+        admits_spaces: version.admits_spaces,
+        busy: source.access.busy,
+        spaces: source
+            .access
+            .spaces
+            .iter()
+            .map(|space| AdmittedSpaceDto {
+                id: space.id.to_string(),
+                name: space.name.clone(),
+                admitted: space.admitted,
+            })
+            .collect(),
+    }
+}
+
+fn address_form(source: &RoomForm) -> AddressFormDto {
+    let form = &source.addresses;
+    AddressFormDto {
+        published: source.settings.addresses.all().count(),
+        status: names::addresses_status(form.status).to_owned(),
+        rows: form
+            .rows
+            .iter()
+            .map(|row| AddressRowDto {
+                alias: row.alias.clone(),
+                standing: names::address_standing(row.standing).to_owned(),
+                busy: row.busy,
+            })
+            .collect(),
+        busy: form.busy,
+        adding: form.adding,
+        added: form.added,
+        listing: ListingDto {
+            listed: form.listing.listed,
+            busy: form.listing.busy,
+        },
     }
 }
 

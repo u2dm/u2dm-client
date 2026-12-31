@@ -23,8 +23,8 @@ pub(super) use self::watches::{
 };
 use super::props::send_command;
 use super::schema::{
-    notify_modes, picture_subjects, room_accesses, room_kinds, room_pictures, simple_callbacks,
-    variant_named,
+    join_policies, notify_modes, picture_subjects, room_accesses, room_edit_pages, room_kinds,
+    room_pictures, simple_callbacks, variant_named,
 };
 use super::{clipboard, permalink};
 use crate::app::input::CommandSender;
@@ -32,7 +32,7 @@ use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
     RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
 };
-use crate::commands::view::PictureSubject;
+use crate::commands::view::{PictureSubject, RoomEditPage};
 use crate::domain::auth::LoginCredentials;
 use crate::domain::capabilities::AccountPage;
 use crate::domain::departure::membership_reason;
@@ -42,6 +42,7 @@ use crate::domain::link::LauncherSafeUrl;
 use crate::domain::matrix_link::MatrixLink;
 use crate::domain::media::AttachmentPick;
 use crate::domain::room::{NotifyMode, RoomId};
+use crate::domain::room_access::JoinPolicy;
 use crate::domain::room_creation::{RoomAccess, RoomDraft, RoomKind};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::uia::AccountPassword;
@@ -402,6 +403,81 @@ pub fn save_room_edit(tx: &Tx, room_id: String, name: String, topic: String) {
             topic,
         },
     );
+}
+
+room_edit_pages!(variant_named room_edit_page_named RoomEditPage;);
+
+join_policies!(variant_named join_policy_named JoinPolicy;);
+
+pub fn show_room_edit_page(tx: &Tx, page: &str) {
+    let Some(page) = room_edit_page_named(page) else {
+        tracing::warn!(
+            page,
+            "ignoring a request for an unknown page of the room's form"
+        );
+        return;
+    };
+    send_command(tx, RoomEditCommand::ShowPage(page));
+}
+
+pub fn choose_room_access(tx: &Tx, room_id: String, policy: &str) {
+    let (Some(room_id), Some(policy)) = (optional_room(room_id), join_policy_named(policy)) else {
+        tracing::warn!(
+            policy,
+            "ignoring a choice of who can join that names nothing known"
+        );
+        return;
+    };
+    send_command(tx, RoomEditCommand::Admit { room_id, policy });
+}
+
+pub fn admit_space(tx: &Tx, room_id: String, space_id: String, admitted: bool) {
+    let (Some(room_id), Some(space_id)) = (optional_room(room_id), optional_room(space_id)) else {
+        return;
+    };
+    send_command(
+        tx,
+        RoomEditCommand::AdmitSpace {
+            room_id,
+            space_id,
+            admitted,
+        },
+    );
+}
+
+pub fn add_room_address(tx: &Tx, room_id: String, typed: String) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(tx, RoomEditCommand::AddAddress { room_id, typed });
+}
+
+pub fn publish_room_address(tx: &Tx, room_id: String, alias: String) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(tx, RoomEditCommand::PublishAddress { room_id, alias });
+}
+
+pub fn make_main_address(tx: &Tx, room_id: String, alias: String) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(tx, RoomEditCommand::MakeMainAddress { room_id, alias });
+}
+
+pub fn remove_room_address(tx: &Tx, room_id: String, alias: String) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(tx, RoomEditCommand::RemoveAddress { room_id, alias });
+}
+
+pub fn list_room_in_directory(tx: &Tx, room_id: String, listed: bool) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(tx, RoomEditCommand::ListInDirectory { room_id, listed });
 }
 
 pub fn open_link(tx: &Tx, url: String) {

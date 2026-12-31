@@ -9,6 +9,12 @@ import {
     CreateRoomRequest,
     RoomEditRequest,
     RoomPictureRequest,
+    RoomEditPageRequest,
+    RoomAccessRequest,
+    AdmitSpaceRequest,
+    AddAddressRequest,
+    RoomAddressRequest,
+    ListRoomRequest,
     SendAttachmentRequest,
     SaveFileRequest,
     PictureRequest,
@@ -190,6 +196,15 @@ export global Actions {
     callback pick-room-picture(RoomPictureRequest);
     callback remove-room-picture(RoomPictureRequest);
     callback save-room-edit(RoomEditRequest);
+    callback show-room-edit-page(RoomEditPageRequest);
+    callback choose-room-access(RoomAccessRequest);
+    callback admit-space(AdmitSpaceRequest);
+    callback add-room-address(AddAddressRequest);
+    callback publish-room-address(RoomAddressRequest);
+    callback make-main-address(RoomAddressRequest);
+    callback remove-room-address(RoomAddressRequest);
+    callback list-room-in-directory(ListRoomRequest);
+    callback retry-room-addresses();
     callback open-leave-space(string);
     callback close-leave-space();
     callback leave-space(LeaveSpaceRequest);

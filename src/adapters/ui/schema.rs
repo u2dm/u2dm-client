@@ -146,6 +146,10 @@ macro_rules! string_props {
         RoomEditName RoomEditView "RoomEditView" "name" set_name get_name;
         RoomEditTopic RoomEditView "RoomEditView" "topic" set_topic get_topic;
         RoomEditInitial RoomEditView "RoomEditView" "initial" set_initial get_initial;
+        RoomEditVersion RoomEditView "RoomEditView" "version" set_version get_version;
+        RoomEditServer RoomEditView "RoomEditView" "server" set_server get_server;
+        RoomEditAdmittedSpace RoomEditView "RoomEditView" "admitted-space" set_admitted_space get_admitted_space;
+        RoomEditPageErrorDetail RoomEditView "RoomEditView" "page-error-detail" set_page_error_detail get_page_error_detail;
         MessageLink RoomView "RoomView" "message-link" set_message_link get_message_link;
         SourceEventId SourceView "SourceView" "event-id" set_event_id get_event_id;
         SourceJson SourceView "SourceView" "json" set_json get_json;
@@ -455,6 +459,26 @@ macro_rules! simple_callbacks {
         on_save_room_edit "save-room-edit" save_room_edit
             request(room_id "room-id" text, name "name" text, topic "topic" text)
             RoomEditCommand::Save;
+        on_show_room_edit_page "show-room-edit-page" show_room_edit_page
+            request(page "page" variant) RoomEditCommand::ShowPage;
+        on_choose_room_access "choose-room-access" choose_room_access
+            request(room_id "room-id" text, policy "policy" variant) RoomEditCommand::Admit;
+        on_admit_space "admit-space" admit_space
+            request(room_id "room-id" text, space_id "space-id" text, admitted "admitted" flag)
+            RoomEditCommand::AdmitSpace;
+        on_add_room_address "add-room-address" add_room_address
+            request(room_id "room-id" text, typed "typed" text) RoomEditCommand::AddAddress;
+        on_publish_room_address "publish-room-address" publish_room_address
+            request(room_id "room-id" text, alias "alias" text) RoomEditCommand::PublishAddress;
+        on_make_main_address "make-main-address" make_main_address
+            request(room_id "room-id" text, alias "alias" text) RoomEditCommand::MakeMainAddress;
+        on_remove_room_address "remove-room-address" remove_room_address
+            request(room_id "room-id" text, alias "alias" text) RoomEditCommand::RemoveAddress;
+        on_list_room_in_directory "list-room-in-directory" list_room_in_directory
+            request(room_id "room-id" text, listed "listed" flag)
+            RoomEditCommand::ListInDirectory;
+        on_retry_room_addresses "retry-room-addresses" retry_room_addresses plain
+            RoomEditCommand::RetryAddresses;
         on_open_leave_space "open-leave-space" open_leave_space room
             DepartureCommand::OpenLeaveSpace;
         on_close_leave_space "close-leave-space" close_leave_space plain
@@ -733,6 +757,14 @@ macro_rules! bool_props {
         RoomEditPickingAvatar RoomEditView "RoomEditView" "picking-avatar" set_picking_avatar get_picking_avatar;
         RoomEditPickingBanner RoomEditView "RoomEditView" "picking-banner" set_picking_banner get_picking_banner;
         RoomEditSaving RoomEditView "RoomEditView" "saving" set_saving get_saving;
+        RoomEditMayChangeAccess RoomEditView "RoomEditView" "may-change-access" set_may_change_access get_may_change_access;
+        RoomEditMayChangeAddresses RoomEditView "RoomEditView" "may-change-addresses" set_may_change_addresses get_may_change_addresses;
+        RoomEditAdmitsSpaces RoomEditView "RoomEditView" "admits-spaces" set_admits_spaces get_admits_spaces;
+        RoomEditAccessBusy RoomEditView "RoomEditView" "access-busy" set_access_busy get_access_busy;
+        RoomEditAddressesBusy RoomEditView "RoomEditView" "addresses-busy" set_addresses_busy get_addresses_busy;
+        RoomEditAddingAddress RoomEditView "RoomEditView" "adding-address" set_adding_address get_adding_address;
+        RoomEditListed RoomEditView "RoomEditView" "listed" set_listed get_listed;
+        RoomEditListingBusy RoomEditView "RoomEditView" "listing-busy" set_listing_busy get_listing_busy;
         RoomMenuUnread RoomMenuView "RoomMenuView" "unread" set_unread get_unread;
         RoomMenuNotifyBusy RoomMenuView "RoomMenuView" "notify-busy" set_notify_busy get_notify_busy;
         RoomMenuLeaving RoomMenuView "RoomMenuView" "leaving" set_leaving get_leaving;
@@ -852,6 +884,9 @@ macro_rules! int_props {
         RoomInfoInvitedRow RoomInfoView "RoomInfoView" "invited-row" set_invited_row get_invited_row;
         RoomEditForm RoomEditView "RoomEditView" "form" set_form get_form;
         RoomEditColorIndex RoomEditView "RoomEditView" "color-index" set_color_index get_color_index;
+        RoomEditAdmittedSpaces RoomEditView "RoomEditView" "admitted-spaces" set_admitted_spaces get_admitted_spaces;
+        RoomEditAddressCount RoomEditView "RoomEditView" "address-count" set_address_count get_address_count;
+        RoomEditAddressesAdded RoomEditView "RoomEditView" "addresses-added" set_addresses_added get_addresses_added;
         RoomLinkSerial RoomMenuView "RoomMenuView" "link-serial" set_link_serial get_link_serial;
         UserInfoColorIndex UserInfoView "UserInfoView" "color-index" set_color_index get_color_index;
         RoomLogDropped RoomLogView "RoomLogView" "dropped" set_dropped get_dropped;
@@ -974,6 +1009,14 @@ macro_rules! enum_props {
             RoomInfoView "RoomInfoView" "roster" set_roster get_roster;
         RoomInfoError set_room_info_error(UserMessageKind)
             RoomInfoView "RoomInfoView" "error" set_error get_error;
+        RoomEditPage set_room_edit_page(RoomEditPage)
+            RoomEditView "RoomEditView" "page" set_page get_page;
+        RoomEditPageError set_room_edit_page_error(UserMessageKind)
+            RoomEditView "RoomEditView" "page-error" set_page_error get_page_error;
+        RoomEditAccess set_room_edit_access(JoinPolicy)
+            RoomEditView "RoomEditView" "access" set_access get_access;
+        RoomEditAddressesStatus set_room_edit_addresses_status(AddressesStatus)
+            RoomEditView "RoomEditView" "addresses-status" set_addresses_status get_addresses_status;
         RoomMenuNotify set_room_menu_notify(NotifyMode)
             RoomMenuView "RoomMenuView" "notify" set_notify get_notify;
         UserInfoRole set_user_info_role(MemberRole)
@@ -1119,6 +1162,8 @@ macro_rules! model_props {
         pack_tabs PackTab VecModel PackView "PackView" "packs" set_packs;
         space_children SpaceChild VecModel SpaceIndexView "SpaceIndexView" "rows" set_rows;
         room_members MemberRow VecModel RoomInfoView "RoomInfoView" "rows" set_rows;
+        admitted_spaces AdmittedSpace VecModel RoomEditView "RoomEditView" "spaces" set_spaces;
+        room_addresses RoomAddress VecModel RoomEditView "RoomEditView" "addresses" set_addresses;
         readers MemberRow VecModel ReadersView "ReadersView" "rows" set_rows;
         mentions MemberRow VecModel MentionsView "MentionsView" "rows" set_rows;
         invitee_results Invitee VecModel InvitePeopleView "InvitePeopleView" "results" set_results;
@@ -1208,6 +1253,7 @@ macro_rules! message_props {
         InvitePeopleError set_invite_people_error InvitePeopleErrorDetail;
         RoomPreviewError set_room_preview_error RoomPreviewErrorDetail;
         RoomInfoError set_room_info_error RoomInfoErrorDetail;
+        RoomEditPageError set_room_edit_page_error RoomEditPageErrorDetail;
         UserInfoError set_user_info_error UserInfoErrorDetail;
         EncryptionError set_encryption_error EncryptionErrorDetail;
         EncryptionAuthError set_encryption_auth_error EncryptionAuthErrorDetail;
@@ -1322,6 +1368,10 @@ macro_rules! slint_enums {
             viewed_kinds ViewedMark ViewedKind;
             picture_subjects PictureSubject PictureSubject;
             room_pictures RoomPicture RoomPicture;
+            room_edit_pages RoomEditPage RoomEditPage;
+            join_policies JoinPolicy JoinPolicy;
+            address_standings AddressStanding AddressStanding;
+            addresses_statuses AddressesStatus AddressesStatus;
             service_kinds ServiceKind ServiceKind;
             log_levels LogLevel LogLevel;
             pack_surfaces PackSurface PackSurface;
@@ -1557,6 +1607,14 @@ macro_rules! user_message_kinds {
         RoomAvatarRemoveFailed    RoomAvatarRemoveFailed  "room-avatar-remove-failed";
         BannerChangeFailed        BannerChangeFailed      "banner-change-failed";
         BannerRemoveFailed        BannerRemoveFailed      "banner-remove-failed";
+        RoomAccessChangeFailed    RoomAccessChangeFailed  "room-access-change-failed";
+        RoomAddressAddFailed      RoomAddressAddFailed    "room-address-add-failed";
+        RoomAddressRefused        RoomAddressRefused      "room-address-refused";
+        RoomAddressPublishFailed  RoomAddressPublishFailed "room-address-publish-failed";
+        RoomAddressRemoveFailed   RoomAddressRemoveFailed "room-address-remove-failed";
+        MainAddressChangeFailed   MainAddressChangeFailed "main-address-change-failed";
+        DirectoryListingRefused   DirectoryListingRefused "directory-listing-refused";
+        DirectoryListingFailed    DirectoryListingFailed  "directory-listing-failed";
         ProfileBannerChangeFailed ProfileBannerChangeFailed "profile-banner-change-failed";
         ProfileBannerRemoveFailed ProfileBannerRemoveFailed "profile-banner-remove-failed";
         MarkReadFailed            MarkReadFailed          "mark-read-failed";
@@ -2720,6 +2778,44 @@ macro_rules! room_pictures {
 }
 pub(crate) use room_pictures;
 
+macro_rules! room_edit_pages {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Form      Form      "form";
+        Access    Access    "access";
+        Addresses Addresses "addresses";
+    } };
+}
+pub(crate) use room_edit_pages;
+
+macro_rules! join_policies {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Invited Invited "invited";
+        Spaces  Spaces  "spaces";
+        Anyone  Anyone  "anyone";
+        Asking  Asking  "asking";
+        Other   Other   "other";
+    } };
+}
+pub(crate) use join_policies;
+
+macro_rules! address_standings {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Main        Main        "main";
+        Published   Published   "published";
+        Unpublished Unpublished "unpublished";
+    } };
+}
+pub(crate) use address_standings;
+
+macro_rules! addresses_statuses {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Loading Loading "loading";
+        Ready   Ready   "ready";
+        Failed  Failed  "failed";
+    } };
+}
+pub(crate) use addresses_statuses;
+
 macro_rules! service_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         None               None               "none";
@@ -3138,6 +3234,24 @@ macro_rules! keyword_fields {
     } };
 }
 pub(crate) use keyword_fields;
+
+macro_rules! admitted_space_fields {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        id set_id "id" text;
+        name set_name "name" text;
+        admitted set_admitted "admitted" flag;
+    } };
+}
+pub(crate) use admitted_space_fields;
+
+macro_rules! room_address_fields {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        alias set_alias "alias" text;
+        standing set_standing "standing" enumk(AddressStanding);
+        busy set_busy "busy" flag;
+    } };
+}
+pub(crate) use room_address_fields;
 
 macro_rules! ignored_person_fields {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

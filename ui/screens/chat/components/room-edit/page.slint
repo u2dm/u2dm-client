@@ -1,0 +1,117 @@
+import { ScrollView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+
+import { ErrorBanner } from "../../../../components/banner.slint";
+import { IconButton } from "../../../../components/button.slint";
+import { RoomEditPage, UserMessageKind } from "../../../../enums.slint";
+import { FocusHome, FocusRegion, RoomEditDraft } from "../../../../local.slint";
+import { RoomEditView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { Fonts, Metrics, Size, Space, Weight } from "../../../../theme.slint";
+
+export component EditPage inherits Rectangle {
+    in property <string> title;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    out property <bool> holds-keyboard: root.region == FocusRegion.none || FocusHome.region == root.region;
+
+    property <bool> wants-focus: RoomEditDraft.wants-focus;
+    property <int> focus-asks: FocusHome.asks;
+
+    public function focus-back() {
+        back-button.take-focus();
+    }
+
+    function answer-focus() {
+        if RoomEditDraft.answer-focus() {
+            root.focus-back();
+        }
+    }
+
+    init => {
+        if root.holds-keyboard {
+            root.focus-back();
+        }
+        root.answer-focus();
+    }
+
+    changed wants-focus => {
+        root.answer-focus();
+    }
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, back-button.place) {
+            root.focus-back();
+        }
+    }
+
+    header := Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: Metrics.header-row;
+
+        back-button := IconButton {
+            x: Space.md;
+            y: (parent.height - self.height) / 2;
+            size: Size.lg;
+            icon: IconSet.ArrowLeft;
+            label: @tr("Back");
+            description: root.title;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-back";
+            clicked => {
+                Actions.show-room-edit-page({ page: RoomEditPage.form });
+            }
+        }
+
+        Text {
+            x: back-button.x + back-button.width + Space.md;
+            width: max(0px, parent.width - self.x - Space.xl);
+            height: 100%;
+            text: root.title;
+            font-size: Fonts.title;
+            font-weight: Weight.bold;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    errors := VerticalLayout {
+        x: 0;
+        y: header.height;
+        width: 100%;
+        height: self.preferred-height;
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+
+        if RoomEditView.page-error != UserMessageKind.none: VerticalLayout {
+            padding-bottom: Space.lg;
+
+            ErrorBanner {
+                messages: [{ kind: RoomEditView.page-error, detail: RoomEditView.page-error-detail }];
+            }
+        }
+    }
+
+    scroll := ScrollView {
+        x: 0;
+        y: errors.y + errors.height;
+        width: 100%;
+        height: max(0px, root.height - self.y);
+        content-width: self.visible-width;
+        content-height: body.preferred-height;
+
+        body := VerticalLayout {
+            width: scroll.visible-width;
+            padding-left: Space.xl;
+            padding-right: Space.xl;
+            padding-top: Space.md;
+            padding-bottom: Space.xl;
+            spacing: Space.xl;
+
+            @children
+        }
+    }
+}

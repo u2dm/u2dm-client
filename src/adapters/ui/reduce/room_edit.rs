@@ -4,11 +4,13 @@ use std::sync::Arc;
 use slint::SharedString;
 
 use super::SheetAvatar;
+use super::room_access::{show_access, show_addresses};
 use super::sheets::show_sheet_picture;
+use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
 use crate::adapters::ui::dto::room_or_space_avatar;
 use crate::adapters::ui::present::{avatar_color_index, avatar_initials};
-use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
+use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, MessageProp, StringProp, UiProps};
 use crate::adapters::ui::session::with_session;
 use crate::commands::view::{AppViewState, DirectoryView, EditedAvatar, EditedBanner, RoomForm};
 use crate::domain::room_creation::RoomKind;
@@ -20,16 +22,18 @@ struct ShownPicture {
     path: Option<PathBuf>,
 }
 
-pub(super) fn apply_room_edit(
-    w: &impl UiProps,
+pub(super) fn apply_room_edit<B: UiBackend>(
+    w: &B::Window,
     last: Option<&AppViewState>,
     form: Option<&RoomForm>,
     directory: &DirectoryView,
-    media: &dyn MediaCache,
+    ctx: &UiEventContext<'_, B>,
 ) {
     let Some(form) = form else {
         if last.is_none_or(|last| last.room_edit.is_some()) {
             forget_form(w);
+            ctx.models.admitted_spaces.set_vec(Vec::new());
+            ctx.models.room_addresses.set_vec(Vec::new());
         }
         return;
     };
@@ -41,8 +45,10 @@ pub(super) fn apply_room_edit(
     if shown == Some(form) && !lists_moved {
         return;
     }
-    show_pictures(w, form, media);
+    show_pictures(w, form, ctx.media);
     if shown != Some(form) {
+        show_access::<B>(w, shown, form, ctx);
+        show_addresses::<B>(w, shown, form, ctx);
         show_form(w, form);
     }
 }
@@ -107,6 +113,8 @@ fn show_form(w: &impl UiProps, form: &RoomForm) {
     );
     w.set_bool(BoolProp::RoomEditSaving, form.saving);
     w.apply_room_edit_errors(&form.errors);
+    w.set_room_edit_page(form.page);
+    w.set_message(MessageProp::RoomEditPageError, &form.page_error);
     w.set_text(StringProp::RoomEditRoomId, form.room_id.as_ref());
 }
 

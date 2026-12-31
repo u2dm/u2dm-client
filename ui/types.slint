@@ -1,4 +1,4 @@
-import { AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, InviteKind, InviteeState, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
+import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
 
 export struct RoomEntry {
     id: string,
@@ -665,6 +665,48 @@ export struct RoomEditRequest {
     room-id: string,
     name: string,
     topic: string,
+}
+
+export struct RoomEditPageRequest {
+    page: RoomEditPage,
+}
+
+export struct RoomAccessRequest {
+    room-id: string,
+    policy: JoinPolicy,
+}
+
+export struct AdmitSpaceRequest {
+    room-id: string,
+    space-id: string,
+    admitted: bool,
+}
+
+export struct AddAddressRequest {
+    room-id: string,
+    typed: string,
+}
+
+export struct RoomAddressRequest {
+    room-id: string,
+    alias: string,
+}
+
+export struct ListRoomRequest {
+    room-id: string,
+    listed: bool,
+}
+
+export struct AdmittedSpaceEntry {
+    id: string,
+    name: string,
+    admitted: bool,
+}
+
+export struct RoomAddressEntry {
+    alias: string,
+    standing: AddressStanding,
+    busy: bool,
 }
 
 export struct SendStickerRequest {

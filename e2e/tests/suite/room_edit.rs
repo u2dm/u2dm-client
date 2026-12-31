@@ -6,7 +6,7 @@ use u2dm_e2e::key::{CONTROL, END, ENTER, ESCAPE, SHIFT, TAB};
 use u2dm_e2e::lookup::room;
 use u2dm_e2e::room_form::{
     AVATAR_CHANGED, AVATAR_REMOVED, BANNER_CHANGED, CANCEL, CARD, CHOOSE_AVATAR, CHOOSE_BANNER,
-    FIRST_AVATAR, FIRST_BANNER, NAME, NAME_CHANGED, NOTHING_TO_EDIT, PICK, PICKED_FILE,
+    EVERYTHING, FIRST_AVATAR, FIRST_BANNER, NAME, NAME_CHANGED, NOTHING_TO_EDIT, PICK, PICKED_FILE,
     REMOVE_AVATAR, REMOVE_BANNER, SAVE, TOPIC_CHANGED, changes_sent, choose_avatar, choose_banner,
     field, fill, form_where, press, refusals, shown_buttons, text_area_ringed, typed,
     until_band_pictured, until_button, until_closed, until_no_band, until_typed,
@@ -79,7 +79,7 @@ fn saving_shows_the_new_name_topic_and_picture_everywhere_and_closes_the_form() 
     )?;
     let opened = open_form(&app, RUST)?;
     assert_eq!(opened.name, RUST_NAME);
-    assert_eq!(opened.may_change, ["name", "topic", "avatar", "banner"]);
+    assert_eq!(opened.may_change, EVERYTHING);
     assert!(opened.avatar.removable && !opened.banner.removable);
     until_typed(&app, NAME, RUST_NAME)?;
     until_typed(&app, TOPIC, &opened.topic)?;
@@ -475,7 +475,10 @@ fn a_banner_you_may_not_change_stays_while_the_rest_is_yours() -> Outcome {
             .window(width, height),
     )?;
     let form = open_form(&app, MATRIX_HQ)?;
-    assert_eq!(form.may_change, ["name", "topic", "avatar"]);
+    assert_eq!(
+        form.may_change,
+        ["name", "topic", "avatar", "access", "addresses"]
+    );
     press(&app, CHOOSE_BANNER)?;
     press(&app, REMOVE_BANNER)?;
     let picked = choose_avatar(&app)?;

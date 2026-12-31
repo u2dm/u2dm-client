@@ -1,6 +1,6 @@
 use crate::domain::member_name::NamedUser;
+use crate::domain::room_access::JoinRule;
 use crate::domain::room_state::{GuestAccess, HistoryVisibility, PowerChange};
-use crate::domain::space_index::JoinRule;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServiceEvent {

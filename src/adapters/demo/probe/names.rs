@@ -1,28 +1,29 @@
 use crate::adapters::ui::schema::{
-    account_activities, account_rules, account_steps, attachment_kinds, audio_kinds, auth_stages,
-    call_device_kinds, call_device_statuses, call_device_troubles, call_layouts, child_accesses,
-    clock_choices, connection_states, create_room_statuses, device_trusts, direct_chats,
-    downloaded_media_states, encryption_activities, encryption_attentions, encryption_standings,
-    encryption_steps, enum_names, identity_alert_kinds, identity_trusts, invite_answers,
-    invite_kinds, invitee_states, keyring_states, log_levels, login_activities, login_methods,
+    account_activities, account_rules, account_steps, address_standings, addresses_statuses,
+    attachment_kinds, audio_kinds, auth_stages, call_device_kinds, call_device_statuses,
+    call_device_troubles, call_layouts, child_accesses, clock_choices, connection_states,
+    create_room_statuses, device_trusts, direct_chats, downloaded_media_states,
+    encryption_activities, encryption_attentions, encryption_standings, encryption_steps,
+    enum_names, identity_alert_kinds, identity_trusts, invite_answers, invite_kinds,
+    invitee_states, join_policies, keyring_states, log_levels, login_activities, login_methods,
     login_phases, member_roles, motion_choices, notify_modes, pending_moderations,
     people_search_statuses, presence_lines, preview_kinds, profile_avatar_choices,
     readers_statuses, receipt_visibilities, recovery_statuses, removal_kinds, room_accesses,
-    room_classes, room_defaults, room_info_placements, room_kinds, room_memberships, room_pictures,
-    room_preview_statuses, room_scopes, roster_statuses, send_keys, setting_flags,
-    settings_layouts, settings_pages, shortcut_commands, source_encryptions, source_statuses,
-    space_index_statuses, theme_choices, upgrade_links, user_message_kinds, variant_named,
-    verify_offers, viewed_kinds,
+    room_classes, room_defaults, room_edit_pages, room_info_placements, room_kinds,
+    room_memberships, room_pictures, room_preview_statuses, room_scopes, roster_statuses,
+    send_keys, setting_flags, settings_layouts, settings_pages, shortcut_commands,
+    source_encryptions, source_statuses, space_index_statuses, theme_choices, upgrade_links,
+    user_message_kinds, variant_named, verify_offers, viewed_kinds,
 };
 use crate::adapters::ui::{IdentityAlertKind, ViewedMark};
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
-    AccountActivity, AccountRule, AccountStep, AttachmentKind, AuthStage, ChildAccess,
-    CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat, DownloadedMedia, EncryptionActivity,
-    EncryptionStep, InviteeState, KeyringState, LoginActivity, LoginStep, PendingAnswer,
-    PendingModeration, PeopleSearchStatus, ReadersStatus, RoomInfoPlacement, RoomPreviewSheet,
-    RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus,
-    UpgradeLink, VerifyOffer,
+    AccountActivity, AccountRule, AccountStep, AddressStanding, AddressesStatus, AttachmentKind,
+    AuthStage, ChildAccess, CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat,
+    DownloadedMedia, EncryptionActivity, EncryptionStep, InviteeState, KeyringState, LoginActivity,
+    LoginStep, PendingAnswer, PendingModeration, PeopleSearchStatus, ReadersStatus, RoomEditPage,
+    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage,
+    SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -34,6 +35,7 @@ use crate::domain::message::MessagePreviewKind;
 use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::AvatarChoice;
 use crate::domain::room::NotifyMode;
+use crate::domain::room_access::JoinPolicy;
 use crate::domain::room_creation::{RoomAccess, RoomKind};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;
@@ -73,6 +75,12 @@ room_info_placements!(enum_names val room_info_placement RoomInfoPlacement;);
 room_memberships!(enum_names val room_membership RoomMembership;);
 room_pictures!(enum_names val room_picture RoomPicture;);
 room_pictures!(variant_named room_picture_named RoomPicture;);
+room_edit_pages!(enum_names val room_edit_page RoomEditPage;);
+room_edit_pages!(variant_named room_edit_page_named RoomEditPage;);
+join_policies!(enum_names val join_policy JoinPolicy;);
+join_policies!(variant_named join_policy_named JoinPolicy;);
+address_standings!(enum_names val address_standing AddressStanding;);
+addresses_statuses!(enum_names val addresses_status AddressesStatus;);
 direct_chats!(enum_names val direct_chat DirectChat;);
 upgrade_links!(enum_names ref upgrade_link UpgradeLink;);
 invite_kinds!(enum_names val invite_kind InviteKind;);

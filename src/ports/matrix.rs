@@ -39,6 +39,10 @@ use crate::domain::presence::{Availability, BeaconResult, LookupResult};
 use crate::domain::profile_book::{DefaultProfile, ProfileBook, ProfileWrite, SavedProfile};
 use crate::domain::push::PushNotice;
 use crate::domain::room::{NotifyMode, RoomId};
+use crate::domain::room_access::JoinRule;
+use crate::domain::room_addresses::{
+    AddressChange, AddressResult, ListingResult, RoomAddresses, ServerAddresses,
+};
 use crate::domain::room_creation::{CreateResult, RoomBlueprint};
 use crate::domain::room_edit::RoomSettings;
 use crate::domain::room_info::{Reader, RoomAbout, RosterMember};
@@ -190,6 +194,7 @@ pub struct AuthenticatedSession {
     pub room_info: Arc<dyn RoomInfoPort>,
     pub room_banners: Arc<dyn RoomBannerPort>,
     pub room_edit: Arc<dyn RoomEditPort>,
+    pub room_addresses: Arc<dyn RoomAddressPort>,
     pub user_info: Arc<dyn UserInfoPort>,
     pub image_packs: Arc<dyn ImagePackPort>,
     pub account: Arc<dyn AccountPort>,
@@ -407,6 +412,20 @@ pub trait RoomEditPort: Send + Sync {
     async fn set_topic(&self, room_id: &RoomId, topic: &str) -> Result<()>;
     async fn set_avatar(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<String>;
     async fn remove_avatar(&self, room_id: &RoomId) -> Result<()>;
+    async fn set_join_rule(&self, room_id: &RoomId, rule: &JoinRule) -> Result<()>;
+}
+
+#[async_trait]
+pub trait RoomAddressPort: Send + Sync {
+    async fn server_addresses(&self, room_id: &RoomId) -> Result<ServerAddresses>;
+    async fn create_address(&self, room_id: &RoomId, alias: &str) -> AddressResult;
+    async fn delete_address(&self, alias: &str) -> Result<()>;
+    async fn publish_address(
+        &self,
+        room_id: &RoomId,
+        change: &AddressChange,
+    ) -> Result<RoomAddresses>;
+    async fn set_listed(&self, room_id: &RoomId, listed: bool) -> ListingResult;
 }
 
 #[async_trait]

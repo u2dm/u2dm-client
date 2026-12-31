@@ -22,10 +22,10 @@ use crate::domain::message::{
     ShieldCode, TimelineMessage,
 };
 use crate::domain::poll::{Poll, PollAnswer, PollDisclosure, PollStatus};
+use crate::domain::room_access::JoinRule;
 use crate::domain::room_log::{LogLevel, LogLine};
 use crate::domain::room_state::{GuestAccess, HistoryVisibility, PowerChange, RoleChange};
 use crate::domain::settings::ClockChoice;
-use crate::domain::space_index::JoinRule;
 use crate::domain::verification::VerificationCancellation;
 use crate::locale::{self, LocaleRequest};
 use crate::util::now;

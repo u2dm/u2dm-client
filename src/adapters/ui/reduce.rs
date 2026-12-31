@@ -2,6 +2,7 @@ mod banners;
 mod composer;
 mod directory;
 mod media;
+mod room_access;
 mod room_edit;
 mod security;
 mod send_as;
@@ -355,7 +356,7 @@ fn apply_snapshot<B: UiBackend>(
     apply_room_info::<B>(w, last.map(|l| &l.room_info), room_info, ctx);
     show_room_info_avatar(w, last, room_info, &directory.rooms, ctx.media);
     apply_room_banners(w, last, room_banners, room_info, directory, ctx.media);
-    apply_room_edit(w, last, room_edit.as_ref(), directory, ctx.media);
+    apply_room_edit::<B>(w, last, room_edit.as_ref(), directory, ctx);
     if last.is_none_or(|l| l.room_menu != *room_menu) {
         apply_room_menu(w, room_menu.as_ref());
     }

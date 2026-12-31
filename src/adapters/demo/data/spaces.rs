@@ -86,7 +86,7 @@ pub fn room_link_of(room_id: &RoomId) -> Option<String> {
     room_about(room_id).map(|about| about.link)
 }
 
-pub(super) fn room_link(room_id: &RoomId, alias: Option<&str>) -> String {
+pub fn room_link(room_id: &RoomId, alias: Option<&str>) -> String {
     match alias.and_then(|alias| alias.strip_prefix('#')) {
         Some(alias) => format!("{MATRIX_TO}%23{alias}"),
         None => format!("{MATRIX_TO}{room_id}?via={DEMO_VIA}"),

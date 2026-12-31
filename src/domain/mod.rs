@@ -85,6 +85,8 @@ pub mod presence;
 pub mod profile_book;
 pub mod push;
 pub mod room;
+pub mod room_access;
+pub mod room_addresses;
 pub mod room_creation;
 pub mod room_edit;
 pub mod room_info;

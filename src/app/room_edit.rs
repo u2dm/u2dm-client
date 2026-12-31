@@ -1,8 +1,15 @@
+mod access;
+mod addresses;
+mod at_once;
 mod changes;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use self::access::Access;
+pub(super) use self::access::OfferedSpace;
+pub(super) use self::addresses::AddressOutcome;
+use self::addresses::Addresses;
 use self::changes::{Change, PictureEdit, failure_message};
 pub(super) use self::changes::{Detail, EditPorts};
 use super::event::{AppEvent, RoomEditEvent};
@@ -10,12 +17,14 @@ use super::input::EventSender;
 use super::show_toast;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
-use crate::commands::view::{BannerShown, EditedAvatar, EditedBanner, RoomForm, Toast};
+use crate::commands::view::{
+    BannerShown, EditedAvatar, EditedBanner, RoomEditPage, RoomForm, Toast,
+};
 use crate::domain::media::{AttachmentPick, PickedAttachment};
 use crate::domain::room::{Room, RoomId, Space};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSetting, RoomSettings};
-use crate::ports::matrix::RoomEditPort;
+use crate::ports::matrix::{RoomAddressPort, RoomEditPort};
 use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
 
@@ -84,9 +93,19 @@ struct Form {
     banner: PictureEdit,
     picking: Option<RoomPicture>,
     errors: BTreeMap<RoomSetting, UserMessage>,
+    page: RoomEditPage,
+    page_error: UserMessage,
+    access: Access,
+    addresses: Addresses,
 }
 
 impl Form {
+    fn may_change(&self, setting: RoomSetting) -> bool {
+        self.settings
+            .as_ref()
+            .is_some_and(|settings| settings.powers.allow(setting))
+    }
+
     fn detail(&self, setting: RoomSetting) -> Option<Detail> {
         Detail::in_room(setting, self.settings.as_ref()?, &self.shown_banner)
     }
@@ -123,10 +142,7 @@ impl Form {
     fn lacks_a_name(&self, typed: &str) -> bool {
         self.listed.kind == RoomKind::Space
             && typed.trim().is_empty()
-            && self
-                .settings
-                .as_ref()
-                .is_some_and(|settings| settings.powers.allow(RoomSetting::Name))
+            && self.may_change(RoomSetting::Name)
     }
 
     fn picture_mut(&mut self, picture: RoomPicture) -> &mut PictureEdit {
@@ -150,7 +166,10 @@ impl Form {
         match setting {
             RoomSetting::Avatar => self.avatar = PictureEdit::Kept,
             RoomSetting::Banner => self.banner = PictureEdit::Kept,
-            RoomSetting::Name | RoomSetting::Topic => {}
+            RoomSetting::Name
+            | RoomSetting::Topic
+            | RoomSetting::Access
+            | RoomSetting::Addresses => {}
         }
     }
 
@@ -174,10 +193,14 @@ impl Form {
                 PictureEdit::Picked(picked) => EditedBanner::Picked(picked.path.clone()),
                 PictureEdit::Removed => EditedBanner::Removed,
             },
+            access: self.access.view(&settings.join_rule),
+            addresses: self.addresses.view(&settings.addresses),
             settings,
             picking: self.picking,
             saving,
             errors: self.errors.values().cloned().collect(),
+            page: self.page,
+            page_error: self.page_error.clone(),
         })
     }
 }
@@ -231,6 +254,7 @@ impl RoomEdit {
         port: Arc<dyn RoomEditPort>,
         room_id: &RoomId,
         listed: ListedRoom,
+        server: String,
     ) {
         let shown = self
             .form
@@ -254,6 +278,10 @@ impl RoomEdit {
             banner: PictureEdit::Kept,
             picking: None,
             errors: BTreeMap::new(),
+            page: RoomEditPage::Form,
+            page_error: UserMessage::default(),
+            access: Access::default(),
+            addresses: Addresses::new(server),
         });
         self.publish();
         let room_id = room_id.clone();
@@ -274,6 +302,27 @@ impl RoomEdit {
             self.drop_form();
             self.publish();
         }
+    }
+
+    pub(super) fn show_page(&mut self, port: Arc<dyn RoomAddressPort>, page: RoomEditPage) {
+        if self.saving() {
+            tracing::debug!(?page, "the room is being saved, staying on its form");
+            return;
+        }
+        let Some(form) = self.form.as_mut().filter(|form| form.page != page) else {
+            return;
+        };
+        let Some(settings) = &form.settings else {
+            return;
+        };
+        form.page = page;
+        form.page_error = UserMessage::default();
+        form.access.stop_choosing();
+        if page == RoomEditPage::Addresses {
+            form.addresses.put_in_order(&settings.addresses);
+            self.load_addresses(port);
+        }
+        self.publish();
     }
 
     pub(super) fn followed(&mut self, serial: i32, settings: RoomSettings) {
@@ -435,6 +484,13 @@ impl RoomEdit {
         self.form.as_mut().filter(|form| form.serial == serial)
     }
 
+    fn tell_failure(&mut self, serial: i32, page: RoomEditPage, message: UserMessage) {
+        match self.form_of(serial).filter(|form| form.page == page) {
+            Some(form) => form.page_error = message,
+            None => show_toast(self.output.as_ref(), Toast::Error(message)),
+        }
+    }
+
     fn saving(&self) -> bool {
         self.form
             .as_ref()
@@ -509,6 +565,10 @@ impl RoomEdit {
         let Some(form) = self.form.as_mut() else {
             return;
         };
+        if let Some(settings) = &form.settings {
+            form.access.follow(&settings.join_rule);
+            form.addresses.follow(&settings.addresses);
+        }
         let waiting = self.writes.len();
         self.writes.retain(|_, write| {
             if write.form != form.serial || !form.shows(write) {

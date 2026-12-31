@@ -1,4 +1,4 @@
-import { CallLayout, Delivery, LoginPhase, MessageKind, PollPhase, ReactionSend, RoomInfoPlacement, SettingKey, Shield, Shortcut } from "./enums.slint";
+import { CallLayout, Delivery, LoginPhase, MessageKind, PollPhase, ReactionSend, RoomEditPage, RoomInfoPlacement, SettingKey, Shield, Shortcut } from "./enums.slint";
 import { AccountView, AttachmentView, CallView, CreateRoomView, DirectoryView, EncryptionView, InvitePeopleView, InviteView, LeaveSpaceView, LoginView, LogoutView, ReadersView, RemovalView, RoomEditView, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SettingsView, SourceView, UserInfoView, VerificationView, ViewerView, WindowView } from "./views.slint";
 import { Actions } from "./actions.slint";
 import { CallSheetRequest, EditedMessage, MessageEntry, ReactionEntry, ReplyDraft } from "./types.slint";
@@ -799,10 +799,12 @@ export global RoomEditDraft {
     out property <int> form: -1;
     in-out property <string> name;
     in-out property <string> topic;
+    in-out property <string> address;
     out property <bool> wants-focus;
 
     property <string> seed-name;
     property <string> seed-topic;
+    property <int> addresses-added;
 
     public function adopt(form: int, name: string, topic: string) {
         if root.form != form || root.name == root.seed-name {
@@ -811,9 +813,28 @@ export global RoomEditDraft {
         if root.form != form || root.topic == root.seed-topic {
             root.topic = topic;
         }
+        if root.form != form {
+            root.address = "";
+            root.addresses-added = 0;
+        }
         root.form = form;
         root.seed-name = name;
         root.seed-topic = topic;
+    }
+
+    public function note-added(added: int) {
+        if root.addresses-added != added {
+            root.address = "";
+        }
+        root.addresses-added = added;
+    }
+
+    public function step-back() {
+        if RoomEditView.page == RoomEditPage.form {
+            Actions.cancel-room-edit();
+        } else {
+            Actions.show-room-edit-page({ page: RoomEditPage.form });
+        }
     }
 
     public function ask-focus() {
@@ -830,6 +851,8 @@ export global RoomEditDraft {
         root.form = -1;
         root.name = "";
         root.topic = "";
+        root.address = "";
+        root.addresses-added = 0;
         root.wants-focus = false;
     }
 }
@@ -1007,6 +1030,10 @@ export global FocusHome {
         root.asked = region;
         root.asked-place = place;
         root.asks += 1;
+    }
+
+    public pure function asks-for(region: FocusRegion, place: string) -> bool {
+        return region != FocusRegion.none && root.asked == region && root.asked-place == place;
     }
 
     public function forget() {

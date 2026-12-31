@@ -82,12 +82,20 @@ pub fn demo_data_naming(user_id: &str, name: &str) -> Result<Value, Failure> {
 
 pub fn demo_data_naming_room(room: &str, name: &str) -> Result<Value, Failure> {
     let mut data = demo_data()?;
-    let rooms = data
-        .get_mut("rooms")
-        .and_then(Value::as_array_mut)
-        .ok_or_else(|| Failure::new("the demo data lists no rooms"))?;
-    rename(rooms, "id", room, name)?;
+    rename(rooms_in(&mut data)?, "id", room, name)?;
     Ok(data)
+}
+
+pub fn demo_data_admitting(room: &str, access: &Value) -> Result<Value, Failure> {
+    let mut data = demo_data()?;
+    write_in(rooms_in(&mut data)?, "id", room, "access", access)?;
+    Ok(data)
+}
+
+fn rooms_in(data: &mut Value) -> Result<&mut Vec<Value>, Failure> {
+    data.get_mut("rooms")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| Failure::new("the demo data lists no rooms"))
 }
 
 fn rename<'a>(
@@ -96,19 +104,29 @@ fn rename<'a>(
     id: &str,
     name: &str,
 ) -> Outcome {
-    let mut renamed = false;
+    write_in(entries, id_key, id, "name", &json!(name))
+}
+
+fn write_in<'a>(
+    entries: impl IntoIterator<Item = &'a mut Value>,
+    id_key: &str,
+    id: &str,
+    key: &str,
+    value: &Value,
+) -> Outcome {
+    let mut written = false;
     for entry in entries {
         if entry.get(id_key).and_then(Value::as_str) == Some(id)
             && let Some(fields) = entry.as_object_mut()
         {
-            fields.insert("name".to_owned(), json!(name));
-            renamed = true;
+            fields.insert(key.to_owned(), value.clone());
+            written = true;
         }
     }
-    if renamed {
+    if written {
         Ok(())
     } else {
-        Err(Failure::new(format!("the demo data has no {id} to name")))
+        Err(Failure::new(format!("the demo data has no {id}")))
     }
 }
 

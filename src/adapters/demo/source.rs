@@ -8,8 +8,8 @@ use crate::domain::message::{
     MessageBody, RichText, ServiceEvent, Shield, ShieldCode, TimelineMessage,
 };
 use crate::domain::room::RoomId;
+use crate::domain::room_access::JoinRule;
 use crate::domain::room_state::{GuestAccess, HistoryVisibility};
-use crate::domain::space_index::JoinRule;
 use crate::domain::timeline::{EventSource, SourceEncryption};
 
 const DEMO_DEVICE: &str = "DEMODEVICE";

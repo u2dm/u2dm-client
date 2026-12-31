@@ -1,3 +1,4 @@
+mod addresses;
 mod avatars;
 mod banners;
 mod build;
@@ -41,6 +42,7 @@ use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
+pub(super) use self::addresses::MatrixRoomAddresses;
 use self::avatars::AvatarFetcher;
 pub(super) use self::banners::MatrixRoomBanners;
 pub(super) use self::creation::MatrixRoomCreation;

@@ -1,5 +1,5 @@
 use crate::domain::room::RoomId;
-use crate::domain::space_index::JoinRule;
+use crate::domain::room_access::JoinRule;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreviewMembership {

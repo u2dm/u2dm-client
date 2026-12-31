@@ -5,6 +5,7 @@ mod packs;
 mod people;
 mod profiles;
 mod reactions;
+mod room_access;
 mod rooms;
 mod rules;
 
@@ -39,6 +40,9 @@ pub(super) use self::profiles::{
     saved_profile_to_dto,
 };
 pub(super) use self::reactions::{ReactionDto, ReactorAvatarDto};
+pub(super) use self::room_access::{
+    AdmittedSpaceDto, RoomAddressDto, admitted_space_to_dto, room_address_to_dto,
+};
 pub(super) use self::rooms::{
     INVITES_HEADING_ROW, LogLineDto, ROOMS_HEADING_ROW, RoomCallMark, RoomDto, RoomRowKind,
     SPACES_HEADING_ROW, SpaceChildDto, SpaceDto, heading_to_dto, invite_avatar_path, invite_to_dto,

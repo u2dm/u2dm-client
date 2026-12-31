@@ -7,6 +7,7 @@ use crate::domain::departure::{AdminStanding, Removal, RemovalList};
 use crate::domain::invite::{Invite, InviteList};
 use crate::domain::invite_people::Person;
 use crate::domain::room::{NotifyMode, RoomId, RoomList, Space, UnreadFlags};
+use crate::domain::room_access::JoinPolicy;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSettings};
 use crate::domain::room_info::{RoomAbout, RosterMember};
@@ -479,6 +480,66 @@ impl EditedBanner {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoomEditPage {
+    #[default]
+    Form,
+    Access,
+    Addresses,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct AdmittedSpace {
+    pub id: RoomId,
+    pub name: Option<String>,
+    pub admitted: bool,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct AccessForm {
+    pub policy: JoinPolicy,
+    pub busy: bool,
+    pub spaces: Vec<AdmittedSpace>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddressStanding {
+    Main,
+    Published,
+    Unpublished,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct AddressRow {
+    pub alias: String,
+    pub standing: AddressStanding,
+    pub busy: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddressesStatus {
+    Loading,
+    Ready,
+    Failed,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct DirectoryListing {
+    pub listed: bool,
+    pub busy: bool,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct AddressForm {
+    pub rows: Vec<AddressRow>,
+    pub server: String,
+    pub status: AddressesStatus,
+    pub busy: bool,
+    pub adding: bool,
+    pub added: i32,
+    pub listing: DirectoryListing,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct RoomForm {
     pub serial: i32,
@@ -491,6 +552,10 @@ pub struct RoomForm {
     pub picking: Option<RoomPicture>,
     pub saving: bool,
     pub errors: Vec<UserMessage>,
+    pub page: RoomEditPage,
+    pub page_error: UserMessage,
+    pub access: AccessForm,
+    pub addresses: AddressForm,
 }
 
 #[derive(Clone, Default)]

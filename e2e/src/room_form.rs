@@ -5,6 +5,7 @@ use crate::app::App;
 use crate::element::Element;
 use crate::failure::{Failure, Outcome};
 
+pub const EVERYTHING: [&str; 6] = ["name", "topic", "avatar", "banner", "access", "addresses"];
 pub const CARD: &str = "DialogCard";
 pub const NAME: &str = "Name";
 pub const SAVE: &str = "Save";
@@ -23,6 +24,11 @@ pub const AVATAR_CHANGED: &str = "demo: the room's picture is changed";
 pub const AVATAR_REMOVED: &str = "demo: the room's picture is removed";
 pub const BANNER_CHANGED: &str = "demo: the room's banner is changed";
 pub const BANNER_REMOVED: &str = "demo: the room's banner is removed";
+pub const ACCESS_CHANGED: &str = "demo: who can join the room is changed";
+pub const ADDRESS_CREATED: &str = "demo: the address is created";
+pub const ADDRESS_DELETED: &str = "demo: the address is deleted";
+pub const PUBLISHED_CHANGED: &str = "demo: the room's published addresses are changed";
+pub const LISTING_CHANGED: &str = "demo: the room's directory listing is changed";
 pub const NOTHING_TO_EDIT: &str = "the room is not listed or nothing about it is yours to change";
 
 const BAND: &str = "BannerImage";
@@ -31,13 +37,18 @@ const BUTTON: &str = "Button";
 const TEXT_INPUT: &str = "TextInput";
 const TEXT_AREA: &str = "TextArea";
 const FOCUS_RING: &str = "FocusRing";
-const EVERY_CHANGE: [&str; 6] = [
+const EVERY_CHANGE: [&str; 11] = [
     NAME_CHANGED,
     TOPIC_CHANGED,
     AVATAR_CHANGED,
     AVATAR_REMOVED,
     BANNER_CHANGED,
     BANNER_REMOVED,
+    ACCESS_CHANGED,
+    ADDRESS_CREATED,
+    ADDRESS_DELETED,
+    PUBLISHED_CHANGED,
+    LISTING_CHANGED,
 ];
 
 pub fn form_where(

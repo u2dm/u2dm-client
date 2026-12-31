@@ -772,7 +772,7 @@ component RoomInfoSheet inherits Rectangle {
 
     public function peel() -> bool {
         if root.editing {
-            Actions.cancel-room-edit();
+            RoomEditDraft.step-back();
             return true;
         }
         if root.notify-picker-open {

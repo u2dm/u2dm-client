@@ -27,6 +27,7 @@ mod reactions;
 mod read_receipts;
 mod readers;
 mod richtext;
+mod room_access;
 mod room_banners;
 mod room_creation;
 mod room_edit;

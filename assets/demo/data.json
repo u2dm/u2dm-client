@@ -25,6 +25,12 @@
     {
       "id": "!rust:demo.local",
       "name": "Rust Programming",
+      "access": {
+        "join_rule": "public",
+        "other_aliases": ["#rustlang:matrix.org", "#rust-lang:example.org"],
+        "unpublished_aliases": ["#rust-old:matrix.org"],
+        "listed": true
+      },
       "avatar": "rust-programming",
       "members": 1243,
       "topic": "Questions, show and tell, and borrow checker therapy for Rust programmers of every level. Be kind: everyone fought lifetimes once. Link a playground instead of pasting walls of code, keep crate announcements to Fridays, and take the off-topic chat to the lounge so the newcomers can find the answers they came for.",
@@ -57,6 +63,7 @@
     {
       "id": "!matrixhq:demo.local",
       "name": "Matrix HQ",
+      "access": { "join_rule": "public", "version": "6", "listed": true },
       "avatar": "matrix-hq",
       "banner": "matrix-hq",
       "members": 892,
@@ -93,6 +100,7 @@
     {
       "id": "!linux:demo.local",
       "name": "linux ricing",
+      "access": { "join_rule": "private" },
       "avatar": "linux-ricing",
       "members": 78,
       "unread": 1,
@@ -107,6 +115,7 @@
     {
       "id": "!design:demo.local",
       "name": "Design Team",
+      "access": { "join_rule": "restricted", "allowed": ["!space-design:demo.local"] },
       "encrypted": true,
       "avatar": "design-team",
       "members": 34,
@@ -250,6 +259,7 @@
     {
       "id": "!square:demo.local",
       "name": "Town Square",
+      "access": { "join_rule": "public", "listed": true },
       "topic": "The public front porch of the demo server: anyone can drop by, and anyone can read along",
       "alias": "#town-square:demo.local",
       "members": 214,
@@ -268,6 +278,7 @@
     {
       "id": "!music:demo.local",
       "name": "music 🎵",
+      "access": { "join_rule": "knock" },
       "members": 64,
       "unread": 1,
       "days_ago": 5,
@@ -280,6 +291,10 @@
     {
       "id": "!devops:demo.local",
       "name": "devops on-call",
+      "access": {
+        "join_rule": "restricted",
+        "allowed": ["!space-rust-infra:demo.local", "!space-ops:example.org"]
+      },
       "encrypted": true,
       "avatar": "devops",
       "members": 19,
@@ -307,6 +322,7 @@
     {
       "id": "!space-rust:demo.local",
       "name": "Rust",
+      "access": { "join_rule": "public", "alias": "#rust-space:demo.local", "listed": true },
       "topic": "Rooms for everyone who writes Rust",
       "members": 1284,
       "avatar": "rust",
@@ -327,6 +343,7 @@
     {
       "id": "!space-rust-web:demo.local",
       "name": "Web",
+      "access": { "join_rule": "restricted", "allowed": ["!space-rust:demo.local"] },
       "members": 342,
       "avatar": "rust-web",
       "rooms": ["!frontend:demo.local", "!design:demo.local", "!rust-wasm:demo.local"],

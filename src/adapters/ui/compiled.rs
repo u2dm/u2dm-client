@@ -9,21 +9,22 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, StyledText, Ve
 use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, watch};
 use u2dm_ui::{
-    AboutView, AccountView, Actions, AppWindow, AppearanceView, AttachmentView, AudioView,
-    BodyLine, BodyPiece, CallConnectionEntry, CallDeviceEntry, CallPersonEntry, CallTileEntry,
-    CallView, CallWindow, ComposerDraft, CreateRoomView, DirectoryView,
+    AboutView, AccountView, Actions, AdmittedSpaceEntry, AppWindow, AppearanceView, AttachmentView,
+    AudioView, BodyLine, BodyPiece, CallConnectionEntry, CallDeviceEntry, CallPersonEntry,
+    CallTileEntry, CallView, CallWindow, ComposerDraft, CreateRoomView, DirectoryView,
     DraftVerdict as UiDraftVerdict, EmojiEntry, EmojiRow, EmojiStore, EncryptionView, FocusKeeper,
     IdentityAlertView, IgnoredPersonEntry, InvitePeopleView, InviteView, InviteeEntry, KeyChord,
     KeyringReminderText, KeyringView, KeywordEntry, LeaveSpaceView, LogLineEntry, LoginView,
     LogoutView, MemberEntry, MentionWord, MentionsView, MessageEntry, MessageLink, Motion,
     NotificationText, PackCell, PackRow, PackTabEntry, PackView, PollAnswerEntry, PresenceView,
     ProfileSaveRequest, ProfileTriggerEntry, ReactionEntry, ReactorAvatar, ReadersView,
-    RemovalView, ReplySwipe, RoomEditView, RoomEntry, RoomInfoView, RoomLogView, RoomMenuView,
-    RoomPreviewView, RoomView, SavedProfileEntry, SendAsView, SessionView, SettingsView,
-    ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry,
-    SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView,
-    UnsentView, UpgradeView, UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage,
-    VerificationEmoji, VerificationView, VideoView, ViewerView, WindowTitle, WindowView,
+    RemovalView, ReplySwipe, RoomAddressEntry, RoomEditView, RoomEntry, RoomInfoView, RoomLogView,
+    RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry, SendAsView, SessionView,
+    SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView,
+    SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText,
+    TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
+    UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, ViewerView,
+    WindowTitle, WindowView,
 };
 #[cfg(feature = "demo")]
 use u2dm_ui::{Probe, RoomMenu};
@@ -39,22 +40,23 @@ use super::decode::{
     AvatarSlot, request_avatar, request_custom_emoji, request_media, request_pack_cell,
 };
 use super::dto::{
-    BodyLineDto, BodyPieceDto, CallConnectionDto, CallDeviceDto, CallNoticeMark, CallOfferMark,
-    CallPersonDto, CallScreenMark, CallTileDto, CallTileMark, EmojiArt, IgnoredPersonDto,
-    InviteeDto, KeywordDto, LinkKind, LogLineDto, MediaFailureKind, MediaState, MemberRowDto,
-    MemberRowKind, MessageDto, MessageLinkDto, PackCellDto, PackRowDto, PackSurface, PackTabDto,
-    PollAnswerDto, ProfileTriggerDto, ReactionDto, ReactorAvatarDto, RoomCallMark, RoomDto,
-    RoomRowKind, SavedProfileDto, SheetPreviewMark, SpaceChildDto, SpaceDto, SpoilerState,
-    TestPhaseMark, UserDeviceDto, pack_surface_named,
+    AdmittedSpaceDto, BodyLineDto, BodyPieceDto, CallConnectionDto, CallDeviceDto, CallNoticeMark,
+    CallOfferMark, CallPersonDto, CallScreenMark, CallTileDto, CallTileMark, EmojiArt,
+    IgnoredPersonDto, InviteeDto, KeywordDto, LinkKind, LogLineDto, MediaFailureKind, MediaState,
+    MemberRowDto, MemberRowKind, MessageDto, MessageLinkDto, PackCellDto, PackRowDto, PackSurface,
+    PackTabDto, PollAnswerDto, ProfileTriggerDto, ReactionDto, ReactorAvatarDto, RoomAddressDto,
+    RoomCallMark, RoomDto, RoomRowKind, SavedProfileDto, SheetPreviewMark, SpaceChildDto, SpaceDto,
+    SpoilerState, TestPhaseMark, UserDeviceDto, pack_surface_named,
 };
 #[cfg(feature = "demo")]
 use super::dump;
 use super::fields::{
-    BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields, CallPersonFields,
-    CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields, LogLineFields,
-    MemberRowFields, MessageFields, MessageLinkFields, PackCellFields, PackRowFields,
-    PackTabFields, PollAnswerFields, ProfileTriggerFields, ReactionFields, ReactorFields,
-    RoomFields, SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
+    AdmittedSpaceFields, BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields,
+    CallPersonFields, CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields,
+    LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, PackCellFields,
+    PackRowFields, PackTabFields, PollAnswerFields, ProfileTriggerFields, ReactionFields,
+    ReactorFields, RoomAddressFields, RoomFields, SavedProfileFields, SpaceChildFields,
+    SpaceFields, UserDeviceFields,
 };
 use super::notices::{self, NoticeWords};
 use super::present::{
@@ -69,13 +71,13 @@ use super::router::{
     ShortcutRefusalMark, ShortcutVerdict,
 };
 use super::schema::{
-    body_line_fields, body_piece_fields, bool_props, call_connection_fields, call_device_fields,
-    call_person_fields, call_tile_fields, enum_props, ignored_person_fields, image_props,
-    int_props, invitee_fields, keyword_fields, log_line_fields, member_row_fields, message_fields,
-    message_link_fields, model_props, pack_cell_fields, pack_row_fields, pack_tab_fields,
-    poll_answer_fields, profile_trigger_fields, reaction_fields, reactor_fields, room_fields,
-    saved_profile_fields, shortcut_props, simple_callbacks, slint_enums, space_child_fields,
-    space_fields, string_props, user_device_fields,
+    admitted_space_fields, body_line_fields, body_piece_fields, bool_props, call_connection_fields,
+    call_device_fields, call_person_fields, call_tile_fields, enum_props, ignored_person_fields,
+    image_props, int_props, invitee_fields, keyword_fields, log_line_fields, member_row_fields,
+    message_fields, message_link_fields, model_props, pack_cell_fields, pack_row_fields,
+    pack_tab_fields, poll_answer_fields, profile_trigger_fields, reaction_fields, reactor_fields,
+    room_address_fields, room_fields, saved_profile_fields, shortcut_props, simple_callbacks,
+    slint_enums, space_child_fields, space_fields, string_props, user_device_fields,
 };
 use super::session::active_models;
 use super::standby::{self, Opening};
@@ -90,13 +92,14 @@ use crate::commands::effects::{Effect, VerificationActivity};
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::ui::{ComposerActivity, TimelineVisibility, ViewportChanged, WindowAttention};
 use crate::commands::view::{
-    AccountActivity, AccountRule, AccountStep, AppViewState, AttachmentKind, AuthStage, CallPhase,
-    CameraView, ChildAccess, CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat,
-    DownloadedMedia, EncryptionActivity, EncryptionStep, HandView, InviteeState, JoinRefusal,
-    KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView, PendingAnswer,
-    PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble, ReactionView,
-    ReadersStatus, RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout,
-    SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    AccountActivity, AccountRule, AccountStep, AddressStanding, AddressesStatus, AppViewState,
+    AttachmentKind, AuthStage, CallPhase, CameraView, ChildAccess, CreateRoomStatus, DeviceStatus,
+    DeviceTrouble, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionStep, HandView,
+    InviteeState, JoinRefusal, KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView,
+    PendingAnswer, PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble,
+    ReactionView, ReadersStatus, RoomEditPage, RoomInfoPlacement, RoomPreviewSheet, RoomScope,
+    RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink,
+    VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -112,6 +115,7 @@ use crate::domain::message::{
 use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::{AvatarChoice, Trigger, new_profile_id};
 use crate::domain::room::{NotifyMode, wants_reading};
+use crate::domain::room_access::JoinPolicy;
 use crate::domain::room_creation::{RoomAccess, RoomKind};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;
@@ -643,6 +647,8 @@ call_connection_fields!(impl_entry CallConnectionDto CallConnectionFields CallCo
 call_device_fields!(impl_entry CallDeviceDto CallDeviceFields CallDeviceEntry;);
 user_device_fields!(impl_entry UserDeviceDto UserDeviceFields UserDeviceEntry;);
 keyword_fields!(impl_entry KeywordDto KeywordFields KeywordEntry;);
+admitted_space_fields!(impl_entry AdmittedSpaceDto AdmittedSpaceFields AdmittedSpaceEntry;);
+room_address_fields!(impl_entry RoomAddressDto RoomAddressFields RoomAddressEntry;);
 ignored_person_fields!(impl_entry IgnoredPersonDto IgnoredPersonFields IgnoredPersonEntry;);
 saved_profile_fields!(impl_entry SavedProfileDto SavedProfileFields SavedProfileEntry;);
 profile_trigger_fields!(impl_entry ProfileTriggerDto ProfileTriggerFields ProfileTriggerEntry;);
@@ -693,6 +699,8 @@ impl UiBackend for CompiledBackend {
     type CallDevice = CallDeviceEntry;
     type UserDevice = UserDeviceEntry;
     type Keyword = KeywordEntry;
+    type AdmittedSpace = AdmittedSpaceEntry;
+    type RoomAddress = RoomAddressEntry;
     type IgnoredPerson = IgnoredPersonEntry;
     type SavedProfile = SavedProfileEntry;
     type ProfileTrigger = ProfileTriggerEntry;
