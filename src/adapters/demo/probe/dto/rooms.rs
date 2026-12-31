@@ -74,7 +74,7 @@ fn space(source: &Space) -> SpaceDto {
         order: source.order.clone(),
         may_invite: source.powers.invite,
         may_add_children: source.powers.add_children,
-        may_change_banner: source.powers.change_banner,
+        may_edit: source.powers.edit,
         alert: source.alert,
         mention: source.mention,
         hint: source.hint,
@@ -114,7 +114,6 @@ pub(super) fn directory(source: &DirectoryView, banners: &RoomBannersView) -> Di
             member_count: source.listed_space.member_count,
             may_invite: source.listed_space.may_invite,
             may_add_children: source.listed_space.may_add_children,
-            may_change_banner: source.listed_space.may_change_banner,
             parent: source.listed_space.parent.clone(),
             depth: source.listed_space.depth,
             banner: banner(

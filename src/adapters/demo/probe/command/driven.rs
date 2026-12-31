@@ -295,12 +295,6 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::LeaveRoom { room_id } => {
             return in_room(room_id, selected, UiCommand::LeaveRoom);
         }
-        ProbeCommand::ChooseRoomBanner { room_id } => {
-            return in_room(room_id, selected, UiCommand::ChooseRoomBanner);
-        }
-        ProbeCommand::RemoveRoomBanner { room_id } => {
-            return in_room(room_id, selected, UiCommand::RemoveRoomBanner);
-        }
         ProbeCommand::EditRoom { room_id } => {
             return in_room(room_id, selected, RoomEditCommand::Open);
         }

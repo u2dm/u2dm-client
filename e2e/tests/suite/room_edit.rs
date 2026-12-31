@@ -1,80 +1,41 @@
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{ATTACHMENTS, Demo, ROOM_BANNERS, ROOM_EDIT};
-use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{MATRIX_HQ, RUST, SARAH_DM, TRIP};
 use u2dm_e2e::key::{CONTROL, END, ENTER, ESCAPE, SHIFT, TAB};
 use u2dm_e2e::lookup::room;
+use u2dm_e2e::room_form::{
+    AVATAR_CHANGED, AVATAR_REMOVED, BANNER_CHANGED, CANCEL, CARD, CHOOSE_AVATAR, CHOOSE_BANNER,
+    FIRST_AVATAR, FIRST_BANNER, NAME, NAME_CHANGED, NOTHING_TO_EDIT, PICK, PICKED_FILE,
+    REMOVE_AVATAR, REMOVE_BANNER, SAVE, TOPIC_CHANGED, changes_sent, choose_avatar, choose_banner,
+    field, fill, form_where, press, refusals, shown_buttons, text_area_ringed, typed,
+    until_band_pictured, until_button, until_closed, until_no_band, until_typed,
+};
 use u2dm_e2e::viewer::ringed;
 use u2dm_probe::command::{ProbeCommand as Op, SaveRoomEdit};
-use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::rooms::sheets::RoomEditDto;
 
 const SHEET_WINDOW: (u32, u32) = (900, 760);
 const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
 const SHOW_THE_PANE: &str = "Show the room info panel";
-const CARD: &str = "DialogCard";
 const PANE: &str = "RoomInfoPane";
-const BAND: &str = "BannerImage";
-const PICTURE: &str = "Image";
-const BUTTON: &str = "Button";
-const TEXT_INPUT: &str = "TextInput";
 const TEXT_AREA: &str = "TextArea";
-const FOCUS_RING: &str = "FocusRing";
 const ROOM_ROW: &str = "RoomRow";
 const BEHIND_THE_DIALOG: &str = "SidebarSearch";
 const EDIT_ROOM: &str = "Edit room";
 const EDIT_FROM_THE_MENU: &str = "Edit room...";
-const NAME: &str = "Name";
 const TOPIC: &str = "Topic";
-const SAVE: &str = "Save";
-const CANCEL: &str = "Cancel";
-const CHOOSE_AVATAR: &str = "Choose avatar...";
-const REMOVE_AVATAR: &str = "Remove avatar";
-const CHOOSE_BANNER: &str = "Choose banner...";
-const REMOVE_BANNER: &str = "Remove banner";
-const PICKED_FILE: &str = "assets/demo/banner-book-club.png";
-const PICK: &str = "pick=assets/demo/banner-book-club.png";
-const FIRST_AVATAR: &str = "mxc://demo.local/avatar-upload-1";
-const FIRST_BANNER: &str = "mxc://demo.local/banner-upload-1";
 const RUST_NAME: &str = "Rust Programming";
 const MATRIX_HQ_NAME: &str = "Matrix HQ";
 const SARAH_NAME: &str = "Sarah Chen";
 const TRIP_ROW: &str = "weekend-trip 🏔️";
 const NEW_NAME: &str = "Rust & friends";
 const NEW_TOPIC: &str = "Ask **anything** about Rust";
-const NAME_CHANGED: &str = "demo: the room's name is changed";
-const TOPIC_CHANGED: &str = "demo: the room's topic is changed";
-const AVATAR_CHANGED: &str = "demo: the room's picture is changed";
-const AVATAR_REMOVED: &str = "demo: the room's picture is removed";
-const BANNER_CHANGED: &str = "demo: the room's banner is changed";
 const CHANGE_REFUSED: &str = "failed to change the room";
+const BANNER_SHOWN: &str = "showing the room's banner";
 const FIELD_INSET: f64 = 12.0;
 const LEEWAY: f64 = 1.0;
 const SCROLL_DOWN_A_LITTLE: f64 = -40.0;
-const EVERY_CHANGE: [&str; 5] = [
-    NAME_CHANGED,
-    TOPIC_CHANGED,
-    AVATAR_CHANGED,
-    AVATAR_REMOVED,
-    BANNER_CHANGED,
-];
-
-fn form_where(
-    app: &App,
-    what: &str,
-    mut holds: impl FnMut(&RoomEditDto) -> bool,
-) -> Result<RoomEditDto, Failure> {
-    app.until(what, |view| {
-        view.room_edit.clone().filter(|form| holds(form))
-    })
-}
-
-fn until_closed(app: &App) -> Result<ViewDto, Failure> {
-    app.until("the form closed", |view| {
-        view.room_edit.is_none().then(|| view.clone())
-    })
-}
 
 fn open_info(app: &App, room_id: &str) -> Outcome {
     app.select_room(room_id)?;
@@ -105,110 +66,6 @@ fn until_pane_of(app: &App, room_id: &str) -> Outcome {
         let info = &view.room_info;
         (info.placement == "pane" && info.room_id.as_deref() == Some(room_id)).then_some(())
     })
-}
-
-fn shown_buttons(app: &App, label: &str) -> Result<Vec<Element>, Failure> {
-    Ok(app
-        .labelled(label)?
-        .into_iter()
-        .filter(|element| element.shown() && element.role.as_deref() == Some(BUTTON))
-        .collect())
-}
-
-fn until_button(app: &App, label: &str) -> Result<Element, Failure> {
-    app.until_inspected(&format!("the {label:?} button"), |app| {
-        Ok(shown_buttons(app, label)?.into_iter().next())
-    })
-}
-
-fn field(app: &App, label: &str) -> Result<Element, Failure> {
-    app.until_inspected(&format!("the {label:?} field"), |app| {
-        Ok(app
-            .labelled(label)?
-            .into_iter()
-            .find(|element| element.shown() && element.role.as_deref() == Some(TEXT_INPUT)))
-    })
-}
-
-fn typed(app: &App, label: &str) -> Result<String, Failure> {
-    Ok(field(app, label)?.value.unwrap_or_default())
-}
-
-fn until_typed(app: &App, label: &str, text: &str) -> Outcome {
-    app.until_inspected(&format!("{text:?} in the {label:?} field"), |app| {
-        Ok((typed(app, label)? == text).then_some(()))
-    })
-}
-
-fn fill(app: &App, label: &str, text: &str) -> Outcome {
-    app.fill(&field(app, label)?, text)?;
-    until_typed(app, label, text)
-}
-
-fn press(app: &App, label: &str) -> Outcome {
-    app.click_element(&until_button(app, label)?)
-}
-
-fn topic_ringed(app: &App) -> Outcome {
-    app.until_inspected("the focus ring on the topic", |app| {
-        let areas = app.elements(TEXT_AREA)?;
-        let rings = app.elements(FOCUS_RING)?;
-        let on_it = rings
-            .iter()
-            .filter(|ring| ring.shown())
-            .any(|ring| areas.iter().any(|area| ring.covers(area)));
-        Ok(on_it.then_some(()))
-    })
-}
-
-fn choose_avatar(app: &App) -> Result<RoomEditDto, Failure> {
-    press(app, CHOOSE_AVATAR)?;
-    form_where(app, "the picked avatar", |form| {
-        form.avatar.state == "picked" && form.picking.is_none()
-    })
-}
-
-fn choose_banner(app: &App) -> Result<RoomEditDto, Failure> {
-    press(app, CHOOSE_BANNER)?;
-    form_where(app, "the picked banner", |form| {
-        form.banner.state == "picked" && form.picking.is_none()
-    })
-}
-
-fn until_band_pictured(app: &App) -> Outcome {
-    app.until_inspected("a banner with its picture", |app| {
-        for band in app.elements(BAND)?.iter().filter(|band| band.shown()) {
-            let pictures = app.descendants(band, PICTURE)?;
-            if pictures.iter().any(Element::shown) {
-                return Ok(Some(()));
-            }
-        }
-        Ok(None)
-    })
-}
-
-fn until_no_band(app: &App) -> Outcome {
-    app.until_inspected("no banner", |app| {
-        Ok(app
-            .elements(BAND)?
-            .iter()
-            .all(|band| !band.shown())
-            .then_some(()))
-    })
-}
-
-fn refusals(form: &RoomEditDto) -> Vec<&str> {
-    form.errors
-        .iter()
-        .map(|error| error.kind.as_str())
-        .collect()
-}
-
-fn changes_sent(app: &App) -> Vec<&'static str> {
-    EVERY_CHANGE
-        .into_iter()
-        .filter(|change| app.logged_times(change) > 0)
-        .collect()
 }
 
 #[test]
@@ -311,7 +168,7 @@ fn by_keyboard_the_name_comes_first_enter_saves_escape_cancels_and_the_pencil_ta
     form_where(&app, "the form again", |form| form.room_id == RUST)?;
     ringed(&app, NAME)?;
     app.key(TAB)?;
-    topic_ringed(&app)?;
+    text_area_ringed(&app)?;
     app.key(ESCAPE)?;
     let cancelled = until_closed(&app)?;
     assert!(cancelled.room_info.open);
@@ -575,10 +432,7 @@ fn without_any_power_neither_the_room_info_nor_the_menu_offers_to_edit() -> Outc
     until_button(&app, "Close the room info")?;
     assert!(shown_buttons(&app, EDIT_ROOM)?.is_empty());
     app.op(Op::EditRoom { room_id: None })?;
-    app.until_logged(
-        "the edit refused",
-        "the room is not listed or nothing about it is yours to change",
-    )?;
+    app.until_logged("the edit refused", NOTHING_TO_EDIT)?;
     assert!(app.view()?.room_edit.is_none());
 
     app.op(Op::CloseRoomInfo)?;
@@ -598,7 +452,7 @@ fn what_you_may_not_change_is_disabled_and_the_keyboard_starts_at_what_you_may()
     )?;
     let form = open_form(&app, MATRIX_HQ)?;
     assert_eq!(form.may_change, ["topic"]);
-    topic_ringed(&app)?;
+    text_area_ringed(&app)?;
     until_band_pictured(&app)?;
     app.golden_of("only-topic", CARD)?;
     for refused in [CHOOSE_AVATAR, REMOVE_AVATAR, CHOOSE_BANNER, REMOVE_BANNER] {
@@ -828,6 +682,41 @@ fn a_banner_whose_form_was_closed_early_shows_at_once_when_the_room_info_opens_a
 }
 
 #[test]
+fn a_banner_saved_while_you_look_at_another_room_closes_the_form_once_its_room_has_it() -> Outcome {
+    let (width, height) = WIDE_ENOUGH_FOR_THE_PANE;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_BANNERS, "slow")
+            .with(ATTACHMENTS, PICK)
+            .window(width, height),
+    )?;
+    show_pane(&app, RUST)?;
+    app.until("Rust without a banner", |view| {
+        (view.room_info.banner.state == "none").then_some(())
+    })?;
+    edit(&app, RUST)?;
+    choose_banner(&app)?;
+    press(&app, SAVE)?;
+    form_where(&app, "the form saving", |form| form.saving)?;
+    app.select_room(MATRIX_HQ)?;
+    until_pane_of(&app, MATRIX_HQ)?;
+    until_closed(&app)?;
+    assert!(
+        app.logged_fields(BANNER_SHOWN)
+            .iter()
+            .any(|fields| fields.to_string().contains(FIRST_BANNER))
+    );
+
+    app.select_room(RUST)?;
+    until_pane_of(&app, RUST)?;
+    let back = app.until("Rust's new banner", |view| {
+        (view.room_info.banner.state == "ready").then(|| view.room_info.banner.clone())
+    })?;
+    assert_eq!(back.mxc.as_deref(), Some(FIRST_BANNER));
+    Ok(())
+}
+
+#[test]
 fn a_long_topic_scrolls_inside_its_field_and_control_enter_saves_it() -> Outcome {
     let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
@@ -839,7 +728,7 @@ fn a_long_topic_scrolls_inside_its_field_and_control_enter_saves_it() -> Outcome
         .join("\n");
     fill(&app, TOPIC, &rules)?;
     app.key(TAB)?;
-    topic_ringed(&app)?;
+    text_area_ringed(&app)?;
     let area = app.element(TEXT_AREA)?;
     let top = field(&app, TOPIC)?.y;
     assert!((top - (area.y + FIELD_INSET)).abs() < LEEWAY);

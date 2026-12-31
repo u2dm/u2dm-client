@@ -6,11 +6,12 @@ use slint::SharedString;
 use super::SheetAvatar;
 use super::sheets::show_sheet_picture;
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
+use crate::adapters::ui::dto::room_or_space_avatar;
 use crate::adapters::ui::present::{avatar_color_index, avatar_initials};
 use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
 use crate::adapters::ui::session::with_session;
-use crate::commands::view::{AppViewState, EditedAvatar, EditedBanner, RoomForm};
-use crate::domain::room::RoomList;
+use crate::commands::view::{AppViewState, DirectoryView, EditedAvatar, EditedBanner, RoomForm};
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSetting};
 use crate::ports::media::MediaCache;
 
@@ -23,7 +24,7 @@ pub(super) fn apply_room_edit(
     w: &impl UiProps,
     last: Option<&AppViewState>,
     form: Option<&RoomForm>,
-    rooms: &RoomList,
+    directory: &DirectoryView,
     media: &dyn MediaCache,
 ) {
     let Some(form) = form else {
@@ -33,8 +34,11 @@ pub(super) fn apply_room_edit(
         return;
     };
     let shown = last.and_then(|last| last.room_edit.as_ref());
-    let rooms_moved = last.is_none_or(|last| !Arc::ptr_eq(&last.directory.rooms, rooms));
-    if shown == Some(form) && !rooms_moved {
+    let lists_moved = last.is_none_or(|last| {
+        !Arc::ptr_eq(&last.directory.rooms, &directory.rooms)
+            || !Arc::ptr_eq(&last.directory.spaces, &directory.spaces)
+    });
+    if shown == Some(form) && !lists_moved {
         return;
     }
     show_pictures(w, form, media);
@@ -61,6 +65,7 @@ fn forget_form(w: &impl UiProps) {
 fn show_form(w: &impl UiProps, form: &RoomForm) {
     let powers = &form.settings.powers;
     w.set_int(IntProp::RoomEditForm, form.serial);
+    w.set_bool(BoolProp::RoomEditIsSpace, form.kind == RoomKind::Space);
     w.set_text(StringProp::RoomEditName, &form.settings.name);
     w.set_text(StringProp::RoomEditTopic, &form.settings.topic);
     w.set_text(
@@ -106,7 +111,7 @@ fn show_form(w: &impl UiProps, form: &RoomForm) {
 }
 
 fn show_pictures(w: &impl UiProps, form: &RoomForm, media: &dyn MediaCache) {
-    let avatar = shown_avatar(&form.avatar, media);
+    let avatar = shown_avatar(&form.avatar, form.kind, media);
     show_sheet_picture(
         w,
         &SheetAvatar {
@@ -132,11 +137,11 @@ fn show_pictures(w: &impl UiProps, form: &RoomForm, media: &dyn MediaCache) {
     );
 }
 
-fn shown_avatar(avatar: &EditedAvatar, media: &dyn MediaCache) -> ShownPicture {
+fn shown_avatar(avatar: &EditedAvatar, kind: RoomKind, media: &dyn MediaCache) -> ShownPicture {
     match avatar {
         EditedAvatar::Kept { mxc, .. } => ShownPicture {
             wanted: mxc.is_some(),
-            path: mxc.as_deref().and_then(|mxc| media.room_avatar_path(mxc)),
+            path: room_or_space_avatar(mxc.as_deref(), kind == RoomKind::Space, media),
         },
         EditedAvatar::Picked(path) => ShownPicture {
             wanted: true,

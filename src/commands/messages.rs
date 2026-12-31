@@ -134,6 +134,8 @@ pub enum UserMessageKind {
     RoomNameChangeFailed,
     RoomTopicChangeFailed,
     RoomTopicTooLong,
+    SpaceDescriptionChangeFailed,
+    SpaceDescriptionTooLong,
     RoomAvatarChangeFailed,
     RoomAvatarRemoveFailed,
     BannerChangeFailed,

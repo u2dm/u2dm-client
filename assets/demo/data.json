@@ -307,6 +307,7 @@
     {
       "id": "!space-rust:demo.local",
       "name": "Rust",
+      "topic": "Rooms for everyone who writes Rust",
       "members": 1284,
       "avatar": "rust",
       "rooms": [

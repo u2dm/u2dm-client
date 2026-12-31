@@ -107,6 +107,11 @@ impl DemoAuthed {
             .find(|created| created.id == room_id.as_ref())
     }
 
+    pub(super) fn about_at_first(&self, room_id: &RoomId) -> Option<RoomAbout> {
+        data::room_about(room_id)
+            .or_else(|| self.created(room_id).as_ref().map(data::created_about))
+    }
+
     fn invited_in(&self, room_id: &RoomId) -> Vec<String> {
         let Ok(memberships) = self.memberships.lock() else {
             return Vec::new();
@@ -294,8 +299,8 @@ impl PresencePort for DemoAuthed {
 #[async_trait]
 impl RoomInfoPort for DemoAuthed {
     async fn about(&self, room_id: &RoomId) -> Result<RoomAbout> {
-        let mut about = data::room_about(room_id)
-            .or_else(|| self.created(room_id).as_ref().map(data::created_about))
+        let mut about = self
+            .about_at_first(room_id)
             .ok_or_else(|| unavailable("this room's details"))?;
         let overrides = current_lists(&self.lists).overrides;
         let written = about.topic.as_ref().map_or("", |topic| &topic.plain);

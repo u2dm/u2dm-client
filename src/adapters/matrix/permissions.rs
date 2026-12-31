@@ -116,7 +116,7 @@ pub(super) async fn space_powers(space: &Room) -> SpacePowers {
     SpacePowers {
         invite: levels.user_can_invite(own),
         add_children: levels.user_can_send_state(own, StateEventType::SpaceChild),
-        change_banner: edit_powers(&levels, own).allow(RoomSetting::Banner),
+        edit: edit_powers(&levels, own).any(),
     }
 }
 

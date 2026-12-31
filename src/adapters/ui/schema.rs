@@ -446,8 +446,6 @@ macro_rules! simple_callbacks {
         on_retry_room_members "retry-room-members" retry_room_members plain RetryRoomMembers;
         on_filter_room_members "filter-room-members" filter_room_members pass FilterRoomMembers;
         on_leave_room "leave-room" leave_room room LeaveRoom;
-        on_choose_room_banner "choose-room-banner" choose_room_banner room ChooseRoomBanner;
-        on_remove_room_banner "remove-room-banner" remove_room_banner room RemoveRoomBanner;
         on_edit_room "edit-room" edit_room room RoomEditCommand::Open;
         on_cancel_room_edit "cancel-room-edit" cancel_room_edit plain RoomEditCommand::Cancel;
         on_pick_room_picture "pick-room-picture" pick_room_picture
@@ -652,11 +650,7 @@ macro_rules! bool_props {
         InvitesPending DirectoryView "DirectoryView" "invites-pending" set_invites_pending get_invites_pending;
         ListedSpaceMayInvite DirectoryView "DirectoryView" "listed-space-may-invite" set_listed_space_may_invite get_listed_space_may_invite;
         ListedSpaceMayAddChildren DirectoryView "DirectoryView" "listed-space-may-add-children" set_listed_space_may_add_children get_listed_space_may_add_children;
-        ListedSpaceMayChangeBanner DirectoryView "DirectoryView" "listed-space-may-change-banner" set_listed_space_may_change_banner get_listed_space_may_change_banner;
         ListedSpaceHasBanner DirectoryView "DirectoryView" "listed-space-has-banner" set_listed_space_has_banner get_listed_space_has_banner;
-        ListedSpaceBannerKnown DirectoryView "DirectoryView" "listed-space-banner-known" set_listed_space_banner_known get_listed_space_banner_known;
-        ListedSpaceBannerSet DirectoryView "DirectoryView" "listed-space-banner-set" set_listed_space_banner_set get_listed_space_banner_set;
-        ListedSpaceBannerBusy DirectoryView "DirectoryView" "listed-space-banner-busy" set_listed_space_banner_busy get_listed_space_banner_busy;
         InviteVisible InviteView "InviteView" "visible" set_visible get_visible;
         RemovalVisible RemovalView "RemovalView" "visible" set_visible get_visible;
         RemovalForgetting RemovalView "RemovalView" "forgetting" set_forgetting get_forgetting;
@@ -726,6 +720,7 @@ macro_rules! bool_props {
         RoomInfoReadableByAnyone RoomInfoView "RoomInfoView" "readable-by-anyone" set_readable_by_anyone get_readable_by_anyone;
         RoomInfoHasBanner RoomInfoView "RoomInfoView" "has-banner" set_has_banner get_has_banner;
         RoomInfoMayEdit RoomInfoView "RoomInfoView" "may-edit" set_may_edit get_may_edit;
+        RoomEditIsSpace RoomEditView "RoomEditView" "is-space" set_is_space get_is_space;
         RoomEditMayChangeName RoomEditView "RoomEditView" "may-change-name" set_may_change_name get_may_change_name;
         RoomEditMayChangeTopic RoomEditView "RoomEditView" "may-change-topic" set_may_change_topic get_may_change_topic;
         RoomEditMayChangeAvatar RoomEditView "RoomEditView" "may-change-avatar" set_may_change_avatar get_may_change_avatar;
@@ -1556,6 +1551,8 @@ macro_rules! user_message_kinds {
         RoomNameChangeFailed      RoomNameChangeFailed    "room-name-change-failed";
         RoomTopicChangeFailed     RoomTopicChangeFailed   "room-topic-change-failed";
         RoomTopicTooLong          RoomTopicTooLong        "room-topic-too-long";
+        SpaceDescriptionChangeFailed SpaceDescriptionChangeFailed "space-description-change-failed";
+        SpaceDescriptionTooLong   SpaceDescriptionTooLong "space-description-too-long";
         RoomAvatarChangeFailed    RoomAvatarChangeFailed  "room-avatar-change-failed";
         RoomAvatarRemoveFailed    RoomAvatarRemoveFailed  "room-avatar-remove-failed";
         BannerChangeFailed        BannerChangeFailed      "banner-change-failed";

@@ -342,12 +342,12 @@ fn add_a_banner_chooses_a_picture_that_unfolds_over_your_profile_and_nobody_else
     app.click_element(&add)?;
     app.until("the change under way", |view| {
         sheet_of(view, ALEX)
-            .filter(|sheet| sheet.banner.state == "none" && sheet.banner.busy)
+            .filter(|sheet| sheet.banner.state == "none" && sheet.banner_busy)
             .map(|_| ())
     })?;
     let chosen = app.until("your chosen banner shown", |view| {
         sheet_of(view, ALEX)
-            .filter(|sheet| sheet.banner.state == "ready" && !sheet.banner.busy)
+            .filter(|sheet| sheet.banner.state == "ready" && !sheet.banner_busy)
             .cloned()
     })?;
     assert_eq!(chosen.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
@@ -399,7 +399,7 @@ fn edit_banner_removes_your_banner_by_keyboard_and_its_chip_keeps_the_focus() ->
     app.key(ENTER)?;
     let removed = app.until("your banner removed", |view| {
         sheet_of(view, ALEX)
-            .filter(|sheet| sheet.banner.state == "none" && !sheet.banner.busy)
+            .filter(|sheet| sheet.banner.state == "none" && !sheet.banner_busy)
             .cloned()
     })?;
     assert_eq!(removed.error.kind, "none");
@@ -429,13 +429,13 @@ fn a_change_that_outlives_your_sheet_shows_at_once_when_it_opens_again() -> Outc
     })?;
     app.op(Op::ChooseProfileBanner)?;
     app.until("the change under way", |view| {
-        view.user_info.banner.busy.then_some(())
+        view.user_info.banner_busy.then_some(())
     })?;
     close_sheet(&app)?;
     app.until_logged("your banner sent with the sheet closed", CHANGED)?;
     let reopened = open_own_sheet(&app)?;
     assert_eq!(reopened.banner.mxc.as_deref(), Some(FIRST_UPLOAD));
-    assert!(!reopened.banner.busy);
+    assert!(!reopened.banner_busy);
     app.until("its picture", |view| {
         shows_banner(view, ALEX, "ready").then_some(())
     })?;
@@ -467,7 +467,7 @@ fn a_change_or_removal_of_your_banner_the_homeserver_refuses_says_so_in_your_she
     })?;
     assert_eq!(refused.banner.state, "ready");
     assert_eq!(refused.banner.mxc.as_deref(), Some(ALEX_BANNER));
-    assert!(!refused.banner.busy);
+    assert!(!refused.banner_busy);
     app.until_labelled("Could not change your banner")?;
 
     app.click_element(&until_button(&app, EDIT_BANNER)?)?;
@@ -478,7 +478,7 @@ fn a_change_or_removal_of_your_banner_the_homeserver_refuses_says_so_in_your_she
             .cloned()
     })?;
     assert_eq!(kept.banner.state, "ready");
-    assert!(!kept.banner.busy);
+    assert!(!kept.banner_busy);
     app.until_labelled("Could not remove your banner")?;
     until_pictured(&app, BAND)?;
     Ok(())
@@ -506,7 +506,7 @@ fn a_picture_over_the_homeservers_upload_limit_is_refused_with_the_limit() -> Ou
     })?;
     assert_eq!(refused.error.detail, "1.0 KB");
     assert_eq!(refused.banner.state, "none");
-    assert!(!refused.banner.busy);
+    assert!(!refused.banner_busy);
     Ok(())
 }
 
@@ -531,7 +531,7 @@ fn without_the_homeservers_permission_your_sheet_offers_no_banner_controls() -> 
 
     app.op(Op::ChooseProfileBanner)?;
     app.until_logged("the change refused before any pick", NOT_YOURS_TO_CHANGE)?;
-    assert!(!app.view()?.user_info.banner.busy);
+    assert!(!app.view()?.user_info.banner_busy);
     Ok(())
 }
 

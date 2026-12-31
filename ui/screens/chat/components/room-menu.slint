@@ -22,9 +22,6 @@ enum RoomMenuAction {
     browse,
     invite,
     new-room,
-    add-banner,
-    choose-banner,
-    remove-banner,
     move-up,
     move-down,
     copy-link,
@@ -43,23 +40,11 @@ global RoomMenuActions {
         if action == RoomMenuAction.leave {
             return !RoomMenuView.leaving;
         }
-        if root.changes-banner(action) {
-            return !DirectoryView.listed-space-banner-busy;
-        }
         return true;
     }
 
-    public pure function changes-banner(action: RoomMenuAction) -> bool {
-        return action == RoomMenuAction.add-banner
-            || action == RoomMenuAction.choose-banner
-            || action == RoomMenuAction.remove-banner;
-    }
-
     public pure function busy(action: RoomMenuAction) -> bool {
-        if action == RoomMenuAction.notifications {
-            return RoomMenuView.notify-busy;
-        }
-        return root.changes-banner(action) && DirectoryView.listed-space-banner-busy;
+        return action == RoomMenuAction.notifications && RoomMenuView.notify-busy;
     }
 
     public pure function label(action: RoomMenuAction) -> string {
@@ -67,7 +52,7 @@ global RoomMenuActions {
             return @tr("Room info");
         }
         if action == RoomMenuAction.edit {
-            return @tr("Edit room...");
+            return RoomMenuView.is-space ? @tr("Edit space...") : @tr("Edit room...");
         }
         if action == RoomMenuAction.video-call {
             return @tr("Video call");
@@ -86,15 +71,6 @@ global RoomMenuActions {
         }
         if action == RoomMenuAction.new-room {
             return @tr("New room");
-        }
-        if action == RoomMenuAction.add-banner {
-            return @tr("Add a banner...");
-        }
-        if action == RoomMenuAction.choose-banner {
-            return @tr("Choose banner...");
-        }
-        if action == RoomMenuAction.remove-banner {
-            return @tr("Remove banner");
         }
         if action == RoomMenuAction.move-up {
             return @tr("Move up");
@@ -138,12 +114,6 @@ global RoomMenuActions {
         }
         if action == RoomMenuAction.new-room {
             return IconSet.MessageSquarePlus;
-        }
-        if action == RoomMenuAction.add-banner || action == RoomMenuAction.choose-banner {
-            return IconSet.ImagePlus;
-        }
-        if action == RoomMenuAction.remove-banner {
-            return IconSet.Trash2;
         }
         if action == RoomMenuAction.move-up {
             return IconSet.ArrowUp;
@@ -253,9 +223,8 @@ component RoomMenuCard inherits MenuCard {
         if RoomMenuView.may-add-children {
             root.offered.push(RoomMenuAction.new-room);
         }
-        if RoomMenu.key == DirectoryView.listed-space-id && DirectoryView.listed-space-may-change-banner
-            && DirectoryView.listed-space-banner-known {
-            root.offer-banner-actions();
+        if RoomMenuView.may-edit {
+            root.offered.push(RoomMenuAction.edit);
         }
         if RoomMenu.rail-slot > 0 {
             root.offered.push(RoomMenuAction.move-up);
@@ -265,15 +234,6 @@ component RoomMenuCard inherits MenuCard {
         }
         root.offered.push(RoomMenuAction.copy-link);
         root.offered.push(RoomMenuAction.leave);
-    }
-
-    function offer-banner-actions() {
-        if DirectoryView.listed-space-banner-set {
-            root.offered.push(RoomMenuAction.choose-banner);
-            root.offered.push(RoomMenuAction.remove-banner);
-        } else {
-            root.offered.push(RoomMenuAction.add-banner);
-        }
     }
 
     function offer-room-actions() {
@@ -568,6 +528,11 @@ export component RoomMenuOverlay inherits Rectangle {
 
     function run(action: RoomMenuAction) {
         let id = RoomMenu.key;
+        if action == RoomMenuAction.edit && RoomMenuView.is-space {
+            RoomMenu.close();
+            Actions.edit-room(id);
+            return;
+        }
         if action == RoomMenuAction.info || action == RoomMenuAction.edit {
             RoomMenu.close();
             if id != DirectoryView.selected-room-id {
@@ -609,16 +574,6 @@ export component RoomMenuOverlay inherits Rectangle {
             RoomMenu.close();
             Actions.open-space(id);
             Actions.open-create-room();
-            return;
-        }
-        if action == RoomMenuAction.add-banner || action == RoomMenuAction.choose-banner {
-            RoomMenu.close();
-            Actions.choose-room-banner(id);
-            return;
-        }
-        if action == RoomMenuAction.remove-banner {
-            RoomMenu.close();
-            Actions.remove-room-banner(id);
             return;
         }
         if action == RoomMenuAction.move-up || action == RoomMenuAction.move-down {

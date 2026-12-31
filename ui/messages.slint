@@ -281,6 +281,12 @@ export global UserMessages {
         if kind == UserMessageKind.room-topic-too-long {
             return @tr("The topic is too long");
         }
+        if kind == UserMessageKind.space-description-change-failed {
+            return @tr("Could not change the description of {}", detail);
+        }
+        if kind == UserMessageKind.space-description-too-long {
+            return @tr("The description is too long");
+        }
         if kind == UserMessageKind.room-avatar-change-failed {
             return @tr("Could not change the avatar of {}", detail);
         }

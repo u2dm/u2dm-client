@@ -11,17 +11,10 @@ use crate::commands::view::{
 };
 use crate::ports::media::MediaCache;
 
-type Shown<'a> = (Option<&'a str>, &'a BannerShown, bool);
-
-struct ChipProps {
-    known: BoolProp,
-    set: BoolProp,
-    busy: BoolProp,
-}
+type Shown<'a> = (Option<&'a str>, &'a BannerShown);
 
 struct BannerTarget {
     has: BoolProp,
-    chip: Option<ChipProps>,
     image: ImageProp,
     slot: AvatarSlot,
     kept: fn(&mut UiSession<ActiveBackend>) -> &mut SheetAvatar,
@@ -50,7 +43,6 @@ fn profile_banner_path(media: &dyn MediaCache, mxc: &str) -> Option<PathBuf> {
 
 const SHEET: BannerTarget = BannerTarget {
     has: BoolProp::RoomInfoHasBanner,
-    chip: None,
     image: ImageProp::RoomInfoBanner,
     slot: AvatarSlot::RoomInfoBanner,
     kept: sheet_kept,
@@ -59,11 +51,6 @@ const SHEET: BannerTarget = BannerTarget {
 
 const SPACE: BannerTarget = BannerTarget {
     has: BoolProp::ListedSpaceHasBanner,
-    chip: Some(ChipProps {
-        known: BoolProp::ListedSpaceBannerKnown,
-        set: BoolProp::ListedSpaceBannerSet,
-        busy: BoolProp::ListedSpaceBannerBusy,
-    }),
     image: ImageProp::ListedSpaceBanner,
     slot: AvatarSlot::ListedSpaceBanner,
     kept: space_kept,
@@ -72,11 +59,6 @@ const SPACE: BannerTarget = BannerTarget {
 
 const PROFILE: BannerTarget = BannerTarget {
     has: BoolProp::UserInfoHasBanner,
-    chip: Some(ChipProps {
-        known: BoolProp::UserInfoBannerKnown,
-        set: BoolProp::UserInfoBannerSet,
-        busy: BoolProp::UserInfoBannerBusy,
-    }),
     image: ImageProp::UserInfoBanner,
     slot: AvatarSlot::UserInfoBanner,
     kept: profile_kept,
@@ -84,7 +66,7 @@ const PROFILE: BannerTarget = BannerTarget {
 };
 
 fn shown_in<'a>(view: &'a BannerView, room_id: Option<&'a str>) -> Shown<'a> {
-    (room_id, view.of(room_id), view.busy_in(room_id))
+    (room_id, view.of(room_id))
 }
 
 fn sheet_room(room_info: &RoomInfoView) -> Option<&str> {
@@ -100,7 +82,7 @@ fn profile_shown(user_info: &UserInfoView) -> Shown<'_> {
         .card
         .as_ref()
         .map(|card| card.profile.user_id.as_ref());
-    (user_id, &user_info.banner, user_info.banner_busy)
+    (user_id, &user_info.banner)
 }
 
 pub(super) fn apply_room_banners(
@@ -133,6 +115,16 @@ pub(super) fn apply_profile_banner(
     user_info: &UserInfoView,
     media: &dyn MediaCache,
 ) {
+    let UserInfoView {
+        banner,
+        banner_busy,
+        ..
+    } = user_info;
+    if last.is_none_or(|last| last.banner != *banner || last.banner_busy != *banner_busy) {
+        w.set_bool(BoolProp::UserInfoBannerKnown, banner.is_known());
+        w.set_bool(BoolProp::UserInfoBannerSet, banner.is_set());
+        w.set_bool(BoolProp::UserInfoBannerBusy, *banner_busy);
+    }
     apply_banner(
         w,
         last.map(profile_shown),
@@ -152,18 +144,8 @@ fn apply_banner(
     if last == Some(now) {
         return;
     }
-    let (owner, shown, busy) = now;
+    let (owner, shown) = now;
     w.set_bool(target.has, shown.takes_room());
-    if let Some(ChipProps {
-        known,
-        set,
-        busy: writing,
-    }) = target.chip
-    {
-        w.set_bool(known, shown.is_known());
-        w.set_bool(set, shown.is_set());
-        w.set_bool(writing, busy);
-    }
     let next = SheetAvatar {
         owner: owner.unwrap_or_default().to_owned(),
         path: shown

@@ -37,7 +37,6 @@ pub struct SpaceHeading {
     pub member_count: u64,
     pub may_invite: bool,
     pub may_add_children: bool,
-    pub may_change_banner: bool,
     pub parent: Option<String>,
     pub depth: usize,
 }
@@ -415,25 +414,16 @@ impl BannerShown {
 pub struct BannerView {
     pub room_id: Option<RoomId>,
     pub shown: BannerShown,
-    pub busy: bool,
 }
 
 impl BannerView {
-    fn is_of(&self, room_id: Option<&str>) -> bool {
-        room_id.is_some_and(|id| self.room_id.as_deref() == Some(id))
-    }
-
     pub fn of(&self, room_id: Option<&str>) -> &BannerShown {
         const UNKNOWN: &BannerShown = &BannerShown::Unknown;
-        if self.is_of(room_id) {
+        if room_id.is_some_and(|id| self.room_id.as_deref() == Some(id)) {
             &self.shown
         } else {
             UNKNOWN
         }
-    }
-
-    pub fn busy_in(&self, room_id: Option<&str>) -> bool {
-        self.busy && self.is_of(room_id)
     }
 }
 
@@ -493,6 +483,7 @@ impl EditedBanner {
 pub struct RoomForm {
     pub serial: i32,
     pub room_id: RoomId,
+    pub kind: RoomKind,
     pub shown_name: String,
     pub settings: RoomSettings,
     pub avatar: EditedAvatar,

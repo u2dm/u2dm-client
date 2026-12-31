@@ -225,7 +225,6 @@ impl RoomDirectory {
             member_count: space.member_count,
             may_invite: space.powers.invite,
             may_add_children: space.powers.add_children,
-            may_change_banner: space.powers.change_banner,
             parent: path
                 .parent()
                 .and_then(|id| self.space_name(id))

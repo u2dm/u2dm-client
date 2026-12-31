@@ -6,7 +6,7 @@ use super::sent::minutes_before;
 use super::spaces::{DEMO_VIA, room_link, was_joined};
 use super::{data, own_user};
 use crate::adapters::demo::dto::{InviteDto, UnjoinedDto, quiet_room};
-use crate::adapters::demo::{calls, invite_people, room_banners};
+use crate::adapters::demo::{calls, invite_people, room_edit};
 use crate::domain::departure::{Removal, RemovalKind};
 use crate::domain::invite::Invite;
 use crate::domain::member_name::{MemberName, NamedUser};
@@ -199,7 +199,7 @@ pub(super) fn created_space(created: &Created) -> Space {
         powers: SpacePowers {
             invite: invite_people::may_invite(),
             add_children: true,
-            change_banner: room_banners::may_change_banner(),
+            edit: room_edit::may_edit(),
         },
         alert: false,
         mention: false,
@@ -291,6 +291,17 @@ fn inviter_of(entry: &InviteDto) -> Option<NamedUser> {
 
 pub fn started_chat_id(user_id: &str) -> String {
     format!("!chat-{}:{DEMO_VIA}", localpart(user_id))
+}
+
+pub(super) fn space_edited_when_saved(
+    mut space: Space,
+    edited: &HashMap<String, RoomSettings>,
+) -> Space {
+    if let Some(settings) = edited.get(&space.id) {
+        space.name.clone_from(&settings.name);
+        space.avatar_mxc.clone_from(&settings.avatar_mxc);
+    }
+    space
 }
 
 const HEROES: usize = 5;

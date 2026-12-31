@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use crate::app::room_banners::upload_failure;
+use crate::app::attachments::upload_failure;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::BannerShown;
 use crate::domain::banner::Banner;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSetting, RoomSettings};
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{RoomBannerPort, RoomEditPort};
@@ -28,13 +29,13 @@ impl Detail {
     pub(super) fn in_room(
         setting: RoomSetting,
         settings: &RoomSettings,
-        banner: Option<&BannerShown>,
+        banner: &BannerShown,
     ) -> Option<Self> {
         match setting {
             RoomSetting::Name => Some(Self::Name(settings.name.clone())),
             RoomSetting::Topic => Some(Self::Topic(settings.topic.clone())),
             RoomSetting::Avatar => Some(Self::Avatar(settings.avatar_mxc.clone())),
-            RoomSetting::Banner => banner_at_rest(banner?),
+            RoomSetting::Banner => banner_at_rest(banner),
         }
     }
 }
@@ -86,10 +87,13 @@ impl Change {
         }
     }
 
-    pub(super) const fn failure(&self) -> UserMessageKind {
+    pub(super) const fn failure(&self, kind: RoomKind) -> UserMessageKind {
         match self {
             Self::Name(_) => UserMessageKind::RoomNameChangeFailed,
-            Self::Topic(_) => UserMessageKind::RoomTopicChangeFailed,
+            Self::Topic(_) => match kind {
+                RoomKind::Room => UserMessageKind::RoomTopicChangeFailed,
+                RoomKind::Space => UserMessageKind::SpaceDescriptionChangeFailed,
+            },
             Self::SetPicture(RoomPicture::Avatar, _) => UserMessageKind::RoomAvatarChangeFailed,
             Self::RemovePicture(RoomPicture::Avatar) => UserMessageKind::RoomAvatarRemoveFailed,
             Self::SetPicture(RoomPicture::Banner, _) => UserMessageKind::BannerChangeFailed,
@@ -128,15 +132,25 @@ impl Change {
     }
 }
 
+const fn too_long(failed: UserMessageKind) -> Option<UserMessageKind> {
+    match failed {
+        UserMessageKind::RoomTopicChangeFailed => Some(UserMessageKind::RoomTopicTooLong),
+        UserMessageKind::SpaceDescriptionChangeFailed => {
+            Some(UserMessageKind::SpaceDescriptionTooLong)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn failure_message(
     failed: UserMessageKind,
     error: &AppError,
     room: &str,
 ) -> UserMessage {
     if matches!(error, AppError::EventRefusedAsTooLarge)
-        && failed == UserMessageKind::RoomTopicChangeFailed
+        && let Some(too_long) = too_long(failed)
     {
-        return UserMessage::new(UserMessageKind::RoomTopicTooLong);
+        return UserMessage::new(too_long);
     }
     upload_failure(error).unwrap_or_else(|| UserMessage::about(failed, &room))
 }

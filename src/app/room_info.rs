@@ -477,7 +477,7 @@ fn space_card_of(space: &Space) -> MenuCard {
         id: RoomId::new(space.id.clone()),
         name: space.name.clone(),
         may_invite: space.powers.invite,
-        may_edit: false,
+        may_edit: space.powers.edit,
         kind: MenuKind::Space {
             may_add_children: space.powers.add_children,
         },

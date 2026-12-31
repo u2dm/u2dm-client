@@ -1,6 +1,6 @@
 use super::AppService;
 use crate::app::event::RoomEditEvent;
-use crate::app::room_edit::{Detail, EditPorts};
+use crate::app::room_edit::{Detail, EditPorts, ListedRoom};
 use crate::commands::ui::RoomEditCommand;
 use crate::domain::room::RoomId;
 
@@ -20,11 +20,16 @@ impl AppService {
     }
 
     pub(super) fn follow_edited_room(&mut self) {
-        let room = self
+        let listed = self
             .room_edit
             .edited_room()
-            .and_then(|room_id| self.room_directory.room(room_id));
-        self.room_edit.follow_room(room);
+            .and_then(|room_id| self.listed_room(room_id));
+        self.room_edit.follow_room(listed);
+    }
+
+    fn listed_room(&self, room_id: &RoomId) -> Option<ListedRoom> {
+        let room = self.room_directory.room(room_id).map(ListedRoom::from);
+        room.or_else(|| self.room_directory.space(room_id).map(ListedRoom::from))
     }
 
     pub(super) fn handle_room_edit(&mut self, event: RoomEditEvent) {
@@ -52,15 +57,11 @@ impl AppService {
         let Some(port) = self.port(|a| &a.room_edit) else {
             return;
         };
-        let Some(room) = self
-            .room_directory
-            .room(room_id)
-            .filter(|room| room.may_edit)
-        else {
+        let Some(listed) = self.listed_room(room_id).filter(ListedRoom::may_edit) else {
             tracing::debug!(%room_id, "the room is not listed or nothing about it is yours to change");
             return;
         };
-        self.room_edit.open(port, room);
+        self.room_edit.open(port, room_id, listed);
     }
 
     fn save_room_edit(&mut self, room_id: &RoomId, name: &str, topic: &str) {

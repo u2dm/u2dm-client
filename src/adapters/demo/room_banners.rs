@@ -35,7 +35,7 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "no-permission",
-            effect: "no room or space lets you change its banner, so the form that edits a room dims its buttons and the space menu offers no banner row",
+            effect: "no room or space lets you change its banner, so the form that edits one dims its buttons",
             note: "",
         },
     ],

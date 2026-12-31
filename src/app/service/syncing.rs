@@ -66,6 +66,7 @@ impl AppService {
             self.notifications.directory_changed(&self.room_directory);
             self.follow_space_index();
             self.room_info.follow_spaces(self.room_directory.spaces());
+            self.follow_edited_room();
             self.follow_removals();
             self.follow_space_leave();
             self.follow_invites().await;

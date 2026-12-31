@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::mem;
 
 use super::data;
-use super::lists::{RoomOverrides, created_space};
+use super::lists::{RoomOverrides, created_space, space_edited_when_saved};
 use super::people::room_members;
 use crate::adapters::demo::dto::{DemoData, InviteDto, RoomDto, SpaceDto, UnjoinedDto};
 use crate::domain::banner::Banner;
@@ -36,6 +36,17 @@ pub fn room_about(room_id: &RoomId) -> Option<RoomAbout> {
             joined_at: None,
             link: room_link(room_id, None),
             topic: entry.rich_topic(),
+        });
+    }
+    if let Some(space) = data
+        .spaces
+        .iter()
+        .find(|space| space.id() == room_id.as_ref())
+    {
+        return Some(RoomAbout {
+            joined_at: None,
+            link: room_link(room_id, None),
+            topic: space.rich_topic(),
         });
     }
     let entry = data
@@ -72,13 +83,7 @@ pub fn event_link(room_id: &RoomId, event_id: &str) -> String {
 }
 
 pub fn room_link_of(room_id: &RoomId) -> Option<String> {
-    room_about(room_id).map(|about| about.link).or_else(|| {
-        data()
-            .spaces
-            .iter()
-            .any(|space| space.id() == room_id.as_ref())
-            .then(|| room_link(room_id, None))
-    })
+    room_about(room_id).map(|about| about.link)
 }
 
 pub(super) fn room_link(room_id: &RoomId, alias: Option<&str>) -> String {
@@ -114,6 +119,7 @@ pub fn spaces_with(joined: &[RoomId], overrides: &RoomOverrides) -> Vec<Space> {
                 .map(created_space),
         )
         .filter(|space| !overrides.left.contains(&space.id))
+        .map(|space| space_edited_when_saved(space, &overrides.edited))
         .collect();
     let joined_spaces: HashSet<String> = spaces.iter().map(|space| space.id.clone()).collect();
     for space in &mut spaces {

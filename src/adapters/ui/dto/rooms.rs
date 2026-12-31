@@ -206,7 +206,7 @@ pub fn invite_avatar_path(invite: &Invite, media: &dyn MediaCache) -> Option<Pat
     room_or_space_avatar(invite.avatar_mxc.as_deref(), invite.is_space(), media)
 }
 
-fn room_or_space_avatar(
+pub fn room_or_space_avatar(
     mxc: Option<&str>,
     is_space: bool,
     media: &dyn MediaCache,

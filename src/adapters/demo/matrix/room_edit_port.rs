@@ -94,7 +94,21 @@ impl DemoAuthed {
             powers: room_edit::powers(),
             ..RoomSettings::default()
         };
-        let rooms = current_lists(&self.lists).rooms();
+        let lists = current_lists(&self.lists);
+        let spaces = lists.spaces();
+        if let Some(space) = spaces.iter().find(|space| space.id == room_id.as_ref()) {
+            return RoomSettings {
+                name: space.name.clone(),
+                topic: self
+                    .about_at_first(room_id)
+                    .and_then(|about| about.topic)
+                    .map(|topic| topic.plain)
+                    .unwrap_or_default(),
+                avatar_mxc: space.avatar_mxc.clone(),
+                ..unset
+            };
+        }
+        let rooms = lists.rooms();
         let Some(room) = rooms.iter().find(|room| room.id == *room_id) else {
             return unset;
         };
@@ -122,13 +136,23 @@ impl DemoAuthed {
             return;
         };
         let room_id = room_id.to_string();
+        let changed = self.list_of(&room_id);
         self.after_lag(room_edit::ECHO_LAG, move |sink, lists| {
             if let Ok(mut lists) = lists.lock() {
                 board.send_modify(change);
                 let settings = board.borrow().clone();
                 lists.overrides.edited.insert(room_id, settings);
             }
-            announce_lists(sink, lists, &[ListKind::Rooms]);
+            announce_lists(sink, lists, &[changed]);
         });
+    }
+
+    fn list_of(&self, room_id: &str) -> ListKind {
+        let spaces = current_lists(&self.lists).spaces();
+        if spaces.iter().any(|space| space.id == room_id) {
+            ListKind::Spaces
+        } else {
+            ListKind::Rooms
+        }
     }
 }

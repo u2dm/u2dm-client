@@ -15,6 +15,7 @@ use crate::commands::view::{
     SpaceIndexView, UpgradeView,
 };
 use crate::domain::departure::AdminStanding;
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSetting;
 use crate::domain::room_info::RosterSection;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
@@ -215,13 +216,10 @@ pub(in crate::adapters::demo::probe::dto) fn banner(
     source: &BannerView,
     room_id: Option<&str>,
 ) -> BannerDto {
-    shown_banner(source.of(room_id), source.busy_in(room_id))
+    shown_banner(source.of(room_id))
 }
 
-pub(in crate::adapters::demo::probe::dto) fn shown_banner(
-    shown: &BannerShown,
-    busy: bool,
-) -> BannerDto {
+pub(in crate::adapters::demo::probe::dto) fn shown_banner(shown: &BannerShown) -> BannerDto {
     let (state, banner) = match shown {
         BannerShown::None => ("none", None),
         BannerShown::Unknown => ("unknown", None),
@@ -232,7 +230,6 @@ pub(in crate::adapters::demo::probe::dto) fn shown_banner(
     BannerDto {
         state: state.to_owned(),
         mxc: banner.map(|banner| banner.mxc.clone()),
-        busy,
     }
 }
 
@@ -281,6 +278,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
     ];
     RoomEditDto {
         room_id: source.room_id.to_string(),
+        is_space: source.kind == RoomKind::Space,
         shown_name: source.shown_name.clone(),
         name: source.settings.name.clone(),
         topic: source.settings.topic.clone(),
@@ -315,7 +313,7 @@ fn edited_avatar(source: &EditedAvatar) -> EditedPictureDto {
 
 fn edited_banner(source: &EditedBanner) -> EditedPictureDto {
     let (state, mxc, file) = match source {
-        EditedBanner::Kept(shown) => ("kept", shown_banner(shown, false).mxc, None),
+        EditedBanner::Kept(shown) => ("kept", shown_banner(shown).mxc, None),
         EditedBanner::Picked(file) => ("picked", None, Some(file.display().to_string())),
         EditedBanner::Removed => ("removed", None, None),
     };

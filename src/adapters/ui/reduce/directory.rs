@@ -131,10 +131,6 @@ fn apply_listed_space(w: &impl UiProps, listed_space: &SpaceHeading) {
         BoolProp::ListedSpaceMayAddChildren,
         listed_space.may_add_children,
     );
-    w.set_bool(
-        BoolProp::ListedSpaceMayChangeBanner,
-        listed_space.may_change_banner,
-    );
     w.set_int(
         IntProp::ListedSpaceColorIndex,
         avatar_color_index(&listed_space.id),

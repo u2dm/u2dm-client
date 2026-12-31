@@ -27,11 +27,14 @@ export component RoomEditForm inherits Rectangle {
     in property <color> surface;
     in property <FocusRegion> region: FocusRegion.none;
 
+    property <bool> is-space: RoomEditView.is-space;
     property <bool> saving: RoomEditView.saving;
     property <bool> edited: RoomEditDraft.name != RoomEditView.name
         || RoomEditDraft.topic != RoomEditView.topic
         || RoomEditView.avatar-edited
         || RoomEditView.banner-edited;
+    property <bool> nameless: RoomEditDraft.name == "" && RoomEditView.may-change-name;
+    property <bool> may-save: root.edited && !(root.is-space && root.nameless);
     property <length> band-height: scroll.visible-width * Metrics.room-info-banner-ratio-height
         / Metrics.room-info-banner-ratio-width;
     property <length> face-height: Metrics.room-info-avatar + 2 * Metrics.banner-avatar-ring;
@@ -52,7 +55,7 @@ export component RoomEditForm inherits Rectangle {
         }
     }
 
-    function focus-first() {
+    public function focus-first() {
         if RoomEditView.may-change-name {
             root.focus-place("edit-name");
             name-field.caret-to-end();
@@ -92,7 +95,7 @@ export component RoomEditForm inherits Rectangle {
     }
 
     function save() {
-        if root.edited && !root.saving {
+        if root.may-save && !root.saving {
             Actions.save-room-edit({
                 room-id: RoomEditView.room-id,
                 name: RoomEditDraft.name,
@@ -155,7 +158,7 @@ export component RoomEditForm inherits Rectangle {
             x: self.beside;
             width: max(0px, parent.width - 2 * self.beside);
             height: 100%;
-            text: @tr("Edit room");
+            text: root.is-space ? @tr("Edit space") : @tr("Edit room");
             font-size: Fonts.title;
             font-weight: Weight.bold;
             horizontal-alignment: center;
@@ -170,7 +173,7 @@ export component RoomEditForm inherits Rectangle {
             height: Size.lg;
             text: @tr("Save");
             label: root.saving ? @tr("Saving...") : @tr("Save");
-            enabled: root.edited || root.saving;
+            enabled: root.may-save || root.saving;
             busy: root.saving;
             above-modal: root.above-modal;
             region: root.region;
@@ -318,9 +321,9 @@ export component RoomEditForm inherits Rectangle {
                     }
 
                     name-field := TextField {
-                        icon: IconSet.Hash;
+                        icon: root.is-space ? IconSet.LayoutGrid : IconSet.Hash;
                         label: @tr("Name");
-                        placeholder: @tr("Name the room");
+                        placeholder: root.is-space ? @tr("Name the space") : @tr("Name the room");
                         enabled: RoomEditView.may-change-name;
                         read-only: root.saving;
                         above-modal: root.above-modal;
@@ -335,8 +338,10 @@ export component RoomEditForm inherits Rectangle {
                         }
                     }
 
-                    if RoomEditDraft.name == "" && RoomEditView.may-change-name: FieldNote {
-                        text: @tr("Without a name, the room is listed by its address or its members");
+                    if root.nameless: FieldNote {
+                        text: root.is-space
+                            ? @tr("Enter a name")
+                            : @tr("Without a name, the room is listed by its address or its members");
                     }
 
                     if !RoomEditView.may-change-name: FieldNote {
@@ -348,13 +353,13 @@ export component RoomEditForm inherits Rectangle {
                     spacing: Space.sm;
 
                     SectionLabel {
-                        text: @tr("Topic");
+                        text: topic-field.label;
                         accessible-role: none;
                     }
 
                     topic-field := TextArea {
-                        label: @tr("Topic");
-                        placeholder: @tr("Topic (optional)");
+                        label: root.is-space ? @tr("Description") : @tr("Topic");
+                        placeholder: root.is-space ? @tr("Description (optional)") : @tr("Topic (optional)");
                         enabled: RoomEditView.may-change-topic;
                         read-only: root.saving;
                         above-modal: root.above-modal;
@@ -370,7 +375,9 @@ export component RoomEditForm inherits Rectangle {
                     }
 
                     if !RoomEditView.may-change-topic: FieldNote {
-                        text: @tr("You do not have permission to change the topic");
+                        text: root.is-space
+                            ? @tr("You do not have permission to change the description")
+                            : @tr("You do not have permission to change the topic");
                     }
                 }
             }

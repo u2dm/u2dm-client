@@ -107,6 +107,9 @@ impl MediaCache for DemoMediaCache {
     }
 
     fn space_avatar_path(&self, mxc: &str) -> Option<PathBuf> {
+        if let Some(uploaded) = uploaded_file(mxc) {
+            return Some(uploaded);
+        }
         if unjoined_avatar_withheld(mxc) {
             return None;
         }

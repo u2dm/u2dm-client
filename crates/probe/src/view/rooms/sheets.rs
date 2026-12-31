@@ -153,7 +153,6 @@ pub struct SpaceChildDto {
 pub struct BannerDto {
     pub state: String,
     pub mxc: Option<String>,
-    pub busy: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -188,6 +187,7 @@ pub struct RoomInfoDto {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct RoomEditDto {
     pub room_id: String,
+    pub is_space: bool,
     pub shown_name: String,
     pub name: String,
     pub topic: String,

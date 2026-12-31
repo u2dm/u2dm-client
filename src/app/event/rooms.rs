@@ -161,16 +161,6 @@ pub(in crate::app) enum RoomBannerEvent {
         banner: Banner,
         landed: bool,
     },
-    Picked {
-        request: u64,
-        room_id: RoomId,
-        picked: Option<Box<PickedAttachment>>,
-    },
-    Written {
-        request: u64,
-        room_id: RoomId,
-        written: Result<Option<Banner>, UserMessage>,
-    },
 }
 
 impl RoomBannerEvent {
@@ -178,8 +168,6 @@ impl RoomBannerEvent {
         match self {
             Self::Followed { .. } => "RoomBannerFollowed",
             Self::Fetched { .. } => "RoomBannerFetched",
-            Self::Picked { .. } => "RoomBannerPicked",
-            Self::Written { .. } => "RoomBannerWritten",
         }
     }
 }

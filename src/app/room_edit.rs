@@ -9,10 +9,11 @@ use super::event::{AppEvent, RoomEditEvent};
 use super::input::EventSender;
 use super::show_toast;
 use super::task_group::TaskGroup;
-use crate::commands::messages::UserMessage;
+use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{BannerShown, EditedAvatar, EditedBanner, RoomForm, Toast};
 use crate::domain::media::{AttachmentPick, PickedAttachment};
-use crate::domain::room::{Room, RoomId};
+use crate::domain::room::{Room, RoomId, Space};
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSetting, RoomSettings};
 use crate::ports::matrix::RoomEditPort;
 use crate::ports::media::MediaFilePort;
@@ -21,27 +22,55 @@ use crate::ports::output::AppOutputPort;
 const SETTINGS_CHANNEL_CAP: usize = 4;
 
 #[derive(PartialEq, Eq)]
-struct ListedRoom {
+pub(super) struct ListedRoom {
+    kind: RoomKind,
     name: String,
     topic: Option<String>,
     avatar_mxc: Option<String>,
+    may_edit: bool,
 }
 
-impl ListedRoom {
-    fn of(room: &Room) -> Self {
+impl From<&Room> for ListedRoom {
+    fn from(room: &Room) -> Self {
         Self {
+            kind: RoomKind::Room,
             name: room.display_name.clone(),
             topic: room.topic.clone(),
             avatar_mxc: room.avatar_mxc.clone(),
+            may_edit: room.may_edit,
         }
+    }
+}
+
+impl From<&Space> for ListedRoom {
+    fn from(space: &Space) -> Self {
+        Self {
+            kind: RoomKind::Space,
+            name: space.name.clone(),
+            topic: None,
+            avatar_mxc: space.avatar_mxc.clone(),
+            may_edit: space.powers.edit,
+        }
+    }
+}
+
+impl ListedRoom {
+    pub(super) const fn may_edit(&self) -> bool {
+        self.may_edit
     }
 
     fn caught_up_with(&self, settings: &RoomSettings) -> bool {
         let name = settings.name.trim();
-        let topic = self.topic.as_deref().unwrap_or_default();
         (name.is_empty() || self.name.trim() == name)
-            && topic.trim() == settings.topic.trim()
+            && self.topic_caught_up_with(settings.topic.trim())
             && (settings.avatar_mxc.is_none() || self.avatar_mxc == settings.avatar_mxc)
+    }
+
+    fn topic_caught_up_with(&self, topic: &str) -> bool {
+        match self.kind {
+            RoomKind::Room => self.topic.as_deref().unwrap_or_default().trim() == topic,
+            RoomKind::Space => true,
+        }
     }
 }
 
@@ -50,7 +79,7 @@ struct Form {
     room_id: RoomId,
     listed: ListedRoom,
     settings: Option<RoomSettings>,
-    shown_banner: Option<BannerShown>,
+    shown_banner: BannerShown,
     avatar: PictureEdit,
     banner: PictureEdit,
     picking: Option<RoomPicture>,
@@ -59,7 +88,7 @@ struct Form {
 
 impl Form {
     fn detail(&self, setting: RoomSetting) -> Option<Detail> {
-        Detail::in_room(setting, self.settings.as_ref()?, self.shown_banner.as_ref())
+        Detail::in_room(setting, self.settings.as_ref()?, &self.shown_banner)
     }
 
     fn changes(&self, name: &str, topic: &str) -> Vec<Change> {
@@ -81,9 +110,6 @@ impl Form {
         let Some(target) = &write.target else {
             return false;
         };
-        if write.setting == RoomSetting::Banner && self.shown_banner.is_none() {
-            return true;
-        }
         let caught_up = self
             .settings
             .as_ref()
@@ -92,6 +118,15 @@ impl Form {
             && self
                 .detail(write.setting)
                 .is_some_and(|now| now == *target || write.before.as_ref() != Some(&now))
+    }
+
+    fn lacks_a_name(&self, typed: &str) -> bool {
+        self.listed.kind == RoomKind::Space
+            && typed.trim().is_empty()
+            && self
+                .settings
+                .as_ref()
+                .is_some_and(|settings| settings.powers.allow(RoomSetting::Name))
     }
 
     fn picture_mut(&mut self, picture: RoomPicture) -> &mut PictureEdit {
@@ -107,7 +142,7 @@ impl Form {
                 .settings
                 .as_ref()
                 .is_some_and(|settings| settings.avatar_mxc.is_some()),
-            RoomPicture::Banner => self.shown_banner.as_ref().is_some_and(BannerShown::is_set),
+            RoomPicture::Banner => self.shown_banner.is_set(),
         }
     }
 
@@ -124,6 +159,7 @@ impl Form {
         Some(RoomForm {
             serial: self.serial,
             room_id: self.room_id.clone(),
+            kind: self.listed.kind,
             shown_name: self.listed.name.clone(),
             avatar: match &self.avatar {
                 PictureEdit::Kept => EditedAvatar::Kept {
@@ -134,9 +170,7 @@ impl Form {
                 PictureEdit::Removed => EditedAvatar::Removed,
             },
             banner: match &self.banner {
-                PictureEdit::Kept => {
-                    EditedBanner::Kept(self.shown_banner.clone().unwrap_or(BannerShown::Unknown))
-                }
+                PictureEdit::Kept => EditedBanner::Kept(self.shown_banner.clone()),
                 PictureEdit::Picked(picked) => EditedBanner::Picked(picked.path.clone()),
                 PictureEdit::Removed => EditedBanner::Removed,
             },
@@ -192,32 +226,37 @@ impl RoomEdit {
         self.form.as_ref().map(|form| &form.room_id)
     }
 
-    pub(super) fn open(&mut self, port: Arc<dyn RoomEditPort>, room: &Room) {
+    pub(super) fn open(
+        &mut self,
+        port: Arc<dyn RoomEditPort>,
+        room_id: &RoomId,
+        listed: ListedRoom,
+    ) {
         let shown = self
             .form
             .as_ref()
-            .is_some_and(|form| form.room_id == room.id && form.settings.is_some());
+            .is_some_and(|form| form.room_id == *room_id && form.settings.is_some());
         if shown {
-            tracing::debug!(room = %room.id, "the room is already being edited");
+            tracing::debug!(%room_id, "the room is already being edited");
             return;
         }
         self.drop_form();
         self.serial = self.serial.wrapping_add(1);
         let form = self.serial;
-        tracing::debug!(room = %room.id, form, "editing the room");
+        tracing::debug!(%room_id, form, "editing the room");
         self.form = Some(Form {
             serial: form,
-            room_id: room.id.clone(),
-            listed: ListedRoom::of(room),
+            room_id: room_id.clone(),
+            listed,
             settings: None,
-            shown_banner: None,
+            shown_banner: BannerShown::Unknown,
             avatar: PictureEdit::Kept,
             banner: PictureEdit::Kept,
             picking: None,
             errors: BTreeMap::new(),
         });
         self.publish();
-        let room_id = room.id.clone();
+        let room_id = room_id.clone();
         self.watching.spawn_follow(
             &self.events,
             SETTINGS_CHANNEL_CAP,
@@ -246,16 +285,15 @@ impl RoomEdit {
         self.publish();
     }
 
-    pub(super) fn follow_room(&mut self, room: Option<&Room>) {
+    pub(super) fn follow_room(&mut self, listed: Option<ListedRoom>) {
         let Some(form) = self.form.as_mut() else {
             return;
         };
-        let Some(room) = room else {
+        let Some(listed) = listed else {
             tracing::debug!(room = %form.room_id, "the room being edited is no longer listed");
             self.close();
             return;
         };
-        let listed = ListedRoom::of(room);
         if form.listed == listed {
             return;
         }
@@ -264,7 +302,7 @@ impl RoomEdit {
         self.publish();
     }
 
-    pub(super) fn follow_banner(&mut self, shown: Option<BannerShown>) {
+    pub(super) fn follow_banner(&mut self, shown: BannerShown) {
         let Some(form) = self.form.as_mut() else {
             return;
         };
@@ -341,16 +379,9 @@ impl RoomEdit {
             tracing::debug!(%room_id, "the room is already being saved");
             return;
         }
-        let Some(form) = self
-            .form
-            .as_mut()
-            .filter(|form| form.room_id == *room_id && form.settings.is_some())
-        else {
-            tracing::debug!(%room_id, "the room is not being edited, not saving it");
+        let Some(changes) = self.changes_to_save(room_id, name, topic) else {
             return;
         };
-        form.errors.clear();
-        let changes = form.changes(name, topic);
         if changes.is_empty() {
             tracing::debug!(%room_id, "nothing about the room was changed");
             self.close();
@@ -417,6 +448,31 @@ impl RoomEdit {
         self.writes.retain(|_, write| write.target.is_none());
     }
 
+    fn changes_to_save(
+        &mut self,
+        room_id: &RoomId,
+        name: &str,
+        topic: &str,
+    ) -> Option<Vec<Change>> {
+        let Some(form) = self
+            .form
+            .as_mut()
+            .filter(|form| form.room_id == *room_id && form.settings.is_some())
+        else {
+            tracing::debug!(%room_id, "the room is not being edited, not saving it");
+            return None;
+        };
+        form.errors.clear();
+        if form.lacks_a_name(name) {
+            tracing::debug!(%room_id, "a space needs a name, not saving it without one");
+            let missing = UserMessage::new(UserMessageKind::RoomNameMissing);
+            form.errors.insert(RoomSetting::Name, missing);
+            self.publish();
+            return None;
+        }
+        Some(form.changes(name, topic))
+    }
+
     fn write(&mut self, ports: EditPorts, change: Change) {
         let Some(form) = self.form.as_ref() else {
             return;
@@ -435,8 +491,8 @@ impl RoomEdit {
         );
         let room_id = form.room_id.clone();
         let name = form.listed.name.clone();
+        let failed = change.failure(form.listed.kind);
         self.writing.spawn_reporting(&self.events, async move {
-            let failed = change.failure();
             let outcome = change.write(&ports, &room_id).await.map_err(|e| {
                 tracing::warn!(%room_id, ?setting, "failed to change the room: {e}");
                 failure_message(failed, &e, &name)

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use super::{OpenSheet, UserInfo};
+use crate::app::attachments::upload_failure;
 use crate::app::event::{AppEvent, UserInfoEvent};
-use crate::app::room_banners::upload_failure;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::BannerShown;
 use crate::domain::banner::Banner;

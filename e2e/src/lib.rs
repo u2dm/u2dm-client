@@ -6,6 +6,7 @@ pub mod failure;
 pub mod fixture;
 pub mod key;
 pub mod lookup;
+pub mod room_form;
 pub mod scroll;
 pub mod sidebar;
 pub mod viewer;

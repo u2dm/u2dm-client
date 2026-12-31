@@ -1,0 +1,31 @@
+import { FixedDialogCard, ModalHost } from "../../../../components/overlay.slint";
+import { RoomEditForm } from "./form.slint";
+import { AppStyle, Metrics } from "../../../../theme.slint";
+import { Actions } from "../../../../actions.slint";
+
+export component RoomEditDialog inherits ModalHost {
+    dim-opacity: AppStyle.dialog-scrim;
+    light-dismiss: false;
+    label: @tr("Edit space");
+    opened => {
+        form.focus-first();
+    }
+    reclaimed => {
+        form.focus-first();
+    }
+    dismissed => {
+        Actions.cancel-room-edit();
+    }
+
+    FixedDialogCard {
+        card-width: AppStyle.card-width-wide;
+        card-height: Metrics.room-info-max-height;
+
+        form := RoomEditForm {
+            width: 100%;
+            height: 100%;
+            above-modal: true;
+            surface: AppStyle.elevated;
+        }
+    }
+}

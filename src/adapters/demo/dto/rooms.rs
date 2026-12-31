@@ -169,6 +169,8 @@ pub struct SpaceDto {
     #[serde(default)]
     pub banner: Option<String>,
     #[serde(default)]
+    topic: Option<String>,
+    #[serde(default)]
     members: u64,
     #[serde(default)]
     rooms: Vec<String>,
@@ -435,7 +437,7 @@ impl SpaceDto {
             id: RoomId::new(&self.id),
             name: self.name.clone(),
             alias: None,
-            topic: None,
+            topic: self.topic.clone(),
             avatar_mxc: self.avatar.clone(),
             member_count: self.members,
             join_rule: JoinRule::Public,
@@ -452,6 +454,10 @@ impl SpaceDto {
 
     pub fn children(&self) -> impl Iterator<Item = &String> {
         self.rooms.iter().chain(&self.spaces)
+    }
+
+    pub fn rich_topic(&self) -> Option<RichText> {
+        self.topic.clone().map(RichText::plain)
     }
 
     pub fn to_space(&self) -> Space {

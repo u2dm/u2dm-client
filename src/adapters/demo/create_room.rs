@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::pace::sleep;
-use super::{invite_people, room_banners};
+use super::{invite_people, room_edit};
 use crate::domain::room::SpacePowers;
 
 const ENV_VAR: &str = "U2DM_DEMO_CREATE_ROOM";
@@ -98,6 +98,6 @@ pub fn space_powers() -> SpacePowers {
     SpacePowers {
         invite: invite_people::may_invite(),
         add_children: !scenario().no_space_rights,
-        change_banner: room_banners::may_change_banner(),
+        edit: room_edit::may_edit(),
     }
 }

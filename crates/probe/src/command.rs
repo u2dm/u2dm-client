@@ -201,14 +201,6 @@ pub enum ProbeCommand {
         #[serde(default)]
         room_id: Option<String>,
     },
-    ChooseRoomBanner {
-        #[serde(default)]
-        room_id: Option<String>,
-    },
-    RemoveRoomBanner {
-        #[serde(default)]
-        room_id: Option<String>,
-    },
     EditRoom {
         #[serde(default)]
         room_id: Option<String>,

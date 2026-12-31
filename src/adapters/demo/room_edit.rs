@@ -13,7 +13,7 @@ const SHAPING: &str = "demo mode: shaping the form that edits a room";
 
 pub const CATALOG: Scenarios = Scenarios {
     env: ENV_VAR,
-    summary: "shapes the form that edits a room: what you may change, and how each change ends",
+    summary: "shapes the form that edits a room or a space: what you may change, and how each change ends",
     combinable: true,
     flags: &[
         Flag {
@@ -48,12 +48,12 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "no-permission",
-            effect: "no room lets you change anything, so neither room info nor the room menu offers Edit",
+            effect: "no room or space lets you change anything, so neither room info nor the menu of a room or a space offers Edit",
             note: "",
         },
         Flag {
             value: "only-topic",
-            effect: "every room lets you change its topic and nothing else",
+            effect: "every room and space lets you change its topic and nothing else",
             note: "",
         },
     ],

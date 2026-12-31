@@ -43,6 +43,7 @@ mod send_permissions;
 mod session;
 mod settings;
 mod shields;
+mod space_edit;
 mod space_index;
 mod stickers;
 mod sync;

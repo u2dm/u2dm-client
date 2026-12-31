@@ -4,16 +4,11 @@ use std::sync::Arc;
 use super::event::{AppEvent, RoomBannerEvent};
 use super::input::EventSender;
 use super::task_group::TaskGroup;
-use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{BannerShown, BannerView, RoomBannersView};
 use crate::domain::banner::Banner;
-use crate::domain::media::{AttachmentPick, PickedAttachment};
 use crate::domain::room::RoomId;
-use crate::error::AppError;
 use crate::ports::matrix::RoomBannerPort;
-use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
-use crate::util::format_bytes;
 
 const BANNER_CHANNEL_CAP: usize = 4;
 
@@ -21,6 +16,7 @@ const BANNER_CHANNEL_CAP: usize = 4;
 enum Place {
     Sheet,
     Space,
+    Form,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -52,12 +48,6 @@ impl Watched {
             BannerFile::Failed => BannerShown::Failed(banner),
         }
     }
-
-    fn shows(&self, target: Option<&Banner>) -> bool {
-        self.known
-            && self.banner.as_ref() == target
-            && (target.is_none() || self.file != BannerFile::Fetching)
-    }
 }
 
 struct Track {
@@ -85,13 +75,12 @@ impl Track {
             .as_ref()
     }
 
-    fn view(&self, writes: &HashMap<RoomId, BannerWrite>) -> BannerView {
+    fn view(&self) -> BannerView {
         self.watched
             .as_ref()
             .map_or_else(BannerView::default, |watched| BannerView {
                 room_id: Some(watched.room_id.clone()),
                 shown: watched.shown(),
-                busy: writes.contains_key(&watched.room_id),
             })
     }
 
@@ -102,64 +91,26 @@ impl Track {
     }
 }
 
-enum BannerChange {
-    Picking,
-    Sending,
-    AwaitingEcho(Option<Banner>),
-}
-
-struct BannerWrite {
-    request: u64,
-    name: String,
-    change: BannerChange,
-}
-
-pub(super) fn upload_failure(error: &AppError) -> Option<UserMessage> {
-    match error {
-        AppError::AttachmentTooLarge { limit } => Some(UserMessage::about(
-            UserMessageKind::AttachmentTooLarge,
-            &format_bytes(*limit),
-        )),
-        AppError::Io(_) => Some(UserMessage::new(UserMessageKind::AttachmentUnreadable)),
-        _ => None,
-    }
-}
-
-fn change_failure(error: &AppError, name: &str) -> UserMessage {
-    upload_failure(error)
-        .unwrap_or_else(|| UserMessage::about(UserMessageKind::BannerChangeFailed, &name))
-}
-
 pub(super) struct RoomBanners {
     output: Arc<dyn AppOutputPort>,
     events: EventSender,
-    files: Arc<dyn MediaFilePort>,
     sheet: Track,
     space: Track,
+    form: Track,
     watches: u64,
     known: HashMap<RoomId, Option<Banner>>,
-    writes: HashMap<RoomId, BannerWrite>,
-    writing: TaskGroup,
-    requests: u64,
 }
 
 impl RoomBanners {
-    pub(super) fn new(
-        output: Arc<dyn AppOutputPort>,
-        events: EventSender,
-        files: Arc<dyn MediaFilePort>,
-    ) -> Self {
+    pub(super) fn new(output: Arc<dyn AppOutputPort>, events: EventSender) -> Self {
         Self {
             output,
             events,
-            files,
             sheet: Track::new("room-banner"),
             space: Track::new("space-banner"),
+            form: Track::new("edited-banner"),
             watches: 0,
             known: HashMap::new(),
-            writes: HashMap::new(),
-            writing: TaskGroup::new("room-banner-writes"),
-            requests: 0,
         }
     }
 
@@ -168,17 +119,23 @@ impl RoomBanners {
         port: Option<&Arc<dyn RoomBannerPort>>,
         sheet: Option<&RoomId>,
         space: Option<&RoomId>,
+        edited: Option<&RoomId>,
     ) {
+        let edited_elsewhere = edited.filter(|room_id| ![sheet, space].contains(&Some(*room_id)));
         let sheet_moved = self.retarget(Place::Sheet, port, sheet);
         let space_moved = self.retarget(Place::Space, port, space);
+        self.retarget(Place::Form, port, edited_elsewhere);
         if sheet_moved || space_moved {
-            self.settle_unwatched();
             self.publish();
         }
     }
 
     pub(super) fn shown_in(&self, room_id: &RoomId) -> Option<BannerShown> {
-        self.watching(room_id).map(Watched::shown)
+        [&self.sheet, &self.space, &self.form]
+            .into_iter()
+            .filter_map(|track| track.watched.as_ref())
+            .find(|watched| watched.room_id == *room_id)
+            .map(Watched::shown)
     }
 
     pub(super) fn note_written(&mut self, room_id: RoomId, banner: Option<Banner>) {
@@ -224,7 +181,6 @@ impl RoomBanners {
                 self.fetch(place, port, watch, banner);
             }
         }
-        self.settle(&room_id);
         self.publish();
     }
 
@@ -244,130 +200,26 @@ impl RoomBanners {
             tracing::debug!(room = %watched.room_id, mxc = banner.mxc, "the room's banner did not download");
             BannerFile::Failed
         };
-        let room_id = watched.room_id.clone();
-        self.settle(&room_id);
         self.publish();
-    }
-
-    pub(super) fn choose(&mut self, room_id: RoomId, name: String) {
-        if !self.begin_write(&room_id, name, BannerChange::Picking) {
-            return;
-        }
-        let request = self.requests;
-        let files = Arc::clone(&self.files);
-        self.writing.spawn_reporting(&self.events, async move {
-            let picked = match files.pick_attachment(AttachmentPick::Image).await {
-                Ok(picked) => picked.filter(PickedAttachment::is_image),
-                Err(e) => {
-                    tracing::warn!("no image was picked for the room's banner: {e}");
-                    None
-                }
-            };
-            AppEvent::RoomBanner(RoomBannerEvent::Picked {
-                request,
-                room_id,
-                picked: picked.map(Box::new),
-            })
-        });
-    }
-
-    pub(super) fn picked(
-        &mut self,
-        port: Option<Arc<dyn RoomBannerPort>>,
-        request: u64,
-        room_id: RoomId,
-        picked: Option<Box<PickedAttachment>>,
-    ) {
-        let Some(write) = self
-            .writes
-            .get_mut(&room_id)
-            .filter(|write| write.request == request)
-        else {
-            return;
-        };
-        let (Some(port), Some(picked)) = (port, picked) else {
-            tracing::debug!(room = %room_id, "no banner was chosen");
-            self.writes.remove(&room_id);
-            self.publish();
-            return;
-        };
-        write.change = BannerChange::Sending;
-        let name = write.name.clone();
-        self.writing.spawn_reporting(&self.events, async move {
-            let written = port.set_banner(&room_id, &picked).await.map_err(|e| {
-                tracing::warn!(%room_id, "failed to change the room's banner: {e}");
-                change_failure(&e, &name)
-            });
-            AppEvent::RoomBanner(RoomBannerEvent::Written {
-                request,
-                room_id,
-                written: written.map(Some),
-            })
-        });
-    }
-
-    pub(super) fn remove(&mut self, port: Arc<dyn RoomBannerPort>, room_id: RoomId, name: String) {
-        if !self.begin_write(&room_id, name.clone(), BannerChange::Sending) {
-            return;
-        }
-        let request = self.requests;
-        self.writing.spawn_reporting(&self.events, async move {
-            let written = port.remove_banner(&room_id).await.map_err(|e| {
-                tracing::warn!(%room_id, "failed to remove the room's banner: {e}");
-                UserMessage::about(UserMessageKind::BannerRemoveFailed, &name)
-            });
-            AppEvent::RoomBanner(RoomBannerEvent::Written {
-                request,
-                room_id,
-                written: written.map(|()| None),
-            })
-        });
-    }
-
-    pub(super) fn written(
-        &mut self,
-        request: u64,
-        room_id: &RoomId,
-        written: Result<Option<Banner>, UserMessage>,
-    ) -> Option<UserMessage> {
-        let write = self
-            .writes
-            .get_mut(room_id)
-            .filter(|write| write.request == request)?;
-        let failure = match written {
-            Ok(target) => {
-                tracing::debug!(room = %room_id, banner = ?target, "the room's banner was written");
-                self.known.insert(room_id.clone(), target.clone());
-                write.change = BannerChange::AwaitingEcho(target);
-                self.settle(room_id);
-                None
-            }
-            Err(message) => {
-                self.writes.remove(room_id);
-                Some(message)
-            }
-        };
-        self.publish();
-        failure
     }
 
     pub(super) async fn restart(&mut self) {
         tokio::join!(
             self.sheet.tasks.restart(),
             self.space.tasks.restart(),
-            self.writing.restart()
+            self.form.tasks.restart()
         );
-        self.sheet.watched = None;
-        self.space.watched = None;
+        for track in [&mut self.sheet, &mut self.space, &mut self.form] {
+            track.watched = None;
+        }
         self.known.clear();
-        self.writes.clear();
     }
 
     pub(super) async fn shutdown(&mut self) {
         tokio::join!(
             self.sheet.tasks.shutdown(),
             self.space.tasks.shutdown(),
-            self.writing.shutdown()
+            self.form.tasks.shutdown()
         );
     }
 
@@ -375,6 +227,7 @@ impl RoomBanners {
         match place {
             Place::Sheet => &mut self.sheet,
             Place::Space => &mut self.space,
+            Place::Form => &mut self.form,
         }
     }
 
@@ -382,25 +235,19 @@ impl RoomBanners {
         let tasks = match place {
             Place::Sheet => &mut self.sheet.tasks,
             Place::Space => &mut self.space.tasks,
+            Place::Form => &mut self.form.tasks,
         };
         (tasks, &self.events)
     }
 
     fn place_of(&self, watch: u64) -> Option<Place> {
-        if self.sheet.holds(watch) {
-            Some(Place::Sheet)
-        } else if self.space.holds(watch) {
-            Some(Place::Space)
-        } else {
-            None
-        }
-    }
-
-    fn watching(&self, room_id: &RoomId) -> Option<&Watched> {
-        [&self.sheet, &self.space]
-            .into_iter()
-            .filter_map(|track| track.watched.as_ref())
-            .find(|watched| watched.room_id == *room_id)
+        [
+            (Place::Sheet, &self.sheet),
+            (Place::Space, &self.space),
+            (Place::Form, &self.form),
+        ]
+        .into_iter()
+        .find_map(|(place, track)| track.holds(watch).then_some(place))
     }
 
     fn retarget(
@@ -420,51 +267,6 @@ impl RoomBanners {
             self.watch(place, Arc::clone(port), room_id.clone());
         }
         true
-    }
-
-    fn begin_write(&mut self, room_id: &RoomId, name: String, change: BannerChange) -> bool {
-        if self.writes.contains_key(room_id) {
-            tracing::debug!(room = %room_id, "a change of the room's banner is already under way");
-            return false;
-        }
-        self.requests = self.requests.wrapping_add(1);
-        self.writes.insert(
-            room_id.clone(),
-            BannerWrite {
-                request: self.requests,
-                name,
-                change,
-            },
-        );
-        self.publish();
-        true
-    }
-
-    fn settle(&mut self, room_id: &RoomId) {
-        let Some(BannerWrite {
-            change: BannerChange::AwaitingEcho(target),
-            ..
-        }) = self.writes.get(room_id)
-        else {
-            return;
-        };
-        if self
-            .watching(room_id)
-            .is_none_or(|watched| watched.shows(target.as_ref()))
-        {
-            tracing::debug!(room = %room_id, "the room shows its new banner");
-            self.writes.remove(room_id);
-        }
-    }
-
-    fn settle_unwatched(&mut self) {
-        let sheet = self.sheet.room_id().cloned();
-        let space = self.space.room_id().cloned();
-        self.writes.retain(|room_id, write| {
-            !matches!(write.change, BannerChange::AwaitingEcho(_))
-                || sheet.as_ref() == Some(room_id)
-                || space.as_ref() == Some(room_id)
-        });
     }
 
     fn watch(&mut self, place: Place, port: Arc<dyn RoomBannerPort>, room_id: RoomId) {
@@ -511,8 +313,8 @@ impl RoomBanners {
 
     fn publish(&self) {
         let view = RoomBannersView {
-            sheet: self.sheet.view(&self.writes),
-            space: self.space.view(&self.writes),
+            sheet: self.sheet.view(),
+            space: self.space.view(),
         };
         self.output
             .publish(Box::new(move |state| state.room_banners = view));

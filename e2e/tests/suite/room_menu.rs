@@ -12,10 +12,11 @@ use u2dm_probe::command::ProbeCommand as Op;
 
 const MENU_ROW: &str = "MenuRow";
 const CLICK_AREA: &str = "ClickArea";
-const SUBSPACE_MENU: [&str; 5] = [
+const SUBSPACE_MENU: [&str; 6] = [
     "Browse rooms",
     "Invite people",
     "New room",
+    "Edit space...",
     "Copy link",
     "Leave space",
 ];

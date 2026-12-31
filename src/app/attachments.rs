@@ -308,17 +308,24 @@ fn attachment_kind(picked: &PickedAttachment) -> AttachmentKind {
     }
 }
 
-fn failure_message(error: &AppError) -> UserMessage {
+pub(super) fn upload_failure(error: &AppError) -> Option<UserMessage> {
     match error {
-        AppError::AttachmentTooLarge { limit } => {
-            UserMessage::about(UserMessageKind::AttachmentTooLarge, &format_bytes(*limit))
-        }
+        AppError::AttachmentTooLarge { limit } => Some(UserMessage::about(
+            UserMessageKind::AttachmentTooLarge,
+            &format_bytes(*limit),
+        )),
+        AppError::Io(_) => Some(UserMessage::new(UserMessageKind::AttachmentUnreadable)),
+        _ => None,
+    }
+}
+
+fn failure_message(error: &AppError) -> UserMessage {
+    upload_failure(error).unwrap_or_else(|| match error {
         AppError::EventTooLarge(oversize) => {
             UserMessage::about(UserMessageKind::CaptionTooLong, &oversize.shorten_by())
         }
         AppError::SendNotAllowed => UserMessage::new(UserMessageKind::SendNotAllowed),
         AppError::SendHeld => UserMessage::new(UserMessageKind::SendHeld),
-        AppError::Io(_) => UserMessage::new(UserMessageKind::AttachmentUnreadable),
         _ => UserMessage::new(UserMessageKind::SendAttachmentFailed),
-    }
+    })
 }
