@@ -1,5 +1,4 @@
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -36,20 +35,19 @@ pub const CATALOG: Scenarios = Scenarios {
         },
         Flag {
             value: "no-permission",
-            effect: "no room lets you change its banner, so the sheet offers neither Add a banner... nor Edit banner",
+            effect: "no room or space lets you change its banner, so the form that edits a room dims its buttons and the space menu offers no banner row",
             note: "",
         },
     ],
     notes: &[
         "the fixture's `banner` on a room or space names an asset, banner-<name>.png",
         "a picture downloaded once is shown at once when the sheet opens again",
-        "Add a banner... and Choose banner... pick through U2DM_DEMO_ATTACHMENTS=pick=<path>; with too-large the homeserver refuses the file",
+        "a banner is picked through U2DM_DEMO_ATTACHMENTS=pick=<path>; with too-large the homeserver refuses the file",
         "a banner you choose or remove comes back ~0.4s after it is sent, and the timeline gets no row for it",
     ],
 };
 const SLOW_DELAY: Duration = Duration::from_millis(1500);
 pub const ECHO_LAG: Duration = Duration::from_millis(400);
-const UPLOAD_PREFIX: &str = "mxc://demo.local/banner-upload-";
 
 #[derive(Default, Clone, Copy)]
 #[allow(clippy::struct_excessive_bools)]
@@ -97,19 +95,4 @@ pub fn remember_fetched(mxc: &str) {
     if let Ok(mut fetched) = FETCHED.lock() {
         fetched.insert(mxc.to_owned());
     }
-}
-
-static UPLOADS: LazyLock<Mutex<HashMap<String, PathBuf>>> = LazyLock::new(Mutex::default);
-
-pub fn uploaded(path: PathBuf) -> String {
-    let Ok(mut uploads) = UPLOADS.lock() else {
-        return format!("{UPLOAD_PREFIX}lost");
-    };
-    let mxc = format!("{UPLOAD_PREFIX}{}", uploads.len() + 1);
-    uploads.insert(mxc.clone(), path);
-    mxc
-}
-
-pub fn uploaded_banner(mxc: &str) -> Option<PathBuf> {
-    UPLOADS.lock().ok()?.get(mxc).cloned()
 }

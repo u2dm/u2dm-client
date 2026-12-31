@@ -1,0 +1,379 @@
+import { ScrollView } from "std-widgets.slint";
+import { IconSet } from "@lucide";
+
+import { Avatar } from "../../../../components/avatar.slint";
+import { BannerImage } from "../../../../components/banner-image.slint";
+import { ErrorBanner } from "../../../../components/banner.slint";
+import { AppButton } from "../../../../components/button.slint";
+import { TextArea } from "../../../../components/text-area.slint";
+import { TextField } from "../../../../components/text-field.slint";
+import { SectionLabel } from "../../../../components/text-roles.slint";
+import { SettingsGroup } from "../settings/group.slint";
+import { PictureRow, PictureShortcut } from "./picture-row.slint";
+import { RoomPicture } from "../../../../enums.slint";
+import { AppStyle, Fonts, Glyph, Metrics, Size, Space, Weight } from "../../../../theme.slint";
+import { FocusHome, FocusRegion, RoomEditDraft } from "../../../../local.slint";
+import { RoomEditView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+
+component FieldNote inherits Text {
+    font-size: Fonts.body-small;
+    color: AppStyle.foreground-muted;
+    wrap: word-wrap;
+}
+
+export component RoomEditForm inherits Rectangle {
+    in property <bool> above-modal;
+    in property <color> surface;
+    in property <FocusRegion> region: FocusRegion.none;
+
+    property <bool> saving: RoomEditView.saving;
+    property <bool> edited: RoomEditDraft.name != RoomEditView.name
+        || RoomEditDraft.topic != RoomEditView.topic
+        || RoomEditView.avatar-edited
+        || RoomEditView.banner-edited;
+    property <length> band-height: scroll.visible-width * Metrics.room-info-banner-ratio-height
+        / Metrics.room-info-banner-ratio-width;
+    property <length> face-height: Metrics.room-info-avatar + 2 * Metrics.banner-avatar-ring;
+
+    property <int> form: RoomEditView.form;
+    property <string> name: RoomEditView.name;
+    property <string> topic: RoomEditView.topic;
+    property <bool> wants-focus: RoomEditDraft.wants-focus;
+    property <int> focus-asks: FocusHome.asks;
+
+    function adopt() {
+        RoomEditDraft.adopt(root.form, root.name, root.topic);
+    }
+
+    function answer-focus() {
+        if RoomEditDraft.answer-focus() {
+            root.focus-first();
+        }
+    }
+
+    function focus-first() {
+        if RoomEditView.may-change-name {
+            root.focus-place("edit-name");
+            name-field.caret-to-end();
+        } else if RoomEditView.may-change-topic {
+            root.focus-place("edit-topic");
+        } else {
+            root.focus-place("edit-cancel");
+        }
+    }
+
+    function focus-place(place: string) {
+        if place == "edit-cancel" {
+            cancel-button.take-focus();
+        } else if place == "edit-save" {
+            save-button.take-focus();
+        } else if place == "edit-avatar" {
+            avatar-row.focus-choose();
+        } else if place == "edit-avatar-remove" {
+            avatar-row.focus-remove();
+        } else if place == "edit-banner" {
+            banner-row.focus-choose();
+        } else if place == "edit-banner-remove" {
+            banner-row.focus-remove();
+        } else if place == "edit-name" {
+            name-field.focus-input();
+            root.entered(place);
+        } else if place == "edit-topic" {
+            topic-field.focus-input();
+            root.entered(place);
+        }
+    }
+
+    function entered(place: string) {
+        if root.region != FocusRegion.none {
+            FocusHome.entered(root.region, place);
+        }
+    }
+
+    function save() {
+        if root.edited && !root.saving {
+            Actions.save-room-edit({
+                room-id: RoomEditView.room-id,
+                name: RoomEditDraft.name,
+                topic: RoomEditDraft.topic,
+            });
+        }
+    }
+
+    init => {
+        root.adopt();
+        root.answer-focus();
+    }
+
+    changed form => {
+        root.adopt();
+    }
+
+    changed name => {
+        root.adopt();
+    }
+
+    changed topic => {
+        root.adopt();
+    }
+
+    changed wants-focus => {
+        root.answer-focus();
+    }
+
+    changed focus-asks => {
+        if root.region != FocusRegion.none && FocusHome.asked == root.region {
+            root.focus-place(FocusHome.asked-place);
+        }
+    }
+
+    header := Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: Metrics.header-row;
+
+        cancel-button := AppButton {
+            x: Space.md;
+            y: (parent.height - self.height) / 2;
+            width: self.preferred-width;
+            height: Size.lg;
+            text: @tr("Cancel");
+            filled: false;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-cancel";
+            clicked => {
+                Actions.cancel-room-edit();
+            }
+        }
+
+        Text {
+            property <length> beside: max(cancel-button.width, save-button.width) + 2 * Space.md;
+
+            x: self.beside;
+            width: max(0px, parent.width - 2 * self.beside);
+            height: 100%;
+            text: @tr("Edit room");
+            font-size: Fonts.title;
+            font-weight: Weight.bold;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        save-button := AppButton {
+            x: parent.width - self.width - Space.md;
+            y: (parent.height - self.height) / 2;
+            width: self.preferred-width;
+            height: Size.lg;
+            text: @tr("Save");
+            label: root.saving ? @tr("Saving...") : @tr("Save");
+            enabled: root.edited || root.saving;
+            busy: root.saving;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-save";
+            clicked => {
+                root.save();
+            }
+        }
+    }
+
+    errors := VerticalLayout {
+        x: 0;
+        y: header.height;
+        width: 100%;
+        height: self.preferred-height;
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+
+        if RoomEditView.errors.length > 0: VerticalLayout {
+            padding-bottom: Space.lg;
+
+            ErrorBanner {
+                messages: RoomEditView.errors;
+            }
+        }
+    }
+
+    scroll := ScrollView {
+        x: 0;
+        y: errors.y + errors.height;
+        width: 100%;
+        height: max(0px, root.height - self.y);
+        content-width: self.visible-width;
+        content-height: body.preferred-height;
+
+        if RoomEditView.has-banner: BannerImage {
+            x: 0;
+            y: 0;
+            width: scroll.visible-width;
+            height: root.band-height;
+            image: RoomEditView.banner;
+            ready: RoomEditView.banner-ready;
+            color-index: RoomEditView.color-index;
+
+            PictureShortcut {
+                enabled: RoomEditView.may-change-banner && !root.saving && !RoomEditView.picking-banner;
+                clicked => {
+                    Actions.pick-room-picture({ picture: RoomPicture.banner });
+                }
+            }
+        }
+
+        body := VerticalLayout {
+            width: scroll.visible-width;
+            padding-top: RoomEditView.has-banner ? root.band-height - root.face-height / 2 : Space.md;
+            padding-bottom: Space.xl;
+            spacing: Space.lg;
+
+            Rectangle {
+                height: root.face-height;
+
+                Rectangle {
+                    width: root.face-height;
+                    height: root.face-height;
+                    border-radius: self.width / 2;
+                    background: root.surface;
+
+                    face := Avatar {
+                        x: Metrics.banner-avatar-ring;
+                        y: Metrics.banner-avatar-ring;
+                        width: Metrics.room-info-avatar;
+                        height: Metrics.room-info-avatar;
+                        color-index: RoomEditView.color-index;
+                        has-image: RoomEditView.has-avatar;
+                        image: RoomEditView.avatar;
+                        initial: RoomEditView.initial;
+                        initial-size: Glyph.xxl;
+                        initial-weight: Weight.bold;
+                        initial-font-family: "";
+                    }
+
+                    PictureShortcut {
+                        x: face.x;
+                        y: face.y;
+                        width: face.width;
+                        height: face.height;
+                        border-radius: self.width / 2;
+                        enabled: RoomEditView.may-change-avatar && !root.saving && !RoomEditView.picking-avatar;
+                        clicked => {
+                            Actions.pick-room-picture({ picture: RoomPicture.avatar });
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                padding-left: Space.xl;
+                padding-right: Space.xl;
+                spacing: Space.xl;
+
+                SettingsGroup {
+                    avatar-row := PictureRow {
+                        text: @tr("Avatar");
+                        choose-label: @tr("Choose avatar...");
+                        remove-label: @tr("Remove avatar");
+                        place: "edit-avatar";
+                        set: RoomEditView.avatar-set;
+                        picking: RoomEditView.picking-avatar;
+                        enabled: RoomEditView.may-change-avatar && !root.saving && !RoomEditView.picking-banner;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        choose => {
+                            Actions.pick-room-picture({ picture: RoomPicture.avatar });
+                        }
+                        remove => {
+                            Actions.remove-room-picture({ picture: RoomPicture.avatar });
+                        }
+                    }
+
+                    banner-row := PictureRow {
+                        text: @tr("Banner");
+                        choose-label: @tr("Choose banner...");
+                        remove-label: @tr("Remove banner");
+                        place: "edit-banner";
+                        set: RoomEditView.banner-set;
+                        picking: RoomEditView.picking-banner;
+                        enabled: RoomEditView.may-change-banner && !root.saving && !RoomEditView.picking-avatar;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        choose => {
+                            Actions.pick-room-picture({ picture: RoomPicture.banner });
+                        }
+                        remove => {
+                            Actions.remove-room-picture({ picture: RoomPicture.banner });
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Space.sm;
+
+                    SectionLabel {
+                        text: @tr("Name");
+                        accessible-role: none;
+                    }
+
+                    name-field := TextField {
+                        icon: IconSet.Hash;
+                        label: @tr("Name");
+                        placeholder: @tr("Name the room");
+                        enabled: RoomEditView.may-change-name;
+                        read-only: root.saving;
+                        above-modal: root.above-modal;
+                        text <=> RoomEditDraft.name;
+                        accepted => {
+                            root.save();
+                        }
+                        changed has-focus => {
+                            if self.has-focus {
+                                root.entered("edit-name");
+                            }
+                        }
+                    }
+
+                    if RoomEditDraft.name == "" && RoomEditView.may-change-name: FieldNote {
+                        text: @tr("Without a name, the room is listed by its address or its members");
+                    }
+
+                    if !RoomEditView.may-change-name: FieldNote {
+                        text: @tr("You do not have permission to change the name");
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Space.sm;
+
+                    SectionLabel {
+                        text: @tr("Topic");
+                        accessible-role: none;
+                    }
+
+                    topic-field := TextArea {
+                        label: @tr("Topic");
+                        placeholder: @tr("Topic (optional)");
+                        enabled: RoomEditView.may-change-topic;
+                        read-only: root.saving;
+                        above-modal: root.above-modal;
+                        text <=> RoomEditDraft.topic;
+                        accepted => {
+                            root.save();
+                        }
+                        changed has-focus => {
+                            if self.has-focus {
+                                root.entered("edit-topic");
+                            }
+                        }
+                    }
+
+                    if !RoomEditView.may-change-topic: FieldNote {
+                        text: @tr("You do not have permission to change the topic");
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::commands::messages::UserMessage;
@@ -7,6 +8,7 @@ use crate::domain::invite::{Invite, InviteList};
 use crate::domain::invite_people::Person;
 use crate::domain::room::{NotifyMode, RoomId, RoomList, Space, UnreadFlags};
 use crate::domain::room_creation::RoomKind;
+use crate::domain::room_edit::{RoomPicture, RoomSettings};
 use crate::domain::room_info::{RoomAbout, RosterMember};
 use crate::domain::room_preview::RoomPreview;
 use crate::domain::space_index::SpaceChild;
@@ -281,7 +283,7 @@ pub struct RoomCard {
     pub alias: Option<String>,
     pub notify: NotifyMode,
     pub may_invite: bool,
-    pub may_change_banner: bool,
+    pub may_edit: bool,
     pub readable_by_anyone: bool,
 }
 
@@ -318,6 +320,7 @@ pub struct RoomMenuTarget {
     pub notify_busy: bool,
     pub leaving: bool,
     pub may_invite: bool,
+    pub may_edit: bool,
     pub may_add_children: bool,
     pub has_call: bool,
 }
@@ -438,6 +441,65 @@ impl BannerView {
 pub struct RoomBannersView {
     pub sheet: BannerView,
     pub space: BannerView,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum EditedAvatar {
+    Kept { mxc: Option<String>, own: bool },
+    Picked(PathBuf),
+    Removed,
+}
+
+impl EditedAvatar {
+    pub const fn is_set(&self) -> bool {
+        matches!(self, Self::Kept { own: true, .. } | Self::Picked(_))
+    }
+
+    pub const fn is_edited(&self) -> bool {
+        !matches!(self, Self::Kept { .. })
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum EditedBanner {
+    Kept(BannerShown),
+    Picked(PathBuf),
+    Removed,
+}
+
+impl EditedBanner {
+    pub const fn takes_room(&self) -> bool {
+        match self {
+            Self::Kept(shown) => shown.takes_room(),
+            Self::Picked(_) => true,
+            Self::Removed => false,
+        }
+    }
+
+    pub const fn is_set(&self) -> bool {
+        match self {
+            Self::Kept(shown) => shown.is_set(),
+            Self::Picked(_) => true,
+            Self::Removed => false,
+        }
+    }
+
+    pub const fn is_edited(&self) -> bool {
+        !matches!(self, Self::Kept(_))
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct RoomForm {
+    pub serial: i32,
+    pub room_id: RoomId,
+    pub shown_name: String,
+    pub settings: RoomSettings,
+    pub avatar: EditedAvatar,
+    pub banner: EditedBanner,
+    pub picking: Option<RoomPicture>,
+    pub saving: bool,
+    pub errors: Vec<UserMessage>,
 }
 
 #[derive(Clone, Default)]

@@ -10,17 +10,17 @@ import { NoticeLine } from "../../../components/notice-line.slint";
 import { RetryNotice } from "../../../components/retry-notice.slint";
 import { BannerImage } from "../../../components/banner-image.slint";
 import { ActionTile } from "./action-tile.slint";
-import { BannerChoice, BannerMenuHost } from "./banner-menu.slint";
 import { DetailLine } from "./detail-line.slint";
-import { BannerAvatar, BannerChip, ChipClearance, CopyLinkTile, SheetCloseChip, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
+import { RoomEditForm } from "./room-edit/form.slint";
+import { BannerAvatar, ChipClearance, CopyLinkTile, SheetChip, SheetCloseChip, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
 import { AvatarOpener, BannerOpener } from "./viewer/picture-opener.slint";
 import { MemberRow, MembersHeading } from "./member-row.slint";
 import { SearchField } from "../../../components/search-field.slint";
 import { NotifyModes } from "./notify-modes.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../theme.slint";
 import { PictureSubject, RosterStatus, UserMessageKind } from "../../../enums.slint";
-import { RoomInfoView, WindowView } from "../../../views.slint";
-import { FocusHome, FocusRegion, Overlays, SheetReturn, Shell } from "../../../local.slint";
+import { RoomEditView, RoomInfoView, WindowView } from "../../../views.slint";
+import { FocusHome, FocusRegion, Overlays, RoomEditDraft, SheetReturn, Shell } from "../../../local.slint";
 import { Actions } from "../../../actions.slint";
 
 component NotifyRow inherits ListItemArea {
@@ -659,17 +659,14 @@ component RoomInfoSheet inherits Rectangle {
     out property <bool> notify-picker-open: false;
     out property <length> picker-x;
     out property <length> picker-y;
-    out property <bool> banner-menu-open: false;
-    out property <length> banner-menu-x;
-    out property <length> banner-menu-y;
-    out property <bool> banner-menu-by-keys;
+    out property <bool> editing: RoomEditView.room-id != "" && RoomEditView.room-id == RoomInfoView.room-id;
 
     callback dismissed();
 
     property <bool> roomy: root.height >= Metrics.room-info-roomy;
     property <bool> shows-banner: root.roomy && RoomInfoView.has-banner;
-    property <bool> offers-banner: root.roomy && RoomInfoView.may-change-banner && RoomInfoView.banner-known
-        && (RoomInfoView.banner-set || !RoomInfoView.is-direct);
+    property <bool> offers-edit: RoomInfoView.may-edit && !root.editing;
+    property <length> chips-x: root.offers-edit ? edit-chip.x : close-chip.x;
     property <length> banner-height: scroll.visible-width * Metrics.room-info-banner-ratio-height
         / Metrics.room-info-banner-ratio-width;
     property <bool> avatar-holds-focus;
@@ -712,22 +709,25 @@ component RoomInfoSheet inherits Rectangle {
     changed reveal-serial => {
         let clear = ChipClearance.content-y(scroll.content-y, scroll.absolute-position.y,
             scroll.absolute-position.x, scroll.width, scroll.content-height,
-            close-chip.absolute-position.x - Metrics.ring-outset,
+            root.absolute-position.x + root.chips-x - Metrics.ring-outset,
             scroll.absolute-position.y + close-chip.clear-below);
-        if !close-chip.has-focus && clear != scroll.content-y {
+        if !close-chip.has-focus && !edit-chip.has-focus && clear != scroll.content-y {
             scroll.content-y = clear;
         }
     }
 
-    changed offers-banner => {
-        if !root.offers-banner {
-            root.banner-menu-open = false;
+    changed editing => {
+        if root.editing {
+            root.notify-picker-open = false;
+            root.asking-leave = false;
+            root.topic-selecting = false;
+        } else if RoomEditView.room-id == "" && root.has-keyboard() {
+            root.focus-after-edit();
         }
     }
 
     changed shown-room => {
         root.notify-picker-open = false;
-        root.banner-menu-open = false;
         root.asking-leave = false;
         link-copy.reset();
         root.topic-expanded = false;
@@ -737,12 +737,32 @@ component RoomInfoSheet inherits Rectangle {
         scroll.content-y = 0;
     }
 
-    public function focus-close() {
-        close-chip.take-focus();
+    pure function has-keyboard() -> bool {
+        return root.docked ? FocusHome.region == FocusRegion.pane : root.above-modal;
+    }
+
+    function focus-after-edit() {
+        if root.offers-edit {
+            edit-chip.take-focus();
+        } else {
+            close-chip.take-focus();
+        }
+    }
+
+    public function focus-start() {
+        if root.editing {
+            RoomEditDraft.ask-focus();
+        } else {
+            close-chip.take-focus();
+        }
     }
 
     public function focus-first() {
-        tiles.focus-notifications();
+        if root.editing {
+            RoomEditDraft.ask-focus();
+        } else {
+            tiles.focus-notifications();
+        }
     }
 
     public function close-picker() {
@@ -750,27 +770,13 @@ component RoomInfoSheet inherits Rectangle {
         tiles.focus-notifications();
     }
 
-    public function close-banner-menu() {
-        root.banner-menu-open = false;
-        banner-chip.take-focus();
-    }
-
-    public function banner-chosen(choice: BannerChoice) {
-        root.close-banner-menu();
-        if choice == BannerChoice.choose {
-            Actions.choose-room-banner(RoomInfoView.room-id);
-        } else {
-            Actions.remove-room-banner(RoomInfoView.room-id);
-        }
-    }
-
     public function peel() -> bool {
-        if root.notify-picker-open {
-            root.close-picker();
+        if root.editing {
+            Actions.cancel-room-edit();
             return true;
         }
-        if root.banner-menu-open {
-            root.close-banner-menu();
+        if root.notify-picker-open {
+            root.close-picker();
             return true;
         }
         if root.topic-selecting {
@@ -796,17 +802,6 @@ component RoomInfoSheet inherits Rectangle {
         root.picker-x = tiles.notify-x;
         root.picker-y = tiles.notify-bottom;
         root.notify-picker-open = true;
-    }
-
-    function banner-clicked() {
-        if !RoomInfoView.banner-set {
-            Actions.choose-room-banner(RoomInfoView.room-id);
-            return;
-        }
-        root.banner-menu-x = banner-chip.absolute-position.x;
-        root.banner-menu-y = banner-chip.absolute-position.y + banner-chip.height;
-        root.banner-menu-by-keys = banner-chip.has-focus;
-        root.banner-menu-open = true;
     }
 
     function cancel-leave() {
@@ -836,6 +831,7 @@ component RoomInfoSheet inherits Rectangle {
         scroll := ScrollView {
             width: 100%;
             height: 100%;
+            visible: !root.editing;
             content-width: self.visible-width;
             content-height: body.preferred-height;
 
@@ -856,22 +852,6 @@ component RoomInfoSheet inherits Rectangle {
                     above-modal: root.above-modal;
                     region: root.region;
                     ring-radius: root.docked ? Radius.xs : Radius.xl;
-                }
-            }
-
-            banner-chip := BannerChip {
-                x: Space.md;
-                y: Space.md;
-                visible: root.offers-banner;
-                enabled: root.offers-banner;
-                surface: root.surface;
-                banner-set: RoomInfoView.banner-set;
-                busy: RoomInfoView.banner-busy;
-                above-modal: root.above-modal;
-                over-picture: root.unfold;
-                expanded: root.banner-menu-open;
-                clicked => {
-                    root.banner-clicked();
                 }
             }
 
@@ -921,7 +901,7 @@ component RoomInfoSheet inherits Rectangle {
                     }
 
                     if !root.roomy: CompactRoomCover {
-                        reserve: close-chip.reserve;
+                        reserve: root.width - root.chips-x + Space.lg;
                         above-modal: root.above-modal;
                         region: root.region;
                     }
@@ -1005,9 +985,29 @@ component RoomInfoSheet inherits Rectangle {
             }
         }
 
+        edit-chip := SheetChip {
+            x: close-chip.x - self.width - Space.sm;
+            y: Space.md;
+            visible: root.offers-edit;
+            enabled: root.offers-edit;
+            icon: IconSet.Pencil;
+            surface: root.surface;
+            over-picture: root.unfold;
+            label: @tr("Edit room");
+            tip: self.label;
+            tip-below: true;
+            above-modal: root.above-modal;
+            clicked => {
+                RoomEditDraft.ask-focus();
+                Actions.edit-room(RoomInfoView.room-id);
+            }
+        }
+
         close-chip := SheetCloseChip {
             x: parent.width - self.width - Space.md;
             y: Space.md;
+            visible: !root.editing;
+            enabled: !root.editing;
             surface: root.surface;
             over-picture: root.unfold;
             label: @tr("Close the room info");
@@ -1015,6 +1015,14 @@ component RoomInfoSheet inherits Rectangle {
             clicked => {
                 root.dismissed();
             }
+        }
+
+        if root.editing: RoomEditForm {
+            width: 100%;
+            height: 100%;
+            above-modal: root.above-modal;
+            surface: root.surface;
+            region: root.region;
         }
     }
 }
@@ -1029,15 +1037,16 @@ export component RoomInfoDialog inherits ModalHost {
 
 
     dim-opacity: AppStyle.dialog-scrim;
-    label: @tr("Room info");
-    defers: sheet.notify-picker-open || sheet.banner-menu-open;
+    light-dismiss: !sheet.editing;
+    label: sheet.editing ? @tr("Edit room") : @tr("Room info");
+    defers: sheet.notify-picker-open;
     opened => {
         SheetReturn.forget();
-        sheet.focus-close();
+        sheet.focus-start();
     }
     reclaimed => {
         if !SheetReturn.hand-back() {
-            sheet.focus-close();
+            sheet.focus-start();
         }
     }
     dismissed => {
@@ -1081,19 +1090,6 @@ export component RoomInfoDialog inherits ModalHost {
             sheet.close-picker();
         }
     }
-
-    if sheet.banner-menu-open: BannerMenuHost {
-        layer: Overlays.room-info;
-        anchor-x: sheet.banner-menu-x;
-        anchor-y: sheet.banner-menu-y;
-        by-keys: sheet.banner-menu-by-keys;
-        dismissed => {
-            sheet.close-banner-menu();
-        }
-        chose(choice) => {
-            sheet.banner-chosen(choice);
-        }
-    }
 }
 
 export component RoomInfoPane inherits RoomInfoSheet {
@@ -1107,7 +1103,7 @@ export component RoomInfoPane inherits RoomInfoSheet {
     background: AppStyle.pane;
     surface: AppStyle.pane;
     accessible-role: complementary;
-    accessible-label: @tr("Room info");
+    accessible-label: root.editing ? @tr("Edit room") : @tr("Room info");
     dismissed => {
         Shell.room-info-pane-open = false;
     }
@@ -1127,22 +1123,6 @@ export component RoomInfoPane inherits RoomInfoSheet {
         anchor-y: root.picker-y;
         dismissed => {
             root.close-picker();
-        }
-    }
-
-    if root.banner-menu-open: BannerMenuHost {
-        x: -root.absolute-position.x;
-        y: -root.absolute-position.y;
-        width: root.overlay-width;
-        height: root.overlay-height;
-        anchor-x: root.banner-menu-x;
-        anchor-y: root.banner-menu-y;
-        by-keys: root.banner-menu-by-keys;
-        dismissed => {
-            root.close-banner-menu();
-        }
-        chose(choice) => {
-            root.banner-chosen(choice);
         }
     }
 }

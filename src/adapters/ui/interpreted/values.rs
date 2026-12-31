@@ -63,6 +63,7 @@ use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::AvatarChoice;
 use crate::domain::room::NotifyMode;
 use crate::domain::room_creation::{RoomAccess, RoomKind};
+use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_log::LogLevel;
 use crate::domain::server_rules::{RoomClass, RoomDefault};

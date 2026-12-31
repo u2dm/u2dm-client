@@ -8,6 +8,7 @@ use crate::domain::event_size::Encryption;
 use crate::domain::message::MessagePermissions;
 use crate::domain::poll::PollPermissions;
 use crate::domain::room::SpacePowers;
+use crate::domain::room_edit::{EditPowers, RoomSetting};
 use crate::domain::room_info::MemberRole;
 use crate::domain::user_info::ModerationPowers;
 
@@ -15,7 +16,7 @@ pub(super) struct RoomPermissions {
     pub(super) polls: PollPermissions,
     pub(super) messages: MessagePermissions,
     pub(super) invite: bool,
-    pub(super) banner: bool,
+    pub(super) edit: bool,
     pub(super) calls: bool,
 }
 
@@ -85,17 +86,28 @@ pub(super) async fn room_permissions(room: &Room) -> RoomPermissions {
         polls: sending.polls(),
         messages: sending.messages(),
         invite: levels.user_can_invite(own),
-        banner: may_send_banner(&levels, own),
+        edit: edit_powers(&levels, own).any(),
         calls: levels.user_can_send_state(own, StateEventType::CallMember),
     }
 }
 
-fn may_send_banner(levels: &RoomPowerLevels, own: &UserId) -> bool {
-    levels.user_can_send_state(own, StateEventType::from(UNSTABLE_BANNER_TYPE))
+pub(super) fn written_as(setting: RoomSetting) -> StateEventType {
+    match setting {
+        RoomSetting::Name => StateEventType::RoomName,
+        RoomSetting::Topic => StateEventType::RoomTopic,
+        RoomSetting::Avatar => StateEventType::RoomAvatar,
+        RoomSetting::Banner => StateEventType::from(UNSTABLE_BANNER_TYPE),
+    }
 }
 
-pub(super) async fn may_change_banner(room: &Room) -> bool {
-    may_send_banner(&room.power_levels_or_default().await, room.own_user_id())
+pub(super) fn edit_powers(levels: &RoomPowerLevels, own: &UserId) -> EditPowers {
+    EditPowers::of(|setting| levels.user_can_send_state(own, written_as(setting)))
+}
+
+pub(super) async fn may_change(room: &Room, setting: RoomSetting) -> bool {
+    room.power_levels_or_default()
+        .await
+        .user_can_send_state(room.own_user_id(), written_as(setting))
 }
 
 pub(super) async fn space_powers(space: &Room) -> SpacePowers {
@@ -104,7 +116,7 @@ pub(super) async fn space_powers(space: &Room) -> SpacePowers {
     SpacePowers {
         invite: levels.user_can_invite(own),
         add_children: levels.user_can_send_state(own, StateEventType::SpaceChild),
-        change_banner: may_send_banner(&levels, own),
+        change_banner: edit_powers(&levels, own).allow(RoomSetting::Banner),
     }
 }
 

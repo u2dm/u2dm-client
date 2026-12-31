@@ -68,6 +68,7 @@ pub struct RoomMenuDto {
     pub notify_busy: bool,
     pub leaving: bool,
     pub may_invite: bool,
+    pub may_edit: bool,
     pub may_add_children: bool,
     pub has_call: bool,
 }
@@ -173,7 +174,7 @@ pub struct RoomInfoDto {
     pub notify_busy: bool,
     pub leaving: bool,
     pub may_invite: bool,
-    pub may_change_banner: bool,
+    pub may_edit: bool,
     pub readable_by_anyone: bool,
     pub banner: BannerDto,
     pub roster: String,
@@ -182,6 +183,28 @@ pub struct RoomInfoDto {
     pub avatars_ready: usize,
     pub error: MessageDto,
     pub rows: Vec<MemberRowDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RoomEditDto {
+    pub room_id: String,
+    pub shown_name: String,
+    pub name: String,
+    pub topic: String,
+    pub may_change: Vec<String>,
+    pub avatar: EditedPictureDto,
+    pub banner: EditedPictureDto,
+    pub picking: Option<String>,
+    pub saving: bool,
+    pub errors: Vec<MessageDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct EditedPictureDto {
+    pub state: String,
+    pub mxc: Option<String>,
+    pub file: Option<String>,
+    pub removable: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

@@ -3,6 +3,7 @@ use tokio::sync::{mpsc, watch};
 
 use super::{DemoAuthed, unavailable_if};
 use crate::adapters::demo::pace::sleep;
+use crate::adapters::demo::uploads::{UploadedAs, upload};
 use crate::adapters::demo::{attachments, data, media, room_banners};
 use crate::domain::banner::Banner;
 use crate::domain::media::PickedAttachment;
@@ -55,7 +56,7 @@ impl RoomBannerPort for DemoAuthed {
             "changing a room's banner",
         )?;
         let banner = Banner {
-            mxc: room_banners::uploaded(picked.path.clone()),
+            mxc: upload(UploadedAs::Banner, picked.path.clone()),
         };
         tracing::info!(%room_id, mxc = banner.mxc, "demo: the room's banner is changed");
         self.echo_banner(room_id, Some(banner.clone()));

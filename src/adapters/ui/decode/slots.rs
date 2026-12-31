@@ -63,6 +63,8 @@ pub enum AvatarSlot {
     SelectedRoom,
     RoomInfo,
     RoomInfoBanner,
+    RoomEditAvatar,
+    RoomEditBanner,
     ListedSpaceBanner,
     UserInfo,
     UserInfoBanner,

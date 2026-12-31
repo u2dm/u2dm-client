@@ -4,9 +4,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::{env, fs};
 
+use super::uploads::uploaded_file;
 use super::{
-    attachments, data, profile_banners, profiles, room_banners, room_info, saved_profiles,
-    space_index, stickers, videos,
+    attachments, data, profile_banners, profiles, room_banners, room_info, space_index, stickers,
+    videos,
 };
 use crate::adapters::body_emoji;
 use crate::domain::media::{ContentKey, MediaFailure, MediaResult, MediaUsage, Waveform};
@@ -78,7 +79,7 @@ impl MediaCache for DemoMediaCache {
     }
 
     fn user_avatar_path(&self, mxc: &str) -> Option<PathBuf> {
-        if let Some(uploaded) = saved_profiles::uploaded_avatar(mxc) {
+        if let Some(uploaded) = uploaded_file(mxc) {
             return Some(uploaded);
         }
         if let Some(name) = profiles::avatar_asset(mxc) {
@@ -95,6 +96,9 @@ impl MediaCache for DemoMediaCache {
     fn room_avatar_path(&self, mxc: &str) -> Option<PathBuf> {
         if mxc.starts_with('@') {
             return self.user_avatar_path(mxc);
+        }
+        if let Some(uploaded) = uploaded_file(mxc) {
+            return Some(uploaded);
         }
         if unjoined_avatar_withheld(mxc) {
             return None;
@@ -389,7 +393,7 @@ fn sticker_asset_path(asset: &str) -> Option<PathBuf> {
 }
 
 pub(super) fn banner_asset(mxc: &str) -> Option<PathBuf> {
-    room_banners::uploaded_banner(mxc).or_else(|| asset(&format!("{mxc}.png")))
+    uploaded_file(mxc).or_else(|| asset(&format!("{mxc}.png")))
 }
 
 fn asset(name: &str) -> Option<PathBuf> {

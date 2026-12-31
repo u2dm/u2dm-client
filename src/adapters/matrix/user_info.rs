@@ -32,7 +32,7 @@ use super::profile::{
     CachedProfile, GlobalProfileCache, PROFILE_BANNER_FIELD, PROFILE_BANNER_FIELD_UNSTABLE,
 };
 use super::requests::absent_as_none;
-use super::rooms::uploaded_banner;
+use super::rooms::uploaded_picture;
 use super::session::ClientHandle;
 use crate::domain::banner::Banner;
 use crate::domain::media::PickedAttachment;
@@ -237,7 +237,9 @@ impl UserInfoPort for MatrixUserInfo {
     async fn set_own_banner(&self, picked: &PickedAttachment) -> Result<Banner> {
         let client = self.matrix.client().await?;
         let own = own_user(&client)?;
-        let banner = uploaded_banner(&client, picked).await?;
+        let banner = Banner {
+            mxc: uploaded_picture(&client, picked).await?,
+        };
         tracing::debug!(mxc = banner.mxc, "uploaded your new banner");
         let value = ProfileFieldValue::new(
             PROFILE_BANNER_FIELD_UNSTABLE,

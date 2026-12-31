@@ -1,0 +1,137 @@
+import { Palette, ScrollView } from "std-widgets.slint";
+
+import { AppStyle, Fonts, Metrics, Opacity, Radius, Space } from "../theme.slint";
+import { FocusRing, FocusTrail, Interaction } from "./a11y.slint";
+import { StateLayer } from "./state-layer.slint";
+
+export component TextArea inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> read-only;
+    in property <bool> above-modal;
+    out property <bool> has-focus: input.has-focus;
+
+    callback accepted();
+
+    property <length> line-height: line-probe.preferred-height;
+    property <length> text-height: clamp(
+        input.preferred-height,
+        root.line-height * Metrics.text-area-least-lines,
+        root.line-height * Metrics.text-area-most-lines);
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    pure function in-range(content-y: length) -> length {
+        return min(0px, max(scroll.height - scroll.content-height, content-y));
+    }
+
+    function reveal-caret(caret-y: length) {
+        if caret-y + scroll.content-y < 0px {
+            scroll.content-y = root.in-range(-caret-y);
+        } else if caret-y + scroll.content-y > scroll.height - root.line-height {
+            scroll.content-y = root.in-range(scroll.height - caret-y - root.line-height);
+        }
+    }
+
+    height: root.text-height + 2 * Space.lg;
+    border-radius: Radius.md;
+    background: AppStyle.control;
+    opacity: root.enabled ? 1 : Opacity.disabled;
+    forward-focus: input;
+
+    changed has-focus => {
+        if !self.has-focus {
+            FocusTrail.leave();
+        }
+    }
+
+    line-probe := Text {
+        visible: false;
+        text: " ";
+        font-family: Fonts.emoji;
+        font-size: Fonts.body;
+        accessible-role: none;
+    }
+
+    StateLayer {
+        border-radius: root.border-radius;
+        hovered: touch.has-hover && root.enabled && !root.has-focus;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.text;
+        clicked => {
+            input.focus();
+        }
+    }
+
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Return && event.modifiers.control {
+                root.accepted();
+                return accept;
+            }
+            return reject;
+        }
+
+        scroll := ScrollView {
+            x: Space.lg;
+            y: Space.lg;
+            width: parent.width - Space.lg;
+            height: root.text-height;
+            content-width: self.width;
+            content-height: max(self.height, input.preferred-height);
+
+            input := TextInput {
+                x: 0;
+                y: 0;
+                width: scroll.width - Space.lg;
+                height: scroll.content-height;
+                font-family: Fonts.emoji;
+                font-size: Fonts.body;
+                color: Palette.foreground;
+                selection-background-color: Palette.selection-background;
+                selection-foreground-color: Palette.selection-foreground;
+                vertical-alignment: top;
+                single-line: false;
+                wrap: word-wrap;
+                page-height: scroll.height;
+                enabled: Interaction.actionable(root.enabled, root.above-modal);
+                read-only: root.read-only;
+                accessible-label: root.label;
+                accessible-placeholder-text: root.placeholder;
+                text <=> root.text;
+                edited => {
+                    scroll.content-y = root.in-range(scroll.content-y);
+                }
+                cursor-position-changed(position) => {
+                    root.reveal-caret(position.y);
+                }
+            }
+
+            if root.text == "" && input.preedit-text == "": Text {
+                x: 0;
+                y: 0;
+                width: input.width;
+                text: root.placeholder;
+                font-size: Fonts.body;
+                color: AppStyle.overlay-foreground-muted;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+    }
+
+    if root.has-focus: FocusRing {
+        width: 100%;
+        height: 100%;
+        radius: root.border-radius;
+    }
+}

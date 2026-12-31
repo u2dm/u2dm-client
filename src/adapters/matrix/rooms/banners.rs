@@ -1,30 +1,26 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use matrix_sdk::Room;
+use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::Request as StateRequest;
-use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
 use matrix_sdk::ruma::events::{AnySyncStateEvent, StateEventType};
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{OwnedRoomId, UInt};
-use matrix_sdk::{Client, Room};
-use mime::Mime;
 use serde::Deserialize;
-use serde_json::{Map, Value, to_value};
-use tokio::fs;
+use serde_json::{Map, Value};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, mpsc};
 
-use crate::adapters::matrix::permissions::may_change_banner;
+use super::pictures::{picture_content, uploaded_picture};
+use super::state_writes::{refuse_unpermitted, write_setting};
 use crate::adapters::matrix::requests::absent_as_none;
 use crate::adapters::matrix::session::ClientHandle;
-use crate::adapters::matrix::timeline::upload_limit;
-use crate::adapters::room_banner::{
-    BANNER_STATE_KEY, BannerType, INFO_FIELD, UNSTABLE_BANNER_TYPE, URL_FIELD, banner_in,
-};
+use crate::adapters::room_banner::{BANNER_STATE_KEY, BannerType, banner_in};
 use crate::domain::banner::Banner;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
+use crate::domain::room_edit::RoomSetting;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomBannerPort;
 
@@ -192,75 +188,17 @@ async fn follow(
     }
 }
 
-fn image_info(picked: &PickedAttachment) -> ImageInfo {
-    let mut info = ImageInfo::new();
-    info.mimetype = Some(picked.mimetype.clone());
-    info.size = UInt::new(picked.size);
-    if let Some((width, height)) = picked.dimensions {
-        info.width = Some(UInt::from(width));
-        info.height = Some(UInt::from(height));
-    }
-    info
-}
-
-fn banner_content(banner: &Banner, picked: &PickedAttachment) -> Result<Map<String, Value>> {
-    let mut content = Map::new();
-    content.insert(URL_FIELD.to_owned(), Value::from(banner.mxc.as_str()));
-    content.insert(INFO_FIELD.to_owned(), to_value(image_info(picked))?);
-    Ok(content)
-}
-
-async fn refuse_unpermitted_banner(room: &Room) -> Result<()> {
-    if may_change_banner(room).await {
-        Ok(())
-    } else {
-        Err(AppError::SendNotAllowed)
-    }
-}
-
-pub(in crate::adapters::matrix) async fn uploaded_banner(
-    client: &Client,
-    picked: &PickedAttachment,
-) -> Result<Banner> {
-    if let Some(limit) = upload_limit(client).await
-        && picked.size > limit
-    {
-        return Err(AppError::AttachmentTooLarge { limit });
-    }
-    let mimetype: Mime = picked.mimetype.parse().map_err(AppError::other)?;
-    let data = fs::read(&picked.path).await?;
-    let uploaded = client
-        .media()
-        .upload(&mimetype, data, None)
-        .await
-        .map_err(AppError::other)?;
-    Ok(Banner {
-        mxc: uploaded.content_uri.to_string(),
-    })
-}
-
-async fn send_banner_state(room: &Room, content: Map<String, Value>) -> Result<()> {
-    room.send_state_event_raw(
-        UNSTABLE_BANNER_TYPE,
-        BANNER_STATE_KEY,
-        Value::Object(content),
-    )
-    .await
-    .map_err(AppError::other)?;
-    Ok(())
-}
-
 async fn set_banner_of(room: &Room, picked: &PickedAttachment) -> Result<Banner> {
-    refuse_unpermitted_banner(room).await?;
-    let banner = uploaded_banner(&room.client(), picked).await?;
-    tracing::debug!(room = %room.room_id(), mxc = banner.mxc, "uploaded the room's new banner");
-    send_banner_state(room, banner_content(&banner, picked)?).await?;
-    Ok(banner)
+    refuse_unpermitted(room, RoomSetting::Banner).await?;
+    let mxc = uploaded_picture(&room.client(), picked).await?;
+    tracing::debug!(room = %room.room_id(), mxc, "uploaded the room's new banner");
+    write_setting(room, RoomSetting::Banner, &picture_content(&mxc, picked)?).await?;
+    Ok(Banner { mxc })
 }
 
 async fn remove_banner_of(room: &Room) -> Result<()> {
-    refuse_unpermitted_banner(room).await?;
-    send_banner_state(room, Map::new()).await
+    refuse_unpermitted(room, RoomSetting::Banner).await?;
+    write_setting(room, RoomSetting::Banner, &Map::<String, Value>::new()).await
 }
 
 pub(in crate::adapters::matrix) struct MatrixRoomBanners {

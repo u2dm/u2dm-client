@@ -18,12 +18,12 @@ use u2dm_ui::{
     LogoutView, MemberEntry, MentionWord, MentionsView, MessageEntry, MessageLink, Motion,
     NotificationText, PackCell, PackRow, PackTabEntry, PackView, PollAnswerEntry, PresenceView,
     ProfileSaveRequest, ProfileTriggerEntry, ReactionEntry, ReactorAvatar, ReadersView,
-    RemovalView, ReplySwipe, RoomEntry, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView,
-    RoomView, SavedProfileEntry, SendAsView, SessionView, SettingsView, ShortcutBinding,
-    ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry, SpaceEntry,
-    SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView, UnsentView,
-    UpgradeView, UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage, VerificationEmoji,
-    VerificationView, VideoView, ViewerView, WindowTitle, WindowView,
+    RemovalView, ReplySwipe, RoomEditView, RoomEntry, RoomInfoView, RoomLogView, RoomMenuView,
+    RoomPreviewView, RoomView, SavedProfileEntry, SendAsView, SessionView, SettingsView,
+    ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry,
+    SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView,
+    UnsentView, UpgradeView, UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage,
+    VerificationEmoji, VerificationView, VideoView, ViewerView, WindowTitle, WindowView,
 };
 #[cfg(feature = "demo")]
 use u2dm_ui::{Probe, RoomMenu};
@@ -113,6 +113,7 @@ use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::{AvatarChoice, Trigger, new_profile_id};
 use crate::domain::room::{NotifyMode, wants_reading};
 use crate::domain::room_creation::{RoomAccess, RoomKind};
+use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_log::LogLevel;
 use crate::domain::server_rules::{RoomClass, RoomDefault};
@@ -420,6 +421,17 @@ fn shortcut_verdict(verdict: &ShortcutVerdict, asked: u2dm_ui::Shortcut) -> UiSh
     }
 }
 
+fn message_model(messages: &[UserMessage]) -> ModelRc<UiUserMessage> {
+    let entries: Vec<UiUserMessage> = messages
+        .iter()
+        .map(|m| UiUserMessage {
+            kind: m.kind.slint(),
+            detail: SharedString::from(&m.detail),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(entries))
+}
+
 impl UiProps for AppWindow {
     string_props!(impl_prop_setter set_string StringProp SharedString;);
     bool_props!(impl_prop_setter set_bool BoolProp bool;);
@@ -438,15 +450,13 @@ impl UiProps for AppWindow {
     }
 
     fn apply_login_messages(&self, messages: &[UserMessage]) {
-        let entries: Vec<UiUserMessage> = messages
-            .iter()
-            .map(|m| UiUserMessage {
-                kind: m.kind.slint(),
-                detail: SharedString::from(&m.detail),
-            })
-            .collect();
         self.global::<LoginView>()
-            .set_messages(ModelRc::new(VecModel::from(entries)));
+            .set_messages(message_model(messages));
+    }
+
+    fn apply_room_edit_errors(&self, errors: &[UserMessage]) {
+        self.global::<RoomEditView>()
+            .set_errors(message_model(errors));
     }
 
     fn show_viewed_sizes(&self, sizes: Vec<Image>) {

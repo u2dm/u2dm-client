@@ -13,11 +13,15 @@ use crate::ports::media::MediaCache;
 
 type Shown<'a> = (Option<&'a str>, &'a BannerShown, bool);
 
-struct BannerTarget {
-    has: BoolProp,
+struct ChipProps {
     known: BoolProp,
     set: BoolProp,
     busy: BoolProp,
+}
+
+struct BannerTarget {
+    has: BoolProp,
+    chip: Option<ChipProps>,
     image: ImageProp,
     slot: AvatarSlot,
     kept: fn(&mut UiSession<ActiveBackend>) -> &mut SheetAvatar,
@@ -46,9 +50,7 @@ fn profile_banner_path(media: &dyn MediaCache, mxc: &str) -> Option<PathBuf> {
 
 const SHEET: BannerTarget = BannerTarget {
     has: BoolProp::RoomInfoHasBanner,
-    known: BoolProp::RoomInfoBannerKnown,
-    set: BoolProp::RoomInfoBannerSet,
-    busy: BoolProp::RoomInfoBannerBusy,
+    chip: None,
     image: ImageProp::RoomInfoBanner,
     slot: AvatarSlot::RoomInfoBanner,
     kept: sheet_kept,
@@ -57,9 +59,11 @@ const SHEET: BannerTarget = BannerTarget {
 
 const SPACE: BannerTarget = BannerTarget {
     has: BoolProp::ListedSpaceHasBanner,
-    known: BoolProp::ListedSpaceBannerKnown,
-    set: BoolProp::ListedSpaceBannerSet,
-    busy: BoolProp::ListedSpaceBannerBusy,
+    chip: Some(ChipProps {
+        known: BoolProp::ListedSpaceBannerKnown,
+        set: BoolProp::ListedSpaceBannerSet,
+        busy: BoolProp::ListedSpaceBannerBusy,
+    }),
     image: ImageProp::ListedSpaceBanner,
     slot: AvatarSlot::ListedSpaceBanner,
     kept: space_kept,
@@ -68,9 +72,11 @@ const SPACE: BannerTarget = BannerTarget {
 
 const PROFILE: BannerTarget = BannerTarget {
     has: BoolProp::UserInfoHasBanner,
-    known: BoolProp::UserInfoBannerKnown,
-    set: BoolProp::UserInfoBannerSet,
-    busy: BoolProp::UserInfoBannerBusy,
+    chip: Some(ChipProps {
+        known: BoolProp::UserInfoBannerKnown,
+        set: BoolProp::UserInfoBannerSet,
+        busy: BoolProp::UserInfoBannerBusy,
+    }),
     image: ImageProp::UserInfoBanner,
     slot: AvatarSlot::UserInfoBanner,
     kept: profile_kept,
@@ -148,9 +154,16 @@ fn apply_banner(
     }
     let (owner, shown, busy) = now;
     w.set_bool(target.has, shown.takes_room());
-    w.set_bool(target.known, shown.is_known());
-    w.set_bool(target.set, shown.is_set());
-    w.set_bool(target.busy, busy);
+    if let Some(ChipProps {
+        known,
+        set,
+        busy: writing,
+    }) = target.chip
+    {
+        w.set_bool(known, shown.is_known());
+        w.set_bool(set, shown.is_set());
+        w.set_bool(writing, busy);
+    }
     let next = SheetAvatar {
         owner: owner.unwrap_or_default().to_owned(),
         path: shown

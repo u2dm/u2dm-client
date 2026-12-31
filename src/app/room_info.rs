@@ -43,6 +43,7 @@ struct MenuCard {
     id: RoomId,
     name: String,
     may_invite: bool,
+    may_edit: bool,
     kind: MenuKind,
 }
 
@@ -374,22 +375,9 @@ impl RoomInfo {
         );
     }
 
-    pub(super) fn report_failure(&mut self, room_id: &RoomId, message: UserMessage) {
-        self.report(room_id, message);
-        self.publish();
-    }
-
     fn clear_error(&mut self, room_id: &RoomId) {
         if let Some(open) = self.open.as_mut().filter(|open| open.card.id == *room_id) {
             open.error = UserMessage::default();
-        }
-    }
-
-    pub(super) fn forget_error(&mut self, room_id: &RoomId) {
-        let shown = self.open.as_ref().filter(|open| open.card.id == *room_id);
-        if shown.is_some_and(|open| open.error != UserMessage::default()) {
-            self.clear_error(room_id);
-            self.publish();
         }
     }
 
@@ -410,6 +398,7 @@ impl RoomInfo {
                     notify_busy,
                     leaving: self.leaving.contains(&menu.id),
                     may_invite: menu.may_invite,
+                    may_edit: menu.may_edit,
                     may_add_children: false,
                     has_call,
                 }
@@ -423,6 +412,7 @@ impl RoomInfo {
                 notify_busy: false,
                 leaving: false,
                 may_invite: menu.may_invite,
+                may_edit: menu.may_edit,
                 may_add_children,
                 has_call: false,
             },
@@ -473,6 +463,7 @@ fn menu_card_of(room: &Room) -> MenuCard {
         id: room.id.clone(),
         name: room.display_name.clone(),
         may_invite: room.may_invite,
+        may_edit: room.may_edit,
         kind: MenuKind::Room {
             unread: room.shows_unread(),
             notify: room.notify,
@@ -486,6 +477,7 @@ fn space_card_of(space: &Space) -> MenuCard {
         id: RoomId::new(space.id.clone()),
         name: space.name.clone(),
         may_invite: space.powers.invite,
+        may_edit: false,
         kind: MenuKind::Space {
             may_add_children: space.powers.add_children,
         },
@@ -503,7 +495,7 @@ fn card_of(room: &Room) -> RoomCard {
         alias: room.canonical_alias.clone(),
         notify: room.notify,
         may_invite: room.may_invite,
-        may_change_banner: room.may_change_banner,
+        may_edit: room.may_edit,
         readable_by_anyone: room.readable_by_anyone(),
     }
 }

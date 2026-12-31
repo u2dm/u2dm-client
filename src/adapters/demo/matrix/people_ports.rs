@@ -3,9 +3,10 @@ use tokio::sync::mpsc;
 
 use super::{DemoAuthed, current_lists, unavailable, unavailable_if};
 use crate::adapters::demo::pace::sleep;
+use crate::adapters::demo::uploads::{UploadedAs, upload};
 use crate::adapters::demo::{
-    attachments, data, invite_people, media, message_menu, profile_banners, room_banners,
-    room_info, typing, user_info,
+    attachments, data, invite_people, media, message_menu, profile_banners, room_edit, room_info,
+    typing, user_info,
 };
 use crate::domain::banner::Banner;
 use crate::domain::invite_people::{
@@ -293,9 +294,17 @@ impl PresencePort for DemoAuthed {
 #[async_trait]
 impl RoomInfoPort for DemoAuthed {
     async fn about(&self, room_id: &RoomId) -> Result<RoomAbout> {
-        data::room_about(room_id)
+        let mut about = data::room_about(room_id)
             .or_else(|| self.created(room_id).as_ref().map(data::created_about))
-            .ok_or_else(|| unavailable("this room's details"))
+            .ok_or_else(|| unavailable("this room's details"))?;
+        let overrides = current_lists(&self.lists).overrides;
+        let written = about.topic.as_ref().map_or("", |topic| &topic.plain);
+        if let Some(settings) = overrides.edited.get(room_id.as_ref())
+            && settings.topic != written
+        {
+            about.topic = room_edit::shown_topic(&settings.topic);
+        }
+        Ok(about)
     }
 
     async fn roster(&self, room_id: &RoomId) -> Result<Vec<RosterMember>> {
@@ -409,7 +418,7 @@ impl UserInfoPort for DemoAuthed {
             "changing your banner",
         )?;
         let banner = Banner {
-            mxc: room_banners::uploaded(picked.path.clone()),
+            mxc: upload(UploadedAs::Banner, picked.path.clone()),
         };
         tracing::info!(mxc = banner.mxc, "demo: your banner is changed");
         profile_banners::write_own(Some(banner.clone()));

@@ -11,7 +11,7 @@ pub(crate) use self::activity::{
 pub(crate) use self::drafts::{Draft, MessageDraft, ReplyDraft};
 pub(crate) use self::groups::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
-    RuleCommand, SettingsCommand,
+    RoomEditCommand, RuleCommand, SettingsCommand,
 };
 use crate::commands::view::PictureSubject;
 use crate::domain::auth::LoginCredentials;
@@ -135,6 +135,8 @@ pub enum UiCommand {
     ChooseRoomBanner(RoomId),
     #[strum(to_string = "RemoveRoomBanner({0})")]
     RemoveRoomBanner(RoomId),
+    #[strum(transparent)]
+    RoomEdit(RoomEditCommand),
     #[strum(to_string = "OpenRoomMenu({0})")]
     OpenRoomMenu(RoomId),
     CloseRoomMenu,
@@ -454,6 +456,7 @@ impl UiCommand {
             | Self::PaginateForwards { room_id, .. }
             | Self::JumpToLatest { room_id, .. } => Some(room_id),
             Self::Departure(command) => command.room_id(),
+            Self::RoomEdit(command) => command.room_id(),
             Self::Call(command) => command.room_id(),
             Self::RestoreSession
             | Self::RestoreQuietly

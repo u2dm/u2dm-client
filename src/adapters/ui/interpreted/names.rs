@@ -122,6 +122,11 @@ pub mod verification_emoji {
     pub const DESCRIPTION: &str = "description";
 }
 
+pub mod room_edit_view {
+    pub const NAME: &str = "RoomEditView";
+    pub const ERRORS: &str = "errors";
+}
+
 pub mod room_info_view {
     pub const NAME: &str = "RoomInfoView";
     pub const TOPIC_STYLED: &str = "topic-styled";

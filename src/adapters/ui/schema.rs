@@ -142,6 +142,10 @@ macro_rules! string_props {
         RoomInfoAlias RoomInfoView "RoomInfoView" "alias" set_alias get_alias;
         RoomInfoJoinedOn RoomInfoView "RoomInfoView" "joined-on" set_joined_on get_joined_on;
         RoomInfoLink RoomInfoView "RoomInfoView" "link" set_link get_link;
+        RoomEditRoomId RoomEditView "RoomEditView" "room-id" set_room_id get_room_id;
+        RoomEditName RoomEditView "RoomEditView" "name" set_name get_name;
+        RoomEditTopic RoomEditView "RoomEditView" "topic" set_topic get_topic;
+        RoomEditInitial RoomEditView "RoomEditView" "initial" set_initial get_initial;
         MessageLink RoomView "RoomView" "message-link" set_message_link get_message_link;
         SourceEventId SourceView "SourceView" "event-id" set_event_id get_event_id;
         SourceJson SourceView "SourceView" "json" set_json get_json;
@@ -444,6 +448,15 @@ macro_rules! simple_callbacks {
         on_leave_room "leave-room" leave_room room LeaveRoom;
         on_choose_room_banner "choose-room-banner" choose_room_banner room ChooseRoomBanner;
         on_remove_room_banner "remove-room-banner" remove_room_banner room RemoveRoomBanner;
+        on_edit_room "edit-room" edit_room room RoomEditCommand::Open;
+        on_cancel_room_edit "cancel-room-edit" cancel_room_edit plain RoomEditCommand::Cancel;
+        on_pick_room_picture "pick-room-picture" pick_room_picture
+            request(picture "picture" variant) RoomEditCommand::Pick;
+        on_remove_room_picture "remove-room-picture" remove_room_picture
+            request(picture "picture" variant) RoomEditCommand::Remove;
+        on_save_room_edit "save-room-edit" save_room_edit
+            request(room_id "room-id" text, name "name" text, topic "topic" text)
+            RoomEditCommand::Save;
         on_open_leave_space "open-leave-space" open_leave_space room
             DepartureCommand::OpenLeaveSpace;
         on_close_leave_space "close-leave-space" close_leave_space plain
@@ -712,14 +725,24 @@ macro_rules! bool_props {
         RoomInfoMayInvite RoomInfoView "RoomInfoView" "may-invite" set_may_invite get_may_invite;
         RoomInfoReadableByAnyone RoomInfoView "RoomInfoView" "readable-by-anyone" set_readable_by_anyone get_readable_by_anyone;
         RoomInfoHasBanner RoomInfoView "RoomInfoView" "has-banner" set_has_banner get_has_banner;
-        RoomInfoBannerKnown RoomInfoView "RoomInfoView" "banner-known" set_banner_known get_banner_known;
-        RoomInfoBannerSet RoomInfoView "RoomInfoView" "banner-set" set_banner_set get_banner_set;
-        RoomInfoBannerBusy RoomInfoView "RoomInfoView" "banner-busy" set_banner_busy get_banner_busy;
-        RoomInfoMayChangeBanner RoomInfoView "RoomInfoView" "may-change-banner" set_may_change_banner get_may_change_banner;
+        RoomInfoMayEdit RoomInfoView "RoomInfoView" "may-edit" set_may_edit get_may_edit;
+        RoomEditMayChangeName RoomEditView "RoomEditView" "may-change-name" set_may_change_name get_may_change_name;
+        RoomEditMayChangeTopic RoomEditView "RoomEditView" "may-change-topic" set_may_change_topic get_may_change_topic;
+        RoomEditMayChangeAvatar RoomEditView "RoomEditView" "may-change-avatar" set_may_change_avatar get_may_change_avatar;
+        RoomEditMayChangeBanner RoomEditView "RoomEditView" "may-change-banner" set_may_change_banner get_may_change_banner;
+        RoomEditAvatarSet RoomEditView "RoomEditView" "avatar-set" set_avatar_set get_avatar_set;
+        RoomEditAvatarEdited RoomEditView "RoomEditView" "avatar-edited" set_avatar_edited get_avatar_edited;
+        RoomEditHasBanner RoomEditView "RoomEditView" "has-banner" set_has_banner get_has_banner;
+        RoomEditBannerSet RoomEditView "RoomEditView" "banner-set" set_banner_set get_banner_set;
+        RoomEditBannerEdited RoomEditView "RoomEditView" "banner-edited" set_banner_edited get_banner_edited;
+        RoomEditPickingAvatar RoomEditView "RoomEditView" "picking-avatar" set_picking_avatar get_picking_avatar;
+        RoomEditPickingBanner RoomEditView "RoomEditView" "picking-banner" set_picking_banner get_picking_banner;
+        RoomEditSaving RoomEditView "RoomEditView" "saving" set_saving get_saving;
         RoomMenuUnread RoomMenuView "RoomMenuView" "unread" set_unread get_unread;
         RoomMenuNotifyBusy RoomMenuView "RoomMenuView" "notify-busy" set_notify_busy get_notify_busy;
         RoomMenuLeaving RoomMenuView "RoomMenuView" "leaving" set_leaving get_leaving;
         RoomMenuMayInvite RoomMenuView "RoomMenuView" "may-invite" set_may_invite get_may_invite;
+        RoomMenuMayEdit RoomMenuView "RoomMenuView" "may-edit" set_may_edit get_may_edit;
         RoomMenuIsSpace RoomMenuView "RoomMenuView" "is-space" set_is_space get_is_space;
         RoomMenuMayAddChildren RoomMenuView "RoomMenuView" "may-add-children" set_may_add_children get_may_add_children;
         RoomMenuHasCall RoomMenuView "RoomMenuView" "has-call" set_has_call get_has_call;
@@ -832,6 +855,8 @@ macro_rules! int_props {
         RoomInfoColorIndex RoomInfoView "RoomInfoView" "color-index" set_color_index get_color_index;
         RoomInfoPagesLanded RoomInfoView "RoomInfoView" "pages-landed" set_pages_landed get_pages_landed;
         RoomInfoInvitedRow RoomInfoView "RoomInfoView" "invited-row" set_invited_row get_invited_row;
+        RoomEditForm RoomEditView "RoomEditView" "form" set_form get_form;
+        RoomEditColorIndex RoomEditView "RoomEditView" "color-index" set_color_index get_color_index;
         RoomLinkSerial RoomMenuView "RoomMenuView" "link-serial" set_link_serial get_link_serial;
         UserInfoColorIndex UserInfoView "UserInfoView" "color-index" set_color_index get_color_index;
         RoomLogDropped RoomLogView "RoomLogView" "dropped" set_dropped get_dropped;
@@ -1134,6 +1159,8 @@ macro_rules! image_props {
             "selected-room-has-avatar" set_selected_room_has_avatar;
         RoomInfoAvatar RoomInfoView "RoomInfoView" "avatar" set_avatar "has-avatar" set_has_avatar;
         RoomInfoBanner RoomInfoView "RoomInfoView" "banner" set_banner "banner-ready" set_banner_ready;
+        RoomEditAvatar RoomEditView "RoomEditView" "avatar" set_avatar "has-avatar" set_has_avatar;
+        RoomEditBanner RoomEditView "RoomEditView" "banner" set_banner "banner-ready" set_banner_ready;
         ListedSpaceBanner DirectoryView "DirectoryView"
             "listed-space-banner" set_listed_space_banner
             "listed-space-banner-ready" set_listed_space_banner_ready;
@@ -1299,6 +1326,7 @@ macro_rules! slint_enums {
             audio_kinds AudioKind AudioKind;
             viewed_kinds ViewedMark ViewedKind;
             picture_subjects PictureSubject PictureSubject;
+            room_pictures RoomPicture RoomPicture;
             service_kinds ServiceKind ServiceKind;
             log_levels LogLevel LogLevel;
             pack_surfaces PackSurface PackSurface;
@@ -1525,6 +1553,11 @@ macro_rules! user_message_kinds {
         InviteRefused             InviteRefused           "invite-refused";
         InviteFailed              InviteFailed            "invite-failed";
         NotifyChangeFailed        NotifyChangeFailed      "notify-change-failed";
+        RoomNameChangeFailed      RoomNameChangeFailed    "room-name-change-failed";
+        RoomTopicChangeFailed     RoomTopicChangeFailed   "room-topic-change-failed";
+        RoomTopicTooLong          RoomTopicTooLong        "room-topic-too-long";
+        RoomAvatarChangeFailed    RoomAvatarChangeFailed  "room-avatar-change-failed";
+        RoomAvatarRemoveFailed    RoomAvatarRemoveFailed  "room-avatar-remove-failed";
         BannerChangeFailed        BannerChangeFailed      "banner-change-failed";
         BannerRemoveFailed        BannerRemoveFailed      "banner-remove-failed";
         ProfileBannerChangeFailed ProfileBannerChangeFailed "profile-banner-change-failed";
@@ -2681,6 +2714,14 @@ macro_rules! picture_subjects {
     } };
 }
 pub(crate) use picture_subjects;
+
+macro_rules! room_pictures {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Avatar Avatar "avatar";
+        Banner Banner "banner";
+    } };
+}
+pub(crate) use room_pictures;
 
 macro_rules! service_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

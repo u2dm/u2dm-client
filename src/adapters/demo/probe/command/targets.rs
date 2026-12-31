@@ -4,11 +4,12 @@ use super::Rejected;
 use super::driven::Driven;
 use crate::adapters::demo::probe::names;
 use crate::commands::ui::{
-    DepartureCommand, ProfileCommand, RuleCommand, SettingsCommand, UiCommand,
+    DepartureCommand, ProfileCommand, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
 };
 use crate::domain::departure::membership_reason;
 use crate::domain::profile_book::{AvatarChoice, DefaultProfile, ProfileEdit, Trigger};
 use crate::domain::room::RoomId;
+use crate::domain::room_edit::RoomPicture;
 use crate::domain::server_rules::Keyword;
 use crate::domain::settings::quick_reactions::{QuickReaction, QuickReactionChange, ReactionSlot};
 use crate::domain::settings::{SettingChange, SkinTone};
@@ -178,6 +179,15 @@ pub(super) fn in_space<C: Into<UiCommand>>(
         return Err(Rejected("an empty space_id names no space".to_owned()));
     }
     Ok(Driven::Command(command(RoomId::new(space_id)).into()))
+}
+
+pub(super) fn room_picture(
+    picture: &str,
+    command: fn(RoomPicture) -> RoomEditCommand,
+) -> Result<Driven, Rejected> {
+    names::room_picture_named(picture)
+        .map(|picture| Driven::Command(command(picture).into()))
+        .ok_or_else(|| Rejected(format!("{picture} is not a picture of a room")))
 }
 
 pub(super) fn leave_space(with_rooms: bool) -> impl FnOnce(RoomId) -> DepartureCommand {

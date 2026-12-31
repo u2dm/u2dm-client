@@ -4,6 +4,7 @@ mod crypto_ports;
 mod media_ports;
 mod people_ports;
 mod profile_port;
+mod room_edit_port;
 mod room_ports;
 mod rule_ports;
 mod sync_ports;
@@ -37,6 +38,7 @@ use crate::domain::invite::Invite;
 use crate::domain::link::LauncherSafeUrl;
 use crate::domain::message::TimelineMessage;
 use crate::domain::room::{Room, RoomId, Space};
+use crate::domain::room_edit::RoomSettings;
 use crate::domain::settings::RowFilter;
 use crate::domain::sync::SyncEvent;
 use crate::domain::timeline::TimelineUpdate;
@@ -249,6 +251,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
     let push = Arc::clone(&authed);
     let room_info = Arc::clone(&authed);
     let room_banners = Arc::clone(&authed);
+    let room_edit = Arc::clone(&authed);
     let user_info = Arc::clone(&authed);
     let image_packs = Arc::clone(&authed);
     let account = Arc::clone(&authed);
@@ -278,6 +281,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
         push,
         room_info,
         room_banners,
+        room_edit,
         user_info,
         image_packs,
         account,
@@ -341,7 +345,9 @@ const EVERY_LIST: [ListKind; 4] = [
 ];
 
 fn announce_lists(sink: &SyncSink, lists: &Mutex<RoomLists>, kinds: &[ListKind]) {
-    let lists = current_lists(lists);
+    let Ok(lists) = lists.lock() else {
+        return;
+    };
     for kind in kinds {
         sink(match kind {
             ListKind::Removals => SyncEvent::Removals(lists.removals().into()),
@@ -376,6 +382,7 @@ struct DemoAuthed {
     lists: Arc<Mutex<RoomLists>>,
     pin_boards: Mutex<HashMap<RoomId, watch::Sender<Vec<String>>>>,
     banner_boards: Mutex<HashMap<RoomId, watch::Sender<Option<Banner>>>>,
+    settings_boards: Mutex<HashMap<RoomId, watch::Sender<RoomSettings>>>,
     deleted: Arc<Mutex<HashSet<String>>>,
     ignored: user_info::IgnoreList,
     memberships: Mutex<HashMap<(RoomId, String), RoomMembership>>,

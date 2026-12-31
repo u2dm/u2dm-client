@@ -1,7 +1,7 @@
 use u2dm_probe::view::rooms::sheets::{
-    BannerDto, CreateRoomDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto,
-    MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoomInfoDto, RoomLogDto, RoomMenuDto,
-    RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
+    BannerDto, CreateRoomDto, EditedPictureDto, InvitePeopleDto, InviteSheetDto, InviteeDto,
+    LeaveSpaceDto, MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoomEditDto, RoomInfoDto,
+    RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
 };
 
 use super::{invite, removal};
@@ -9,11 +9,13 @@ use crate::adapters::demo::probe::dto::message;
 use crate::adapters::demo::probe::names;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
-    BannerShown, BannerView, CreateRoomView, InvitePeopleView, InviteView, InviteeRow,
-    LeaveSpaceView, RemovalView, RoomBannersView, RoomInfoView, RoomLogView, RoomMenuTarget,
-    RoomPreviewSheet, RoomPreviewView, RosterRow, SpaceIndexRow, SpaceIndexView, UpgradeView,
+    BannerShown, BannerView, CreateRoomView, EditedAvatar, EditedBanner, InvitePeopleView,
+    InviteView, InviteeRow, LeaveSpaceView, RemovalView, RoomBannersView, RoomForm, RoomInfoView,
+    RoomLogView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RosterRow, SpaceIndexRow,
+    SpaceIndexView, UpgradeView,
 };
 use crate::domain::departure::AdminStanding;
+use crate::domain::room_edit::RoomSetting;
 use crate::domain::room_info::RosterSection;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_state::HistoryVisibility;
@@ -104,6 +106,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_menu(source: &RoomMenuTarget) 
         notify_busy: source.notify_busy,
         leaving: source.leaving,
         may_invite: source.may_invite,
+        may_edit: source.may_edit,
         may_add_children: source.may_add_children,
         has_call: source.has_call,
     }
@@ -257,7 +260,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(
         notify_busy: source.notify_busy,
         leaving: source.leaving,
         may_invite: card.is_some_and(|card| card.may_invite),
-        may_change_banner: card.is_some_and(|card| card.may_change_banner),
+        may_edit: card.is_some_and(|card| card.may_edit),
         readable_by_anyone: card.is_some_and(|card| card.readable_by_anyone),
         banner: banner(&banners.sheet, card.map(|card| card.id.as_ref())),
         roster: names::roster_status(source.roster).to_owned(),
@@ -266,6 +269,61 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(
         avatars_ready: source.avatars_ready,
         error: message(&source.error),
         rows: source.rows.iter().map(member_row).collect(),
+    }
+}
+
+pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> RoomEditDto {
+    let changeable = [
+        ("name", RoomSetting::Name),
+        ("topic", RoomSetting::Topic),
+        ("avatar", RoomSetting::Avatar),
+        ("banner", RoomSetting::Banner),
+    ];
+    RoomEditDto {
+        room_id: source.room_id.to_string(),
+        shown_name: source.shown_name.clone(),
+        name: source.settings.name.clone(),
+        topic: source.settings.topic.clone(),
+        may_change: changeable
+            .into_iter()
+            .filter(|(_, setting)| source.settings.powers.allow(*setting))
+            .map(|(name, _)| name.to_owned())
+            .collect(),
+        avatar: edited_avatar(&source.avatar),
+        banner: edited_banner(&source.banner),
+        picking: source
+            .picking
+            .map(|picture| names::room_picture(picture).to_owned()),
+        saving: source.saving,
+        errors: source.errors.iter().map(message).collect(),
+    }
+}
+
+fn edited_avatar(source: &EditedAvatar) -> EditedPictureDto {
+    let (state, mxc, file) = match source {
+        EditedAvatar::Kept { mxc, .. } => ("kept", mxc.clone(), None),
+        EditedAvatar::Picked(file) => ("picked", None, Some(file.display().to_string())),
+        EditedAvatar::Removed => ("removed", None, None),
+    };
+    EditedPictureDto {
+        state: state.to_owned(),
+        mxc,
+        file,
+        removable: source.is_set(),
+    }
+}
+
+fn edited_banner(source: &EditedBanner) -> EditedPictureDto {
+    let (state, mxc, file) = match source {
+        EditedBanner::Kept(shown) => ("kept", shown_banner(shown, false).mxc, None),
+        EditedBanner::Picked(file) => ("picked", None, Some(file.display().to_string())),
+        EditedBanner::Removed => ("removed", None, None),
+    };
+    EditedPictureDto {
+        state: state.to_owned(),
+        mxc,
+        file,
+        removable: source.is_set(),
     }
 }
 

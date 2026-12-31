@@ -7,6 +7,7 @@ mod links;
 mod messages;
 mod navigation;
 mod people;
+mod room_edit;
 mod room_panels;
 mod security;
 mod session_end;
@@ -46,6 +47,7 @@ use super::removals::Removals;
 use super::room_banners::RoomBanners;
 use super::room_creation::RoomCreation;
 use super::room_directory::{InvitesFold, RoomDirectory, RoomMeta};
+use super::room_edit::RoomEdit;
 use super::room_info::RoomInfo;
 use super::room_log::RoomLogViewer;
 use super::room_preview::RoomPreviews;
@@ -193,6 +195,7 @@ pub struct AppService {
     notifications: DesktopNotifications,
     room_info: RoomInfo,
     room_banners: RoomBanners,
+    room_edit: RoomEdit,
     user_info: UserInfo,
     message_actions: MessageActions,
     event_source: EventSourceViewer,
@@ -228,6 +231,7 @@ impl AppService {
     ) -> Self {
         let events = commands.events();
         let remembered_devices = loaded_settings.remembered_devices.clone();
+        let files = || Arc::clone(&media_files);
         let mut service = Self {
             encryption: Encryption::new(
                 Arc::clone(&output),
@@ -292,16 +296,9 @@ impl AppService {
             ),
             notifications: DesktopNotifications::new(Arc::clone(&output), events.clone()),
             room_info: RoomInfo::new(Arc::clone(&output), events.clone()),
-            room_banners: RoomBanners::new(
-                Arc::clone(&output),
-                events.clone(),
-                Arc::clone(&media_files),
-            ),
-            user_info: UserInfo::new(
-                Arc::clone(&output),
-                events.clone(),
-                Arc::clone(&media_files),
-            ),
+            room_banners: RoomBanners::new(Arc::clone(&output), events.clone(), files()),
+            room_edit: RoomEdit::new(Arc::clone(&output), events.clone(), files()),
+            user_info: UserInfo::new(Arc::clone(&output), events.clone(), files()),
             message_actions: MessageActions::new(Arc::clone(&output), events.clone()),
             event_source: EventSourceViewer::new(Arc::clone(&output)),
             readers: ReaderList::new(Arc::clone(&output), events.clone()),
@@ -578,8 +575,9 @@ impl AppService {
                 self.calls.left_room(&room_id, &self.room_directory);
                 self.leave_room(&room_id);
             }
-            UiCommand::ChooseRoomBanner(room_id) => self.choose_room_banner(&room_id),
-            UiCommand::RemoveRoomBanner(room_id) => self.remove_room_banner(&room_id),
+            UiCommand::ChooseRoomBanner(space_id) => self.choose_space_banner(&space_id),
+            UiCommand::RemoveRoomBanner(space_id) => self.remove_space_banner(&space_id),
+            UiCommand::RoomEdit(command) => self.handle_room_edit_command(command),
             UiCommand::OpenRoomMenu(room_id) => {
                 self.room_info.open_menu(
                     self.room_directory.room(&room_id),
@@ -938,6 +936,7 @@ impl AppService {
             AppEvent::InvitePeople(event) => self.handle_invite_people(event),
             AppEvent::RoomInfo(event) => self.handle_room_info(event),
             AppEvent::RoomBanner(event) => self.handle_room_banner(event),
+            AppEvent::RoomEdit(event) => self.handle_room_edit(event),
             AppEvent::RoomAction(event) => self.handle_room_action(event),
             AppEvent::MessageAction(event) => self.handle_message_action(event),
             AppEvent::UserInfo(event) => self.handle_user_info(event).await,

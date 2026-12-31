@@ -7,6 +7,8 @@ import {
     ShortcutVerdict,
     SendStickerRequest,
     CreateRoomRequest,
+    RoomEditRequest,
+    RoomPictureRequest,
     SendAttachmentRequest,
     SaveFileRequest,
     PictureRequest,
@@ -185,6 +187,11 @@ export global Actions {
     callback leave-room(string);
     callback choose-room-banner(string);
     callback remove-room-banner(string);
+    callback edit-room(string);
+    callback cancel-room-edit();
+    callback pick-room-picture(RoomPictureRequest);
+    callback remove-room-picture(RoomPictureRequest);
+    callback save-room-edit(RoomEditRequest);
     callback open-leave-space(string);
     callback close-leave-space();
     callback leave-space(LeaveSpaceRequest);

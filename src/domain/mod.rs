@@ -86,6 +86,7 @@ pub mod profile_book;
 pub mod push;
 pub mod room;
 pub mod room_creation;
+pub mod room_edit;
 pub mod room_info;
 pub mod room_log;
 pub mod room_preview;

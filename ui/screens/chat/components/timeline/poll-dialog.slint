@@ -38,6 +38,7 @@ component AnswerField inherits HorizontalLayout {
         icon: root.icon;
         label: @tr("Answer {}", root.number);
         placeholder: @tr("Answer {}", root.number);
+        above-modal: true;
         text <=> root.text;
         accepted => {
             root.accepted();
@@ -161,6 +162,7 @@ export component PollDialog inherits ModalHost {
             icon: IconSet.ChartBar;
             label: @tr("Question");
             placeholder: @tr("Ask a question");
+            above-modal: true;
             text <=> root.question;
         }
 

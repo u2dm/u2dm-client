@@ -1,4 +1,5 @@
 use super::ActionOutcome;
+use crate::app::room_edit::Detail;
 use crate::app::room_info::RosterOutcome;
 use crate::app::room_preview::JoinedRoom;
 use crate::app::space_index::{JoinOutcome, PageOutcome};
@@ -11,6 +12,7 @@ use crate::domain::matrix_link::RoomAddress;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
 use crate::domain::room_creation::CreateResult;
+use crate::domain::room_edit::{RoomPicture, RoomSettings};
 use crate::domain::room_info::RoomAbout;
 use crate::domain::room_preview::{PreviewFailure, RoomPreview};
 use crate::ports::matrix::PackCatalog;
@@ -178,6 +180,33 @@ impl RoomBannerEvent {
             Self::Fetched { .. } => "RoomBannerFetched",
             Self::Picked { .. } => "RoomBannerPicked",
             Self::Written { .. } => "RoomBannerWritten",
+        }
+    }
+}
+
+pub(in crate::app) enum RoomEditEvent {
+    Followed {
+        form: i32,
+        settings: RoomSettings,
+    },
+    Picked {
+        form: i32,
+        picture: RoomPicture,
+        picked: Option<Box<PickedAttachment>>,
+    },
+    Written {
+        request: u64,
+        room_id: RoomId,
+        outcome: Result<Detail, UserMessage>,
+    },
+}
+
+impl RoomEditEvent {
+    pub(in crate::app) fn label(&self) -> &'static str {
+        match self {
+            Self::Followed { .. } => "RoomSettingsFollowed",
+            Self::Picked { .. } => "RoomPicturePicked",
+            Self::Written { .. } => "RoomSettingWritten",
         }
     }
 }

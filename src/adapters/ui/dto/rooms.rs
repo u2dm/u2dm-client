@@ -11,7 +11,7 @@ use crate::adapters::ui::present::{
     room_activity_label, sender_initial, service_kind, service_target,
 };
 use crate::adapters::ui::schema::{define_ui_enum, room_call_marks, room_row_kinds};
-use crate::commands::view::{ChildAccess, RoomCard, SpaceIndexRow, SpaceRow};
+use crate::commands::view::{ChildAccess, SpaceIndexRow, SpaceRow};
 use crate::domain::departure::{Removal, RemovalKind};
 use crate::domain::invite::{Invite, InviteKind};
 use crate::domain::member_name::isolated;
@@ -393,14 +393,6 @@ pub fn log_line_to_dto(line: &LogLine) -> LogLineDto {
         target: SharedString::from(line.target),
         text: SharedString::from(line.text.as_str()),
     }
-}
-
-pub fn load_room_info_avatar(card: &RoomCard, media: &dyn MediaCache) -> Option<Image> {
-    let path = card
-        .avatar_mxc
-        .as_deref()
-        .and_then(|mxc| media.room_avatar_path(mxc));
-    load_avatar_async(path.as_deref(), AvatarSlot::RoomInfo)
 }
 
 fn space_child_avatar_path(child: &SpaceChild, media: &dyn MediaCache) -> Option<PathBuf> {

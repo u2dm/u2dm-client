@@ -166,10 +166,7 @@ export global RoomInfoView {
     in property <bool> has-banner;
     in property <image> banner;
     in property <bool> banner-ready;
-    in property <bool> banner-known;
-    in property <bool> banner-set;
-    in property <bool> banner-busy;
-    in property <bool> may-change-banner;
+    in property <bool> may-edit;
     in property <int> members;
     in property <bool> is-direct;
     in property <string> topic;
@@ -192,6 +189,32 @@ export global RoomInfoView {
     in property <string> error-detail;
 }
 
+export global RoomEditView {
+    in property <string> room-id;
+    in property <int> form;
+    in property <string> name;
+    in property <string> topic;
+    in property <string> initial;
+    in property <int> color-index;
+    in property <image> avatar;
+    in property <bool> has-avatar;
+    in property <bool> avatar-set;
+    in property <bool> avatar-edited;
+    in property <bool> has-banner;
+    in property <image> banner;
+    in property <bool> banner-ready;
+    in property <bool> banner-set;
+    in property <bool> banner-edited;
+    in property <bool> picking-avatar;
+    in property <bool> picking-banner;
+    in property <bool> may-change-name;
+    in property <bool> may-change-topic;
+    in property <bool> may-change-avatar;
+    in property <bool> may-change-banner;
+    in property <bool> saving;
+    in property <[UserMessage]> errors;
+}
+
 export global RoomLogView {
     in property <bool> visible;
     in property <string> room-id;
@@ -209,6 +232,7 @@ export global RoomMenuView {
     in property <bool> notify-busy;
     in property <bool> leaving;
     in property <bool> may-invite;
+    in property <bool> may-edit;
     in property <bool> is-space;
     in property <bool> may-add-children;
     in property <bool> has-call;

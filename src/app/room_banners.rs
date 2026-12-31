@@ -177,6 +177,14 @@ impl RoomBanners {
         }
     }
 
+    pub(super) fn shown_in(&self, room_id: &RoomId) -> Option<BannerShown> {
+        self.watching(room_id).map(Watched::shown)
+    }
+
+    pub(super) fn note_written(&mut self, room_id: RoomId, banner: Option<Banner>) {
+        self.known.insert(room_id, banner);
+    }
+
     pub(super) fn sheet_banner(&self, room_id: &RoomId) -> Option<&Banner> {
         self.sheet.banner_of(room_id)
     }

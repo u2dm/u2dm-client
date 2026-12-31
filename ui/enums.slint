@@ -169,6 +169,11 @@ export enum UserMessageKind {
     invite-refused,
     invite-failed,
     notify-change-failed,
+    room-name-change-failed,
+    room-topic-change-failed,
+    room-topic-too-long,
+    room-avatar-change-failed,
+    room-avatar-remove-failed,
     banner-change-failed,
     banner-remove-failed,
     profile-banner-change-failed,
@@ -1077,6 +1082,11 @@ export enum PictureSubject {
     room-avatar,
     room-banner,
     space-banner,
+}
+
+export enum RoomPicture {
+    avatar,
+    banner,
 }
 
 export enum ServiceKind {

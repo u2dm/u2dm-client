@@ -29,6 +29,7 @@ impl AppService {
             self.calls.directory_changed(&self.room_directory);
             self.refresh_space_index();
             self.follow_room_info();
+            self.follow_edited_room();
             self.follow_presence();
             if let Some(ready) = self.user_info.follow(self.room_directory.rooms()) {
                 self.direct_chat_ready(ready).await;

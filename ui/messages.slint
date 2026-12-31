@@ -272,6 +272,21 @@ export global UserMessages {
         if kind == UserMessageKind.notify-change-failed {
             return @tr("Could not change the notifications for {}", detail);
         }
+        if kind == UserMessageKind.room-name-change-failed {
+            return @tr("Could not change the name of {}", detail);
+        }
+        if kind == UserMessageKind.room-topic-change-failed {
+            return @tr("Could not change the topic of {}", detail);
+        }
+        if kind == UserMessageKind.room-topic-too-long {
+            return @tr("The topic is too long");
+        }
+        if kind == UserMessageKind.room-avatar-change-failed {
+            return @tr("Could not change the avatar of {}", detail);
+        }
+        if kind == UserMessageKind.room-avatar-remove-failed {
+            return @tr("Could not remove the avatar of {}", detail);
+        }
         if kind == UserMessageKind.banner-change-failed {
             return @tr("Could not change the banner of {}", detail);
         }

@@ -23,13 +23,14 @@ pub(super) use self::watches::{
 };
 use super::props::send_command;
 use super::schema::{
-    notify_modes, picture_subjects, room_accesses, room_kinds, simple_callbacks, variant_named,
+    notify_modes, picture_subjects, room_accesses, room_kinds, room_pictures, simple_callbacks,
+    variant_named,
 };
 use super::{clipboard, permalink};
 use crate::app::input::CommandSender;
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
-    RuleCommand, SettingsCommand, UiCommand,
+    RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
 };
 use crate::commands::view::PictureSubject;
 use crate::domain::auth::LoginCredentials;
@@ -42,6 +43,7 @@ use crate::domain::matrix_link::MatrixLink;
 use crate::domain::media::AttachmentPick;
 use crate::domain::room::{NotifyMode, RoomId};
 use crate::domain::room_creation::{RoomAccess, RoomDraft, RoomKind};
+use crate::domain::room_edit::RoomPicture;
 use crate::domain::uia::AccountPassword;
 use crate::domain::user_info::UserId;
 
@@ -367,6 +369,38 @@ pub fn create_room(
             encrypted,
             in_space,
         }),
+    );
+}
+
+room_pictures!(variant_named room_picture_named RoomPicture;);
+
+pub fn pick_room_picture(tx: &Tx, picture: &str) {
+    let Some(picture) = room_picture_named(picture) else {
+        tracing::warn!(picture, "ignoring a request to choose an unknown picture");
+        return;
+    };
+    send_command(tx, RoomEditCommand::Pick(picture));
+}
+
+pub fn remove_room_picture(tx: &Tx, picture: &str) {
+    let Some(picture) = room_picture_named(picture) else {
+        tracing::warn!(picture, "ignoring a request to remove an unknown picture");
+        return;
+    };
+    send_command(tx, RoomEditCommand::Remove(picture));
+}
+
+pub fn save_room_edit(tx: &Tx, room_id: String, name: String, topic: String) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(
+        tx,
+        RoomEditCommand::Save {
+            room_id,
+            name,
+            topic,
+        },
     );
 }
 

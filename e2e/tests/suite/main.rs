@@ -29,6 +29,7 @@ mod readers;
 mod richtext;
 mod room_banners;
 mod room_creation;
+mod room_edit;
 mod room_info;
 mod room_list;
 mod room_log;

@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::data;
-use super::people::person_name;
+use super::people::{person_name, room_members};
 use super::sent::minutes_before;
 use super::spaces::{DEMO_VIA, room_link, was_joined};
+use super::{data, own_user};
 use crate::adapters::demo::dto::{InviteDto, UnjoinedDto, quiet_room};
 use crate::adapters::demo::{calls, invite_people, room_banners};
 use crate::domain::departure::{Removal, RemovalKind};
@@ -12,6 +12,7 @@ use crate::domain::invite::Invite;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessagePreviewKind, RichText, ServiceEvent};
 use crate::domain::room::{NotifyMode, Room, RoomId, Space, SpacePowers, UnreadMentions};
+use crate::domain::room_edit::RoomSettings;
 use crate::domain::room_info::RoomAbout;
 use crate::domain::user_info::{UserId, localpart};
 use crate::util::unix_now_ms;
@@ -30,6 +31,7 @@ pub struct RoomOverrides {
     pub created_children: HashMap<String, Vec<String>>,
     pub removed: HashMap<String, Removed>,
     pub forgotten: HashSet<String>,
+    pub edited: HashMap<String, RoomSettings>,
 }
 
 #[derive(Clone)]
@@ -152,6 +154,7 @@ pub fn rooms_with(joined: &[RoomId], overrides: &RoomOverrides) -> Vec<Arc<Room>
                 .map(created_room),
         )
         .filter(|room| !overrides.left.contains(room.id.as_ref()))
+        .map(|room| edited_when_saved(room, &overrides.edited))
         .map(|room| arrived_when_marked(room, &overrides.arrivals))
         .map(|room| read_when_marked(room, &overrides.read))
         .map(calls::shaped)
@@ -288,6 +291,50 @@ fn inviter_of(entry: &InviteDto) -> Option<NamedUser> {
 
 pub fn started_chat_id(user_id: &str) -> String {
     format!("!chat-{}:{DEMO_VIA}", localpart(user_id))
+}
+
+const HEROES: usize = 5;
+
+fn edited_when_saved(mut room: Room, edited: &HashMap<String, RoomSettings>) -> Room {
+    let Some(settings) = edited.get(room.id.as_ref()) else {
+        return room;
+    };
+    if !settings.name.is_empty() {
+        room.display_name.clone_from(&settings.name);
+    } else if !room.is_direct {
+        room.display_name = name_without_one(&room);
+    }
+    room.topic = Some(settings.topic.clone()).filter(|topic| !topic.is_empty());
+    if settings.avatar_mxc.is_some() || !room.is_direct {
+        room.avatar_mxc.clone_from(&settings.avatar_mxc);
+    }
+    room
+}
+
+fn name_without_one(room: &Room) -> String {
+    if let Some(alias) = room.canonical_alias.as_deref() {
+        return alias
+            .trim_start_matches('#')
+            .split_once(':')
+            .map_or(alias, |(localpart, _)| localpart)
+            .to_owned();
+    }
+    let others: Vec<String> = room_members(&room.id)
+        .into_iter()
+        .map(|(user_id, _)| user_id)
+        .filter(|user_id| user_id != own_user())
+        .collect();
+    let mut heroes: Vec<String> = others
+        .iter()
+        .take(HEROES)
+        .map(|user_id| person_name(user_id).unwrap_or_else(|| localpart(user_id).to_owned()))
+        .collect();
+    heroes.sort_unstable();
+    let named = heroes.join(", ");
+    match others.len().saturating_sub(HEROES) {
+        0 => named,
+        more => format!("{named}, and {more} others"),
+    }
 }
 
 fn arrived_when_marked(mut room: Room, arrivals: &HashMap<String, Arrived>) -> Room {

@@ -3,6 +3,7 @@ use tokio::sync::mpsc;
 
 use super::{DemoAuthed, unavailable_if};
 use crate::adapters::demo::saved_profiles;
+use crate::adapters::demo::uploads::{UploadedAs, upload};
 use crate::domain::media::PickedAttachment;
 use crate::domain::profile_book::{DefaultProfile, ProfileBook, ProfileWrite};
 use crate::domain::room::RoomId;
@@ -82,7 +83,7 @@ impl ProfilePort for DemoAuthed {
     }
 
     async fn upload_avatar(&self, picked: &PickedAttachment) -> Result<String> {
-        let mxc = saved_profiles::uploaded(picked.path.clone());
+        let mxc = upload(UploadedAs::Profile, picked.path.clone());
         tracing::info!(%mxc, "demo: a profile image is uploaded");
         Ok(mxc)
     }

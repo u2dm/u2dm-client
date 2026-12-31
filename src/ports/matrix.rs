@@ -40,6 +40,7 @@ use crate::domain::profile_book::{DefaultProfile, ProfileBook, ProfileWrite, Sav
 use crate::domain::push::PushNotice;
 use crate::domain::room::{NotifyMode, RoomId};
 use crate::domain::room_creation::{CreateResult, RoomBlueprint};
+use crate::domain::room_edit::RoomSettings;
 use crate::domain::room_info::{Reader, RoomAbout, RosterMember};
 use crate::domain::room_preview::PreviewResult;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault, ServerRules};
@@ -188,6 +189,7 @@ pub struct AuthenticatedSession {
     pub push: Arc<dyn PushPort>,
     pub room_info: Arc<dyn RoomInfoPort>,
     pub room_banners: Arc<dyn RoomBannerPort>,
+    pub room_edit: Arc<dyn RoomEditPort>,
     pub user_info: Arc<dyn UserInfoPort>,
     pub image_packs: Arc<dyn ImagePackPort>,
     pub account: Arc<dyn AccountPort>,
@@ -392,6 +394,19 @@ pub trait RoomBannerPort: Send + Sync {
     async fn fetch_banner(&self, banner: &Banner) -> bool;
     async fn set_banner(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<Banner>;
     async fn remove_banner(&self, room_id: &RoomId) -> Result<()>;
+}
+
+#[async_trait]
+pub trait RoomEditPort: Send + Sync {
+    async fn follow_room(
+        &self,
+        room_id: &RoomId,
+        settings_tx: mpsc::Sender<RoomSettings>,
+    ) -> Result<()>;
+    async fn set_name(&self, room_id: &RoomId, name: &str) -> Result<()>;
+    async fn set_topic(&self, room_id: &RoomId, topic: &str) -> Result<()>;
+    async fn set_avatar(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<String>;
+    async fn remove_avatar(&self, room_id: &RoomId) -> Result<()>;
 }
 
 #[async_trait]

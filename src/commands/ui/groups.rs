@@ -8,6 +8,7 @@ use crate::domain::capabilities::AccountPage;
 use crate::domain::encryption::KeyPassphrase;
 use crate::domain::profile_book::ProfileEdit;
 use crate::domain::room::RoomId;
+use crate::domain::room_edit::RoomPicture;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault};
 use crate::domain::settings::SettingChange;
 use crate::domain::settings::quick_reactions::QuickReactionChange;
@@ -42,6 +43,33 @@ impl DepartureCommand {
                 space_id: room_id, ..
             } => Some(room_id),
             Self::CloseRemoval | Self::CloseLeaveSpace => None,
+        }
+    }
+}
+
+#[derive(StrumDisplay)]
+pub enum RoomEditCommand {
+    #[strum(to_string = "EditRoom({0})")]
+    Open(RoomId),
+    #[strum(to_string = "CancelRoomEdit")]
+    Cancel,
+    #[strum(to_string = "PickRoomPicture")]
+    Pick(RoomPicture),
+    #[strum(to_string = "RemoveRoomPicture")]
+    Remove(RoomPicture),
+    #[strum(to_string = "SaveRoomEdit({room_id})")]
+    Save {
+        room_id: RoomId,
+        name: String,
+        topic: String,
+    },
+}
+
+impl RoomEditCommand {
+    pub fn room_id(&self) -> Option<&RoomId> {
+        match self {
+            Self::Open(room_id) | Self::Save { room_id, .. } => Some(room_id),
+            Self::Cancel | Self::Pick(_) | Self::Remove(_) => None,
         }
     }
 }
@@ -284,6 +312,7 @@ macro_rules! command_groups {
 
 command_groups! {
     Departure(DepartureCommand),
+    RoomEdit(RoomEditCommand),
     Keys(KeysCommand),
     Account(AccountCommand),
     Settings(SettingsCommand),

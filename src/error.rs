@@ -46,6 +46,9 @@ pub enum AppError {
     #[error("the event would be {0}")]
     EventTooLarge(Oversize),
 
+    #[error("the homeserver refused the event as too large")]
+    EventRefusedAsTooLarge,
+
     #[error("the room's power levels do not let you send it")]
     SendNotAllowed,
 

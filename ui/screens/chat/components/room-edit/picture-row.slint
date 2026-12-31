@@ -1,0 +1,108 @@
+import { Palette } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+
+import { AppButton } from "../../../../components/button.slint";
+import { FocusRegion } from "../../../../local.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Size, Space } from "../../../../theme.slint";
+
+export component PictureShortcut inherits Rectangle {
+    in property <bool> enabled;
+
+    callback clicked();
+
+    background: touch.has-hover ? AppStyle.overlay-media-scrim : transparent;
+
+    if touch.has-hover: IconDisplay {
+        icon: IconSet.ImagePlus;
+        size: IconSize.md;
+        stroke: Palette.foreground;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component PictureRow inherits Rectangle {
+    in property <string> text;
+    in property <string> choose-label;
+    in property <string> remove-label;
+    in property <string> place;
+    in property <bool> set;
+    in property <bool> picking;
+    in property <bool> enabled: true;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+
+    callback choose();
+    callback remove();
+
+    public function focus-choose() {
+        choose-button.take-focus();
+    }
+
+    public function focus-remove() {
+        if root.set {
+            remove-button.take-focus();
+        } else {
+            choose-button.take-focus();
+        }
+    }
+
+    height: Metrics.settings-row;
+    background: AppStyle.control;
+
+    HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.sm;
+        spacing: Space.sm;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: Fonts.label;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        remove-button := AppButton {
+            cross-axis-self-alignment: center;
+            horizontal-stretch: 0;
+            visible: root.set;
+            enabled: root.set && root.enabled && !root.picking;
+            height: Size.lg;
+            text: @tr("Remove");
+            label: root.remove-label;
+            filled: false;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: root.place + "-remove";
+            clicked => {
+                choose-button.take-focus();
+                root.remove();
+            }
+        }
+
+        choose-button := AppButton {
+            cross-axis-self-alignment: center;
+            horizontal-stretch: 0;
+            enabled: root.enabled;
+            busy: root.picking;
+            height: Size.lg;
+            text: @tr("Choose...");
+            label: root.choose-label;
+            filled: false;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: root.place;
+            clicked => {
+                root.choose();
+            }
+        }
+    }
+}

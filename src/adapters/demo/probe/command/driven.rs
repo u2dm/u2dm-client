@@ -4,8 +4,8 @@ use std::time::Duration;
 use u2dm_probe::command::{
     AnswerCall, CallDeviceKind, ClickKeyringNotification, ClickNotification, ClickTray,
     EditMessage, EditPoll, HandOff, JoinCall, OpenCallSheet, OpenRoomLink, PickAttachment,
-    ProbeCommand, SendAs, SendAttachment, SendMessage, SendPoll, SendSticker, StartCall,
-    SuggestMentions, TimelineTarget,
+    ProbeCommand, SaveRoomEdit, SendAs, SendAttachment, SendMessage, SendPoll, SendSticker,
+    StartCall, SuggestMentions, TimelineTarget,
 };
 
 use super::Rejected;
@@ -13,7 +13,7 @@ use super::drafts::{emote_of, message_edit, poll_draft, room_draft};
 use super::targets::{
     Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
     one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_default,
-    room_notify, send_as, setting_change, settings_page, shortcut_change, target,
+    room_notify, room_picture, send_as, setting_change, settings_page, shortcut_change, target,
 };
 use crate::adapters::demo::invites::Cue;
 use crate::adapters::demo::{attachments, keyring};
@@ -21,7 +21,7 @@ use crate::adapters::ui::dump::Poke;
 use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, MessageDraft,
-    ProfileCommand, ReplyDraft, RuleCommand, SettingsCommand, UiCommand,
+    ProfileCommand, ReplyDraft, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
 };
 use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
@@ -300,6 +300,27 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         }
         ProbeCommand::RemoveRoomBanner { room_id } => {
             return in_room(room_id, selected, UiCommand::RemoveRoomBanner);
+        }
+        ProbeCommand::EditRoom { room_id } => {
+            return in_room(room_id, selected, RoomEditCommand::Open);
+        }
+        ProbeCommand::CancelRoomEdit => RoomEditCommand::Cancel.into(),
+        ProbeCommand::PickRoomPicture { picture } => {
+            return room_picture(&picture, RoomEditCommand::Pick);
+        }
+        ProbeCommand::RemoveRoomPicture { picture } => {
+            return room_picture(&picture, RoomEditCommand::Remove);
+        }
+        ProbeCommand::SaveRoomEdit(SaveRoomEdit {
+            room_id,
+            name,
+            topic,
+        }) => {
+            return in_room(room_id, selected, |room_id| RoomEditCommand::Save {
+                room_id,
+                name,
+                topic,
+            });
         }
         ProbeCommand::OpenRoomMenu { room_id } => {
             return in_room(room_id, selected, UiCommand::OpenRoomMenu);

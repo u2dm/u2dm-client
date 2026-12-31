@@ -20,8 +20,8 @@ use super::profile::GlobalProfileCache;
 use super::profiles::MatrixProfiles;
 use super::rooms::{
     MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixPresence, MatrixPush, MatrixRoomBanners,
-    MatrixRoomCreation, MatrixRoomInfo, MatrixRoomPreviews, MatrixServerRules, MatrixSpaceIndex,
-    MatrixSpaceOrder, MatrixSync, MatrixTyping, MatrixUpgrades,
+    MatrixRoomCreation, MatrixRoomEdit, MatrixRoomInfo, MatrixRoomPreviews, MatrixServerRules,
+    MatrixSpaceIndex, MatrixSpaceOrder, MatrixSync, MatrixTyping, MatrixUpgrades,
 };
 use super::rtc::{MatrixCallSignals, MatrixRtcMembership};
 use super::store::StoreLayout;
@@ -231,6 +231,7 @@ pub(super) async fn authenticate(
         push,
         room_info: Arc::new(MatrixRoomInfo::new(Arc::clone(&matrix))),
         room_banners: Arc::new(MatrixRoomBanners::new(Arc::clone(&matrix))),
+        room_edit: Arc::new(MatrixRoomEdit::new(Arc::clone(&matrix))),
         user_info: Arc::new(MatrixUserInfo::new(Arc::clone(&matrix), profiles)),
         image_packs: Arc::new(MatrixImagePacks::new(Arc::clone(&matrix))),
         account: Arc::new(MatrixAccount::new(Arc::clone(&matrix))),

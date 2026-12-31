@@ -4,6 +4,7 @@ use std::ops::Range;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 use ruma::events::Mentions;
 use ruma::events::room::message::{FormattedBody, TextMessageEventContent};
+use ruma::events::room::topic::{RoomTopicEventContent, TopicContentBlock};
 use ruma::html::{Html, ListBehavior, PropertiesNames, RemoveReplyFallback, SanitizerConfig};
 use ruma::{OwnedUserId, UserId};
 
@@ -70,6 +71,18 @@ pub fn compose(text: &str, own_user: &str, room: RoomMentions, emotes: &[Emote])
         markdown,
         html,
         mentions,
+    }
+}
+
+pub fn topic_content(topic: &str) -> RoomTopicEventContent {
+    if topic.is_empty() {
+        let mut unset = RoomTopicEventContent::new(String::new());
+        unset.topic_block = TopicContentBlock::default();
+        return unset;
+    }
+    match FormattedBody::markdown(topic) {
+        Some(formatted) => RoomTopicEventContent::html(topic, formatted.body),
+        None => RoomTopicEventContent::new(topic.to_owned()),
     }
 }
 

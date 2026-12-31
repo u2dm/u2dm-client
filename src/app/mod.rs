@@ -32,6 +32,7 @@ mod removals;
 mod room_banners;
 mod room_creation;
 mod room_directory;
+mod room_edit;
 mod room_info;
 mod room_log;
 mod room_preview;

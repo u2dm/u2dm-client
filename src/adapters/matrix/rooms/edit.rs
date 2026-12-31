@@ -1,0 +1,126 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use matrix_sdk::Room;
+use matrix_sdk::ruma::events::room::name::RoomNameEventContent;
+use serde_json::{Map, Value};
+use tokio::sync::mpsc;
+use tokio::time::timeout;
+
+use super::pictures::{picture_content, uploaded_picture};
+use super::state_writes::{refuse_unpermitted, write_setting};
+use crate::adapters::markdown::topic_content;
+use crate::adapters::matrix::permissions::edit_powers;
+use crate::adapters::matrix::session::ClientHandle;
+use crate::domain::media::PickedAttachment;
+use crate::domain::room::RoomId;
+use crate::domain::room_edit::{RoomSetting, RoomSettings};
+use crate::error::Result;
+use crate::ports::matrix::RoomEditPort;
+
+const NEW_AVATAR_WAIT: Duration = Duration::from_secs(5);
+
+async fn settings_of(room: &Room) -> RoomSettings {
+    let levels = room.power_levels_or_default().await;
+    RoomSettings {
+        name: room.name().unwrap_or_default(),
+        topic: room.topic().unwrap_or_default(),
+        avatar_mxc: room.avatar_url().map(|mxc| mxc.to_string()),
+        powers: edit_powers(&levels, room.own_user_id()),
+    }
+}
+
+async fn follow(room: &Room, settings_tx: mpsc::Sender<RoomSettings>) {
+    let mut info = room.subscribe_info();
+    let mut sent = settings_of(room).await;
+    if settings_tx.send(sent.clone()).await.is_err() {
+        return;
+    }
+    loop {
+        let changed = tokio::select! {
+            () = settings_tx.closed() => return,
+            changed = info.next() => changed,
+        };
+        if changed.is_none() {
+            return;
+        }
+        let settings = settings_of(room).await;
+        if settings == sent {
+            continue;
+        }
+        tracing::debug!(room = %room.room_id(), "the settings of the room being edited changed");
+        sent.clone_from(&settings);
+        if settings_tx.send(settings).await.is_err() {
+            return;
+        }
+    }
+}
+
+pub(in crate::adapters::matrix) struct MatrixRoomEdit {
+    matrix: Arc<ClientHandle>,
+}
+
+impl MatrixRoomEdit {
+    pub(in crate::adapters::matrix) fn new(matrix: Arc<ClientHandle>) -> Self {
+        Self { matrix }
+    }
+
+    async fn permitted_room(&self, room_id: &RoomId, setting: RoomSetting) -> Result<Room> {
+        let room = self.matrix.room(room_id).await?;
+        refuse_unpermitted(&room, setting).await?;
+        Ok(room)
+    }
+
+    async fn fetch_new_avatar(&self, mxc: &str) {
+        let wanted = [mxc.to_owned()];
+        if timeout(NEW_AVATAR_WAIT, self.matrix.fetch_avatars(&wanted))
+            .await
+            .is_err()
+        {
+            tracing::debug!(mxc, "the new avatar is still downloading");
+        }
+    }
+}
+
+#[async_trait]
+impl RoomEditPort for MatrixRoomEdit {
+    async fn follow_room(
+        &self,
+        room_id: &RoomId,
+        settings_tx: mpsc::Sender<RoomSettings>,
+    ) -> Result<()> {
+        let room = self.matrix.room(room_id).await?;
+        follow(&room, settings_tx).await;
+        Ok(())
+    }
+
+    async fn set_name(&self, room_id: &RoomId, name: &str) -> Result<()> {
+        let room = self.permitted_room(room_id, RoomSetting::Name).await?;
+        let content = RoomNameEventContent::new(name.to_owned());
+        write_setting(&room, RoomSetting::Name, &content).await
+    }
+
+    async fn set_topic(&self, room_id: &RoomId, topic: &str) -> Result<()> {
+        let room = self.permitted_room(room_id, RoomSetting::Topic).await?;
+        write_setting(&room, RoomSetting::Topic, &topic_content(topic)).await
+    }
+
+    async fn set_avatar(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<String> {
+        let room = self.permitted_room(room_id, RoomSetting::Avatar).await?;
+        let mxc = uploaded_picture(&room.client(), picked).await?;
+        tracing::debug!(%room_id, mxc, "uploaded the room's new avatar");
+        let content = picture_content(&mxc, picked)?;
+        let (written, ()) = tokio::join!(
+            write_setting(&room, RoomSetting::Avatar, &content),
+            self.fetch_new_avatar(&mxc)
+        );
+        written?;
+        Ok(mxc)
+    }
+
+    async fn remove_avatar(&self, room_id: &RoomId) -> Result<()> {
+        let room = self.permitted_room(room_id, RoomSetting::Avatar).await?;
+        write_setting(&room, RoomSetting::Avatar, &Map::<String, Value>::new()).await
+    }
+}

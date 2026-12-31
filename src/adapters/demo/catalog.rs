@@ -8,7 +8,7 @@ use super::{
     account, attachments, audio, background, calls, clock, create_room, departures, encryption,
     frames, identity, invite_people, invites, keyring, links, login, logout, message_menu, motion,
     msgtypes, names, notifications, pace, pinned, polls, powers, presence, profile_banners,
-    profiles, reactions, receipts, richtext, room_banners, room_info, settings, shields,
+    profiles, reactions, receipts, richtext, room_banners, room_edit, room_info, settings, shields,
     space_index, stickers, sync, timeline, tray, typing, upgrades, user_info, verification, videos,
     viewer,
 };
@@ -57,6 +57,7 @@ pub fn all() -> &'static [&'static Scenarios] {
         &notifications::CATALOG,
         &room_info::CATALOG,
         &room_banners::CATALOG,
+        &room_edit::CATALOG,
         &user_info::CATALOG,
         &profile_banners::CATALOG,
         &identity::CATALOG,

@@ -2,6 +2,7 @@ mod banners;
 mod composer;
 mod directory;
 mod media;
+mod room_edit;
 mod security;
 mod send_as;
 mod settings;
@@ -18,6 +19,7 @@ use self::banners::apply_room_banners;
 use self::composer::{apply_attachment, apply_composer_banners, apply_mentions, apply_unsent};
 use self::directory::{apply_directory, apply_room_menu, apply_space_index};
 use self::media::{apply_audio, apply_image_copy, apply_packs, audio_start, rebuild_pack_grid};
+use self::room_edit::apply_room_edit;
 use self::security::{
     apply_account, apply_encryption, apply_keyring, apply_lifecycle, apply_logout,
     apply_verification, reset_verification,
@@ -30,7 +32,7 @@ use self::settings::{
 };
 use self::sheets::{
     apply_create_room, apply_invite, apply_invite_people, apply_leave_space, apply_removal,
-    apply_room_info, apply_room_log, apply_room_preview, apply_user_info,
+    apply_room_info, apply_room_log, apply_room_preview, apply_user_info, show_room_info_avatar,
 };
 use self::timeline::{
     apply_copied_links, apply_pin_marks, apply_pinned, apply_readers, apply_room_people,
@@ -304,6 +306,7 @@ fn apply_snapshot<B: UiBackend>(
         invite_people,
         room_info,
         room_banners,
+        room_edit,
         room_menu,
         user_info,
         pagination,
@@ -350,7 +353,9 @@ fn apply_snapshot<B: UiBackend>(
     apply_create_room(w, last.map(|l| &l.create_room), create_room);
     apply_invite_people::<B>(w, last.map(|l| &l.invite_people), invite_people, ctx);
     apply_room_info::<B>(w, last.map(|l| &l.room_info), room_info, ctx);
+    show_room_info_avatar(w, last, room_info, &directory.rooms, ctx.media);
     apply_room_banners(w, last, room_banners, room_info, directory, ctx.media);
+    apply_room_edit(w, last, room_edit.as_ref(), &directory.rooms, ctx.media);
     if last.is_none_or(|l| l.room_menu != *room_menu) {
         apply_room_menu(w, room_menu.as_ref());
     }

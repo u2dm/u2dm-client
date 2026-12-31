@@ -792,6 +792,45 @@ export global SpaceOrder {
     }
 }
 
+export global RoomEditDraft {
+    out property <int> form: -1;
+    in-out property <string> name;
+    in-out property <string> topic;
+    out property <bool> wants-focus;
+
+    property <string> seed-name;
+    property <string> seed-topic;
+
+    public function adopt(form: int, name: string, topic: string) {
+        if root.form != form || root.name == root.seed-name {
+            root.name = name;
+        }
+        if root.form != form || root.topic == root.seed-topic {
+            root.topic = topic;
+        }
+        root.form = form;
+        root.seed-name = name;
+        root.seed-topic = topic;
+    }
+
+    public function ask-focus() {
+        root.wants-focus = true;
+    }
+
+    public function answer-focus() -> bool {
+        let asked = root.wants-focus;
+        root.wants-focus = false;
+        return asked;
+    }
+
+    public function forget() {
+        root.form = -1;
+        root.name = "";
+        root.topic = "";
+        root.wants-focus = false;
+    }
+}
+
 export global RoomMenu {
     in-out property <string> key;
     in-out property <int> rail-slot: -1;
@@ -1163,6 +1202,7 @@ export global LocalState {
         Reactions.close();
         MessageMenu.close();
         RoomMenu.close();
+        RoomEditDraft.forget();
         ReplySwipe.clear();
         MetaTip.clear();
         Tips.clear();

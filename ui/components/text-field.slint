@@ -10,6 +10,7 @@ component ScrollingInput inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> enabled: true;
+    in property <bool> read-only;
     in property <InputType> input-type: InputType.text;
     out property <bool> has-focus: input.has-focus;
 
@@ -17,6 +18,11 @@ component ScrollingInput inherits Rectangle {
 
     public function select-all() {
         input.select-all();
+    }
+
+    public function caret-to-end() {
+        input.select-all();
+        input.clear-selection();
     }
 
     clip: true;
@@ -40,10 +46,12 @@ component ScrollingInput inherits Rectangle {
         x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.shift));
         width: max(parent.width - self.text-cursor-width, self.preferred-width);
         height: 100%;
+        font-family: Fonts.emoji;
         font-size: Fonts.body;
         single-line: true;
         vertical-alignment: center;
         enabled: root.enabled;
+        read-only: root.read-only;
         input-type: root.input-type;
         color: Palette.foreground;
         selection-background-color: Palette.selection-background;
@@ -69,12 +77,17 @@ component RevealedInput inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> enabled: true;
+    in property <bool> read-only;
     out property <bool> has-focus: input.has-focus;
 
     callback accepted();
 
     public function select-all() {
         input.select-all();
+    }
+
+    public function caret-to-end() {
+        input.caret-to-end();
     }
 
     accessible-role: groupbox;
@@ -84,6 +97,7 @@ component RevealedInput inherits Rectangle {
         width: 100%;
         height: 100%;
         enabled: root.enabled;
+        read-only: root.read-only;
         placeholder: root.placeholder;
         text <=> root.text;
         accepted => {
@@ -98,6 +112,7 @@ export component TextField inherits Rectangle {
     in property <string> placeholder;
     in property <string> label;
     in property <bool> enabled: true;
+    in property <bool> read-only;
     in property <bool> secret: false;
     in property <bool> above-modal: false;
     in property <string> reveal-label: @tr("Show password");
@@ -125,17 +140,28 @@ export component TextField inherits Rectangle {
         }
     }
 
+    public function caret-to-end() {
+        if root.revealed {
+            revealed-input.caret-to-end();
+        } else {
+            input.caret-to-end();
+        }
+    }
+
     height: AppStyle.control-height;
     border-radius: Radius.md;
     background: AppStyle.control;
     opacity: root.enabled ? 1 : Opacity.disabled;
     accessible-role: text-input;
     accessible-enabled: root.enabled;
+    accessible-read-only: root.read-only;
     accessible-label: root.label;
     accessible-placeholder-text: root.placeholder;
     accessible-value: root.secret ? "" : root.text;
     accessible-action-set-value(value) => {
-        root.text = value;
+        if !root.read-only {
+            root.text = value;
+        }
     }
     forward-focus: input;
 
@@ -193,7 +219,8 @@ export component TextField inherits Rectangle {
                 width: 100%;
                 height: 100%;
                 visible: !root.revealed;
-                enabled: Interaction.actionable(root.enabled, true) && !root.revealed;
+                enabled: Interaction.actionable(root.enabled, root.above-modal) && !root.revealed;
+                read-only: root.read-only;
                 placeholder: root.placeholder;
                 input-type: root.secret ? InputType.password : InputType.text;
                 text <=> root.text;
@@ -206,7 +233,8 @@ export component TextField inherits Rectangle {
                 width: 100%;
                 height: 100%;
                 visible: root.revealed;
-                enabled: Interaction.actionable(root.enabled, true) && root.revealed;
+                enabled: Interaction.actionable(root.enabled, root.above-modal) && root.revealed;
+                read-only: root.read-only;
                 placeholder: root.placeholder;
                 text <=> root.text;
                 accepted => {

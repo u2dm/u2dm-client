@@ -2,8 +2,8 @@ use slint::{Image, StyledText};
 use slint_interpreter::{ComponentInstance, SharedString, Value};
 
 use super::names::{
-    key_chord, login_view, room_info_view, settings_view, shortcut_binding, shortcuts,
-    user_message, verification_emoji, verification_view, viewer_view, window_props,
+    key_chord, login_view, room_edit_view, room_info_view, settings_view, shortcut_binding,
+    shortcuts, user_message, verification_emoji, verification_view, viewer_view, window_props,
 };
 #[cfg(feature = "demo")]
 use super::values::variant_of;
@@ -124,6 +124,19 @@ fn copy_global(from: &ComponentInstance, to: &ComponentInstance, global: &str, n
     }
 }
 
+fn message_model(messages: &[UserMessage]) -> Value {
+    let entries = messages
+        .iter()
+        .map(|m| {
+            struct_value([
+                (user_message::KIND, enum_value(&m.kind)),
+                (user_message::DETAIL, text_value(&m.detail)),
+            ])
+        })
+        .collect();
+    model_value(entries)
+}
+
 impl UiProps for ComponentInstance {
     fn set_string(&self, prop: StringProp, value: SharedString) {
         set_view(self, prop.global(), prop.as_str(), Value::String(value));
@@ -182,20 +195,20 @@ impl UiProps for ComponentInstance {
     }
 
     fn apply_login_messages(&self, messages: &[UserMessage]) {
-        let entries: Vec<Value> = messages
-            .iter()
-            .map(|m| {
-                struct_value([
-                    (user_message::KIND, enum_value(&m.kind)),
-                    (user_message::DETAIL, text_value(&m.detail)),
-                ])
-            })
-            .collect();
         set_global(
             self,
             login_view::NAME,
             login_view::MESSAGES,
-            model_value(entries),
+            message_model(messages),
+        );
+    }
+
+    fn apply_room_edit_errors(&self, errors: &[UserMessage]) {
+        set_global(
+            self,
+            room_edit_view::NAME,
+            room_edit_view::ERRORS,
+            message_model(errors),
         );
     }
 

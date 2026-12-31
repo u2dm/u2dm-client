@@ -8,7 +8,7 @@ use crate::adapters::ui::schema::{
     login_phases, member_roles, motion_choices, notify_modes, pending_moderations,
     people_search_statuses, presence_lines, preview_kinds, profile_avatar_choices,
     readers_statuses, receipt_visibilities, recovery_statuses, removal_kinds, room_accesses,
-    room_classes, room_defaults, room_info_placements, room_kinds, room_memberships,
+    room_classes, room_defaults, room_info_placements, room_kinds, room_memberships, room_pictures,
     room_preview_statuses, room_scopes, roster_statuses, send_keys, setting_flags,
     settings_layouts, settings_pages, shortcut_commands, source_encryptions, source_statuses,
     space_index_statuses, theme_choices, upgrade_links, user_message_kinds, variant_named,
@@ -35,6 +35,7 @@ use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::AvatarChoice;
 use crate::domain::room::NotifyMode;
 use crate::domain::room_creation::{RoomAccess, RoomKind};
+use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_log::LogLevel;
 use crate::domain::server_rules::{RoomClass, RoomDefault};
@@ -70,6 +71,8 @@ member_roles!(enum_names val member_role MemberRole;);
 roster_statuses!(enum_names val roster_status RosterStatus;);
 room_info_placements!(enum_names val room_info_placement RoomInfoPlacement;);
 room_memberships!(enum_names val room_membership RoomMembership;);
+room_pictures!(enum_names val room_picture RoomPicture;);
+room_pictures!(variant_named room_picture_named RoomPicture;);
 direct_chats!(enum_names val direct_chat DirectChat;);
 upgrade_links!(enum_names ref upgrade_link UpgradeLink;);
 invite_kinds!(enum_names val invite_kind InviteKind;);

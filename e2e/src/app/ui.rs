@@ -205,8 +205,12 @@ impl App {
 
     pub fn set_text(&self, label: &str, text: &str) -> Outcome {
         let target = self.control(label)?;
+        self.fill(&target, text)
+    }
+
+    pub fn fill(&self, element: &Element, text: &str) -> Outcome {
         self.inspector
-            .set_value(&target.handle, text)
+            .set_value(&element.handle, text)
             .map_err(|e| self.failure(e))
     }
 

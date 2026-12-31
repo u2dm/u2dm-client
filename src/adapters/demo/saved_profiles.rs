@@ -1,6 +1,4 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::watch;
@@ -10,7 +8,6 @@ use super::profiles;
 use crate::domain::profile_book::{DefaultProfile, ProfileBook};
 
 const ECHO_LAG: Duration = Duration::from_millis(400);
-const UPLOAD_PREFIX: &str = "mxc://demo.local/profile-upload-";
 
 pub struct SavedBook(watch::Sender<ProfileBook>);
 
@@ -62,22 +59,4 @@ impl RoomBooks {
 
 pub fn writes_fail() -> bool {
     profiles::scenario().saves_fail
-}
-
-fn uploads() -> &'static Mutex<HashMap<String, PathBuf>> {
-    static UPLOADS: OnceLock<Mutex<HashMap<String, PathBuf>>> = OnceLock::new();
-    UPLOADS.get_or_init(Mutex::default)
-}
-
-pub fn uploaded(path: PathBuf) -> String {
-    let Ok(mut uploads) = uploads().lock() else {
-        return format!("{UPLOAD_PREFIX}lost");
-    };
-    let mxc = format!("{UPLOAD_PREFIX}{}", uploads.len() + 1);
-    uploads.insert(mxc.clone(), path);
-    mxc
-}
-
-pub fn uploaded_avatar(mxc: &str) -> Option<PathBuf> {
-    uploads().lock().ok()?.get(mxc).cloned()
 }

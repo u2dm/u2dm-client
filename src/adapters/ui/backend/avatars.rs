@@ -51,6 +51,8 @@ fn group_slots(slots: &[AvatarSlot]) -> AvatarTargets<'_> {
             AvatarSlot::SelectedRoom => targets.singles.extend([ImageProp::SelectedRoomAvatar]),
             AvatarSlot::RoomInfo => targets.singles.extend([ImageProp::RoomInfoAvatar]),
             AvatarSlot::RoomInfoBanner => targets.singles.extend([ImageProp::RoomInfoBanner]),
+            AvatarSlot::RoomEditAvatar => targets.singles.extend([ImageProp::RoomEditAvatar]),
+            AvatarSlot::RoomEditBanner => targets.singles.extend([ImageProp::RoomEditBanner]),
             AvatarSlot::ListedSpaceBanner => {
                 targets.singles.extend([ImageProp::ListedSpaceBanner]);
             }

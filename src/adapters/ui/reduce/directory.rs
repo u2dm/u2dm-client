@@ -27,6 +27,7 @@ pub(super) fn apply_room_menu(w: &impl UiProps, menu: Option<&RoomMenuTarget>) {
     w.set_bool(BoolProp::RoomMenuNotifyBusy, menu.notify_busy);
     w.set_bool(BoolProp::RoomMenuLeaving, menu.leaving);
     w.set_bool(BoolProp::RoomMenuMayInvite, menu.may_invite);
+    w.set_bool(BoolProp::RoomMenuMayEdit, menu.may_edit);
     w.set_bool(BoolProp::RoomMenuIsSpace, menu.is_space);
     w.set_bool(BoolProp::RoomMenuMayAddChildren, menu.may_add_children);
     w.set_bool(BoolProp::RoomMenuHasCall, menu.has_call);

@@ -8,9 +8,9 @@ use super::banners::apply_profile_banner;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
 use crate::adapters::ui::dto::{
-    invite_avatar_path, invitee_to_dto, load_room_info_avatar, load_user_info_avatar,
-    log_line_to_dto, member_row_to_dto, removal_avatar_path, removal_shape, rich_body,
-    room_preview_avatar_path, user_device_to_dto, user_info_pronouns,
+    invite_avatar_path, invitee_to_dto, load_user_info_avatar, log_line_to_dto, member_row_to_dto,
+    removal_avatar_path, removal_shape, rich_body, room_preview_avatar_path, user_device_to_dto,
+    user_info_pronouns,
 };
 use crate::adapters::ui::fields::{InviteeFields, MemberRowFields};
 use crate::adapters::ui::present::{
@@ -29,6 +29,7 @@ use crate::commands::view::{
 use crate::domain::departure::{AdminStanding, Removal, RemovalList};
 use crate::domain::invite::{Invite, InviteList};
 use crate::domain::message::RichText;
+use crate::domain::room::RoomList;
 use crate::domain::room_info::RoomAbout;
 use crate::domain::room_log::RoomLog;
 use crate::domain::room_preview::RoomPreview;
@@ -412,6 +413,23 @@ fn show_room_preview_avatar(w: &impl UiProps, room: Option<&RoomPreview>, media:
     );
 }
 
+pub(super) fn show_sheet_picture(
+    w: &impl UiProps,
+    next: &SheetAvatar,
+    wanted: bool,
+    shown: impl FnOnce(&mut UiSession<ActiveBackend>) -> &mut SheetAvatar,
+    slot: AvatarSlot,
+    prop: ImageProp,
+) {
+    if wanted {
+        show_sheet_avatar(w, next, shown, slot, prop);
+        return;
+    }
+    with_session(|session| shown(session).clone_from(next));
+    load_avatar_async(None, slot);
+    w.set_image(prop, None);
+}
+
 fn show_sheet_avatar(
     w: &impl UiProps,
     next: &SheetAvatar,
@@ -459,7 +477,7 @@ pub(super) fn apply_room_info<B: UiBackend>(
     } = room_info;
 
     if last.is_none_or(|l| l.card != *card) {
-        apply_room_card(w, card.as_ref(), ctx.media);
+        apply_room_card(w, card.as_ref());
     }
     if last.is_none_or(|l| l.placement != *placement) {
         w.set_room_info_placement(*placement);
@@ -510,9 +528,8 @@ pub(super) fn apply_room_info<B: UiBackend>(
     }
 }
 
-fn apply_room_card(w: &impl UiProps, card: Option<&RoomCard>, media: &dyn MediaCache) {
+fn apply_room_card(w: &impl UiProps, card: Option<&RoomCard>) {
     let Some(card) = card else {
-        w.set_image(ImageProp::RoomInfoAvatar, None);
         return;
     };
     w.set_text(StringProp::RoomInfoRoomId, card.id.as_ref());
@@ -522,15 +539,39 @@ fn apply_room_card(w: &impl UiProps, card: Option<&RoomCard>, media: &dyn MediaC
     w.set_int(IntProp::RoomInfoMembers, saturating_i32(card.member_count));
     w.set_bool(BoolProp::RoomInfoIsDirect, card.is_direct);
     w.set_bool(BoolProp::RoomInfoMayInvite, card.may_invite);
-    w.set_bool(BoolProp::RoomInfoMayChangeBanner, card.may_change_banner);
+    w.set_bool(BoolProp::RoomInfoMayEdit, card.may_edit);
     w.set_bool(BoolProp::RoomInfoReadableByAnyone, card.readable_by_anyone);
     w.set_text(
         StringProp::RoomInfoAlias,
         card.alias.as_deref().unwrap_or_default(),
     );
-    w.set_image(
+}
+
+pub(super) fn show_room_info_avatar(
+    w: &impl UiProps,
+    last: Option<&AppViewState>,
+    room_info: &RoomInfoView,
+    rooms: &RoomList,
+    media: &dyn MediaCache,
+) {
+    if last.is_some_and(|last| {
+        last.room_info.card == room_info.card && Arc::ptr_eq(&last.directory.rooms, rooms)
+    }) {
+        return;
+    }
+    let card = room_info.card.as_ref();
+    let mxc = card.and_then(|card| card.avatar_mxc.as_deref());
+    let next = SheetAvatar {
+        owner: card.map(|card| card.id.to_string()).unwrap_or_default(),
+        path: mxc.and_then(|mxc| media.room_avatar_path(mxc)),
+    };
+    show_sheet_picture(
+        w,
+        &next,
+        mxc.is_some(),
+        |session| &mut session.room_info_avatar,
+        AvatarSlot::RoomInfo,
         ImageProp::RoomInfoAvatar,
-        load_room_info_avatar(card, media),
     );
 }
 

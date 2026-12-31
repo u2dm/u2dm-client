@@ -209,6 +209,18 @@ pub enum ProbeCommand {
         #[serde(default)]
         room_id: Option<String>,
     },
+    EditRoom {
+        #[serde(default)]
+        room_id: Option<String>,
+    },
+    CancelRoomEdit,
+    PickRoomPicture {
+        picture: String,
+    },
+    RemoveRoomPicture {
+        picture: String,
+    },
+    SaveRoomEdit(SaveRoomEdit),
     OpenRoomMenu {
         #[serde(default)]
         room_id: Option<String>,
@@ -666,6 +678,15 @@ pub struct SaveProfile {
     pub triggers: Vec<ProfileTriggerOp>,
     #[serde(default)]
     pub by_default: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SaveRoomEdit {
+    #[serde(default)]
+    pub room_id: Option<String>,
+    pub name: String,
+    pub topic: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

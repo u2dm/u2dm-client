@@ -1,0 +1,163 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use slint::SharedString;
+
+use super::SheetAvatar;
+use super::sheets::show_sheet_picture;
+use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
+use crate::adapters::ui::present::{avatar_color_index, avatar_initials};
+use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
+use crate::adapters::ui::session::with_session;
+use crate::commands::view::{AppViewState, EditedAvatar, EditedBanner, RoomForm};
+use crate::domain::room::RoomList;
+use crate::domain::room_edit::{RoomPicture, RoomSetting};
+use crate::ports::media::MediaCache;
+
+struct ShownPicture {
+    wanted: bool,
+    path: Option<PathBuf>,
+}
+
+pub(super) fn apply_room_edit(
+    w: &impl UiProps,
+    last: Option<&AppViewState>,
+    form: Option<&RoomForm>,
+    rooms: &RoomList,
+    media: &dyn MediaCache,
+) {
+    let Some(form) = form else {
+        if last.is_none_or(|last| last.room_edit.is_some()) {
+            forget_form(w);
+        }
+        return;
+    };
+    let shown = last.and_then(|last| last.room_edit.as_ref());
+    let rooms_moved = last.is_none_or(|last| !Arc::ptr_eq(&last.directory.rooms, rooms));
+    if shown == Some(form) && !rooms_moved {
+        return;
+    }
+    show_pictures(w, form, media);
+    if shown != Some(form) {
+        show_form(w, form);
+    }
+}
+
+fn forget_form(w: &impl UiProps) {
+    w.set_string(StringProp::RoomEditRoomId, SharedString::default());
+    with_session(|session| {
+        session.room_edit_avatar = SheetAvatar::default();
+        session.room_edit_banner = SheetAvatar::default();
+    });
+    for (slot, prop) in [
+        (AvatarSlot::RoomEditAvatar, ImageProp::RoomEditAvatar),
+        (AvatarSlot::RoomEditBanner, ImageProp::RoomEditBanner),
+    ] {
+        load_avatar_async(None, slot);
+        w.forget_image(prop);
+    }
+}
+
+fn show_form(w: &impl UiProps, form: &RoomForm) {
+    let powers = &form.settings.powers;
+    w.set_int(IntProp::RoomEditForm, form.serial);
+    w.set_text(StringProp::RoomEditName, &form.settings.name);
+    w.set_text(StringProp::RoomEditTopic, &form.settings.topic);
+    w.set_text(
+        StringProp::RoomEditInitial,
+        avatar_initials(&form.shown_name),
+    );
+    w.set_int(
+        IntProp::RoomEditColorIndex,
+        avatar_color_index(form.room_id.as_ref()),
+    );
+    w.set_bool(
+        BoolProp::RoomEditMayChangeName,
+        powers.allow(RoomSetting::Name),
+    );
+    w.set_bool(
+        BoolProp::RoomEditMayChangeTopic,
+        powers.allow(RoomSetting::Topic),
+    );
+    w.set_bool(
+        BoolProp::RoomEditMayChangeAvatar,
+        powers.allow(RoomSetting::Avatar),
+    );
+    w.set_bool(
+        BoolProp::RoomEditMayChangeBanner,
+        powers.allow(RoomSetting::Banner),
+    );
+    w.set_bool(BoolProp::RoomEditAvatarSet, form.avatar.is_set());
+    w.set_bool(BoolProp::RoomEditAvatarEdited, form.avatar.is_edited());
+    w.set_bool(BoolProp::RoomEditHasBanner, form.banner.takes_room());
+    w.set_bool(BoolProp::RoomEditBannerSet, form.banner.is_set());
+    w.set_bool(BoolProp::RoomEditBannerEdited, form.banner.is_edited());
+    w.set_bool(
+        BoolProp::RoomEditPickingAvatar,
+        form.picking == Some(RoomPicture::Avatar),
+    );
+    w.set_bool(
+        BoolProp::RoomEditPickingBanner,
+        form.picking == Some(RoomPicture::Banner),
+    );
+    w.set_bool(BoolProp::RoomEditSaving, form.saving);
+    w.apply_room_edit_errors(&form.errors);
+    w.set_text(StringProp::RoomEditRoomId, form.room_id.as_ref());
+}
+
+fn show_pictures(w: &impl UiProps, form: &RoomForm, media: &dyn MediaCache) {
+    let avatar = shown_avatar(&form.avatar, media);
+    show_sheet_picture(
+        w,
+        &SheetAvatar {
+            owner: form.room_id.to_string(),
+            path: avatar.path,
+        },
+        avatar.wanted,
+        |session| &mut session.room_edit_avatar,
+        AvatarSlot::RoomEditAvatar,
+        ImageProp::RoomEditAvatar,
+    );
+    let banner = shown_banner(&form.banner, media);
+    show_sheet_picture(
+        w,
+        &SheetAvatar {
+            owner: form.room_id.to_string(),
+            path: banner.path,
+        },
+        banner.wanted,
+        |session| &mut session.room_edit_banner,
+        AvatarSlot::RoomEditBanner,
+        ImageProp::RoomEditBanner,
+    );
+}
+
+fn shown_avatar(avatar: &EditedAvatar, media: &dyn MediaCache) -> ShownPicture {
+    match avatar {
+        EditedAvatar::Kept { mxc, .. } => ShownPicture {
+            wanted: mxc.is_some(),
+            path: mxc.as_deref().and_then(|mxc| media.room_avatar_path(mxc)),
+        },
+        EditedAvatar::Picked(path) => ShownPicture {
+            wanted: true,
+            path: Some(path.clone()),
+        },
+        EditedAvatar::Removed => ShownPicture {
+            wanted: false,
+            path: None,
+        },
+    }
+}
+
+fn shown_banner(banner: &EditedBanner, media: &dyn MediaCache) -> ShownPicture {
+    ShownPicture {
+        wanted: banner.takes_room(),
+        path: match banner {
+            EditedBanner::Kept(shown) => shown
+                .drawn()
+                .and_then(|banner| media.banner_path(&banner.mxc)),
+            EditedBanner::Picked(path) => Some(path.clone()),
+            EditedBanner::Removed => None,
+        },
+    }
+}

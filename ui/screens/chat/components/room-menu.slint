@@ -7,7 +7,7 @@ import { CopyNotice } from "../../../components/copy-notice.slint";
 import { ConfirmChoice, Confirmations, MenuCard, MenuConfirmation } from "../../../components/menu.slint";
 import { MenuRow } from "../../../components/menu-row.slint";
 import { ModalHost, Placement } from "../../../components/overlay.slint";
-import { CallPanel, LocalState, MessageMenu, Overlays, RoomMenu, RoomMenuOrigin, Shell, SpaceIndexEntry, SpaceOrder } from "../../../local.slint";
+import { CallPanel, LocalState, MessageMenu, Overlays, RoomEditDraft, RoomMenu, RoomMenuOrigin, Shell, SpaceIndexEntry, SpaceOrder } from "../../../local.slint";
 import { Actions } from "../../../actions.slint";
 import { DirectoryView, RoomMenuView, SpaceIndexView } from "../../../views.slint";
 import { NotifyMode } from "../../../enums.slint";
@@ -15,6 +15,7 @@ import { Metrics, Motion, Space } from "../../../theme.slint";
 
 enum RoomMenuAction {
     info,
+    edit,
     video-call,
     mark-read,
     notifications,
@@ -65,6 +66,9 @@ global RoomMenuActions {
         if action == RoomMenuAction.info {
             return @tr("Room info");
         }
+        if action == RoomMenuAction.edit {
+            return @tr("Edit room...");
+        }
         if action == RoomMenuAction.video-call {
             return @tr("Video call");
         }
@@ -113,6 +117,9 @@ global RoomMenuActions {
     public pure function icon(action: RoomMenuAction) -> Icon {
         if action == RoomMenuAction.info {
             return IconSet.Info;
+        }
+        if action == RoomMenuAction.edit {
+            return IconSet.Pencil;
         }
         if action == RoomMenuAction.video-call {
             return IconSet.Video;
@@ -272,6 +279,9 @@ component RoomMenuCard inherits MenuCard {
     function offer-room-actions() {
         root.offered = [];
         root.offered.push(RoomMenuAction.info);
+        if RoomMenuView.may-edit {
+            root.offered.push(RoomMenuAction.edit);
+        }
         if !RoomMenuView.has-call {
             root.offered.push(RoomMenuAction.video-call);
         }
@@ -503,8 +513,6 @@ component RoomMenuCard inherits MenuCard {
 }
 
 export component RoomMenuOverlay inherits Rectangle {
-    in property <bool> room-info-in-pane: false;
-
     property <length> edge: Space.md;
     property <length> gap: Space.xs;
     property <length> notice-x;
@@ -560,12 +568,8 @@ export component RoomMenuOverlay inherits Rectangle {
 
     function run(action: RoomMenuAction) {
         let id = RoomMenu.key;
-        if action == RoomMenuAction.info {
-            if root.room-info-in-pane {
-                RoomMenu.close();
-            } else {
-                RoomMenu.close();
-            }
+        if action == RoomMenuAction.info || action == RoomMenuAction.edit {
+            RoomMenu.close();
             if id != DirectoryView.selected-room-id {
                 Actions.select-room(id);
             } else if SpaceIndexView.visible {
@@ -573,6 +577,10 @@ export component RoomMenuOverlay inherits Rectangle {
             }
             Shell.nav-open = false;
             Actions.open-room-info(id);
+            if action == RoomMenuAction.edit {
+                RoomEditDraft.ask-focus();
+                Actions.edit-room(id);
+            }
             return;
         }
         if action == RoomMenuAction.logs {
