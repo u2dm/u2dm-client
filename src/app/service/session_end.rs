@@ -54,6 +54,7 @@ macro_rules! wind_controllers {
             $service.room_info.$wind(),
             $service.room_banners.$wind(),
             $service.room_edit.$wind(),
+            $service.role_changes.$wind(),
             $service.user_info.$wind(),
             $service.readers.$wind(),
             $service.mentions.$wind(),
@@ -208,7 +209,7 @@ impl AppService {
         self.event_source.reset();
         self.output.emit(Effect::SessionReset(view.clone())).await;
         self.output.replace(*view);
-        self.shutdown_all_tasks().await;
+        Box::pin(self.shutdown_all_tasks()).await;
         self.media.clear_session().await;
         self.room_directory.reset();
         self.verification.reset();

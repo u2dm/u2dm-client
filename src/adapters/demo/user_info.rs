@@ -8,10 +8,9 @@ use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::pace::sleep;
 use super::revisions::Revisions;
 use super::{data, room_info};
-use crate::domain::room_info::{ADMIN_LEVEL, MODERATOR_LEVEL, MemberRole};
 use crate::domain::user_info::{
-    DeviceTrust, IdentityTrust, IgnoreChange, Moderation, ModerationPowers, Pronouns,
-    RoomMembership, UserDevice, UserProfile, localpart,
+    DeviceTrust, IdentityTrust, IgnoreChange, Moderation, Pronouns, RoomMembership, UserDevice,
+    UserProfile, localpart,
 };
 
 const ENV_VAR: &str = "U2DM_DEMO_USER_INFO";
@@ -219,30 +218,6 @@ pub fn moderation_fails(action: Moderation) -> bool {
         Moderation::Kick => scenario.kick_fails,
         Moderation::Ban => scenario.ban_fails,
         Moderation::Unban => scenario.unban_fails,
-    }
-}
-
-pub fn powers(own: MemberRole, profile: &UserProfile) -> ModerationPowers {
-    let own = if scenario().admin {
-        MemberRole::Admin
-    } else {
-        own
-    };
-    let allowed =
-        !profile.is_self && level(own) >= MODERATOR_LEVEL && level(own) > level(profile.role);
-    ModerationPowers {
-        kick: allowed,
-        ban: allowed,
-        unban: allowed,
-    }
-}
-
-fn level(role: MemberRole) -> i64 {
-    match role {
-        MemberRole::Owner => i64::MAX,
-        MemberRole::Admin => ADMIN_LEVEL,
-        MemberRole::Moderator => MODERATOR_LEVEL,
-        MemberRole::Member => 0,
     }
 }
 

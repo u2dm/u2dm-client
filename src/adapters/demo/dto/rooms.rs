@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde::Deserialize;
 
@@ -13,8 +14,8 @@ use crate::domain::room::{NotifyMode, Room, RoomId, Space, UnreadMentions};
 use crate::domain::room_access::{JoinRule, RoomVersion};
 use crate::domain::room_addresses::RoomAddresses;
 use crate::domain::room_creation::RoomKind;
-use crate::domain::room_info::MemberRole;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
+use crate::domain::room_roles::{GivenRole, PowerLevel};
 use crate::domain::room_state::HistoryVisibility;
 use crate::domain::space_index::{ChildKind, SpaceChild};
 use crate::domain::user_info::UserId;
@@ -65,18 +66,26 @@ impl NotifyDto {
 
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
-pub enum RoleDto {
+pub enum NamedRoleDto {
     Owner,
     Admin,
     Moderator,
 }
 
+#[derive(Deserialize, Clone, Copy)]
+#[serde(untagged)]
+pub enum RoleDto {
+    Named(NamedRoleDto),
+    Level(i64),
+}
+
 impl RoleDto {
-    pub fn to_role(self) -> MemberRole {
+    pub fn to_level(self) -> PowerLevel {
         match self {
-            Self::Owner => MemberRole::Owner,
-            Self::Admin => MemberRole::Admin,
-            Self::Moderator => MemberRole::Moderator,
+            Self::Named(NamedRoleDto::Owner) => PowerLevel::Unlimited,
+            Self::Named(NamedRoleDto::Admin) => GivenRole::Admin.into(),
+            Self::Named(NamedRoleDto::Moderator) => GivenRole::Moderator.into(),
+            Self::Level(level) => PowerLevel::Number(level),
         }
     }
 }
@@ -99,6 +108,8 @@ pub struct RoomDto {
     joined_days_ago: Option<u64>,
     #[serde(default)]
     pub roles: HashMap<String, RoleDto>,
+    #[serde(default)]
+    pub departed: Vec<String>,
     #[serde(default)]
     pub invited: Vec<String>,
     #[serde(default)]
@@ -157,6 +168,8 @@ enum VersionDto {
     #[default]
     #[serde(rename = "11")]
     Current,
+    #[serde(rename = "12")]
+    WithOwners,
 }
 
 impl VersionDto {
@@ -164,6 +177,7 @@ impl VersionDto {
         let (id, admits_spaces) = match self {
             Self::BeforeSpaces => ("6", false),
             Self::Current => ("11", true),
+            Self::WithOwners => ("12", true),
         };
         RoomVersion {
             id: id.to_owned(),
@@ -234,7 +248,9 @@ pub struct SpaceDto {
     #[serde(default)]
     topic: Option<String>,
     #[serde(default)]
-    members: u64,
+    pub members: u64,
+    #[serde(default)]
+    roles: HashMap<String, RoleDto>,
     #[serde(default)]
     rooms: Vec<String>,
     #[serde(default)]
@@ -387,6 +403,7 @@ impl UnjoinedDto {
             child_space_ids: self.spaces.clone(),
             order: None,
             powers: create_room::space_powers(),
+            roles: Arc::new(data::roles_at_first(&self.id)),
             alert: false,
             mention: false,
             hint: false,
@@ -451,6 +468,7 @@ impl InviteDto {
             child_space_ids: Vec::new(),
             order: None,
             powers: create_room::space_powers(),
+            roles: Arc::new(data::roles_at_first(&self.id)),
             alert: false,
             mention: false,
             hint: false,
@@ -517,6 +535,10 @@ impl SpaceDto {
         &self.id
     }
 
+    pub fn roles(&self) -> &HashMap<String, RoleDto> {
+        &self.roles
+    }
+
     pub fn children(&self) -> impl Iterator<Item = &String> {
         self.rooms.iter().chain(&self.spaces)
     }
@@ -535,6 +557,7 @@ impl SpaceDto {
             child_space_ids: self.spaces.clone(),
             order: None,
             powers: create_room::space_powers(),
+            roles: Arc::new(data::roles_at_first(&self.id)),
             alert: false,
             mention: false,
             hint: false,
@@ -583,6 +606,7 @@ fn direct_partner(direct: bool, person: Option<&str>) -> Option<UserId> {
 }
 
 pub fn quiet_room(id: RoomId, display_name: String, last_activity_ts: u64) -> Room {
+    let roles = Arc::new(data::roles_at_first(&id));
     Room {
         id,
         display_name,
@@ -599,6 +623,7 @@ pub fn quiet_room(id: RoomId, display_name: String, last_activity_ts: u64) -> Ro
         may_invite: invite_people::may_invite(),
         may_edit: room_edit::may_edit(RoomKind::Room),
         may_join_calls: true,
+        roles,
         call: None,
         member_count: 1,
         notifies_besides_mentions: false,

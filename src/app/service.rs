@@ -7,6 +7,7 @@ mod links;
 mod messages;
 mod navigation;
 mod people;
+mod roles;
 mod room_edit;
 mod room_panels;
 mod security;
@@ -44,6 +45,7 @@ use super::pinned::{PinDirection, PinnedMessages};
 use super::presence::Presence;
 use super::readers::ReaderList;
 use super::removals::Removals;
+use super::role_changes::RoleChanges;
 use super::room_banners::RoomBanners;
 use super::room_creation::RoomCreation;
 use super::room_directory::{InvitesFold, RoomDirectory, RoomMeta};
@@ -196,6 +198,7 @@ pub struct AppService {
     room_info: RoomInfo,
     room_banners: RoomBanners,
     room_edit: RoomEdit,
+    role_changes: RoleChanges,
     user_info: UserInfo,
     message_actions: MessageActions,
     event_source: EventSourceViewer,
@@ -298,6 +301,7 @@ impl AppService {
             room_info: RoomInfo::new(Arc::clone(&output), events.clone()),
             room_banners: RoomBanners::new(Arc::clone(&output), events.clone()),
             room_edit: RoomEdit::new(Arc::clone(&output), events.clone(), files()),
+            role_changes: RoleChanges::new(Arc::clone(&output), events.clone()),
             user_info: UserInfo::new(Arc::clone(&output), events.clone(), files()),
             message_actions: MessageActions::new(Arc::clone(&output), events.clone()),
             event_source: EventSourceViewer::new(Arc::clone(&output)),
@@ -401,6 +405,7 @@ impl AppService {
                 }
             }
             self.sync_call_room();
+            self.follow_roles();
             self.follow_edited_room();
             self.follow_banners();
             self.follow_admitted_spaces();
@@ -578,6 +583,7 @@ impl AppService {
                 self.leave_room(&room_id);
             }
             UiCommand::RoomEdit(command) => self.handle_room_edit_command(command),
+            UiCommand::Role(command) => self.handle_role_command(command),
             UiCommand::OpenRoomMenu(room_id) => {
                 self.room_info.open_menu(
                     self.room_directory.room(&room_id),
@@ -601,6 +607,9 @@ impl AppService {
             }
             UiCommand::OpenUserInfo(user_id) => {
                 self.open_user_info(user_id);
+            }
+            UiCommand::OpenMemberInfo { room_id, user_id } => {
+                self.open_member_info(room_id, user_id);
             }
             UiCommand::CloseUserInfo => {
                 self.close_user_info();
@@ -854,7 +863,7 @@ impl AppService {
                 self.handle_logout_command(cmd).await;
             }
             UiCommand::Quit => {
-                self.handle_quit().await;
+                Box::pin(self.handle_quit()).await;
                 return true;
             }
         }
@@ -937,6 +946,7 @@ impl AppService {
             AppEvent::RoomInfo(event) => self.handle_room_info(event),
             AppEvent::RoomBanner(event) => self.handle_room_banner(event),
             AppEvent::RoomEdit(event) => self.handle_room_edit(event),
+            AppEvent::Role(event) => self.handle_role_event(event),
             AppEvent::RoomAction(event) => self.handle_room_action(event),
             AppEvent::MessageAction(event) => self.handle_message_action(event),
             AppEvent::UserInfo(event) => self.handle_user_info(event).await,

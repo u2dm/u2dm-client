@@ -15,6 +15,12 @@ macro_rules! string_id {
             }
         }
 
+        impl ::std::borrow::Borrow<str> for $name {
+            fn borrow(&self) -> &str {
+                &self.0
+            }
+        }
+
         impl ::std::fmt::Display for $name {
             fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
                 f.write_str(&self.0)
@@ -92,6 +98,7 @@ pub mod room_edit;
 pub mod room_info;
 pub mod room_log;
 pub mod room_preview;
+pub mod room_roles;
 pub mod room_search;
 pub mod room_state;
 pub mod server_rules;

@@ -11,6 +11,7 @@ export component MenuRow inherits Rectangle {
     in property <string> label;
     in property <string> detail;
     in property <string> keys;
+    in property <string> value;
     in property <bool> destructive: false;
     in property <color> tint: root.destructive ? AppStyle.danger-muted : AppStyle.foreground-muted;
     in property <color> text-color: root.destructive ? AppStyle.danger-muted : Palette.foreground;
@@ -28,6 +29,7 @@ export component MenuRow inherits Rectangle {
     in property <bool> expandable: false;
     in property <bool> expanded: false;
     out property <bool> has-hover: touch.has-hover;
+    out property <bool> has-focus: touch.has-focus;
 
     callback clicked();
 
@@ -53,6 +55,7 @@ export component MenuRow inherits Rectangle {
         label: root.label;
         accessible-description: root.description != "" ? root.description
             : root.detail != "" ? root.detail
+            : root.value != "" ? root.value
             : root.keys;
         accessible-checkable: root.checkable;
         accessible-checked: root.checked;
@@ -105,6 +108,14 @@ export component MenuRow inherits Rectangle {
                 overflow: elide;
                 accessible-role: none;
             }
+        }
+
+        if root.value != "": Text {
+            text: root.value;
+            font-size: Fonts.body;
+            vertical-alignment: center;
+            color: AppStyle.foreground-muted;
+            accessible-role: none;
         }
 
         if root.keys != "": Text {

@@ -1,8 +1,9 @@
 use u2dm_probe::view::rooms::sheets::{
     AccessFormDto, AddressFormDto, AddressRowDto, AdmittedSpaceDto, BannerDto, CreateRoomDto,
     EditedPictureDto, HistoryFormDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto,
-    ListingDto, MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoomEditDto, RoomInfoDto,
-    RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
+    ListingDto, MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoleMenuDto, RoleRowDto,
+    RolesFormDto, RoomEditDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceChildDto,
+    SpaceIndexDto, UpgradeDto,
 };
 
 use super::{invite, removal};
@@ -11,9 +12,9 @@ use crate::adapters::demo::probe::names;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
     BannerShown, BannerView, CreateRoomView, EditedAvatar, EditedBanner, InvitePeopleView,
-    InviteView, InviteeRow, LeaveSpaceView, RemovalView, RoomBannersView, RoomForm, RoomInfoView,
-    RoomLogView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RosterRow, SpaceIndexRow,
-    SpaceIndexView, UpgradeView,
+    InviteView, InviteeRow, LeaveSpaceView, OnlyAdminCheck, RemovalView, RoleMenuTarget, RolesForm,
+    RoomBannersView, RoomForm, RoomInfoView, RoomLogView, RoomMenuTarget, RoomPreviewSheet,
+    RoomPreviewView, RosterRow, ShownRoles, SpaceIndexRow, SpaceIndexView, UpgradeView,
 };
 use crate::domain::departure::AdminStanding;
 use crate::domain::room_access::JoinRule;
@@ -21,6 +22,7 @@ use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSetting;
 use crate::domain::room_info::RosterSection;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
+use crate::domain::room_roles::{GivenRole, PowerLevel};
 use crate::domain::room_state::HistoryVisibility;
 use crate::domain::space_index::ChildKind;
 
@@ -262,12 +264,12 @@ pub(in crate::adapters::demo::probe::dto) fn room_info(
         may_edit: card.is_some_and(|card| card.may_edit),
         readable_by_anyone: card.is_some_and(|card| card.readable_by_anyone),
         banner: banner(&banners.sheet, card.map(|card| card.id.as_ref())),
-        roster: names::roster_status(source.roster).to_owned(),
-        has_more: source.has_more,
-        pages_landed: source.pages_landed,
-        avatars_ready: source.avatars_ready,
+        roster: names::roster_status(source.members.status).to_owned(),
+        has_more: source.members.has_more,
+        pages_landed: source.members.pages_landed,
+        avatars_ready: source.members.avatars_ready,
         error: message(&source.error),
-        rows: source.rows.iter().map(member_row).collect(),
+        rows: source.members.rows.iter().map(member_row).collect(),
     }
 }
 
@@ -281,6 +283,7 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
         ("addresses", RoomSetting::Addresses),
         ("history", RoomSetting::History),
         ("encryption", RoomSetting::Encryption),
+        ("roles", RoomSetting::Roles),
     ];
     RoomEditDto {
         room_id: source.room_id.to_string(),
@@ -309,6 +312,73 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
             busy: source.history.busy,
         },
         encryption: names::room_encryption(source.encryption).to_owned(),
+        roles: roles_form(&source.roles),
+    }
+}
+
+fn roles_form(source: &RolesForm) -> RolesFormDto {
+    let RolesForm { roles, members } = source;
+    RolesFormDto {
+        may_change: roles.present.may_change_roles(),
+        holders: roles.present.holders().count(),
+        status: names::roster_status(members.status).to_owned(),
+        has_more: members.has_more,
+        pages_landed: members.pages_landed,
+        avatars_ready: members.avatars_ready,
+        rows: members
+            .rows
+            .iter()
+            .map(|row| role_row(row, roles))
+            .collect(),
+    }
+}
+
+fn role_row(source: &RosterRow, roles: &ShownRoles) -> RoleRowDto {
+    match source {
+        RosterRow::InvitedHeading => RoleRowDto {
+            section: "invited-heading".to_owned(),
+            user_id: None,
+            name: None,
+            role: None,
+            custom_role: None,
+            standing: None,
+        },
+        RosterRow::Member(member) => {
+            let level = roles.level_of(&member.user_id);
+            RoleRowDto {
+                section: match member.section {
+                    RosterSection::Joined => "joined",
+                    RosterSection::Absent => "absent",
+                    RosterSection::Invited => "invited",
+                }
+                .to_owned(),
+                user_id: Some(member.user_id.clone()),
+                name: Some(member.name.shown(&member.user_id)),
+                role: Some(names::member_role(level.role()).to_owned()),
+                custom_role: level.custom(),
+                standing: Some(names::role_standing(roles.standing_of(&member.user_id)).to_owned()),
+            }
+        }
+    }
+}
+
+pub(in crate::adapters::demo::probe::dto) fn role_menu(source: &RoleMenuTarget) -> RoleMenuDto {
+    RoleMenuDto {
+        room_id: source.room_id.to_string(),
+        is_space: source.kind == RoomKind::Space,
+        user_id: source.user_id.to_string(),
+        name: source.name.clone(),
+        offers: GivenRole::ALL
+            .iter()
+            .filter(|role| source.roles.offers(&source.user_id, **role))
+            .map(|role| names::member_role(PowerLevel::from(*role).role()).to_owned())
+            .collect(),
+        only_admin: match source.only_admin {
+            OnlyAdminCheck::NotOnlyAdmin => "no",
+            OnlyAdminCheck::Checking => "checking",
+            OnlyAdminCheck::OnlyAdmin => "yes",
+        }
+        .to_owned(),
     }
 }
 

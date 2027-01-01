@@ -188,6 +188,8 @@ export enum UserMessageKind {
     directory-listing-failed,
     room-history-change-failed,
     room-encryption-failed,
+    role-change-failed,
+    own-role-change-failed,
     profile-banner-change-failed,
     profile-banner-remove-failed,
     mark-read-failed,
@@ -452,6 +454,12 @@ export enum MemberRole {
     moderator,
     admin,
     owner,
+}
+
+export enum RoleStanding {
+    fixed,
+    changeable,
+    changing,
 }
 
 export enum RoomMembership {
@@ -1107,6 +1115,7 @@ export enum RoomEditPage {
     addresses,
     history,
     encryption,
+    roles,
 }
 
 export enum JoinPolicy {

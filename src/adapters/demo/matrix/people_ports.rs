@@ -72,11 +72,10 @@ impl DemoAuthed {
         if !profile.is_self {
             profile.trust = self.trust_of(user_id);
         }
-        if let Some(room_id) = room_id {
-            if let Some(membership) = self.membership_override(room_id, user_id) {
-                profile.membership = membership;
-            }
-            profile.powers = user_info::powers(data::role_of(room_id, data::own_user()), &profile);
+        if let Some(membership) =
+            room_id.and_then(|room_id| self.membership_override(room_id, user_id))
+        {
+            profile.membership = membership;
         }
         profile
     }
@@ -146,8 +145,20 @@ impl DemoAuthed {
                 room_info::member_avatar,
             ));
         }
+        roster.retain(|member| !self.was_removed(room_id, &member.user_id));
+        let roles = self.roles_in(room_id);
+        for member in &mut roster {
+            member.role = roles.level_of(&member.user_id).role();
+        }
         sort_roster(&mut roster);
         roster
+    }
+
+    fn was_removed(&self, room_id: &RoomId, user_id: &str) -> bool {
+        matches!(
+            self.membership_override(room_id, user_id),
+            Some(RoomMembership::Left | RoomMembership::Banned)
+        )
     }
 
     fn membership_in(&self, room_id: &RoomId, user_id: &str) -> RoomMembership {
@@ -162,7 +173,7 @@ impl DemoAuthed {
         {
             Some(RosterSection::Joined) => RoomMembership::Joined,
             Some(RosterSection::Invited) => RoomMembership::Invited,
-            None => RoomMembership::Outside,
+            Some(RosterSection::Absent) | None => RoomMembership::Outside,
         }
     }
 
@@ -479,7 +490,9 @@ impl UserInfoPort for DemoAuthed {
     ) -> Result<()> {
         user_info::pause().await;
         unavailable_if(user_info::moderation_fails(action), "moderating this room")?;
-        if !self.person(Some(room_id), user_id).offers(action) {
+        let membership = self.person(Some(room_id), user_id).membership;
+        let powers = self.roles_in(room_id).moderation_of(user_id);
+        if !powers.offer(action, membership) {
             return Err(unavailable("that moderation"));
         }
         tracing::info!(%room_id, %user_id, ?action, reason, "demo: moderating");

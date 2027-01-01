@@ -46,9 +46,9 @@ use crate::commands::view::{
     DirectChat, DownloadedMedia, EncryptionActivity, EncryptionStep, HandView, InviteeState,
     JoinRefusal, KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView, PendingAnswer,
     PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble, ReactionView,
-    ReadersStatus, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomPreviewSheet, RoomScope,
-    RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink,
-    VerifyOffer,
+    ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomPreviewSheet,
+    RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus,
+    UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

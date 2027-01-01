@@ -37,6 +37,7 @@ mod room_log;
 mod room_menu;
 mod room_opening;
 mod room_privacy;
+mod room_roles;
 mod room_search;
 mod room_state;
 mod room_upgrades;

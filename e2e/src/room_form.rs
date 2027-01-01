@@ -52,6 +52,7 @@ pub const PUBLISHED_CHANGED: &str = "demo: the room's published addresses are ch
 pub const LISTING_CHANGED: &str = "demo: the room's directory listing is changed";
 pub const HISTORY_CHANGED: &str = "demo: who can read the room's history is changed";
 pub const ENCRYPTION_TURNED_ON: &str = "demo: the room's encryption is turned on";
+pub const ROLE_CHANGED: &str = "demo: someone's role is changed";
 pub const AT_ONCE_REFUSED: &str = "failed to change the room at once";
 pub const NOTHING_TO_EDIT: &str = "the room is not listed or nothing about it is yours to change";
 
@@ -64,7 +65,7 @@ const BUTTON: &str = "Button";
 const TEXT_INPUT: &str = "TextInput";
 const TEXT_AREA: &str = "TextArea";
 const FOCUS_RING: &str = "FocusRing";
-const EVERY_CHANGE: [&str; 13] = [
+const EVERY_CHANGE: [&str; 14] = [
     NAME_CHANGED,
     TOPIC_CHANGED,
     AVATAR_CHANGED,
@@ -78,6 +79,7 @@ const EVERY_CHANGE: [&str; 13] = [
     LISTING_CHANGED,
     HISTORY_CHANGED,
     ENCRYPTION_TURNED_ON,
+    ROLE_CHANGED,
 ];
 
 pub fn launch(window: (u32, u32), flags: &str) -> Result<App, Failure> {

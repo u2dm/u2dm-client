@@ -8,12 +8,12 @@ use crate::adapters::ui::schema::{
     invite_kinds, invitee_states, join_policies, keyring_states, log_levels, login_activities,
     login_methods, login_phases, member_roles, motion_choices, notify_modes, pending_moderations,
     people_search_statuses, presence_lines, preview_kinds, profile_avatar_choices,
-    readers_statuses, receipt_visibilities, recovery_statuses, removal_kinds, room_accesses,
-    room_classes, room_defaults, room_edit_pages, room_encryptions, room_info_placements,
-    room_kinds, room_memberships, room_pictures, room_preview_statuses, room_scopes,
-    roster_statuses, send_keys, setting_flags, settings_layouts, settings_pages, shortcut_commands,
-    source_encryptions, source_statuses, space_index_statuses, theme_choices, upgrade_links,
-    user_message_kinds, variant_named, verify_offers, viewed_kinds,
+    readers_statuses, receipt_visibilities, recovery_statuses, removal_kinds, role_standings,
+    room_accesses, room_classes, room_defaults, room_edit_pages, room_encryptions,
+    room_info_placements, room_kinds, room_memberships, room_pictures, room_preview_statuses,
+    room_scopes, roster_statuses, send_keys, setting_flags, settings_layouts, settings_pages,
+    shortcut_commands, source_encryptions, source_statuses, space_index_statuses, theme_choices,
+    upgrade_links, user_message_kinds, variant_named, verify_offers, viewed_kinds,
 };
 use crate::adapters::ui::{IdentityAlertKind, ViewedMark};
 use crate::commands::messages::UserMessageKind;
@@ -21,9 +21,9 @@ use crate::commands::view::{
     AccountActivity, AccountRule, AccountStep, AddressStanding, AddressesStatus, AttachmentKind,
     AuthStage, ChildAccess, CreateRoomStatus, DeviceStatus, DeviceTrouble, DirectChat,
     DownloadedMedia, EncryptionActivity, EncryptionStep, InviteeState, KeyringState, LoginActivity,
-    LoginStep, PendingAnswer, PendingModeration, PeopleSearchStatus, ReadersStatus, RoomEditPage,
-    RoomEncryption, RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout,
-    SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    LoginStep, PendingAnswer, PendingModeration, PeopleSearchStatus, ReadersStatus, RoleStanding,
+    RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus,
+    SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -70,6 +70,8 @@ call_device_kinds!(enum_names val call_device_kind DeviceKind;);
 call_device_statuses!(enum_names val call_device_status DeviceStatus;);
 call_device_troubles!(enum_names val call_device_trouble DeviceTrouble;);
 member_roles!(enum_names val member_role MemberRole;);
+member_roles!(variant_named member_role_named MemberRole;);
+role_standings!(enum_names val role_standing RoleStanding;);
 roster_statuses!(enum_names val roster_status RosterStatus;);
 room_info_placements!(enum_names val room_info_placement RoomInfoPlacement;);
 room_memberships!(enum_names val room_membership RoomMembership;);

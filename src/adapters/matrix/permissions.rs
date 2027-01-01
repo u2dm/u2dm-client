@@ -11,7 +11,8 @@ use crate::domain::room::SpacePowers;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{EditPowers, RoomSetting};
 use crate::domain::room_info::MemberRole;
-use crate::domain::user_info::ModerationPowers;
+use crate::domain::room_roles::{GivenRole, RoomRoles};
+use crate::domain::user_info::{ModerationPowers, UserId as DomainUserId};
 
 pub(super) struct RoomPermissions {
     pub(super) polls: PollPermissions,
@@ -19,6 +20,12 @@ pub(super) struct RoomPermissions {
     pub(super) invite: bool,
     pub(super) edit: bool,
     pub(super) calls: bool,
+    pub(super) roles: RoomRoles,
+}
+
+pub(super) struct SpacePermissions {
+    pub(super) powers: SpacePowers,
+    pub(super) roles: RoomRoles,
 }
 
 struct Sending<'a> {
@@ -89,6 +96,26 @@ pub(super) async fn room_permissions(room: &Room) -> RoomPermissions {
         invite: levels.user_can_invite(own),
         edit: edit_powers(RoomKind::Room, &levels, own).any(),
         calls: levels.user_can_send_state(own, StateEventType::CallMember),
+        roles: roles_in(&levels, own),
+    }
+}
+
+fn roles_in(levels: &RoomPowerLevels, own: &UserId) -> RoomRoles {
+    let creators = levels.rules.privileged_creators.iter().flatten();
+    RoomRoles {
+        own: DomainUserId::new(own.as_str()),
+        owners: creators
+            .map(|creator| DomainUserId::new(creator.as_str()))
+            .collect(),
+        levels: levels
+            .users
+            .iter()
+            .map(|(user, level)| (DomainUserId::new(user.as_str()), i64::from(*level)))
+            .collect(),
+        everyone_else: levels.users_default.into(),
+        change_roles: levels.for_state(StateEventType::RoomPowerLevels).into(),
+        kick: levels.kick.into(),
+        ban: levels.ban.into(),
     }
 }
 
@@ -102,6 +129,7 @@ pub(super) fn written_as(setting: RoomSetting) -> StateEventType {
         RoomSetting::Addresses => StateEventType::RoomCanonicalAlias,
         RoomSetting::History => StateEventType::RoomHistoryVisibility,
         RoomSetting::Encryption => StateEventType::RoomEncryption,
+        RoomSetting::Roles => StateEventType::RoomPowerLevels,
     }
 }
 
@@ -117,14 +145,23 @@ pub(super) async fn may_change(room: &Room, setting: RoomSetting) -> bool {
         .user_can_send_state(room.own_user_id(), written_as(setting))
 }
 
-pub(super) async fn space_powers(space: &Room) -> SpacePowers {
+pub(super) async fn space_permissions(space: &Room) -> SpacePermissions {
     let levels = space.power_levels_or_default().await;
     let own = space.own_user_id();
-    SpacePowers {
-        invite: levels.user_can_invite(own),
-        add_children: levels.user_can_send_state(own, StateEventType::SpaceChild),
-        edit: edit_powers(RoomKind::Space, &levels, own).any(),
+    SpacePermissions {
+        powers: SpacePowers {
+            invite: levels.user_can_invite(own),
+            add_children: levels.user_can_send_state(own, StateEventType::SpaceChild),
+            edit: edit_powers(RoomKind::Space, &levels, own).any(),
+        },
+        roles: roles_in(&levels, own),
     }
+}
+
+pub(super) async fn may_give_role(room: &Room, user: &UserId, role: GivenRole) -> bool {
+    let levels = room.power_levels_or_default().await;
+    let own = room.own_user_id();
+    levels.user_can_change_user_power_level(own, user) && roles_in(&levels, own).may_give(role)
 }
 
 pub(super) async fn may_invite(room: &Room) -> bool {

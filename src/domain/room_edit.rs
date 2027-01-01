@@ -14,16 +14,18 @@ pub enum RoomSetting {
     Addresses,
     History,
     Encryption,
+    Roles,
 }
 
 impl RoomSetting {
-    const OF_ROOMS_AND_SPACES: [Self; 6] = [
+    const OF_ROOMS_AND_SPACES: [Self; 7] = [
         Self::Name,
         Self::Topic,
         Self::Avatar,
         Self::Banner,
         Self::Access,
         Self::Addresses,
+        Self::Roles,
     ];
     const OF_ROOMS: [Self; 2] = [Self::History, Self::Encryption];
 

@@ -3,6 +3,7 @@ mod addresses;
 mod at_once;
 mod changes;
 mod privacy;
+mod roles;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -14,23 +15,29 @@ use self::addresses::Addresses;
 use self::at_once::{AtOnce, NewValue};
 use self::changes::{Change, PictureEdit, failure_message};
 pub(super) use self::changes::{Detail, EditPorts};
+use self::roles::RolesPage;
 use super::event::{AppEvent, RoomEditEvent};
 use super::input::EventSender;
 use super::show_toast;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{
-    BannerShown, EditedAvatar, EditedBanner, RoomEditPage, RoomForm, Toast,
+    BannerShown, EditedAvatar, EditedBanner, RoomEditPage, RoomForm, ShownRoles, Toast,
 };
 use crate::domain::media::{AttachmentPick, PickedAttachment};
 use crate::domain::room::{Room, RoomId, Space};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSetting, RoomSettings};
-use crate::ports::matrix::{RoomAddressPort, RoomEditPort};
+use crate::ports::matrix::{RoomAddressPort, RoomEditPort, RoomInfoPort};
 use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
 
 const SETTINGS_CHANNEL_CAP: usize = 4;
+
+pub(super) struct PagePorts {
+    pub(super) addresses: Arc<dyn RoomAddressPort>,
+    pub(super) members: Arc<dyn RoomInfoPort>,
+}
 
 #[derive(PartialEq, Eq)]
 pub(super) struct ListedRoom {
@@ -38,37 +45,39 @@ pub(super) struct ListedRoom {
     name: String,
     topic: Option<String>,
     avatar_mxc: Option<String>,
+    member_count: u64,
     may_edit: bool,
     in_call: bool,
+    roles: ShownRoles,
 }
 
-impl From<&Room> for ListedRoom {
-    fn from(room: &Room) -> Self {
+impl ListedRoom {
+    pub(super) fn of_room(room: &Room, roles: ShownRoles) -> Self {
         Self {
             kind: RoomKind::Room,
             name: room.display_name.clone(),
             topic: room.topic.clone(),
             avatar_mxc: room.avatar_mxc.clone(),
+            member_count: room.member_count,
             may_edit: room.may_edit,
             in_call: room.call.is_some(),
+            roles,
         }
     }
-}
 
-impl From<&Space> for ListedRoom {
-    fn from(space: &Space) -> Self {
+    pub(super) fn of_space(space: &Space, roles: ShownRoles) -> Self {
         Self {
             kind: RoomKind::Space,
             name: space.name.clone(),
             topic: None,
             avatar_mxc: space.avatar_mxc.clone(),
+            member_count: space.member_count,
             may_edit: space.powers.edit,
             in_call: false,
+            roles,
         }
     }
-}
 
-impl ListedRoom {
     pub(super) const fn may_edit(&self) -> bool {
         self.may_edit
     }
@@ -110,6 +119,7 @@ struct Form {
     at_once: BTreeMap<RoomSetting, AtOnce<NewValue>>,
     access: Access,
     addresses: Addresses,
+    roles_page: RolesPage,
 }
 
 impl Form {
@@ -184,7 +194,8 @@ impl Form {
             | RoomSetting::Access
             | RoomSetting::Addresses
             | RoomSetting::History
-            | RoomSetting::Encryption => {}
+            | RoomSetting::Encryption
+            | RoomSetting::Roles => {}
         }
     }
 
@@ -215,6 +226,7 @@ impl Form {
             addresses: self.addresses.view(&settings.addresses),
             history: self.history(&shown),
             encryption: self.encryption(&settings),
+            roles: self.roles_page.view(&self.listed.roles),
             settings,
             picking: self.picking,
             saving,
@@ -239,6 +251,7 @@ pub(super) struct RoomEdit {
     watching: TaskGroup,
     picking: TaskGroup,
     writing: TaskGroup,
+    listing: TaskGroup,
     form: Option<Form>,
     serial: i32,
     writes: HashMap<u64, Write>,
@@ -258,6 +271,7 @@ impl RoomEdit {
             watching: TaskGroup::new("room-edit"),
             picking: TaskGroup::new("room-edit-picks"),
             writing: TaskGroup::new("room-edit-writes"),
+            listing: TaskGroup::new("room-edit-members"),
             form: None,
             serial: 0,
             writes: HashMap::new(),
@@ -291,6 +305,7 @@ impl RoomEdit {
         self.form = Some(Form {
             serial: form,
             room_id: room_id.clone(),
+            roles_page: RolesPage::new(&listed.roles.present),
             listed,
             settings: None,
             shown_banner: BannerShown::Unknown,
@@ -325,7 +340,7 @@ impl RoomEdit {
         }
     }
 
-    pub(super) fn show_page(&mut self, port: Arc<dyn RoomAddressPort>, page: RoomEditPage) {
+    pub(super) fn show_page(&mut self, ports: PagePorts, page: RoomEditPage) {
         if self.saving() {
             tracing::debug!(?page, "the room is being saved, staying on its form");
             return;
@@ -341,7 +356,15 @@ impl RoomEdit {
         form.access.stop_choosing();
         if page == RoomEditPage::Addresses {
             form.addresses.put_in_order(&settings.addresses);
-            self.load_addresses(port);
+        }
+        self.leave_members();
+        match page {
+            RoomEditPage::Addresses => self.load_addresses(ports.addresses),
+            RoomEditPage::Roles => self.start_members(ports.members),
+            RoomEditPage::Form
+            | RoomEditPage::Access
+            | RoomEditPage::History
+            | RoomEditPage::Encryption => {}
         }
         self.publish();
     }
@@ -355,7 +378,11 @@ impl RoomEdit {
         self.publish();
     }
 
-    pub(super) fn follow_room(&mut self, listed: Option<ListedRoom>) {
+    pub(super) fn follow_room(
+        &mut self,
+        port: Option<Arc<dyn RoomInfoPort>>,
+        listed: Option<ListedRoom>,
+    ) {
         let Some(form) = self.form.as_mut() else {
             return;
         };
@@ -367,7 +394,17 @@ impl RoomEdit {
         if form.listed == listed {
             return;
         }
+        let members_moved = form.listed.member_count != listed.member_count;
+        let roles_moved = form.listed.roles.present != listed.roles.present;
         form.listed = listed;
+        if let Some(port) = port {
+            if roles_moved {
+                self.relist_members(Arc::clone(&port));
+            }
+            if members_moved {
+                self.refetch_members(port);
+            }
+        }
         self.settle();
         self.publish();
     }
@@ -487,7 +524,8 @@ impl RoomEdit {
         tokio::join!(
             self.watching.restart(),
             self.picking.restart(),
-            self.writing.restart()
+            self.writing.restart(),
+            self.listing.restart()
         );
         self.form = None;
         self.writes.clear();
@@ -497,7 +535,8 @@ impl RoomEdit {
         tokio::join!(
             self.watching.shutdown(),
             self.picking.shutdown(),
-            self.writing.shutdown()
+            self.writing.shutdown(),
+            self.listing.shutdown()
         );
     }
 
@@ -521,6 +560,7 @@ impl RoomEdit {
     fn drop_form(&mut self) {
         self.watching.cancel_and_detach();
         self.picking.cancel_and_detach();
+        self.listing.cancel_and_detach();
         self.form = None;
         self.writes.retain(|_, write| write.target.is_none());
     }

@@ -1,7 +1,6 @@
 use crate::domain::banner::Banner;
 use crate::domain::member_name::MemberName;
 use crate::domain::room::RoomId;
-use crate::domain::room_info::MemberRole;
 
 string_id! {
     #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -19,6 +18,12 @@ pub enum RoomMembership {
     Banned,
     Outside,
     Unknown,
+}
+
+impl RoomMembership {
+    pub const fn is_member(self) -> bool {
+        matches!(self, Self::Joined | Self::Invited)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,6 +104,20 @@ pub struct ModerationPowers {
     pub unban: bool,
 }
 
+impl ModerationPowers {
+    pub fn offer(self, action: Moderation, membership: RoomMembership) -> bool {
+        match action {
+            Moderation::Kick => self.kick && membership.is_member(),
+            Moderation::Ban => {
+                self.ban
+                    && (membership.is_member()
+                        || matches!(membership, RoomMembership::Left | RoomMembership::Knocking))
+            }
+            Moderation::Unban => self.unban && membership == RoomMembership::Banned,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pronouns {
     Known(Vec<String>),
@@ -116,7 +135,6 @@ pub struct UserProfile {
     pub user_id: UserId,
     pub name: MemberName,
     pub avatar_mxc: Option<String>,
-    pub role: MemberRole,
     pub membership: RoomMembership,
     pub trust: IdentityTrust,
     pub is_self: bool,
@@ -125,7 +143,6 @@ pub struct UserProfile {
     pub link: String,
     pub direct_room: Option<RoomId>,
     pub ignored: bool,
-    pub powers: ModerationPowers,
 }
 
 impl UserProfile {
@@ -134,7 +151,6 @@ impl UserProfile {
             user_id,
             name: MemberName::Unset,
             avatar_mxc: None,
-            role: MemberRole::Member,
             membership: RoomMembership::Unknown,
             trust: IdentityTrust::Unverified,
             is_self: false,
@@ -143,7 +159,6 @@ impl UserProfile {
             link: String::new(),
             direct_room: None,
             ignored: false,
-            powers: ModerationPowers::default(),
         }
     }
 
@@ -157,29 +172,6 @@ impl UserProfile {
                 self.membership,
                 RoomMembership::Outside | RoomMembership::Unknown
             )
-    }
-
-    pub fn offers(&self, action: Moderation) -> bool {
-        match action {
-            Moderation::Kick => {
-                self.powers.kick
-                    && matches!(
-                        self.membership,
-                        RoomMembership::Joined | RoomMembership::Invited
-                    )
-            }
-            Moderation::Ban => {
-                self.powers.ban
-                    && matches!(
-                        self.membership,
-                        RoomMembership::Joined
-                            | RoomMembership::Invited
-                            | RoomMembership::Left
-                            | RoomMembership::Knocking
-                    )
-            }
-            Moderation::Unban => self.powers.unban && self.membership == RoomMembership::Banned,
-        }
     }
 
     pub fn adopt_global(&mut self, global: GlobalProfile) {

@@ -1,6 +1,7 @@
 import { Palette } from "std-widgets.slint";
 import { IconDisplay, IconSet, Icon } from "@lucide";
 
+import { Announcer } from "../../../components/a11y.slint";
 import { AppButton } from "../../../components/button.slint";
 import { CopyFeedback } from "../../../components/copier.slint";
 import { ModalHost } from "../../../components/overlay.slint";
@@ -15,12 +16,12 @@ import { MemberRoles } from "./member-roles.slint";
 import { PresenceLabel } from "./presence-label.slint";
 import { BannerAvatar, CopyLinkTile, SheetCard, SheetCover, TilePrompt, TileRow } from "./sheet.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Space, Weight } from "../../../theme.slint";
-import { DeviceTrust, DirectChat, IdentityTrust, Moderation, PictureSubject, PresenceLine, RoomMembership, UserMessageKind, VerifyOffer } from "../../../enums.slint";
+import { DeviceTrust, DirectChat, IdentityTrust, Moderation, PictureSubject, PresenceLine, RoleStanding, RoomMembership, UserMessageKind, VerifyOffer } from "../../../enums.slint";
 import { UserDeviceEntry } from "../../../types.slint";
-import { PresenceView, UserInfoView } from "../../../views.slint";
+import { PresenceView, UserInfoView, WindowView } from "../../../views.slint";
 import { PresenceWords } from "../../../messages.slint";
 import { Actions } from "../../../actions.slint";
-import { MetaTip, Overlays, ProfileReturn, Reactions, Shell } from "../../../local.slint";
+import { MetaTip, Overlays, ProfileReturn, Reactions, RoleMenu, Shell } from "../../../local.slint";
 
 enum Asking {
     none,
@@ -47,19 +48,19 @@ global ProfileLines {
 
     pure function membership-note(membership: RoomMembership) -> string {
         if membership == RoomMembership.invited {
-            return @tr("Invited to this room");
+            return UserInfoView.in-space ? @tr("Invited to this space") : @tr("Invited to this room");
         }
         if membership == RoomMembership.knocking {
-            return @tr("Asked to join this room");
+            return UserInfoView.in-space ? @tr("Asked to join this space") : @tr("Asked to join this room");
         }
         if membership == RoomMembership.left {
-            return @tr("Not in this room anymore");
+            return UserInfoView.in-space ? @tr("Not in this space anymore") : @tr("Not in this room anymore");
         }
         if membership == RoomMembership.banned {
-            return @tr("Banned from this room");
+            return UserInfoView.in-space ? @tr("Banned from this space") : @tr("Banned from this room");
         }
         if membership == RoomMembership.outside {
-            return @tr("Not in this room");
+            return UserInfoView.in-space ? @tr("Not in this space") : @tr("Not in this room");
         }
         return "";
     }
@@ -144,6 +145,43 @@ component ModerationRow inherits MenuRow {
     label: root.asking-this ? @tr("Cancel") : root.idle-label;
     tint: root.warns ? AppStyle.danger : AppStyle.foreground-muted;
     text-color: root.warns ? AppStyle.danger : Palette.foreground;
+}
+
+component RoleSetting inherits MenuRow {
+    in property <bool> anyone-asking;
+
+    property <string> place: "role";
+    property <bool> changeable: UserInfoView.role-standing == RoleStanding.changeable;
+    property <int> returns: ProfileReturn.returns;
+
+    height: Metrics.user-info-row;
+    enabled: !root.anyone-asking && UserInfoView.role-standing != RoleStanding.fixed;
+    busy: UserInfoView.role-standing == RoleStanding.changing;
+    icon: IconSet.UserRoundCog;
+    label: @tr("Role");
+    value: MemberRoles.name(UserInfoView.role, UserInfoView.custom-role);
+    trailing: IconSet.ChevronDown;
+    expandable: root.changeable;
+    expanded: RoleMenu.shows(UserInfoView.room-id, UserInfoView.user-id);
+
+    clicked => {
+        if root.changeable {
+            ProfileReturn.opened-by(root.has-focus ? root.place : "");
+            RoleMenu.open(
+                UserInfoView.room-id,
+                UserInfoView.user-id,
+                root.absolute-position.x + root.width,
+                root.absolute-position.y,
+                root.absolute-position.y + root.height,
+                root.has-focus && WindowView.keyboard-in-use);
+        }
+    }
+
+    changed returns => {
+        if ProfileReturn.opener == root.place {
+            root.take-focus();
+        }
+    }
 }
 
 component ProfileCover inherits SheetCover {
@@ -406,6 +444,8 @@ component SessionsSection inherits VerticalLayout {
 component ModerationRows inherits VerticalLayout {
     in property <Asking> asking;
     in property <bool> above-modal;
+    in property <bool> shows-role;
+    in property <bool> offers-moderation;
 
     callback ignore-clicked();
     callback remove-clicked();
@@ -414,7 +454,12 @@ component ModerationRows inherits VerticalLayout {
     padding-left: Space.md;
     padding-right: Space.md;
 
-    ModerationRow {
+    if root.shows-role: RoleSetting {
+        above-modal: root.above-modal;
+        anyone-asking: root.asking != Asking.none;
+    }
+
+    if root.offers-moderation: ModerationRow {
         above-modal: root.above-modal;
         anyone-asking: root.asking != Asking.none;
         asking-this: root.asking == Asking.ignore;
@@ -428,21 +473,22 @@ component ModerationRows inherits VerticalLayout {
         }
     }
 
-    if UserInfoView.may-kick || root.asking == Asking.remove: ModerationRow {
+    if root.offers-moderation && (UserInfoView.may-kick || root.asking == Asking.remove): ModerationRow {
         above-modal: root.above-modal;
         anyone-asking: root.asking != Asking.none;
         asking-this: root.asking == Asking.remove;
         idle-enabled: UserInfoView.moderating == Moderation.none;
         busy: UserInfoView.moderating == Moderation.kick;
         idle-icon: IconSet.UserMinus;
-        idle-label: @tr("Remove from room");
+        idle-label: UserInfoView.in-space ? @tr("Remove from space") : @tr("Remove from room");
         idle-destructive: true;
         clicked => {
             root.remove-clicked();
         }
     }
 
-    if UserInfoView.may-ban || UserInfoView.may-unban || root.asking == Asking.ban: ModerationRow {
+    if root.offers-moderation
+        && (UserInfoView.may-ban || UserInfoView.may-unban || root.asking == Asking.ban): ModerationRow {
         above-modal: root.above-modal;
         anyone-asking: root.asking != Asking.none;
         asking-this: root.asking == Asking.ban;
@@ -450,7 +496,9 @@ component ModerationRows inherits VerticalLayout {
         busy: UserInfoView.moderating == Moderation.ban
             || UserInfoView.moderating == Moderation.unban;
         idle-icon: UserInfoView.may-unban ? IconSet.UserCheck : IconSet.Ban;
-        idle-label: UserInfoView.may-unban ? @tr("Unban") : @tr("Ban from room");
+        idle-label: UserInfoView.may-unban ? @tr("Unban")
+            : UserInfoView.in-space ? @tr("Ban from space")
+            : @tr("Ban from room");
         idle-destructive: !UserInfoView.may-unban;
         clicked => {
             root.ban-clicked();
@@ -461,9 +509,13 @@ component ModerationRows inherits VerticalLayout {
 export component UserInfoDialog inherits ModalHost {
     property <bool> covered: Shell.viewer-open || Shell.verification-open;
     property <bool> avatar-holds-focus;
-    property <bool> offers-actions: !UserInfoView.is-self
-        && !UserInfoView.read-failed
-        && !UserInfoView.retrying;
+    property <bool> is-read: !UserInfoView.read-failed && !UserInfoView.retrying;
+    property <bool> offers-actions: !UserInfoView.is-self && root.is-read;
+    property <RoleStanding> role-standing: UserInfoView.role-standing;
+    property <bool> role-was-changeable;
+    property <bool> role-was-changing;
+    property <bool> shows-role: root.is-read
+        && (root.role-was-changeable || root.role-standing != RoleStanding.fixed);
     property <bool> shows-sessions: root.offers-actions
         && UserInfoView.sessions-known
         && (UserInfoView.devices.length > 0 || UserInfoView.identity == IdentityTrust.no-identity);
@@ -500,10 +552,25 @@ export component UserInfoDialog inherits ModalHost {
         }
     }
 
+    init => {
+        root.note-role();
+    }
+
     changed shown-user => {
         link-copy.reset();
         root.asking = Asking.none;
         sheet.scroll-to-top();
+        root.role-was-changeable = false;
+        root.note-role();
+    }
+
+    changed role-standing => {
+        if root.role-was-changing && root.role-standing != RoleStanding.changing
+            && UserInfoView.error == UserMessageKind.none {
+            news.say(@tr("Role of {}: {}", UserInfoView.name,
+                MemberRoles.name(UserInfoView.role, UserInfoView.custom-role)));
+        }
+        root.note-role();
     }
 
     changed asking => {
@@ -541,21 +608,34 @@ export component UserInfoDialog inherits ModalHost {
         }
         if asking == Asking.remove {
             return {
-                prompt: @tr("Remove {} from this room?", UserInfoView.name),
+                prompt: UserInfoView.in-space
+                    ? @tr("Remove {} from this space?", UserInfoView.name)
+                    : @tr("Remove {} from this room?", UserInfoView.name),
                 confirm-text: @tr("Remove"),
-                confirm-label: @tr("Confirm removing {} from this room", UserInfoView.name),
+                confirm-label: UserInfoView.in-space
+                    ? @tr("Confirm removing {} from this space", UserInfoView.name)
+                    : @tr("Confirm removing {} from this room", UserInfoView.name),
                 confirm-icon: IconSet.UserMinus,
             };
         }
         if asking == Asking.ban {
             return {
-                prompt: @tr("Ban {} from this room? They cannot rejoin until unbanned.", UserInfoView.name),
+                prompt: UserInfoView.in-space
+                    ? @tr("Ban {} from this space? They cannot rejoin until unbanned.", UserInfoView.name)
+                    : @tr("Ban {} from this room? They cannot rejoin until unbanned.", UserInfoView.name),
                 confirm-text: @tr("Ban"),
-                confirm-label: @tr("Confirm banning {} from this room", UserInfoView.name),
+                confirm-label: UserInfoView.in-space
+                    ? @tr("Confirm banning {} from this space", UserInfoView.name)
+                    : @tr("Confirm banning {} from this room", UserInfoView.name),
                 confirm-icon: IconSet.Ban,
             };
         }
         return { confirm-icon: IconSet.EyeOff };
+    }
+
+    function note-role() {
+        root.role-was-changeable = root.role-was-changeable || root.role-standing != RoleStanding.fixed;
+        root.role-was-changing = root.role-standing == RoleStanding.changing;
     }
 
     function cancel-asking() {
@@ -615,6 +695,8 @@ export component UserInfoDialog inherits ModalHost {
     }
 
     link-copy := CopyFeedback { }
+
+    news := Announcer { }
 
     sheet := SheetCard {
         max-card-height: Metrics.user-info-max-height;
@@ -783,7 +865,9 @@ export component UserInfoDialog inherits ModalHost {
 
         if root.shows-sessions: SessionsSection { }
 
-        if root.offers-actions: ModerationRows {
+        if root.offers-actions || root.shows-role: ModerationRows {
+            offers-moderation: root.offers-actions;
+            shows-role: root.shows-role;
             asking: root.asking;
             above-modal: !root.covered;
             ignore-clicked => {

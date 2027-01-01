@@ -27,6 +27,8 @@ import {
     TextSplice,
     ComposerDraft,
     ModerationRequest,
+    MemberRequest,
+    RoleRequest,
     LeaveSpaceRequest,
     CallSheetRequest,
     StartCallRequest,
@@ -208,6 +210,12 @@ export global Actions {
     callback retry-room-addresses();
     callback share-room-history(RoomHistoryRequest);
     callback turn-on-encryption(string);
+    callback page-edited-members();
+    callback retry-edited-members();
+    callback filter-edited-members(string);
+    callback open-role-menu(MemberRequest);
+    callback close-role-menu();
+    callback give-role(RoleRequest);
     callback open-leave-space(string);
     callback close-leave-space();
     callback leave-space(LeaveSpaceRequest);
@@ -219,6 +227,7 @@ export global Actions {
     callback close-room-log();
     callback room-log-text() -> string;
     callback open-user-info(string);
+    callback open-member-info(MemberRequest);
     callback close-user-info();
     callback retry-user-info();
     callback choose-profile-banner();

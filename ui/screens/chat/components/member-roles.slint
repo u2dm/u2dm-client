@@ -13,4 +13,11 @@ export global MemberRoles {
         }
         return "";
     }
+
+    public pure function name(role: MemberRole, custom: string) -> string {
+        if custom != "" {
+            return @tr("MemberRole" => "Custom ({})", custom);
+        }
+        return role == MemberRole.member ? @tr("MemberRole" => "Member") : root.label(role);
+    }
 }

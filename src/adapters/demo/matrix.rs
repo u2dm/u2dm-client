@@ -40,6 +40,7 @@ use crate::domain::link::LauncherSafeUrl;
 use crate::domain::message::TimelineMessage;
 use crate::domain::room::{Room, RoomId, Space};
 use crate::domain::room_addresses::ServerAddresses;
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSettings;
 use crate::domain::settings::RowFilter;
 use crate::domain::sync::SyncEvent;
@@ -339,6 +340,15 @@ enum ListKind {
     Rooms,
     Invites,
     Spaces,
+}
+
+impl ListKind {
+    const fn edited_kind(self) -> RoomKind {
+        match self {
+            Self::Spaces => RoomKind::Space,
+            Self::Rooms | Self::Invites | Self::Removals => RoomKind::Room,
+        }
+    }
 }
 
 const EVERY_LIST: [ListKind; 4] = [

@@ -45,6 +45,7 @@ import {
     WindowView,
     SourceView,
     RoomMenuView,
+    RoleMenuView,
     RoomLogView,
     UserInfoView,
     InviteView,
@@ -60,7 +61,7 @@ import { Actions } from "./actions.slint";
 import { Shortcuts } from "./shortcuts.slint";
 import { EmojiStore } from "./emoji-store.slint";
 import { KeyringWords, NotificationText, SpoilerCover, TrayText } from "./messages.slint";
-import { CallPanel, FocusHome, FocusKeeper, FocusRegion, Overlays, Polls, Probe, ReplySwipe, RoomMenu, RoomSearch, Shell } from "./local.slint";
+import { CallPanel, FocusHome, FocusKeeper, FocusRegion, Overlays, Polls, Probe, ReplySwipe, RoleMenu, RoomMenu, RoomSearch, Shell } from "./local.slint";
 import { Metrics, Motion, Space } from "./theme.slint";
 import { LoadingScreen } from "./screens/login/loading.slint";
 import { AwaitingKeyringScreen } from "./screens/login/awaiting-keyring.slint";
@@ -81,6 +82,7 @@ import { RoomEditDialog } from "./screens/chat/components/room-edit/dialog.slint
 import { RoomInfoDialog } from "./screens/chat/components/room-info.slint";
 import { EventSourceDialog } from "./screens/chat/components/event-source.slint";
 import { UserInfoDialog } from "./screens/chat/components/user-info.slint";
+import { RoleMenuHost } from "./screens/chat/components/role-menu.slint";
 import { MediaViewer } from "./screens/chat/components/viewer/media-viewer.slint";
 import { InviteDialog } from "./screens/chat/components/invite.slint";
 import { RemovalDialog } from "./screens/chat/components/removal.slint";
@@ -103,7 +105,7 @@ export { EmojiStore }
 export { LoginPhase, ConnectionState, TimelineState, VerificationPhase, MediaState, MediaFailure }
 export { MessageKind, PreviewKind, ServiceKind, LoginMethodKind, AudioKind }
 export { LoginView, KeyringView, SessionView, DirectoryView, SpaceIndexView, RoomView, PackView, VerificationView }
-export { AttachmentView, VideoView, ViewerView, AudioView, UnsentView, IdentityAlertView, UpgradeView, TouchpadView, TypingView, SendAsView, PresenceView, CallView, EncryptionView, AccountView, AboutView, AppearanceView, SettingsView, LogoutView, WindowView, RoomInfoView, RoomEditView, SourceView, RoomMenuView, RoomLogView, UserInfoView, InviteView, RemovalView, LeaveSpaceView, RoomPreviewView, CreateRoomView, InvitePeopleView, ReadersView, MentionsView }
+export { AttachmentView, VideoView, ViewerView, AudioView, UnsentView, IdentityAlertView, UpgradeView, TouchpadView, TypingView, SendAsView, PresenceView, CallView, EncryptionView, AccountView, AboutView, AppearanceView, SettingsView, LogoutView, WindowView, RoomInfoView, RoomEditView, SourceView, RoomMenuView, RoleMenuView, RoomLogView, UserInfoView, InviteView, RemovalView, LeaveSpaceView, RoomPreviewView, CreateRoomView, InvitePeopleView, ReadersView, MentionsView }
 export { Actions }
 export { Shortcuts }
 export { FocusKeeper, Probe, ReplySwipe, RoomMenu }
@@ -254,6 +256,9 @@ export component AppWindow inherits Window {
     }
     if Shell.user-info-open: UserInfoDialog {
         layer: Overlays.user-info;
+    }
+    if LoginView.step == LoginPhase.logged-in && RoleMenu.visible: RoleMenuHost {
+        layer: Overlays.role-menu;
     }
     if Shell.viewer-open: MediaViewer {
         layer: Overlays.viewer;

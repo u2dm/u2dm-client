@@ -2,6 +2,7 @@ mod access;
 mod history;
 mod lists;
 mod people;
+mod roles;
 mod sent;
 mod spaces;
 
@@ -19,8 +20,9 @@ pub(super) use self::lists::{
 };
 pub(super) use self::people::{
     direct_room_with, directory_people, guest_user, named_member, names_in, person_name, profile,
-    profile_without_room, readers, role_of, roster,
+    profile_without_room, readers, roster,
 };
+pub(super) use self::roles::{roles_at_first, roles_in};
 pub(super) use self::sent::{
     arrived_message, body_preview, minutes_before, newest_other_sender, own_attachment,
     own_composition, own_message, own_poll, own_sticker, own_verification_request, posted,

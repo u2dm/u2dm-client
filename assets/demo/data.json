@@ -139,6 +139,7 @@
       "members": 6,
       "topic": "Saturday to Sunday at the cabin. Bring boots, snacks and a car that starts.",
       "joined_days_ago": 9,
+      "access": { "version": "12" },
       "roles": { "@nadia:matrix.org": "owner", "@kai:matrix.org": "moderator" },
       "invited": ["@vera:matrix.org", "@jordan:matrix.org"],
       "unread": 5,
@@ -155,6 +156,13 @@
       "name": "cat tax 🐈",
       "avatar": "cat-tax",
       "members": 51,
+      "roles": {
+        "@alex:matrix.org": "admin",
+        "@kai:matrix.org": "moderator",
+        "@priya:matrix.org": 75,
+        "@treat-bot:example.org": "moderator"
+      },
+      "departed": ["@treat-bot:example.org"],
       "days_ago": 1,
       "last_message": {
         "sender": "Priya",
@@ -243,10 +251,16 @@
     {
       "id": "!book:demo.local",
       "name": "Book Club 📚",
+      "access": { "version": "12" },
       "encrypted": true,
       "avatar": "book-club",
       "banner": "book-club",
       "members": 12,
+      "roles": {
+        "@alex:matrix.org": "owner",
+        "@nina:matrix.org": "admin",
+        "@marcus:matrix.org": "moderator"
+      },
       "days_ago": 3,
       "minutes_ago": 30,
       "last_message": {
@@ -280,6 +294,7 @@
       "name": "music 🎵",
       "access": { "join_rule": "knock" },
       "members": 64,
+      "roles": { "@leo:matrix.org": "admin", "@alex:matrix.org": "moderator" },
       "unread": 1,
       "days_ago": 5,
       "last_message": {
@@ -404,6 +419,11 @@
       "id": "!space-social:demo.local",
       "name": "Social",
       "members": 23,
+      "roles": {
+        "@alex:matrix.org": "admin",
+        "@sarah:matrix.org": "admin",
+        "@kai:matrix.org": "moderator"
+      },
       "avatar": "social",
       "banner": "social",
       "rooms": [

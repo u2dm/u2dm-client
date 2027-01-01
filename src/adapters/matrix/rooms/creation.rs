@@ -15,7 +15,7 @@ use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{Int, OwnedRoomId, OwnedServerName};
 use matrix_sdk::{Client, HttpError};
 
-use crate::adapters::matrix::permissions::space_powers;
+use crate::adapters::matrix::permissions::space_permissions;
 use crate::adapters::matrix::rtc::CALL_MEMBER_TYPE;
 use crate::adapters::matrix::session::ClientHandle;
 use crate::adapters::matrix::user_info::own_user;
@@ -187,7 +187,7 @@ async fn add_child(
 
 async fn may_add_children(client: &Client, space: &OwnedRoomId) -> bool {
     match client.get_room(space) {
-        Some(space) => space_powers(&space).await.add_children,
+        Some(space) => space_permissions(&space).await.powers.add_children,
         None => false,
     }
 }

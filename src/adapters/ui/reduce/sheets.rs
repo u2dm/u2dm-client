@@ -8,9 +8,9 @@ use super::banners::apply_profile_banner;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
 use crate::adapters::ui::dto::{
-    invite_avatar_path, invitee_to_dto, load_user_info_avatar, log_line_to_dto, member_row_to_dto,
-    removal_avatar_path, removal_shape, rich_body, room_preview_avatar_path, user_device_to_dto,
-    user_info_pronouns,
+    custom_role, invite_avatar_path, invitee_to_dto, load_user_info_avatar, log_line_to_dto,
+    member_row_to_dto, removal_avatar_path, removal_shape, rich_body, room_preview_avatar_path,
+    user_device_to_dto, user_info_pronouns,
 };
 use crate::adapters::ui::fields::{InviteeFields, MemberRowFields};
 use crate::adapters::ui::present::{
@@ -30,9 +30,11 @@ use crate::domain::departure::{AdminStanding, Removal, RemovalList};
 use crate::domain::invite::{Invite, InviteList};
 use crate::domain::message::RichText;
 use crate::domain::room::RoomList;
-use crate::domain::room_info::RoomAbout;
+use crate::domain::room_creation::RoomKind;
+use crate::domain::room_info::{MemberRole, RoomAbout};
 use crate::domain::room_log::RoomLog;
 use crate::domain::room_preview::RoomPreview;
+use crate::domain::room_roles::PowerLevel;
 use crate::domain::user_info::Moderation;
 use crate::ports::media::MediaCache;
 use crate::util::saturating_i32;
@@ -465,11 +467,7 @@ pub(super) fn apply_room_info<B: UiBackend>(
         placement,
         card,
         about,
-        roster,
-        rows,
-        has_more,
-        pages_landed,
-        avatars_ready,
+        members,
         notify,
         notify_busy,
         leaving,
@@ -490,11 +488,11 @@ pub(super) fn apply_room_info<B: UiBackend>(
         let link = about.as_ref().map_or("", |about| about.link.as_str());
         w.set_text(StringProp::RoomInfoLink, link);
     }
-    if last.is_none_or(|l| l.roster != *roster) {
-        w.set_room_info_roster(*roster);
+    if last.is_none_or(|l| l.members.status != members.status) {
+        w.set_room_info_roster(members.status);
     }
-    if last.is_none_or(|l| l.has_more != *has_more) {
-        w.set_bool(BoolProp::RoomInfoHasMore, *has_more);
+    if last.is_none_or(|l| l.members.has_more != members.has_more) {
+        w.set_bool(BoolProp::RoomInfoHasMore, members.has_more);
     }
     if last.is_none_or(|l| l.notify != *notify) {
         w.set_room_info_notify(*notify);
@@ -508,11 +506,12 @@ pub(super) fn apply_room_info<B: UiBackend>(
     if last.is_none_or(|l| l.error != *error) {
         w.set_message(MessageProp::RoomInfoError, error);
     }
-    if last.is_none_or(|l| l.pages_landed != *pages_landed) {
-        w.set_int(IntProp::RoomInfoPagesLanded, *pages_landed);
+    if last.is_none_or(|l| l.members.pages_landed != members.pages_landed) {
+        w.set_int(IntProp::RoomInfoPagesLanded, members.pages_landed);
     }
-    let shown = last.map(|l| (&l.rows, l.avatars_ready));
-    if let Some(previous) = rows_to_redo(shown, rows, *avatars_ready) {
+    let rows = &members.rows;
+    let shown = last.map(|l| (&l.members.rows, l.members.avatars_ready));
+    if let Some(previous) = rows_to_redo(shown, rows, members.avatars_ready) {
         apply_rows(
             &ctx.models.room_members,
             rows.as_ref(),
@@ -521,11 +520,15 @@ pub(super) fn apply_room_info<B: UiBackend>(
             &|row| member_row_to_dto(row, ctx.media).into(),
             &|entry| entry.user_id(),
         );
-        let invited = rows
-            .iter()
-            .position(|row| matches!(row, RosterRow::InvitedHeading));
-        w.set_int(IntProp::RoomInfoInvitedRow, row_index(invited));
+        w.set_int(IntProp::RoomInfoInvitedRow, invited_row(rows));
     }
+}
+
+pub(super) fn invited_row(rows: &[RosterRow]) -> i32 {
+    row_index(
+        rows.iter()
+            .position(|row| matches!(row, RosterRow::InvitedHeading)),
+    )
 }
 
 fn apply_room_card(w: &impl UiProps, card: Option<&RoomCard>) {
@@ -656,6 +659,21 @@ pub(super) fn apply_user_info<B: UiBackend>(
     apply_profile_banner(w, last, user_info, media);
 }
 
+fn apply_user_role(w: &impl UiProps, card: &UserCard) {
+    let level = card.level();
+    w.set_user_info_role(level.map_or(MemberRole::Member, PowerLevel::role));
+    w.set_string(
+        StringProp::UserInfoCustomRole,
+        level.map(custom_role).unwrap_or_default(),
+    );
+    w.set_user_info_role_standing(card.role_standing());
+    w.set_text(
+        StringProp::UserInfoRoomId,
+        card.room_id.as_deref().unwrap_or_default(),
+    );
+    w.set_bool(BoolProp::UserInfoInSpace, card.kind == RoomKind::Space);
+}
+
 fn apply_user_card(w: &impl UiProps, card: Option<&UserCard>, media: &dyn MediaCache) {
     let Some(card) = card else {
         w.set_bool(BoolProp::UserInfoVisible, false);
@@ -675,17 +693,14 @@ fn apply_user_card(w: &impl UiProps, card: Option<&UserCard>, media: &dyn MediaC
     );
     w.set_string(StringProp::UserInfoPronouns, user_info_pronouns(profile));
     w.set_text(StringProp::UserInfoLink, &profile.link);
-    w.set_user_info_role(profile.role);
+    apply_user_role(w, card);
     w.set_user_info_membership(profile.membership);
     w.set_user_info_identity(profile.trust);
     w.set_bool(BoolProp::UserInfoIsSelf, profile.is_self);
     w.set_bool(BoolProp::UserInfoIgnored, profile.ignored);
-    w.set_bool(BoolProp::UserInfoMayKick, profile.offers(Moderation::Kick));
-    w.set_bool(BoolProp::UserInfoMayBan, profile.offers(Moderation::Ban));
-    w.set_bool(
-        BoolProp::UserInfoMayUnban,
-        profile.offers(Moderation::Unban),
-    );
+    w.set_bool(BoolProp::UserInfoMayKick, card.offers(Moderation::Kick));
+    w.set_bool(BoolProp::UserInfoMayBan, card.offers(Moderation::Ban));
+    w.set_bool(BoolProp::UserInfoMayUnban, card.offers(Moderation::Unban));
     w.set_bool(
         BoolProp::UserInfoReadFailed,
         card.status == CardStatus::ReadFailed,

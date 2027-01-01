@@ -344,6 +344,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::SetRoomNotify { .. }
         | UiCommand::LeaveRoom(_)
         | UiCommand::RoomEdit(_)
+        | UiCommand::Role(_)
         | UiCommand::OpenRoomMenu(_)
         | UiCommand::CloseRoomMenu
         | UiCommand::MarkRoomRead(_)
@@ -351,6 +352,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::OpenRoomLog(_)
         | UiCommand::CloseRoomLog
         | UiCommand::OpenUserInfo(_)
+        | UiCommand::OpenMemberInfo { .. }
         | UiCommand::CloseUserInfo
         | UiCommand::RetryUserInfo
         | UiCommand::ChooseProfileBanner

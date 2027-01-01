@@ -1,30 +1,25 @@
 mod actions;
-mod roster;
+mod members;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use self::actions::NotifyChange;
-use self::roster::{Fetch, MEMBER_PAGE, Members, Roster, derive_rows, unrequested_avatars};
 use super::input::EventSender;
 use super::link_requests::LinkRequests;
+use super::member_list::MemberList;
 use super::report_in;
 use super::task_group::TaskGroup;
 use crate::commands::messages::UserMessage;
 use crate::commands::view::{
-    PictureRole, RoomCard, RoomInfoPlacement, RoomInfoView, RoomMenuTarget, RosterRow,
-    ViewedPicture,
+    PictureRole, RoomCard, RoomInfoPlacement, RoomInfoView, RoomMenuTarget, ViewedPicture,
 };
 use crate::domain::room::{NotifyMode, Room, RoomId, Space};
-use crate::domain::room_info::{MemberQuery, RoomAbout};
+use crate::domain::room_info::RoomAbout;
+use crate::domain::room_roles::RoomRoles;
 use crate::domain::settings::ReceiptVisibility;
 use crate::ports::matrix::RoomInfoPort;
 use crate::ports::output::AppOutputPort;
-
-pub(super) enum RosterOutcome {
-    Loaded(Members),
-    Failed,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MenuKind {
@@ -49,36 +44,10 @@ struct MenuCard {
 
 struct OpenSheet {
     card: RoomCard,
+    roles: Arc<RoomRoles>,
     generation: u64,
-    roster: Roster,
-    fetch: Fetch,
     about: Option<RoomAbout>,
-    query: String,
-    shown: usize,
-    rows: Arc<[RosterRow]>,
-    has_more: bool,
-    requested: HashSet<String>,
-    avatars_ready: usize,
     error: UserMessage,
-}
-
-impl OpenSheet {
-    fn adopt(&mut self, outcome: RosterOutcome) {
-        match outcome {
-            RosterOutcome::Loaded(members) => {
-                tracing::debug!(
-                    room = %self.card.id,
-                    members = members.len(),
-                    "loaded the member list"
-                );
-                self.roster = Roster::Ready(members);
-            }
-            RosterOutcome::Failed if matches!(self.roster, Roster::Ready(_)) => {
-                tracing::debug!(room = %self.card.id, "keeping the member list a refresh failed to replace");
-            }
-            RosterOutcome::Failed => self.roster = Roster::Failed,
-        }
-    }
 }
 
 pub(super) struct RoomInfo {
@@ -88,7 +57,7 @@ pub(super) struct RoomInfo {
     actions: TaskGroup,
     generation: u64,
     requests: u64,
-    pages_landed: i32,
+    members: MemberList,
     open: Option<OpenSheet>,
     pane_up: bool,
     menu: Option<MenuCard>,
@@ -108,7 +77,7 @@ impl RoomInfo {
             actions: TaskGroup::new("room-actions"),
             generation: 0,
             requests: 0,
-            pages_landed: 0,
+            members: MemberList::default(),
             open: None,
             pane_up: false,
             menu: None,
@@ -130,16 +99,15 @@ impl RoomInfo {
             return;
         };
         if !self.shows(&room.id) {
-            self.begin(port, card_of(room));
+            self.begin(port, room);
         }
     }
 
     pub(super) fn close(&mut self) {
-        if self.open.take().is_none() {
-            return;
+        if self.open.is_some() {
+            self.drop_sheet();
+            self.publish();
         }
-        self.tasks.cancel_and_detach();
-        self.publish();
     }
 
     pub(super) fn close_dialog(&mut self) {
@@ -175,7 +143,7 @@ impl RoomInfo {
         selected: Option<&Room>,
     ) {
         match selected.filter(|_| self.pane_up) {
-            Some(room) if !self.shows(&room.id) => self.begin(port, card_of(room)),
+            Some(room) if !self.shows(&room.id) => self.begin(port, room),
             Some(_) => {}
             None => self.close(),
         }
@@ -227,6 +195,7 @@ impl RoomInfo {
     pub(super) async fn restart(&mut self) {
         tokio::join!(self.tasks.restart(), self.actions.restart());
         self.open = None;
+        self.members.clear();
         self.pane_up = false;
         self.menu = None;
         self.notify.clear();
@@ -239,29 +208,26 @@ impl RoomInfo {
         tokio::join!(self.tasks.shutdown(), self.actions.shutdown());
     }
 
-    fn begin(&mut self, port: Arc<dyn RoomInfoPort>, card: RoomCard) {
+    fn begin(&mut self, port: Arc<dyn RoomInfoPort>, room: &Room) {
         self.tasks.cancel_and_detach();
         self.generation = self.generation.wrapping_add(1);
-        let generation = self.generation;
-        let room_id = card.id.clone();
-        tracing::debug!(room = %room_id, "opening the room info");
+        tracing::debug!(room = %room.id, "opening the room info");
         self.open = Some(OpenSheet {
-            card,
-            generation,
-            roster: Roster::Loading,
-            fetch: Fetch::InFlight,
+            card: card_of(room),
+            roles: Arc::clone(&room.roles),
+            generation: self.generation,
             about: None,
-            query: String::new(),
-            shown: MEMBER_PAGE,
-            rows: Arc::from(Vec::new()),
-            has_more: false,
-            requested: HashSet::new(),
-            avatars_ready: 0,
             error: UserMessage::default(),
         });
+        self.start_members(Arc::clone(&port));
         self.publish();
-        self.spawn_about(Arc::clone(&port), room_id.clone(), generation);
-        self.spawn_roster(port, room_id, generation);
+        self.fetch_about(port);
+    }
+
+    fn drop_sheet(&mut self) {
+        self.open = None;
+        self.members.clear();
+        self.tasks.cancel_and_detach();
     }
 
     fn follow_menu(&mut self, rooms: &[Arc<Room>]) -> bool {
@@ -287,20 +253,20 @@ impl RoomInfo {
             return false;
         };
         let Some(room) = rooms.iter().find(|room| room.id == open.card.id) else {
-            self.open = None;
-            self.tasks.cancel_and_detach();
+            self.drop_sheet();
             return true;
         };
         let card = card_of(room);
-        let members_moved = card.member_count != open.card.member_count;
+        let members_moved = card.member_count != open.card.member_count || room.roles != open.roles;
         let about_moved = card.alias != open.card.alias || card.topic != open.card.topic;
         let changed = card != open.card;
         open.card = card;
+        open.roles = Arc::clone(&room.roles);
         if members_moved {
-            self.refetch_roster(Arc::clone(&port));
+            self.refetch_members(Arc::clone(&port));
         }
         if about_moved {
-            self.refetch_about(port);
+            self.fetch_about(port);
         }
         changed
     }
@@ -332,8 +298,7 @@ impl RoomInfo {
         if !self.shows(room_id) {
             return false;
         }
-        self.open = None;
-        self.tasks.cancel_and_detach();
+        self.drop_sheet();
         true
     }
 
@@ -347,23 +312,6 @@ impl RoomInfo {
                 .is_some_and(|room| room.notify != *target),
         });
         self.notify.len() != before
-    }
-
-    fn reveal(&mut self, port: Arc<dyn RoomInfoPort>) {
-        let Some(open) = self.open.as_mut() else {
-            return;
-        };
-        let (rows, has_more) =
-            derive_rows(&open.roster, &MemberQuery::new(&open.query), open.shown);
-        if *open.rows != *rows || open.has_more != has_more {
-            open.rows = rows.into();
-            open.has_more = has_more;
-            self.pages_landed = self.pages_landed.wrapping_add(1);
-        }
-        let wanted = unrequested_avatars(open);
-        let generation = open.generation;
-        self.publish();
-        self.spawn_avatars(port, generation, wanted);
     }
 
     fn report(&mut self, room_id: &RoomId, message: UserMessage) {
@@ -419,12 +367,6 @@ impl RoomInfo {
         }
     }
 
-    fn current(&mut self, generation: u64) -> Option<&mut OpenSheet> {
-        self.open
-            .as_mut()
-            .filter(|open| open.generation == generation)
-    }
-
     fn publish(&self) {
         let sheet = self
             .open
@@ -439,11 +381,7 @@ impl RoomInfo {
                     },
                     card: Some(open.card.clone()),
                     about: open.about.clone(),
-                    roster: open.roster.status(),
-                    rows: Arc::clone(&open.rows),
-                    has_more: open.has_more,
-                    pages_landed: self.pages_landed,
-                    avatars_ready: open.avatars_ready,
+                    members: self.members.view(),
                     notify,
                     notify_busy,
                     leaving: self.leaving.contains(&open.card.id),

@@ -4,12 +4,14 @@ use super::Rejected;
 use super::driven::Driven;
 use crate::adapters::demo::probe::names;
 use crate::commands::ui::{
-    DepartureCommand, ProfileCommand, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
+    DepartureCommand, ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand,
+    UiCommand,
 };
 use crate::domain::departure::membership_reason;
 use crate::domain::profile_book::{AvatarChoice, DefaultProfile, ProfileEdit, Trigger};
 use crate::domain::room::RoomId;
 use crate::domain::room_edit::RoomPicture;
+use crate::domain::room_roles::{GivenRole, PowerLevel};
 use crate::domain::server_rules::Keyword;
 use crate::domain::settings::quick_reactions::{QuickReaction, QuickReactionChange, ReactionSlot};
 use crate::domain::settings::{SettingChange, SkinTone};
@@ -218,6 +220,26 @@ pub(super) fn room_history(
         .ok_or_else(|| Rejected(format!("{readers} does not say who can read the history")))?;
     in_room(explicit, selected, |room_id| {
         RoomEditCommand::ShareHistory { room_id, readers }
+    })
+}
+
+pub(super) fn give_role(
+    explicit: Option<String>,
+    user_id: String,
+    role: &str,
+    selected: Selection<'_>,
+) -> Result<Driven, Rejected> {
+    let given = names::member_role_named(role)
+        .and_then(|named| {
+            GivenRole::ALL
+                .into_iter()
+                .find(|given| PowerLevel::from(*given).role() == named)
+        })
+        .ok_or_else(|| Rejected(format!("{role} is not a role anyone can give")))?;
+    in_room(explicit, selected, |room_id| RoleCommand::Give {
+        room_id,
+        user_id: UserId::new(user_id),
+        role: given,
     })
 }
 

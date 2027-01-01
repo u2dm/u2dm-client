@@ -1,0 +1,171 @@
+import { Spinner } from "std-widgets.slint";
+
+import { Announcer, Interaction, RovingList } from "../../../../components/a11y.slint";
+import { RetryNotice } from "../../../../components/retry-notice.slint";
+import { SearchField } from "../../../../components/search-field.slint";
+import { MembersHeading } from "../member-row.slint";
+import { GroupNote } from "../settings/group.slint";
+import { RoleStanding, RosterStatus, UserMessageKind } from "../../../../enums.slint";
+import { RoomEditDraft } from "../../../../local.slint";
+import { RoomEditView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { Metrics, Space } from "../../../../theme.slint";
+import { EditPage } from "./page.slint";
+import { RoleRow } from "./role-row.slint";
+
+export component RolesPage inherits EditPage {
+    property <bool> is-space: RoomEditView.is-space;
+    property <int> invited-row: RoomEditView.invited-row;
+    property <bool> on-roles;
+    property <int> asked-after: -1;
+    property <length> rows-bottom: people.y + RoomEditView.members.length * Metrics.room-info-row;
+    property <bool> wants-page: RoomEditView.members-have-more
+        && root.asked-after != RoomEditView.members-landed
+        && root.rows-bottom - root.scrolled-by - root.visible-height <= Metrics.room-info-page-ahead;
+
+    function page-if-wanted() {
+        if root.wants-page {
+            root.asked-after = RoomEditView.members-landed;
+            Actions.page-edited-members();
+        }
+    }
+
+    init => {
+        root.page-if-wanted();
+    }
+
+    changed wants-page => {
+        root.page-if-wanted();
+    }
+
+    title: @tr("Roles");
+    side-padding: 0px;
+
+    VerticalLayout {
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+        spacing: Space.lg;
+
+        VerticalLayout {
+            SearchField {
+                placeholder: @tr("Search members");
+                shows-icon: false;
+                above-modal: root.above-modal;
+                enabled: Interaction.actionable(true, root.above-modal);
+                query <=> RoomEditDraft.member-query;
+                edited(text) => {
+                    root.scroll-to-top();
+                    Actions.filter-edited-members(text);
+                }
+            }
+
+            news := Announcer { }
+        }
+
+        if !RoomEditView.may-change-roles: GroupNote {
+            text: @tr("You do not have permission to change roles");
+        }
+    }
+
+    if RoomEditView.members-status == RosterStatus.loading: HorizontalLayout {
+        alignment: center;
+        padding: Space.xl;
+
+        Spinner {
+            indeterminate: true;
+        }
+    }
+
+    if RoomEditView.members-status == RosterStatus.failed: RetryNotice {
+        text: root.is-space
+            ? @tr("Could not load the members of this space.")
+            : @tr("Could not load the members of this room.");
+        failed: true;
+        above-modal: root.above-modal;
+        region: root.region;
+        retry => {
+            root.focus-back();
+            Actions.retry-edited-members();
+        }
+    }
+
+    if RoomEditView.members-status == RosterStatus.ready && RoomEditView.members.length == 0: RetryNotice {
+        text: @tr("No member matches your search.");
+    }
+
+    people := Rectangle {
+        height: rows.preferred-height;
+        accessible-role: list;
+        accessible-label: @tr("Members");
+        accessible-item-count: RoomEditView.members.length - (root.invited-row >= 0 ? 1 : 0);
+
+        keys := RovingList {
+            count: RoomEditView.members.length;
+            above-modal: root.above-modal;
+            page: max(1, floor(root.visible-height / Metrics.room-info-row));
+            skips(row) => {
+                return row == root.invited-row;
+            }
+            other-key(event) => {
+                if Interaction.unmodified(event) && event.text == Key.RightArrow && !root.on-roles
+                    && RoomEditView.members[self.cursor].standing != RoleStanding.fixed {
+                    root.on-roles = true;
+                    self.focus-cursor();
+                    return accept;
+                }
+                if Interaction.unmodified(event) && event.text == Key.LeftArrow && root.on-roles {
+                    root.on-roles = false;
+                    self.focus-cursor();
+                    return accept;
+                }
+                return reject;
+            }
+
+            rows := VerticalLayout {
+                for entry[idx] in RoomEditView.members: Rectangle {
+                    height: Metrics.room-info-row;
+
+                    if idx == root.invited-row: MembersHeading { }
+
+                    if idx != root.invited-row: RoleRow {
+                        property <int> keyed-at: entry.user-id == keys.cursor-key ? idx : -1;
+
+                        index: root.invited-row >= 0 && idx > root.invited-row ? idx - 1 : idx;
+                        entry: entry;
+                        room-id: RoomEditView.room-id;
+                        note: !entry.absent ? ""
+                            : root.is-space ? @tr("Not in this space")
+                            : @tr("Not in this room");
+                        anyone-changeable: RoomEditView.may-change-roles;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        cursor: idx == keys.cursor;
+                        cursor-asks: keys.asks;
+                        on-roles: root.on-roles;
+                        taken(on-role) => {
+                            if on-role || entry.standing != RoleStanding.fixed {
+                                root.on-roles = on-role;
+                            }
+                            keys.took(idx, entry.user-id);
+                        }
+                        settled(words) => {
+                            if RoomEditView.page-error == UserMessageKind.none {
+                                news.say(words);
+                            }
+                        }
+                        init => {
+                            if self.keyed-at >= 0 {
+                                keys.cursor = self.keyed-at;
+                            }
+                        }
+                        changed keyed-at => {
+                            if self.keyed-at >= 0 {
+                                keys.cursor = self.keyed-at;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -15,7 +15,9 @@ use super::schema::{
     saved_profile_fields, space_child_fields, space_fields, user_device_fields,
 };
 use crate::commands::messages::UserMessageKind;
-use crate::commands::view::{AddressStanding, ChildAccess, DeviceStatus, InviteeState, LinkView};
+use crate::commands::view::{
+    AddressStanding, ChildAccess, DeviceStatus, InviteeState, LinkView, RoleStanding,
+};
 use crate::domain::departure::RemovalKind;
 use crate::domain::image_pack::PackOrigin;
 use crate::domain::invite::InviteKind;

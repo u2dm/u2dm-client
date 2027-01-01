@@ -7,10 +7,11 @@ use super::message;
 use super::rooms::shown_banner;
 use crate::adapters::demo::probe::names;
 use crate::commands::view::{
-    CardStatus, MentionsView, PresenceView, ReadersView, TypingView, UserInfoView,
+    CardStatus, MentionsView, PresenceView, ReadersView, TypingView, UserCard, UserInfoView,
 };
 use crate::domain::presence::PresenceLine;
 use crate::domain::room_info::Reader;
+use crate::domain::room_roles::PowerLevel;
 use crate::domain::user_info::{Moderation, Pronouns};
 
 pub(super) fn typing(source: &TypingView) -> TypingDto {
@@ -107,6 +108,7 @@ fn reader_row(source: &Reader) -> ReaderDto {
 pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
     let card = source.card.as_ref();
     let profile = card.map(|card| &card.profile);
+    let level = card.and_then(UserCard::level);
     UserInfoDto {
         open: card.is_some(),
         status: card.map(|card| card_status(card.status).to_owned()),
@@ -120,7 +122,11 @@ pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
             Pronouns::Known(pronouns) => Some(pronouns.clone()),
             Pronouns::Unknown => None,
         }),
-        role: profile.map(|profile| names::member_role(profile.role).to_owned()),
+        role: level.map(|level| names::member_role(level.role()).to_owned()),
+        custom_role: level.and_then(PowerLevel::custom),
+        role_standing: card
+            .map(UserCard::role_standing)
+            .map(|standing| names::role_standing(standing).to_owned()),
         membership: profile.map(|profile| names::room_membership(profile.membership).to_owned()),
         identity: profile
             .map_or("unverified", |profile| names::identity_trust(profile.trust))
@@ -143,9 +149,9 @@ pub(super) fn user_info(source: &UserInfoView) -> UserInfoDto {
         }),
         ignored: profile.is_some_and(|profile| profile.ignored),
         ignore_busy: source.ignore_busy,
-        may_kick: profile.is_some_and(|profile| profile.offers(Moderation::Kick)),
-        may_ban: profile.is_some_and(|profile| profile.offers(Moderation::Ban)),
-        may_unban: profile.is_some_and(|profile| profile.offers(Moderation::Unban)),
+        may_kick: card.is_some_and(|card| card.offers(Moderation::Kick)),
+        may_ban: card.is_some_and(|card| card.offers(Moderation::Ban)),
+        may_unban: card.is_some_and(|card| card.offers(Moderation::Unban)),
         moderating: names::pending_moderation(source.moderating).to_owned(),
         avatars_ready: source.avatars_ready,
         banner: shown_banner(&source.banner),

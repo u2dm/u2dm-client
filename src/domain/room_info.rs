@@ -1,4 +1,5 @@
 use std::cmp::Reverse;
+use std::sync::Arc;
 
 use crate::domain::member_name::MemberName;
 use crate::domain::message::RichText;
@@ -27,9 +28,10 @@ impl MemberRole {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RosterSection {
     Joined,
+    Absent,
     Invited,
 }
 
@@ -74,15 +76,26 @@ impl MemberQuery {
     }
 }
 
+type RosterPlace = (bool, Reverse<MemberRole>, String, String);
+
+fn place_among(member: &RosterMember, role: MemberRole) -> RosterPlace {
+    (
+        member.section == RosterSection::Invited,
+        Reverse(role),
+        member.sort_name().to_lowercase(),
+        member.user_id.clone(),
+    )
+}
+
 pub fn sort_roster(members: &mut [RosterMember]) {
-    members.sort_by_cached_key(|member| {
-        (
-            member.section,
-            Reverse(member.role),
-            member.sort_name().to_lowercase(),
-            member.user_id.clone(),
-        )
-    });
+    members.sort_by_cached_key(|member| place_among(member, member.role));
+}
+
+pub fn sort_roster_by_role(
+    members: &mut [Arc<RosterMember>],
+    role_of: impl Fn(&RosterMember) -> MemberRole,
+) {
+    members.sort_by_cached_key(|member| place_among(member, role_of(member)));
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

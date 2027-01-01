@@ -164,8 +164,14 @@ macro_rules! string_props {
         RoomInfoErrorDetail RoomInfoView "RoomInfoView" "error-detail" set_error_detail get_error_detail;
         RoomMenuRoomId RoomMenuView "RoomMenuView" "room-id" set_room_id get_room_id;
         RoomMenuName RoomMenuView "RoomMenuView" "name" set_name get_name;
+        RoleMenuRoomId RoleMenuView "RoleMenuView" "room-id" set_room_id get_room_id;
+        RoleMenuUserId RoleMenuView "RoleMenuView" "user-id" set_user_id get_user_id;
+        RoleMenuName RoleMenuView "RoleMenuView" "name" set_name get_name;
+        RoleMenuCustom RoleMenuView "RoleMenuView" "custom" set_custom get_custom;
         RoomLink RoomMenuView "RoomMenuView" "link" set_link get_link;
         UserInfoUserId UserInfoView "UserInfoView" "user-id" set_user_id get_user_id;
+        UserInfoCustomRole UserInfoView "UserInfoView" "custom-role" set_custom_role get_custom_role;
+        UserInfoRoomId UserInfoView "UserInfoView" "room-id" set_room_id get_room_id;
         UserInfoName UserInfoView "UserInfoView" "name" set_name get_name;
         UserInfoInitial UserInfoView "UserInfoView" "initial" set_initial get_initial;
         UserInfoPronouns UserInfoView "UserInfoView" "pronouns" set_pronouns get_pronouns;
@@ -484,6 +490,18 @@ macro_rules! simple_callbacks {
             RoomEditCommand::ShareHistory;
         on_turn_on_encryption "turn-on-encryption" turn_on_encryption room
             RoomEditCommand::TurnOnEncryption;
+        on_page_edited_members "page-edited-members" page_edited_members plain
+            RoomEditCommand::PageMembers;
+        on_retry_edited_members "retry-edited-members" retry_edited_members plain
+            RoomEditCommand::RetryMembers;
+        on_filter_edited_members "filter-edited-members" filter_edited_members pass
+            RoomEditCommand::FilterMembers;
+        on_open_role_menu "open-role-menu" open_role_menu
+            request(room_id "room-id" text, user_id "user-id" text) RoleCommand::OpenMenu;
+        on_close_role_menu "close-role-menu" close_role_menu plain RoleCommand::CloseMenu;
+        on_give_role "give-role" give_role
+            request(room_id "room-id" text, user_id "user-id" text, role "role" variant)
+            RoleCommand::Give;
         on_open_leave_space "open-leave-space" open_leave_space room
             DepartureCommand::OpenLeaveSpace;
         on_close_leave_space "close-leave-space" close_leave_space plain
@@ -498,6 +516,8 @@ macro_rules! simple_callbacks {
         on_open_room_log "open-room-log" open_room_log room OpenRoomLog;
         on_close_room_log "close-room-log" close_room_log plain CloseRoomLog;
         on_open_user_info "open-user-info" open_user_info user OpenUserInfo;
+        on_open_member_info "open-member-info" open_member_info
+            request(room_id "room-id" text, user_id "user-id" text) OpenMemberInfo;
         on_close_user_info "close-user-info" close_user_info plain CloseUserInfo;
         on_retry_user_info "retry-user-info" retry_user_info plain RetryUserInfo;
         on_choose_profile_banner "choose-profile-banner" choose_profile_banner plain
@@ -773,6 +793,17 @@ macro_rules! bool_props {
         RoomEditMayChangeHistory RoomEditView "RoomEditView" "may-change-history" set_may_change_history get_may_change_history;
         RoomEditHistoryBusy RoomEditView "RoomEditView" "history-busy" set_history_busy get_history_busy;
         RoomEditMayTurnOnEncryption RoomEditView "RoomEditView" "may-turn-on-encryption" set_may_turn_on_encryption get_may_turn_on_encryption;
+        RoomEditMayChangeRoles RoomEditView "RoomEditView" "may-change-roles" set_may_change_roles get_may_change_roles;
+        RoomEditMembersHaveMore RoomEditView "RoomEditView" "members-have-more" set_members_have_more get_members_have_more;
+        RoleMenuIsSelf RoleMenuView "RoleMenuView" "is-self" set_is_self get_is_self;
+        RoleMenuIsSpace RoleMenuView "RoleMenuView" "is-space" set_is_space get_is_space;
+        RoleMenuOffersAdmin RoleMenuView "RoleMenuView" "offers-admin" set_offers_admin get_offers_admin;
+        RoleMenuOffersModerator RoleMenuView "RoleMenuView" "offers-moderator" set_offers_moderator get_offers_moderator;
+        RoleMenuAdminLasts RoleMenuView "RoleMenuView" "admin-lasts" set_admin_lasts get_admin_lasts;
+        RoleMenuModeratorLasts RoleMenuView "RoleMenuView" "moderator-lasts" set_moderator_lasts get_moderator_lasts;
+        RoleMenuCheckingAdmins RoleMenuView "RoleMenuView" "checking-admins" set_checking_admins get_checking_admins;
+        RoleMenuOnlyAdmin RoleMenuView "RoleMenuView" "only-admin" set_only_admin get_only_admin;
+        UserInfoInSpace UserInfoView "UserInfoView" "in-space" set_in_space get_in_space;
         RoomMenuUnread RoomMenuView "RoomMenuView" "unread" set_unread get_unread;
         RoomMenuNotifyBusy RoomMenuView "RoomMenuView" "notify-busy" set_notify_busy get_notify_busy;
         RoomMenuLeaving RoomMenuView "RoomMenuView" "leaving" set_leaving get_leaving;
@@ -895,6 +926,9 @@ macro_rules! int_props {
         RoomEditAdmittedSpaces RoomEditView "RoomEditView" "admitted-spaces" set_admitted_spaces get_admitted_spaces;
         RoomEditAddressCount RoomEditView "RoomEditView" "address-count" set_address_count get_address_count;
         RoomEditAddressesAdded RoomEditView "RoomEditView" "addresses-added" set_addresses_added get_addresses_added;
+        RoomEditRoleHolders RoomEditView "RoomEditView" "role-holders" set_role_holders get_role_holders;
+        RoomEditInvitedRow RoomEditView "RoomEditView" "invited-row" set_invited_row get_invited_row;
+        RoomEditMembersLanded RoomEditView "RoomEditView" "members-landed" set_members_landed get_members_landed;
         RoomLinkSerial RoomMenuView "RoomMenuView" "link-serial" set_link_serial get_link_serial;
         UserInfoColorIndex UserInfoView "UserInfoView" "color-index" set_color_index get_color_index;
         RoomLogDropped RoomLogView "RoomLogView" "dropped" set_dropped get_dropped;
@@ -1029,10 +1063,16 @@ macro_rules! enum_props {
             RoomEditView "RoomEditView" "history" set_history get_history;
         RoomEditEncryption set_room_edit_encryption(RoomEncryption)
             RoomEditView "RoomEditView" "encryption" set_encryption get_encryption;
+        RoomEditMembersStatus set_room_edit_members_status(RosterStatus)
+            RoomEditView "RoomEditView" "members-status" set_members_status get_members_status;
         RoomMenuNotify set_room_menu_notify(NotifyMode)
             RoomMenuView "RoomMenuView" "notify" set_notify get_notify;
+        RoleMenuRole set_role_menu_role(MemberRole)
+            RoleMenuView "RoleMenuView" "role" set_role get_role;
         UserInfoRole set_user_info_role(MemberRole)
             UserInfoView "UserInfoView" "role" set_role get_role;
+        UserInfoRoleStanding set_user_info_role_standing(RoleStanding)
+            UserInfoView "UserInfoView" "role-standing" set_role_standing get_role_standing;
         UserInfoMembership set_user_info_membership(RoomMembership)
             UserInfoView "UserInfoView" "membership" set_membership get_membership;
         UserInfoError set_user_info_error(UserMessageKind)
@@ -1176,6 +1216,7 @@ macro_rules! model_props {
         room_members MemberRow VecModel RoomInfoView "RoomInfoView" "rows" set_rows;
         admitted_spaces AdmittedSpace VecModel RoomEditView "RoomEditView" "spaces" set_spaces;
         room_addresses RoomAddress VecModel RoomEditView "RoomEditView" "addresses" set_addresses;
+        edited_members MemberRow VecModel RoomEditView "RoomEditView" "members" set_members;
         readers MemberRow VecModel ReadersView "ReadersView" "rows" set_rows;
         mentions MemberRow VecModel MentionsView "MentionsView" "rows" set_rows;
         invitee_results Invitee VecModel InvitePeopleView "InvitePeopleView" "results" set_results;
@@ -1313,6 +1354,7 @@ macro_rules! slint_enums {
             child_accesses ChildAccess ChildAccess;
             notify_modes NotifyMode NotifyMode;
             member_roles MemberRole MemberRole;
+            role_standings RoleStanding RoleStanding;
             member_row_kinds MemberRowKind MemberRowKind;
             room_row_kinds RoomRowKind RoomRowKind;
             room_call_marks RoomCallMark RoomCallMark;
@@ -1631,6 +1673,8 @@ macro_rules! user_message_kinds {
         DirectoryListingFailed    DirectoryListingFailed  "directory-listing-failed";
         RoomHistoryChangeFailed   RoomHistoryChangeFailed "room-history-change-failed";
         RoomEncryptionFailed      RoomEncryptionFailed    "room-encryption-failed";
+        RoleChangeFailed          RoleChangeFailed        "role-change-failed";
+        OwnRoleChangeFailed       OwnRoleChangeFailed     "own-role-change-failed";
         ProfileBannerChangeFailed ProfileBannerChangeFailed "profile-banner-change-failed";
         ProfileBannerRemoveFailed ProfileBannerRemoveFailed "profile-banner-remove-failed";
         MarkReadFailed            MarkReadFailed          "mark-read-failed";
@@ -1921,6 +1965,15 @@ macro_rules! member_roles {
     } };
 }
 pub(crate) use member_roles;
+
+macro_rules! role_standings {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Fixed      Fixed      "fixed";
+        Changeable Changeable "changeable";
+        Changing   Changing   "changing";
+    } };
+}
+pub(crate) use role_standings;
 
 macro_rules! room_memberships {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
@@ -2801,6 +2854,7 @@ macro_rules! room_edit_pages {
         Addresses  Addresses  "addresses";
         History    History    "history";
         Encryption Encryption "encryption";
+        Roles      Roles      "roles";
     } };
 }
 pub(crate) use room_edit_pages;
@@ -3150,6 +3204,9 @@ macro_rules! member_row_fields {
         initial set_initial "initial" text;
         color_index set_color_index "color-index" int;
         role set_role "role" enumk(MemberRole);
+        custom_role set_custom_role "custom-role" text;
+        standing set_standing "standing" enumk(RoleStanding);
+        absent set_absent "absent" flag;
         has_avatar set_has_avatar "has-avatar" flag;
         avatar set_avatar "avatar" image;
     } };

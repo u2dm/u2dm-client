@@ -1,4 +1,4 @@
-import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, HistoryReaders, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
+import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, HistoryReaders, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoleStanding, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
 
 export struct RoomEntry {
     id: string,
@@ -66,6 +66,9 @@ export struct MemberEntry {
     initial: string,
     color-index: int,
     role: MemberRole,
+    custom-role: string,
+    standing: RoleStanding,
+    absent: bool,
     has-avatar: bool,
     avatar: image,
 }
@@ -172,6 +175,17 @@ export struct UserDeviceEntry {
 export struct ModerationRequest {
     user-id: string,
     reason: string,
+}
+
+export struct MemberRequest {
+    room-id: string,
+    user-id: string,
+}
+
+export struct RoleRequest {
+    room-id: string,
+    user-id: string,
+    role: MemberRole,
 }
 
 export struct LeaveSpaceRequest {

@@ -329,6 +329,12 @@ export global UserMessages {
         if kind == UserMessageKind.room-encryption-failed {
             return @tr("Could not turn on encryption in {}", detail);
         }
+        if kind == UserMessageKind.role-change-failed {
+            return @tr("Could not change the role of {}", detail);
+        }
+        if kind == UserMessageKind.own-role-change-failed {
+            return @tr("Could not change your role");
+        }
         if kind == UserMessageKind.profile-banner-change-failed {
             return @tr("Could not change your banner");
         }
@@ -360,7 +366,7 @@ export global UserMessages {
             return @tr("Could not stop ignoring {}", detail);
         }
         if kind == UserMessageKind.kick-failed {
-            return @tr("Could not remove {} from the room", detail);
+            return @tr("Could not remove {}", detail);
         }
         if kind == UserMessageKind.ban-failed {
             return @tr("Could not ban {}", detail);

@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use super::AppService;
 use crate::app::event::{InvitePeopleEvent, PresenceEvent, UserInfoEvent};
-use crate::app::user_info::ChatReady;
+use crate::app::user_info::{ChatReady, SheetRoom};
 use crate::commands::ui::WindowAttention;
 use crate::domain::room::RoomId;
+use crate::domain::room_creation::RoomKind;
 use crate::domain::user_info::{IgnoreChange, Moderation, UserId};
 
 impl AppService {
@@ -59,6 +60,32 @@ impl AppService {
     }
 
     pub(super) fn open_user_info(&mut self, user_id: UserId) {
+        let room = self.selection.room.clone().map(|id| SheetRoom {
+            roles: self.shown_roles(&id),
+            kind: RoomKind::Room,
+            id,
+        });
+        self.open_user_info_in(room, user_id);
+    }
+
+    pub(super) fn open_member_info(&mut self, room_id: RoomId, user_id: UserId) {
+        let Some(roles) = self.shown_roles(&room_id) else {
+            tracing::debug!(%room_id, %user_id, "neither a listed room nor a joined space, not opening its member");
+            return;
+        };
+        let kind = match self.room_directory.space(&room_id) {
+            Some(_) => RoomKind::Space,
+            None => RoomKind::Room,
+        };
+        let room = SheetRoom {
+            id: room_id,
+            kind,
+            roles: Some(roles),
+        };
+        self.open_user_info_in(Some(room), user_id);
+    }
+
+    fn open_user_info_in(&mut self, room: Option<SheetRoom>, user_id: UserId) {
         let opener = self.held_session.running().map(|a| {
             (
                 Arc::clone(&a.user_info),
@@ -66,8 +93,7 @@ impl AppService {
             )
         });
         if let Some((port, own)) = opener {
-            self.user_info
-                .open(port, self.selection.room.clone(), user_id, &own);
+            self.user_info.open(port, room, user_id, &own);
         }
         self.follow_presence();
     }

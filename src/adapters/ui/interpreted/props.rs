@@ -30,9 +30,9 @@ use crate::commands::view::{
     CallPhase, CameraView, ChildAccess, CreateRoomStatus, DeviceTrouble, DirectChat,
     DownloadedMedia, EncryptionActivity, EncryptionStep, HandView, JoinRefusal, KeyringState,
     LoginActivity, LoginStep, MicrophoneView, PendingAnswer, PendingModeration, PeopleSearchStatus,
-    PreviewTrouble, ReactionView, ReadersStatus, RoomEditPage, RoomEncryption, RoomInfoPlacement,
-    RoomPreviewSheet, RoomScope, RosterStatus, SettingsPage, SourceState, SpaceIndexStatus,
-    UpgradeLink, VerifyOffer,
+    PreviewTrouble, ReactionView, ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption,
+    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsPage, SourceState,
+    SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

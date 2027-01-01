@@ -9,6 +9,7 @@ use crate::adapters::markdown::topic_content;
 use crate::domain::message::RichText;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{EditPowers, RoomSetting};
+use crate::domain::room_info::ADMIN_LEVEL;
 
 const ENV_VAR: &str = "U2DM_DEMO_ROOM_EDIT";
 const SHAPING: &str = "demo mode: shaping the form that edits a room";
@@ -94,6 +95,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "role-fails",
+            effect: "changing someone's role fails",
+            note: "",
+        },
+        Flag {
             value: "no-permission",
             effect: "no room or space lets you change anything, so neither room info nor the menu of a room or a space offers Edit",
             note: "",
@@ -112,6 +118,7 @@ pub const CATALOG: Scenarios = Scenarios {
         "an address whose name a room of the demo has is taken",
         "a room's join rule, version and addresses come from its access in data.json; one without it needs an invite",
         "who can read the messages of a room and whether it is encrypted come from its history_visibility and encrypted in data.json",
+        "everyone's role comes from the roles of a room or a space in data.json: you are an admin in cat tax and in the Social space, a moderator in music and an owner of Book Club, a version 12 room; the departed are not in the room",
     ],
 };
 const SLOW_DELAY: Duration = Duration::from_millis(1500);
@@ -135,6 +142,7 @@ pub struct Scenario {
     pub listing_refused: bool,
     pub history_fails: bool,
     pub encryption_fails: bool,
+    pub role_fails: bool,
     pub no_permission: bool,
     pub only_topic: bool,
 }
@@ -161,6 +169,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "listing-refused" => scenario.listing_refused = true,
         "history-fails" => scenario.history_fails = true,
         "encryption-fails" => scenario.encryption_fails = true,
+        "role-fails" => scenario.role_fails = true,
         "no-permission" => scenario.no_permission = true,
         "only-topic" => scenario.only_topic = true,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
@@ -184,7 +193,16 @@ pub fn addresses_fail_to_load_now() -> bool {
     scenario().first_load_fails && !FAILED.swap(true, Ordering::Relaxed)
 }
 
-pub fn powers(kind: RoomKind) -> EditPowers {
+pub fn level_to_change_roles() -> i64 {
+    let scenario = scenario();
+    if scenario.no_permission || scenario.only_topic {
+        i64::MAX
+    } else {
+        ADMIN_LEVEL
+    }
+}
+
+pub fn powers(kind: RoomKind, may_change_roles: bool) -> EditPowers {
     let scenario = scenario();
     EditPowers::of(kind, |setting| match setting {
         _ if scenario.no_permission => false,
@@ -197,11 +215,12 @@ pub fn powers(kind: RoomKind) -> EditPowers {
         | RoomSetting::History
         | RoomSetting::Encryption => true,
         RoomSetting::Banner => room_banners::may_change_banner(),
+        RoomSetting::Roles => may_change_roles,
     })
 }
 
 pub fn may_edit(kind: RoomKind) -> bool {
-    powers(kind).any()
+    powers(kind, false).any()
 }
 
 pub fn shown_topic(topic: &str) -> Option<RichText> {

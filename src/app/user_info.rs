@@ -14,10 +14,11 @@ use super::report_in;
 use super::task_group::TaskGroup;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{
-    CardStatus, DirectChat, PendingModeration, PictureRole, UserCard, UserInfoView, VerifyOffer,
-    ViewedPicture,
+    CardStatus, DirectChat, PendingModeration, PictureRole, ShownRoles, UserCard, UserInfoView,
+    VerifyOffer, ViewedPicture,
 };
 use crate::domain::room::{Room, RoomId};
+use crate::domain::room_creation::RoomKind;
 use crate::domain::user_info::{
     GlobalProfile, IdentityTrust, IgnoreChange, Moderation, ProfileBanner, RoomMembership, UserId,
     UserProfile, UserTrust,
@@ -59,6 +60,12 @@ enum Card {
 
 type Seat = (RoomId, UserId);
 
+pub(super) struct SheetRoom {
+    pub(super) id: RoomId,
+    pub(super) kind: RoomKind,
+    pub(super) roles: Option<ShownRoles>,
+}
+
 #[derive(Clone, Copy)]
 struct SheetActions {
     direct: DirectChat,
@@ -70,7 +77,7 @@ struct SheetActions {
 }
 
 struct OpenSheet {
-    room_id: Option<RoomId>,
+    room: Option<SheetRoom>,
     user_id: UserId,
     generation: u64,
     card: Card,
@@ -83,12 +90,16 @@ struct OpenSheet {
 }
 
 impl OpenSheet {
+    fn room_id(&self) -> Option<&RoomId> {
+        self.room.as_ref().map(|room| &room.id)
+    }
+
     fn shows(&self, room_id: Option<&RoomId>, user_id: &UserId) -> bool {
-        self.room_id.as_ref() == room_id && self.user_id == *user_id
+        self.room_id() == room_id && self.user_id == *user_id
     }
 
     fn seat(&self) -> Option<Seat> {
-        let room_id = self.room_id.clone()?;
+        let room_id = self.room_id()?.clone();
         Some((room_id, self.user_id.clone()))
     }
 
@@ -110,23 +121,30 @@ impl OpenSheet {
         self.profile()?.direct_room.as_ref()
     }
 
-    fn view(&self, actions: SheetActions) -> UserInfoView {
-        let shown = match &self.card {
-            Card::Reading => None,
-            Card::Loaded(profile) => Some((profile.clone(), CardStatus::Loaded)),
-            Card::Failed => Some((self.placeholder(), CardStatus::ReadFailed)),
-            Card::Retrying => Some((self.placeholder(), CardStatus::Retrying)),
+    fn card(&self) -> Option<UserCard> {
+        let (profile, status) = match &self.card {
+            Card::Reading => return None,
+            Card::Loaded(profile) => (profile.clone(), CardStatus::Loaded),
+            Card::Failed => (self.placeholder(), CardStatus::ReadFailed),
+            Card::Retrying => (self.placeholder(), CardStatus::Retrying),
         };
-        let Some((profile, status)) = shown else {
+        let room = self.room.as_ref();
+        Some(UserCard {
+            room_id: room.map(|room| room.id.clone()),
+            kind: room.map(|room| room.kind).unwrap_or_default(),
+            roles: room.and_then(|room| room.roles.clone()),
+            profile,
+            status,
+        })
+    }
+
+    fn view(&self, actions: SheetActions) -> UserInfoView {
+        let Some(card) = self.card() else {
             return UserInfoView::default();
         };
-        let banner = banner::shown(&profile.banner, self.banner_file);
+        let banner = banner::shown(&card.profile.banner, self.banner_file);
         UserInfoView {
-            card: Some(UserCard {
-                room_id: self.room_id.clone(),
-                profile,
-                status,
-            }),
+            card: Some(card),
             direct: actions.direct,
             verify: actions.verify,
             sessions: self
@@ -202,10 +220,11 @@ impl UserInfo {
     pub(super) fn open(
         &mut self,
         port: Arc<dyn UserInfoPort>,
-        room_id: Option<RoomId>,
+        room: Option<SheetRoom>,
         user_id: UserId,
         own: &UserId,
     ) {
+        let room_id = room.as_ref().map(|room| room.id.clone());
         if room_id.is_none() && user_id != *own {
             tracing::debug!(%user_id, "no room is selected, not opening the user info");
             return;
@@ -223,7 +242,7 @@ impl UserInfo {
         let generation = self.generation;
         tracing::debug!(%user_id, room = room_id.as_deref(), "opening the user info");
         self.open = Some(OpenSheet {
-            room_id: room_id.clone(),
+            room,
             user_id: user_id.clone(),
             generation,
             card: Card::Reading,
@@ -241,6 +260,48 @@ impl UserInfo {
 
     pub(super) fn person(&self) -> Option<&UserId> {
         self.open.as_ref().map(|open| &open.user_id)
+    }
+
+    pub(super) fn shown_room(&self) -> Option<&RoomId> {
+        self.open.as_ref()?.room_id()
+    }
+
+    pub(super) fn follow_roles(&mut self, roles: Option<ShownRoles>) {
+        let Some(room) = self.open.as_mut().and_then(|open| open.room.as_mut()) else {
+            return;
+        };
+        if room.roles == roles {
+            return;
+        }
+        if roles.is_none() {
+            tracing::debug!(room = %room.id, "the room of the user info is no longer listed");
+            self.close();
+            return;
+        }
+        room.roles = roles;
+        self.publish();
+    }
+
+    pub(super) fn member_name(&self, room_id: &RoomId, user_id: &UserId) -> Option<String> {
+        self.open
+            .as_ref()
+            .filter(|open| open.shows(Some(room_id), user_id))
+            .and_then(OpenSheet::profile)
+            .map(UserProfile::shown)
+    }
+
+    pub(super) fn shows_member(&self, room_id: &RoomId, user_id: &UserId) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|open| open.shows(Some(room_id), user_id))
+    }
+
+    pub(super) fn tell(&mut self, message: UserMessage) {
+        let Some(open) = self.open.as_mut().filter(|open| open.error != message) else {
+            return;
+        };
+        open.error = message;
+        self.publish();
     }
 
     pub(super) fn viewed_avatar(&self) -> Option<ViewedPicture> {
@@ -280,8 +341,11 @@ impl UserInfo {
             return;
         };
         open.card = Card::Retrying;
-        let (room_id, user_id, generation) =
-            (open.room_id.clone(), open.user_id.clone(), open.generation);
+        let (room_id, user_id, generation) = (
+            open.room_id().cloned(),
+            open.user_id.clone(),
+            open.generation,
+        );
         self.publish();
         self.spawn_read(port, room_id, user_id, generation);
     }
@@ -309,7 +373,7 @@ impl UserInfo {
         };
         let mut profile = *profile;
         settle_accepted_ignore(&mut self.accepted_ignores, &mut profile);
-        if let Some(room_id) = &open.room_id {
+        if let Some(room_id) = open.room_id() {
             settle_accepted_membership(&mut self.accepted_moderation, room_id, &mut profile);
         }
         let avatar = profile.avatar_mxc.clone();

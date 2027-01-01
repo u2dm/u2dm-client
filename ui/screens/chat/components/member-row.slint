@@ -9,8 +9,14 @@ import { AppStyle, Fonts, Metrics, Space, Weight } from "../../../theme.slint";
 
 export component MemberRow inherits ListItemArea {
     in property <MemberEntry> entry;
+    in property <string> room-id;
+    in property <string> list: "member";
+    in property <string> role: MemberRoles.label(root.entry.role);
+    in property <bool> shows-role: true;
+    in property <string> note;
+    in property <length> end-padding: Space.xl;
 
-    property <string> key: "member:\{root.entry.user-id}";
+    property <string> key: "\{root.list}:\{root.entry.user-id}";
     property <int> sheet-returns: SheetReturn.returns;
     property <int> focus-asks: FocusHome.asks;
 
@@ -27,26 +33,31 @@ export component MemberRow inherits ListItemArea {
     }
 
     pure function describe(entry: MemberEntry) -> string {
-        if MemberRoles.label(entry.role) == "" {
+        if root.role == "" {
             return entry.name == "" ? entry.user-id : @tr("{}, {}", entry.name, entry.user-id);
         }
         return entry.name == ""
-            ? @tr("{}, {}", entry.user-id, MemberRoles.label(entry.role))
-            : @tr("{}, {}, {}", entry.name, entry.user-id, MemberRoles.label(entry.role));
+            ? @tr("{}, {}", entry.user-id, root.role)
+            : @tr("{}, {}, {}", entry.name, entry.user-id, root.role);
     }
 
     enabled: root.entry.kind == MemberRowKind.member;
     label: root.describe(root.entry);
+    accessible-description: root.note;
     background: root.has-hover && root.enabled ? AppStyle.overlay-hover : transparent;
     place: root.key;
     clicked => {
         SheetReturn.opened-by(root.has-focus ? root.key : "");
-        Actions.open-user-info(root.entry.user-id);
+        if root.room-id == "" {
+            Actions.open-user-info(root.entry.user-id);
+        } else {
+            Actions.open-member-info({ room-id: root.room-id, user-id: root.entry.user-id });
+        }
     }
 
     if root.entry.kind == MemberRowKind.member: HorizontalLayout {
         padding-left: Space.xl;
-        padding-right: Space.xl;
+        padding-right: root.end-padding;
         spacing: Space.lg;
 
         Avatar {
@@ -73,8 +84,8 @@ export component MemberRow inherits ListItemArea {
                 accessible-role: none;
             }
 
-            if root.entry.name != "": Text {
-                text: root.entry.user-id;
+            if root.note != "" || root.entry.name != "": Text {
+                text: root.note != "" ? root.note : root.entry.user-id;
                 font-size: Fonts.body-small;
                 color: AppStyle.foreground-muted;
                 overflow: elide;
@@ -82,9 +93,9 @@ export component MemberRow inherits ListItemArea {
             }
         }
 
-        if MemberRoles.label(root.entry.role) != "": Text {
+        if root.shows-role && root.role != "": Text {
             cross-axis-self-alignment: center;
-            text: MemberRoles.label(root.entry.role);
+            text: root.role;
             font-size: Fonts.caption;
             color: AppStyle.foreground-muted;
             accessible-role: none;

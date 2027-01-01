@@ -16,10 +16,11 @@ pub(super) use self::rooms::{RoomListing, apply_rooms};
 pub(super) use self::timeline::{
     RowTime, TimelineIndex, apply_timeline_patch, reorder_rows, restamp_rows, timeline_row_of,
 };
+use super::decode::AvatarSlot;
 use super::dto::{
-    INVITED_HEADING_ROW, prefetch_space_avatar, request_invitee_avatar, request_member_avatar,
-    request_mention_avatar, request_reader_avatar, request_saved_profile_avatar,
-    request_space_child_avatar,
+    INVITED_HEADING_ROW, RoleRow, prefetch_space_avatar, request_invitee_avatar,
+    request_member_avatar, request_mention_avatar, request_reader_avatar,
+    request_saved_profile_avatar, request_space_child_avatar,
 };
 use crate::commands::view::{
     AddressRow, AdmittedSpace, CallTile, InviteeRow, RosterRow, SavedProfileRow, SpaceIndexRow,
@@ -51,6 +52,12 @@ impl SameItem for SpaceIndexRow {
 }
 
 impl SameItem for RosterRow {
+    fn same_item(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl SameItem for RoleRow<'_> {
     fn same_item(&self, other: &Self) -> bool {
         self == other
     }
@@ -104,7 +111,17 @@ impl RowItem for RosterRow {
     }
 
     fn request_avatar(&self, media: &dyn MediaCache) {
-        request_member_avatar(self, media);
+        request_member_avatar(self, AvatarSlot::Member, media);
+    }
+}
+
+impl RowItem for RoleRow<'_> {
+    fn item_id(&self) -> &str {
+        self.row.item_id()
+    }
+
+    fn request_avatar(&self, media: &dyn MediaCache) {
+        request_member_avatar(self.row, AvatarSlot::EditedMember, media);
     }
 }
 

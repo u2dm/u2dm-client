@@ -24,10 +24,11 @@ pub(crate) use self::rooms::{
     BannerShown, BannerView, CardStatus, ChildAccess, CreateRoomStatus, CreateRoomView, DirectChat,
     DirectoryListing, DirectoryView, EditedAvatar, EditedBanner, HistoryForm, InvitePeopleView,
     InviteTarget, InviteView, InviteeRow, InviteeState, InvitesSection, LeaveSpaceView,
-    OtherLevels, PendingAnswer, PendingModeration, PeopleSearchStatus, RemovalView,
-    RoomBannersView, RoomCard, RoomEditPage, RoomEncryption, RoomForm, RoomInfoPlacement,
-    RoomInfoView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RoomScope, RosterRow,
-    RosterStatus, ShownPreview, SpaceHeading, SpaceIndexRow, SpaceIndexStatus, SpaceIndexView,
+    MemberListView, OnlyAdminCheck, OtherLevels, PendingAnswer, PendingModeration,
+    PeopleSearchStatus, RemovalView, RoleMenuTarget, RoleStanding, RolesForm, RoomBannersView,
+    RoomCard, RoomEditPage, RoomEncryption, RoomForm, RoomInfoPlacement, RoomInfoView,
+    RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RoomScope, RosterRow, RosterStatus,
+    ShownPreview, ShownRoles, SpaceHeading, SpaceIndexRow, SpaceIndexStatus, SpaceIndexView,
     SpaceRow, SpaceToLeave, UnreadRoom, UserCard, UserInfoView, VerifyOffer,
 };
 pub(crate) use self::security::{
@@ -80,6 +81,7 @@ pub struct AppViewState {
     pub room_banners: RoomBannersView,
     pub room_edit: Option<RoomForm>,
     pub room_menu: Option<RoomMenuTarget>,
+    pub role_menu: Option<RoleMenuTarget>,
     pub user_info: UserInfoView,
     pub pagination: PaginationView,
     pub pinned: PinnedView,

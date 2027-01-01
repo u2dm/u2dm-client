@@ -1,9 +1,11 @@
 use std::collections::HashSet;
 use std::mem;
+use std::sync::Arc;
 
 use super::data;
 use super::lists::{RoomOverrides, created_space, space_edited_when_saved};
 use super::people::room_members;
+use super::roles::roles_in;
 use crate::adapters::demo::dto::{DemoData, InviteDto, RoomDto, SpaceDto, UnjoinedDto};
 use crate::domain::banner::Banner;
 use crate::domain::room::{RoomId, Space};
@@ -120,6 +122,10 @@ pub fn spaces_with(joined: &[RoomId], overrides: &RoomOverrides) -> Vec<Space> {
         )
         .filter(|space| !overrides.left.contains(&space.id))
         .map(|space| space_edited_when_saved(space, &overrides.edited))
+        .map(|space| Space {
+            roles: Arc::new(roles_in(&space.id, overrides)),
+            ..space
+        })
         .collect();
     let joined_spaces: HashSet<String> = spaces.iter().map(|space| space.id.clone()).collect();
     for space in &mut spaces {

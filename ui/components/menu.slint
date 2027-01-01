@@ -3,7 +3,7 @@ import { Icon, IconSet } from "@lucide";
 
 import { MenuRow } from "./menu-row.slint";
 import { PickerCard } from "./overlay.slint";
-import { Fonts, Motion, Space } from "../theme.slint";
+import { AppStyle, Fonts, Motion, Space, Weight } from "../theme.slint";
 
 export enum ConfirmChoice { confirm, cancel }
 
@@ -64,12 +64,17 @@ export component MenuScroll inherits ScrollView {
 
 export component MenuConfirmation inherits VerticalLayout {
     in property <string> prompt;
+    in property <string> warning;
+    in property <bool> destructive: true;
+    in property <bool> confirm-busy: false;
     in property <Icon> confirm-icon;
     in property <string> confirm-label;
     in property <length> row-height;
     in property <ConfirmChoice> cursor: ConfirmChoice.cancel;
     in property <bool> rings;
     in property <bool> above-modal;
+
+    property <string> question: root.warning == "" ? root.prompt : root.prompt + " " + root.warning;
 
     callback answered(ConfirmChoice);
 
@@ -85,12 +90,24 @@ export component MenuConfirmation inherits VerticalLayout {
         accessible-role: none;
     }
 
+    if root.warning != "": Text {
+        text: root.warning;
+        font-size: Fonts.label;
+        font-weight: Weight.semibold;
+        color: AppStyle.danger-muted;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+
     MenuRow {
         height: root.row-height;
         icon: root.confirm-icon;
         label: root.confirm-label;
-        description: root.prompt;
-        destructive: true;
+        description: root.question;
+        destructive: root.destructive;
+        enabled: !root.confirm-busy;
+        busy: root.confirm-busy;
         above-modal: root.above-modal;
         focusable: false;
         roving-focus: root.rings && root.cursor == ConfirmChoice.confirm;
@@ -103,7 +120,7 @@ export component MenuConfirmation inherits VerticalLayout {
         height: root.row-height;
         icon: IconSet.X;
         label: @tr("Cancel");
-        description: root.prompt;
+        description: root.question;
         above-modal: root.above-modal;
         focusable: false;
         roving-focus: root.rings && root.cursor == ConfirmChoice.cancel;

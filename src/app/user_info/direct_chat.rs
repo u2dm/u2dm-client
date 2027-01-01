@@ -215,7 +215,10 @@ impl UserInfo {
         let Some(profile) = open.profile() else {
             return DirectChat::Hidden;
         };
-        if profile.is_self || (open.room_id.is_some() && profile.direct_room == open.room_id) {
+        let shown_there = open
+            .room_id()
+            .is_some_and(|room_id| profile.direct_room.as_ref() == Some(room_id));
+        if profile.is_self || shown_there {
             return DirectChat::Hidden;
         }
         if self.starting.contains_key(&open.user_id) {

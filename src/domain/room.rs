@@ -6,6 +6,7 @@ use crate::domain::event_size::EventIds;
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessagePermissions, MessagePreviewKind, RichText, ServiceEvent};
 use crate::domain::poll::PollPermissions;
+use crate::domain::room_roles::RoomRoles;
 use crate::domain::room_state::HistoryVisibility;
 use crate::domain::user_info::UserId;
 
@@ -42,6 +43,7 @@ pub struct Room {
     pub may_invite: bool,
     pub may_edit: bool,
     pub may_join_calls: bool,
+    pub roles: Arc<RoomRoles>,
     pub call: Option<Arc<RoomCall>>,
     pub member_count: u64,
     pub notifies_besides_mentions: bool,
@@ -207,6 +209,7 @@ pub struct Space {
     pub child_space_ids: Vec<String>,
     pub order: Option<String>,
     pub powers: SpacePowers,
+    pub roles: Arc<RoomRoles>,
     pub alert: bool,
     pub mention: bool,
     pub hint: bool,

@@ -203,6 +203,38 @@ pub struct RoomEditDto {
     pub addresses: AddressFormDto,
     pub history: HistoryFormDto,
     pub encryption: String,
+    pub roles: RolesFormDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RolesFormDto {
+    pub may_change: bool,
+    pub holders: usize,
+    pub status: String,
+    pub has_more: bool,
+    pub pages_landed: i32,
+    pub avatars_ready: usize,
+    pub rows: Vec<RoleRowDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RoleRowDto {
+    pub section: String,
+    pub user_id: Option<String>,
+    pub name: Option<String>,
+    pub role: Option<String>,
+    pub custom_role: Option<i64>,
+    pub standing: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RoleMenuDto {
+    pub room_id: String,
+    pub is_space: bool,
+    pub user_id: String,
+    pub name: String,
+    pub offers: Vec<String>,
+    pub only_admin: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

@@ -15,9 +15,10 @@ import { EncryptionPage } from "./encryption-page.slint";
 import { HistoryPage } from "./history-page.slint";
 import { PageRow } from "./page-row.slint";
 import { PictureRow, PictureShortcut } from "./picture-row.slint";
+import { RolesPage } from "./roles-page.slint";
 import { RoomEditPage, RoomEncryption, RoomPicture } from "../../../../enums.slint";
 import { AppStyle, Fonts, Glyph, Metrics, Size, Space, Weight } from "../../../../theme.slint";
-import { FocusHome, FocusRegion, RoomEditDraft } from "../../../../local.slint";
+import { FocusHome, FocusRegion, RoomEditDraft, SheetReturn } from "../../../../local.slint";
 import { RoomEditView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { RoomAccessWords, RoomHistoryWords } from "../../../../messages.slint";
@@ -88,6 +89,11 @@ export component RoomEditForm inherits Rectangle {
             root.page-row = "edit-history";
         } else if root.page == RoomEditPage.encryption {
             root.page-row = "edit-encryption";
+        } else if root.page == RoomEditPage.roles {
+            root.page-row = "edit-roles";
+        }
+        if root.page != RoomEditPage.roles {
+            RoomEditDraft.member-query = "";
         }
     }
 
@@ -127,6 +133,8 @@ export component RoomEditForm inherits Rectangle {
             access-row.take-focus();
         } else if place == "edit-addresses" {
             addresses-row.take-focus();
+        } else if place == "edit-roles" {
+            roles-row.take-focus();
         } else if place == "edit-history" || place == "edit-encryption" {
             root.asked-row = place;
             root.row-asks += 1;
@@ -174,6 +182,7 @@ export component RoomEditForm inherits Rectangle {
 
     changed page => {
         root.note-page();
+        SheetReturn.forget();
         if root.on-form && (root.region == FocusRegion.none || FocusHome.region == root.region) {
             root.focus-place(root.page-row);
         }
@@ -495,6 +504,18 @@ export component RoomEditForm inherits Rectangle {
                             Actions.show-room-edit-page({ page: RoomEditPage.encryption });
                         }
                     }
+
+                    roles-row := PageRow {
+                        text: @tr("Roles");
+                        value: RoomEditView.role-holders == 0 ? @tr("None") : RoomEditView.role-holders;
+                        enabled: !root.saving;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        place: "edit-roles";
+                        clicked => {
+                            Actions.show-room-edit-page({ page: RoomEditPage.roles });
+                        }
+                    }
                 }
             }
         }
@@ -522,6 +543,13 @@ export component RoomEditForm inherits Rectangle {
     }
 
     if root.page == RoomEditPage.encryption: EncryptionPage {
+        width: 100%;
+        height: 100%;
+        above-modal: root.above-modal;
+        region: root.region;
+    }
+
+    if root.page == RoomEditPage.roles: RolesPage {
         width: 100%;
         height: 100%;
         above-modal: root.above-modal;

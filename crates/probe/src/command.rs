@@ -283,6 +283,28 @@ pub enum ProbeCommand {
     OpenUserInfo {
         user_id: String,
     },
+    OpenMemberInfo {
+        #[serde(default)]
+        room_id: Option<String>,
+        user_id: String,
+    },
+    OpenRoleMenu {
+        #[serde(default)]
+        room_id: Option<String>,
+        user_id: String,
+    },
+    CloseRoleMenu,
+    GiveRole {
+        #[serde(default)]
+        room_id: Option<String>,
+        user_id: String,
+        role: String,
+    },
+    PageEditedMembers,
+    RetryEditedMembers,
+    FilterEditedMembers {
+        query: String,
+    },
     CloseUserInfo,
     RetryUserInfo,
     ChooseProfileBanner,

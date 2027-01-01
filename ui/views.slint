@@ -21,7 +21,7 @@ import {
     AdmittedSpaceEntry,
     RoomAddressEntry,
 } from "./types.slint";
-import { AccountActivity, AccountRule, AccountStep, AddressesStatus, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, HistoryReaders, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, JoinPolicy, KeyringState, LoginActivity, LoginMethodKind, LoginPhase, MediaFailure, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoomDefault, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPeer, VerificationPhase, VerifyOffer, ViewedKind } from "./enums.slint";
+import { AccountActivity, AccountRule, AccountStep, AddressesStatus, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, HistoryReaders, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, JoinPolicy, KeyringState, LoginActivity, LoginMethodKind, LoginPhase, MediaFailure, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoleStanding, RoomDefault, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPeer, VerificationPhase, VerifyOffer, ViewedKind } from "./enums.slint";
 import { Metrics } from "./theme.slint";
 
 export global LoginView {
@@ -238,6 +238,13 @@ export global RoomEditView {
     in property <bool> history-busy;
     in property <bool> may-turn-on-encryption;
     in property <RoomEncryption> encryption: RoomEncryption.off;
+    in property <bool> may-change-roles;
+    in property <int> role-holders;
+    in property <[MemberEntry]> members;
+    in property <RosterStatus> members-status: RosterStatus.loading;
+    in property <int> invited-row: -1;
+    in property <bool> members-have-more;
+    in property <int> members-landed;
 }
 
 export global RoomLogView {
@@ -263,6 +270,22 @@ export global RoomMenuView {
     in property <bool> has-call;
     in property <string> link;
     in property <int> link-serial;
+}
+
+export global RoleMenuView {
+    in property <string> room-id;
+    in property <string> user-id;
+    in property <string> name;
+    in property <MemberRole> role: MemberRole.member;
+    in property <string> custom;
+    in property <bool> is-self;
+    in property <bool> is-space;
+    in property <bool> offers-admin;
+    in property <bool> offers-moderator;
+    in property <bool> admin-lasts;
+    in property <bool> moderator-lasts;
+    in property <bool> checking-admins;
+    in property <bool> only-admin;
 }
 
 export global InviteView {
@@ -357,6 +380,7 @@ export global InvitePeopleView {
 
 export global UserInfoView {
     in property <bool> visible;
+    in property <string> room-id;
     in property <string> user-id;
     in property <string> name;
     in property <string> initial;
@@ -365,6 +389,9 @@ export global UserInfoView {
     in property <bool> has-avatar;
     in property <string> pronouns;
     in property <MemberRole> role: MemberRole.member;
+    in property <string> custom-role;
+    in property <RoleStanding> role-standing: RoleStanding.fixed;
+    in property <bool> in-space;
     in property <RoomMembership> membership: RoomMembership.joined;
     in property <IdentityTrust> identity: IdentityTrust.unverified;
     in property <bool> is-self;

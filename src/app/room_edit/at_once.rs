@@ -104,6 +104,7 @@ const fn page_of(setting: RoomSetting) -> RoomEditPage {
         RoomSetting::Addresses => RoomEditPage::Addresses,
         RoomSetting::History => RoomEditPage::History,
         RoomSetting::Encryption => RoomEditPage::Encryption,
+        RoomSetting::Roles => RoomEditPage::Roles,
     }
 }
 

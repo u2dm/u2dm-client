@@ -11,6 +11,8 @@ use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_addresses::{RoomAddresses, ServerAddresses};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSettings;
+use crate::domain::room_roles::{GivenRole, RoomRoles};
+use crate::domain::user_info::UserId;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomEditPort;
 
@@ -116,9 +118,46 @@ impl RoomEditPort for DemoAuthed {
         self.echo_setting(room_id, |settings| settings.encrypted = true);
         Ok(())
     }
+
+    async fn give_role(&self, room_id: &RoomId, user_id: &UserId, role: GivenRole) -> Result<()> {
+        room_edit::pause().await;
+        unavailable_if(room_edit::scenario().role_fails, "changing roles")?;
+        if !self.roles_in(room_id).offers(user_id, role) {
+            return Err(AppError::SendNotAllowed);
+        }
+        tracing::info!(%room_id, %user_id, ?role, "demo: someone's role is changed");
+        self.echo_role(room_id.to_string(), user_id.to_string(), role);
+        Ok(())
+    }
 }
 
 impl DemoAuthed {
+    pub(super) fn roles_in(&self, room_id: &str) -> RoomRoles {
+        data::roles_in(room_id, &current_lists(&self.lists).overrides)
+    }
+
+    fn echo_role(&self, room_id: String, user_id: String, role: GivenRole) {
+        if room_edit::scenario().echo_is_lost {
+            return;
+        }
+        let board = self.settings_board(&RoomId::new(&room_id));
+        let changed = self.list_of(&room_id);
+        self.after_lag(room_edit::ECHO_LAG, move |sink, lists| {
+            if let Ok(mut lists) = lists.lock() {
+                let given = lists.overrides.roles.entry(room_id.clone()).or_default();
+                given.insert(user_id, role);
+                let roles = data::roles_in(&room_id, &lists.overrides);
+                if let Some(board) = board {
+                    board.send_modify(|settings| {
+                        settings.powers =
+                            room_edit::powers(changed.edited_kind(), roles.may_change_roles());
+                    });
+                }
+            }
+            announce_lists(sink, lists, &[changed]);
+        });
+    }
+
     pub(super) fn settings_board(&self, room_id: &RoomId) -> Option<watch::Sender<RoomSettings>> {
         let mut boards = self.settings_boards.lock().ok()?;
         let board = boards
@@ -150,11 +189,12 @@ impl DemoAuthed {
             addresses,
             on_server: _,
         } = self.access_at_first(room_id);
+        let may_change_roles = self.roles_in(room_id).may_change_roles();
         let unset = RoomSettings {
             join_rule,
             version,
             addresses,
-            powers: room_edit::powers(RoomKind::Room),
+            powers: room_edit::powers(RoomKind::Room, may_change_roles),
             ..RoomSettings::default()
         };
         let lists = current_lists(&self.lists);
@@ -168,7 +208,7 @@ impl DemoAuthed {
                     .map(|topic| topic.plain)
                     .unwrap_or_default(),
                 avatar_mxc: space.avatar_mxc.clone(),
-                powers: room_edit::powers(RoomKind::Space),
+                powers: room_edit::powers(RoomKind::Space, may_change_roles),
                 ..unset
             };
         }

@@ -11,7 +11,7 @@ pub(crate) use self::activity::{
 pub(crate) use self::drafts::{Draft, MessageDraft, ReplyDraft};
 pub(crate) use self::groups::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
-    RoomEditCommand, RuleCommand, SettingsCommand,
+    RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand,
 };
 use crate::commands::view::PictureSubject;
 use crate::domain::auth::LoginCredentials;
@@ -133,6 +133,8 @@ pub enum UiCommand {
     LeaveRoom(RoomId),
     #[strum(transparent)]
     RoomEdit(RoomEditCommand),
+    #[strum(transparent)]
+    Role(RoleCommand),
     #[strum(to_string = "OpenRoomMenu({0})")]
     OpenRoomMenu(RoomId),
     CloseRoomMenu,
@@ -145,6 +147,11 @@ pub enum UiCommand {
     CloseRoomLog,
     #[strum(to_string = "OpenUserInfo({0})")]
     OpenUserInfo(UserId),
+    #[strum(to_string = "OpenMemberInfo({room_id}, {user_id})")]
+    OpenMemberInfo {
+        room_id: RoomId,
+        user_id: UserId,
+    },
     CloseUserInfo,
     RetryUserInfo,
     ChooseProfileBanner,
@@ -437,6 +444,7 @@ impl UiCommand {
             | Self::MarkRoomRead(room_id)
             | Self::CopyRoomLink(room_id)
             | Self::OpenRoomLog(room_id)
+            | Self::OpenMemberInfo { room_id, .. }
             | Self::SetRoomNotify { room_id, .. }
             | Self::SendMessage { room_id, .. }
             | Self::ReplyFromNotification { room_id, .. }
@@ -451,6 +459,7 @@ impl UiCommand {
             | Self::JumpToLatest { room_id, .. } => Some(room_id),
             Self::Departure(command) => command.room_id(),
             Self::RoomEdit(command) => command.room_id(),
+            Self::Role(command) => command.room_id(),
             Self::Call(command) => command.room_id(),
             Self::RestoreSession
             | Self::RestoreQuietly

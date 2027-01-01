@@ -12,6 +12,7 @@ use tokio::time::timeout;
 
 use super::encrypting::turn_on_encryption;
 use super::pictures::{picture_content, uploaded_picture};
+use super::roles::give_role;
 use super::state_writes::{current_content, refuse_unpermitted, write_setting};
 use crate::adapters::markdown::topic_content;
 use crate::adapters::matrix::permissions::edit_powers;
@@ -19,12 +20,15 @@ use crate::adapters::matrix::room_state::{
     history_visibility, join_rule, readable_by, room_version,
 };
 use crate::adapters::matrix::session::ClientHandle;
+use crate::adapters::matrix::user_info::parse_user;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
 use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_addresses::RoomAddresses;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomSetting, RoomSettings};
+use crate::domain::room_roles::GivenRole;
+use crate::domain::user_info::UserId;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomEditPort;
 
@@ -234,6 +238,13 @@ impl RoomEditPort for MatrixRoomEdit {
             .await?;
         turn_on_encryption(&room).await?;
         tracing::info!(%room_id, "turned on the room's encryption");
+        Ok(())
+    }
+
+    async fn give_role(&self, room_id: &RoomId, user_id: &UserId, role: GivenRole) -> Result<()> {
+        let room = self.matrix.room(room_id).await?;
+        give_role(&room, &parse_user(user_id)?, role).await?;
+        tracing::info!(%room_id, %user_id, ?role, "changed someone's role in the room");
         Ok(())
     }
 }

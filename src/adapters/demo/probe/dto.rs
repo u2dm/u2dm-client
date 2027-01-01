@@ -11,8 +11,8 @@ use self::account::{account, connection, encryption, identity_alert, keyring, li
 use self::calls::call;
 use self::people::{mentions, presence, readers, typing, user_info};
 use self::rooms::{
-    create_room, directory, invite_people, invite_sheet, leave_space, removal_sheet, room_edit,
-    room_info, room_log, room_menu, room_preview, space_index, upgrade,
+    create_room, directory, invite_people, invite_sheet, leave_space, removal_sheet, role_menu,
+    room_edit, room_info, room_log, room_menu, room_preview, space_index, upgrade,
 };
 use self::settings::{sending_profiles, settings, standby};
 use self::timeline::{
@@ -40,6 +40,7 @@ pub fn view(source: &AppViewState) -> ViewDto {
         room_edit: source.room_edit.as_ref().map(room_edit),
         room_menu: source.room_menu.as_ref().map(room_menu),
         user_info: user_info(&source.user_info),
+        role_menu: source.role_menu.as_ref().map(role_menu),
         pagination: pagination(source.pagination),
         pinned: pinned(&source.pinned),
         unseen_mentions: unseen_mentions(&source.unseen_mentions),

@@ -18,11 +18,11 @@ use u2dm_ui::{
     LogoutView, MemberEntry, MentionWord, MentionsView, MessageEntry, MessageLink, Motion,
     NotificationText, PackCell, PackRow, PackTabEntry, PackView, PollAnswerEntry, PresenceView,
     ProfileSaveRequest, ProfileTriggerEntry, ReactionEntry, ReactorAvatar, ReadersView,
-    RemovalView, ReplySwipe, RoomAddressEntry, RoomEditView, RoomEntry, RoomInfoView, RoomLogView,
-    RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry, SendAsView, SessionView,
-    SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView,
-    SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText,
-    TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
+    RemovalView, ReplySwipe, RoleMenuView, RoomAddressEntry, RoomEditView, RoomEntry, RoomInfoView,
+    RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry, SendAsView,
+    SessionView, SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts,
+    SourceView, SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice,
+    TouchpadView, TrayText, TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
     UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, ViewerView,
     WindowTitle, WindowView,
 };
@@ -97,9 +97,9 @@ use crate::commands::view::{
     DeviceTrouble, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionStep, HandView,
     InviteeState, JoinRefusal, KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView,
     PendingAnswer, PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble,
-    ReactionView, ReadersStatus, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomPreviewSheet,
-    RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus,
-    UpgradeLink, VerifyOffer,
+    ReactionView, ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption, RoomInfoPlacement,
+    RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState,
+    SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

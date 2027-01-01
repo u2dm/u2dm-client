@@ -11,7 +11,7 @@ use u2dm_probe::command::{
 use super::Rejected;
 use super::drafts::{emote_of, message_edit, poll_draft, room_draft};
 use super::targets::{
-    Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
+    Selection, ban, give_role, in_room, in_space, keyword_rule, kick, leave_space, moderation,
     one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_access,
     room_default, room_edit_page, room_history, room_notify, room_picture, send_as, setting_change,
     settings_page, shortcut_change, target,
@@ -22,7 +22,8 @@ use crate::adapters::ui::dump::Poke;
 use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, MessageDraft,
-    ProfileCommand, ReplyDraft, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
+    ProfileCommand, ReplyDraft, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand,
+    UiCommand,
 };
 use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
@@ -389,6 +390,27 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         }
         ProbeCommand::CloseRoomLog => UiCommand::CloseRoomLog,
         ProbeCommand::OpenUserInfo { user_id } => return person(user_id, UiCommand::OpenUserInfo),
+        ProbeCommand::OpenMemberInfo { room_id, user_id } => {
+            return in_room(room_id, selected, |room_id| UiCommand::OpenMemberInfo {
+                room_id,
+                user_id: UserId::new(user_id),
+            });
+        }
+        ProbeCommand::OpenRoleMenu { room_id, user_id } => {
+            return in_room(room_id, selected, |room_id| RoleCommand::OpenMenu {
+                room_id,
+                user_id: UserId::new(user_id),
+            });
+        }
+        ProbeCommand::CloseRoleMenu => RoleCommand::CloseMenu.into(),
+        ProbeCommand::GiveRole {
+            room_id,
+            user_id,
+            role,
+        } => return give_role(room_id, user_id, &role, selected),
+        ProbeCommand::PageEditedMembers => RoomEditCommand::PageMembers.into(),
+        ProbeCommand::RetryEditedMembers => RoomEditCommand::RetryMembers.into(),
+        ProbeCommand::FilterEditedMembers { query } => RoomEditCommand::FilterMembers(query).into(),
         ProbeCommand::CloseUserInfo => UiCommand::CloseUserInfo,
         ProbeCommand::RetryUserInfo => UiCommand::RetryUserInfo,
         ProbeCommand::ChooseProfileBanner => UiCommand::ChooseProfileBanner,

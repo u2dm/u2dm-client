@@ -1,6 +1,6 @@
 use super::ActionOutcome;
+use crate::app::member_list::MembersEvent;
 use crate::app::room_edit::{AddressOutcome, Detail};
-use crate::app::room_info::RosterOutcome;
 use crate::app::room_preview::JoinedRoom;
 use crate::app::space_index::{JoinOutcome, PageOutcome};
 use crate::app::space_leave::SpaceLeaveOutcome;
@@ -128,26 +128,18 @@ impl SpaceIndexEvent {
 }
 
 pub(in crate::app) enum RoomInfoEvent {
-    RosterFetched {
-        generation: u64,
-        outcome: RosterOutcome,
-    },
+    Members(MembersEvent),
     AboutFetched {
         generation: u64,
         about: Option<RoomAbout>,
-    },
-    AvatarsReady {
-        generation: u64,
-        ready: usize,
     },
 }
 
 impl RoomInfoEvent {
     pub(in crate::app) fn label(&self) -> &'static str {
         match self {
-            Self::RosterFetched { .. } => "RoomRosterFetched",
+            Self::Members(event) => event.label(),
             Self::AboutFetched { .. } => "RoomAboutFetched",
-            Self::AvatarsReady { .. } => "RoomInfoAvatarsReady",
         }
     }
 }
@@ -209,6 +201,7 @@ pub(in crate::app) enum RoomEditEvent {
         request: u64,
         outcome: Result<(), UserMessage>,
     },
+    Members(MembersEvent),
 }
 
 impl RoomEditEvent {
@@ -221,6 +214,28 @@ impl RoomEditEvent {
             Self::AddressesFound { .. } => "RoomAddressesFound",
             Self::AddressChanged { .. } => "RoomAddressChanged",
             Self::ListingChanged { .. } => "RoomListingChanged",
+            Self::Members(event) => event.label(),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::app) enum RoleEvent {
+    Answered {
+        request: u64,
+        outcome: ActionOutcome,
+    },
+    StandingRead {
+        generation: u64,
+        standing: Option<AdminStanding>,
+    },
+}
+
+impl RoleEvent {
+    pub(in crate::app) const fn label(self) -> &'static str {
+        match self {
+            Self::Answered { .. } => "RoleChangeAnswered",
+            Self::StandingRead { .. } => "RoomAdminStandingRead",
         }
     }
 }

@@ -186,19 +186,13 @@ impl AppService {
 
     pub(super) fn handle_room_info(&mut self, event: RoomInfoEvent) {
         match event {
-            RoomInfoEvent::RosterFetched {
-                generation,
-                outcome,
-            } => {
+            RoomInfoEvent::Members(event) => {
                 if let Some(port) = self.port(|a| &a.room_info) {
-                    self.room_info.roster_fetched(port, generation, outcome);
+                    self.room_info.members_landed(port, event);
                 }
             }
             RoomInfoEvent::AboutFetched { generation, about } => {
                 self.room_info.about_fetched(generation, about);
-            }
-            RoomInfoEvent::AvatarsReady { generation, ready } => {
-                self.room_info.avatars_ready(generation, ready);
             }
         }
     }

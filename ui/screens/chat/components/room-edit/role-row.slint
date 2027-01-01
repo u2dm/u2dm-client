@@ -1,0 +1,179 @@
+import { Palette } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+
+import { DotPulse } from "../../../../components/dot-pulse.slint";
+import { ShadedClickArea } from "../../../../components/state-layer.slint";
+import { MemberRoles } from "../member-roles.slint";
+import { MemberRow } from "../member-row.slint";
+import { RoleStanding } from "../../../../enums.slint";
+import { FocusHome, FocusRegion, RoleMenu, SheetReturn } from "../../../../local.slint";
+import { MemberEntry } from "../../../../types.slint";
+import { WindowView } from "../../../../views.slint";
+import { AppStyle, Fonts, IconSize, Radius, Size, Space } from "../../../../theme.slint";
+
+component RoleButton inherits ShadedClickArea {
+    in property <string> text;
+    in property <RoleStanding> standing;
+    in property <bool> keeps-mark-room;
+    in property <bool> expanded;
+
+    property <bool> changing: root.standing == RoleStanding.changing;
+    property <bool> changeable: root.standing == RoleStanding.changeable;
+
+    width: line.preferred-width;
+    height: Size.md;
+    border-radius: Radius.sm;
+    ring-radius: Radius.sm;
+    enabled: root.standing != RoleStanding.fixed;
+    shows-pointer: root.changeable;
+    ink: root.changeable ? Palette.foreground : transparent;
+    accessible-expandable: root.changeable;
+    accessible-expanded: root.expanded;
+    accessible-description: root.changing ? @tr("Changing...") : "";
+
+    line := HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: root.keeps-mark-room ? Space.sm : Space.md;
+        spacing: Space.sm;
+
+        Text {
+            text: root.text;
+            font-size: Fonts.body-small;
+            color: AppStyle.foreground-muted;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        if root.keeps-mark-room: Rectangle {
+            cross-axis-self-alignment: center;
+            width: IconSize.sm;
+            height: IconSize.sm;
+
+            if root.changeable: IconDisplay {
+                icon: IconSet.ChevronDown;
+                size: IconSize.sm;
+                stroke: AppStyle.foreground-muted;
+            }
+
+            if root.changing: DotPulse {
+                width: 100%;
+                height: 100%;
+                dot-size: Space.xs * 1.5;
+                spacing: Space.xs;
+                tint: AppStyle.foreground-muted;
+            }
+        }
+    }
+}
+
+export component RoleRow inherits Rectangle {
+    in property <MemberEntry> entry;
+    in property <string> room-id;
+    in property <string> note;
+    in property <bool> anyone-changeable;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    in property <int> index;
+    in property <bool> cursor;
+    in property <int> cursor-asks;
+    in property <bool> on-roles;
+
+    callback taken(bool);
+    callback settled(string);
+
+    property <string> shown-name: root.entry.name == "" ? root.entry.user-id : root.entry.name;
+    property <string> role: MemberRoles.name(root.entry.role, root.entry.custom-role);
+    property <string> role-place: "role:\{root.entry.user-id}";
+    property <RoleStanding> standing: root.entry.standing;
+    property <bool> has-role-button: root.standing != RoleStanding.fixed;
+    property <bool> was-changing: root.standing == RoleStanding.changing;
+    property <int> sheet-returns: SheetReturn.returns;
+    property <int> focus-asks: FocusHome.asks;
+
+    function open-menu() {
+        if root.standing != RoleStanding.changeable {
+            return;
+        }
+        SheetReturn.opened-by(role-button.has-focus ? root.role-place : "");
+        RoleMenu.open(
+            root.room-id,
+            root.entry.user-id,
+            role-button.absolute-position.x + role-button.width,
+            role-button.absolute-position.y,
+            role-button.absolute-position.y + role-button.height,
+            role-button.has-focus && WindowView.keyboard-in-use);
+    }
+
+    changed cursor-asks => {
+        if root.cursor {
+            if root.on-roles && root.has-role-button {
+                role-button.take-focus();
+            } else {
+                row.take-focus();
+            }
+        }
+    }
+
+    changed sheet-returns => {
+        if SheetReturn.opener == root.role-place {
+            role-button.take-focus();
+        }
+    }
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, root.role-place) {
+            role-button.take-focus();
+        }
+    }
+
+    changed standing => {
+        if root.was-changing && root.standing != RoleStanding.changing {
+            root.settled(role-button.label);
+        }
+        root.was-changing = root.standing == RoleStanding.changing;
+        if root.standing == RoleStanding.fixed && role-button.has-focus {
+            row.take-focus();
+        }
+    }
+
+    row := MemberRow {
+        width: 100%;
+        height: 100%;
+        entry: root.entry;
+        room-id: root.room-id;
+        list: "role-of";
+        role: root.role;
+        shows-role: false;
+        note: root.note;
+        end-padding: role-button.width + Space.lg + Space.md;
+        index: root.index;
+        above-modal: root.above-modal;
+        region: root.region;
+        tab-stop: root.cursor;
+        cursor-taken => {
+            root.taken(false);
+        }
+    }
+
+    role-button := RoleButton {
+        x: root.width - self.width - Space.md;
+        y: (root.height - self.height) / 2;
+        text: root.role;
+        label: @tr("Role of {}: {}", root.shown-name, root.role);
+        standing: root.standing;
+        keeps-mark-room: root.anyone-changeable;
+        expanded: RoleMenu.shows(root.room-id, root.entry.user-id);
+        above-modal: root.above-modal;
+        region: root.region;
+        place: root.role-place;
+        tab-stop: root.cursor;
+        clicked => {
+            root.open-menu();
+        }
+        changed has-focus => {
+            if self.has-focus {
+                root.taken(true);
+            }
+        }
+    }
+}

@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::people::{person_name, room_members};
+use super::roles::{roles_at_first, roles_in};
 use super::sent::minutes_before;
 use super::spaces::{DEMO_VIA, room_link, was_joined};
 use super::{data, own_user};
@@ -16,6 +17,7 @@ use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSettings;
 use crate::domain::room_info::RoomAbout;
+use crate::domain::room_roles::GivenRole;
 use crate::domain::room_state::HistoryVisibility;
 use crate::domain::user_info::{UserId, localpart};
 use crate::util::unix_now_ms;
@@ -35,6 +37,7 @@ pub struct RoomOverrides {
     pub removed: HashMap<String, Removed>,
     pub forgotten: HashSet<String>,
     pub edited: HashMap<String, RoomSettings>,
+    pub roles: HashMap<String, HashMap<String, GivenRole>>,
 }
 
 #[derive(Clone)]
@@ -159,6 +162,10 @@ pub fn rooms_with(joined: &[RoomId], overrides: &RoomOverrides) -> Vec<Arc<Room>
         )
         .filter(|room| !overrides.left.contains(room.id.as_ref()))
         .map(|room| edited_when_saved(room, &overrides.edited))
+        .map(|mut room| {
+            room.roles = Arc::new(roles_in(&room.id, overrides));
+            room
+        })
         .map(|room| arrived_when_marked(room, &overrides.arrivals))
         .map(|room| read_when_marked(room, &overrides.read))
         .map(calls::shaped)
@@ -205,6 +212,7 @@ pub(super) fn created_space(created: &Created) -> Space {
             add_children: true,
             edit: room_edit::may_edit(RoomKind::Space),
         },
+        roles: Arc::new(roles_at_first(&created.id)),
         alert: false,
         mention: false,
         hint: false,

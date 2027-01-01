@@ -39,7 +39,8 @@ impl Detail {
             RoomSetting::Access
             | RoomSetting::Addresses
             | RoomSetting::History
-            | RoomSetting::Encryption => None,
+            | RoomSetting::Encryption
+            | RoomSetting::Roles => None,
         }
     }
 }

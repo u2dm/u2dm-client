@@ -10,6 +10,7 @@ use crate::domain::profile_book::ProfileEdit;
 use crate::domain::room::RoomId;
 use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_edit::RoomPicture;
+use crate::domain::room_roles::GivenRole;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault};
 use crate::domain::settings::SettingChange;
 use crate::domain::settings::quick_reactions::QuickReactionChange;
@@ -93,6 +94,12 @@ pub enum RoomEditCommand {
     },
     #[strum(to_string = "TurnOnRoomEncryption({0})")]
     TurnOnEncryption(RoomId),
+    #[strum(to_string = "PageEditedMembers")]
+    PageMembers,
+    #[strum(to_string = "RetryEditedMembers")]
+    RetryMembers,
+    #[strum(to_string = "FilterEditedMembers")]
+    FilterMembers(String),
 }
 
 impl RoomEditCommand {
@@ -113,7 +120,33 @@ impl RoomEditCommand {
             | Self::Pick(_)
             | Self::Remove(_)
             | Self::ShowPage(_)
-            | Self::RetryAddresses => None,
+            | Self::RetryAddresses
+            | Self::PageMembers
+            | Self::RetryMembers
+            | Self::FilterMembers(_) => None,
+        }
+    }
+}
+
+#[derive(StrumDisplay)]
+pub enum RoleCommand {
+    #[strum(to_string = "OpenRoleMenu({room_id}, {user_id})")]
+    OpenMenu { room_id: RoomId, user_id: UserId },
+    #[strum(to_string = "CloseRoleMenu")]
+    CloseMenu,
+    #[strum(to_string = "GiveRole({room_id}, {user_id}, {role:?})")]
+    Give {
+        room_id: RoomId,
+        user_id: UserId,
+        role: GivenRole,
+    },
+}
+
+impl RoleCommand {
+    pub fn room_id(&self) -> Option<&RoomId> {
+        match self {
+            Self::OpenMenu { room_id, .. } | Self::Give { room_id, .. } => Some(room_id),
+            Self::CloseMenu => None,
         }
     }
 }
@@ -357,6 +390,7 @@ macro_rules! command_groups {
 command_groups! {
     Departure(DepartureCommand),
     RoomEdit(RoomEditCommand),
+    Role(RoleCommand),
     Keys(KeysCommand),
     Account(AccountCommand),
     Settings(SettingsCommand),

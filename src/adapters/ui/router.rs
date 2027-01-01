@@ -23,14 +23,14 @@ pub(super) use self::watches::{
 };
 use super::props::send_command;
 use super::schema::{
-    history_readers, join_policies, notify_modes, picture_subjects, room_accesses, room_edit_pages,
-    room_kinds, room_pictures, simple_callbacks, variant_named,
+    history_readers, join_policies, member_roles, notify_modes, picture_subjects, room_accesses,
+    room_edit_pages, room_kinds, room_pictures, simple_callbacks, variant_named,
 };
 use super::{clipboard, permalink};
 use crate::app::input::CommandSender;
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
-    RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
+    RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
 };
 use crate::commands::view::{PictureSubject, RoomEditPage};
 use crate::domain::auth::LoginCredentials;
@@ -45,6 +45,8 @@ use crate::domain::room::{NotifyMode, RoomId};
 use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_creation::{RoomAccess, RoomDraft, RoomKind};
 use crate::domain::room_edit::RoomPicture;
+use crate::domain::room_info::MemberRole;
+use crate::domain::room_roles::GivenRole;
 use crate::domain::uia::AccountPassword;
 use crate::domain::user_info::UserId;
 
@@ -191,6 +193,49 @@ pub fn ban_user(tx: &Tx, user_id: String, reason: String) {
             reason: membership_reason(reason),
         },
     );
+}
+
+fn member_of(room_id: String, user_id: String) -> Option<(RoomId, UserId)> {
+    let room_id = optional_room(room_id)?;
+    (!user_id.is_empty()).then(|| (room_id, UserId::new(user_id)))
+}
+
+pub fn open_member_info(tx: &Tx, room_id: String, user_id: String) {
+    if let Some((room_id, user_id)) = member_of(room_id, user_id) {
+        send_command(tx, UiCommand::OpenMemberInfo { room_id, user_id });
+    }
+}
+
+pub fn open_role_menu(tx: &Tx, room_id: String, user_id: String) {
+    if let Some((room_id, user_id)) = member_of(room_id, user_id) {
+        send_command(tx, RoleCommand::OpenMenu { room_id, user_id });
+    }
+}
+
+fn given_role(role: MemberRole) -> Option<GivenRole> {
+    match role {
+        MemberRole::Member => Some(GivenRole::Member),
+        MemberRole::Moderator => Some(GivenRole::Moderator),
+        MemberRole::Admin => Some(GivenRole::Admin),
+        MemberRole::Owner => None,
+    }
+}
+
+member_roles!(variant_named member_role_named MemberRole;);
+
+pub fn give_role(tx: &Tx, room_id: String, user_id: String, role: &str) {
+    let Some(given) = member_role_named(role).and_then(given_role) else {
+        tracing::warn!(role, "ignoring a role nobody can give");
+        return;
+    };
+    if let Some((room_id, user_id)) = member_of(room_id, user_id) {
+        let give = RoleCommand::Give {
+            room_id,
+            user_id,
+            role: given,
+        };
+        send_command(tx, give);
+    }
 }
 
 pub fn leave_space(tx: &Tx, space_id: String, with_rooms: bool) {

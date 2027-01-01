@@ -1,0 +1,251 @@
+import { Icon, IconSet } from "@lucide";
+
+import { Interaction, RovingKeys } from "../../../components/a11y.slint";
+import { ConfirmChoice, Confirmations, MenuCard, MenuConfirmation } from "../../../components/menu.slint";
+import { MenuRow } from "../../../components/menu-row.slint";
+import { ModalHost, Placement } from "../../../components/overlay.slint";
+import { MemberRoles } from "./member-roles.slint";
+import { PressGuard } from "./press-guard.slint";
+import { MemberRole } from "../../../enums.slint";
+import { MetaTip, Reactions, RoleMenu } from "../../../local.slint";
+import { RoleMenuView } from "../../../views.slint";
+import { Actions } from "../../../actions.slint";
+import { Metrics, Space } from "../../../theme.slint";
+
+global RoleWords {
+    public pure function icon(role: MemberRole) -> Icon {
+        if role == MemberRole.admin {
+            return IconSet.UserRoundCog;
+        }
+        if role == MemberRole.moderator {
+            return IconSet.Gavel;
+        }
+        return IconSet.UserRound;
+    }
+
+    public pure function lasts(role: MemberRole) -> bool {
+        return (role == MemberRole.admin && RoleMenuView.admin-lasts)
+            || (role == MemberRole.moderator && RoleMenuView.moderator-lasts);
+    }
+
+    public pure function question(role: MemberRole) -> string {
+        if RoleMenuView.is-self {
+            return @tr("Change your role to {}? You cannot change it back yourself.", MemberRoles.name(role, ""));
+        }
+        if role == MemberRole.moderator {
+            return @tr("Make {} a moderator? They will have the same permissions as you, and you cannot take the role back.", RoleMenuView.name);
+        }
+        if root.lasts(role) {
+            return @tr("Make {} an admin? They will have the same permissions as you, and you cannot take the role back.", RoleMenuView.name);
+        }
+        return @tr("Make {} an admin?", RoleMenuView.name);
+    }
+
+    public pure function warning(role: MemberRole) -> string {
+        if !RoleMenuView.only-admin || role == MemberRole.admin {
+            return "";
+        }
+        return RoleMenuView.is-space
+            ? @tr("You are the only admin. Once you change your role, nobody can manage this space.")
+            : @tr("You are the only admin. Once you change your role, nobody can manage this room.");
+    }
+
+    public pure function answer(role: MemberRole) -> string {
+        if RoleMenuView.is-self {
+            return @tr("Change role");
+        }
+        return role == MemberRole.admin ? @tr("Make admin") : @tr("Make moderator");
+    }
+}
+
+component RoleMenuCard inherits MenuCard {
+    out property <bool> asking;
+    out property <int> spoken-count: root.roles.length;
+    out property <int> spoken-index: root.asking
+        ? root.roles.length + (root.confirm-cursor == ConfirmChoice.confirm ? 0 : 1)
+        : root.cursor;
+
+    property <bool> has-set-role: RoleMenuView.custom == "";
+    property <bool> shows-admin: RoleMenuView.offers-admin || root.is-current(MemberRole.admin);
+    property <bool> shows-moderator: RoleMenuView.offers-moderator || root.is-current(MemberRole.moderator);
+    property <[MemberRole]> roles: root.shows-admin ? [MemberRole.admin, MemberRole.moderator, MemberRole.member]
+        : root.shows-moderator ? [MemberRole.moderator, MemberRole.member]
+        : [MemberRole.member];
+    property <int> cursor: -1;
+    property <MemberRole> asked;
+    property <ConfirmChoice> confirm-cursor: ConfirmChoice.cancel;
+
+    width: Metrics.role-menu-width;
+    row-count: root.roles.length;
+    row-height: Metrics.room-menu-row;
+    height: root.asking ? question.preferred-height : root.row-count * root.row-height + 2 * root.pad;
+    clip: true;
+
+    public function open(by-keys: bool) {
+        root.cursor = by-keys ? max(0, root.current-row()) : -1;
+        keys.focus();
+    }
+
+    public function focus-keys() {
+        keys.focus();
+    }
+
+    public function stop-asking() {
+        root.asking = false;
+    }
+
+    pure function is-current(role: MemberRole) -> bool {
+        return root.has-set-role && RoleMenuView.role == role;
+    }
+
+    pure function current-row() -> int {
+        return !root.has-set-role ? -1
+            : RoleMenuView.role == MemberRole.member ? root.roles.length - 1
+            : RoleMenuView.role == MemberRole.moderator ? root.roles.length - 2
+            : 0;
+    }
+
+    function choose(role: MemberRole) {
+        if root.is-current(role) {
+            RoleMenu.close();
+        } else if RoleMenuView.is-self || role == MemberRole.admin || RoleWords.lasts(role) {
+            root.asked = role;
+            root.confirm-cursor = ConfirmChoice.cancel;
+            root.asking = true;
+            guard.guard();
+        } else {
+            root.give(role);
+        }
+    }
+
+    function give(role: MemberRole) {
+        Actions.give-role({ room-id: RoleMenuView.room-id, user-id: RoleMenuView.user-id, role: role });
+        RoleMenu.close();
+    }
+
+    function answer(choice: ConfirmChoice) {
+        if choice == ConfirmChoice.cancel {
+            root.stop-asking();
+        } else if !RoleMenuView.checking-admins {
+            root.give(root.asked);
+        }
+    }
+
+    function question-key(event: KeyEvent) -> EventResult {
+        if event.text == Key.DownArrow || event.text == Key.UpArrow {
+            root.confirm-cursor = Confirmations.other(root.confirm-cursor);
+            return accept;
+        }
+        if Interaction.activates(event.text) {
+            if !event.repeat {
+                root.answer(root.confirm-cursor);
+            }
+            return accept;
+        }
+        return reject;
+    }
+
+    keys := RovingKeys {
+        count: root.roles.length;
+        cursor <=> root.cursor;
+        paused: root.asking;
+        intercept(event) => {
+            if event.text == Key.Tab || event.text == Key.Backtab {
+                return accept;
+            }
+            return root.asking ? root.question-key(event) : EventResult.reject;
+        }
+        activated(index) => {
+            root.choose(root.roles[index]);
+        }
+    }
+
+    Rectangle {
+        visible: !root.asking;
+
+        VerticalLayout {
+            padding: root.pad;
+            alignment: start;
+
+            for role[index] in root.roles: MenuRow {
+                height: root.row-height;
+                icon: RoleWords.icon(role);
+                label: MemberRoles.name(role, "");
+                index: root.asking ? -1 : index;
+                checkable: true;
+                checked: root.is-current(role);
+                trailing: self.checked ? IconSet.Check : { };
+                above-modal: true;
+                focusable: false;
+                roving-focus: keys.has-focus && !root.asking && root.cursor == index;
+                clicked => {
+                    root.choose(role);
+                }
+            }
+        }
+    }
+
+    question := MenuConfirmation {
+        x: 0;
+        y: 0;
+        width: 100%;
+        visible: root.asking;
+        padding-left: Space.md;
+        padding-right: Space.md;
+        padding-top: Space.lg;
+        padding-bottom: Space.sm;
+        spacing: Space.sm;
+        prompt: RoleWords.question(root.asked);
+        warning: RoleWords.warning(root.asked);
+        destructive: RoleMenuView.is-self;
+        confirm-busy: RoleMenuView.checking-admins;
+        confirm-icon: RoleWords.icon(root.asked);
+        confirm-label: RoleWords.answer(root.asked);
+        row-height: root.row-height;
+        cursor: root.confirm-cursor;
+        rings: keys.has-focus && root.cursor >= 0;
+        above-modal: true;
+        answered(choice) => {
+            root.answer(choice);
+        }
+    }
+
+    guard := PressGuard {
+        width: 100%;
+        height: 100%;
+    }
+}
+
+export component RoleMenuHost inherits ModalHost {
+    any-button-dismisses: true;
+    label: RoleMenuView.is-self ? @tr("Your role") : @tr("Role of {}", RoleMenuView.name);
+    accessible-delegate-focus: card.spoken-index;
+    accessible-item-count: card.spoken-count;
+    opened => {
+        Reactions.close();
+        MetaTip.clear();
+        card.open(RoleMenu.by-keyboard);
+    }
+    reclaimed => {
+        card.focus-keys();
+    }
+    dismissed => {
+        if card.asking && !self.dismissing-by-pointer {
+            card.stop-asking();
+        } else {
+            RoleMenu.close();
+        }
+    }
+
+    card := RoleMenuCard {
+        property <length> below: RoleMenu.bottom - root.absolute-position.y + Space.xs;
+        property <length> above: RoleMenu.top - root.absolute-position.y - Space.xs - self.height;
+
+        x: Placement.fit(RoleMenu.right - root.absolute-position.x - self.width, self.width, root.width, Space.md);
+        y: Placement.fit(
+            self.below + self.height + Space.md > root.height ? self.above : self.below,
+            self.height,
+            root.height,
+            Space.md);
+    }
+}

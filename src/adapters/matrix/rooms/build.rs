@@ -25,7 +25,7 @@ use tracing::Instrument;
 
 use crate::adapters::matrix::member_name::named_member;
 use crate::adapters::matrix::message_profile::{profile_of_content, profile_of_event};
-use crate::adapters::matrix::permissions::{room_permissions, space_powers};
+use crate::adapters::matrix::permissions::{room_permissions, space_permissions};
 use crate::adapters::matrix::preview::{self, MessagePreview};
 use crate::adapters::matrix::room_state::{event_ids, history_visibility};
 use crate::adapters::matrix::rtc::room_call;
@@ -152,6 +152,7 @@ async fn build_room(room: &Room, settings: &NotificationSettings) -> DomainRoom 
         may_invite: permissions.invite,
         may_edit: permissions.edit,
         may_join_calls: permissions.calls,
+        roles: Arc::new(permissions.roles),
         call: room_call(room, unix_now_ms()).await,
         member_count,
         notifies_besides_mentions: flags.notifies_besides_mentions,
@@ -401,7 +402,7 @@ pub(super) async fn build_spaces_meta(client: &Client) -> Vec<DomainSpace> {
                 .partition(|child| space_ids.contains(child));
             let avatar_mxc = space.avatar_url().map(|mxc| mxc.to_string());
             let order = space_order(&space).await;
-            let powers = space_powers(&space).await;
+            let permissions = space_permissions(&space).await;
             DomainSpace {
                 id: space.room_id().to_string(),
                 name,
@@ -410,7 +411,8 @@ pub(super) async fn build_spaces_meta(client: &Client) -> Vec<DomainSpace> {
                 child_room_ids,
                 child_space_ids,
                 order,
-                powers,
+                powers: permissions.powers,
+                roles: Arc::new(permissions.roles),
                 alert: false,
                 mention: false,
                 hint: false,

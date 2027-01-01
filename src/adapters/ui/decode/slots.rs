@@ -57,6 +57,7 @@ pub enum AvatarSlot {
     Space(String),
     SpaceChild(String),
     Member(String),
+    EditedMember(String),
     Reader(String),
     Mention(String),
     Invitee(String),

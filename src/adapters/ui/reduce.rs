@@ -5,6 +5,7 @@ mod media;
 mod room_access;
 mod room_edit;
 mod room_privacy;
+mod room_roles;
 mod security;
 mod send_as;
 mod settings;
@@ -22,6 +23,7 @@ use self::composer::{apply_attachment, apply_composer_banners, apply_mentions, a
 use self::directory::{apply_directory, apply_room_menu, apply_space_index};
 use self::media::{apply_audio, apply_image_copy, apply_packs, audio_start, rebuild_pack_grid};
 use self::room_edit::apply_room_edit;
+use self::room_roles::apply_role_menu;
 use self::security::{
     apply_account, apply_encryption, apply_keyring, apply_lifecycle, apply_logout,
     apply_verification, reset_verification,
@@ -310,6 +312,7 @@ fn apply_snapshot<B: UiBackend>(
         room_banners,
         room_edit,
         room_menu,
+        role_menu,
         user_info,
         pagination,
         pinned,
@@ -360,6 +363,9 @@ fn apply_snapshot<B: UiBackend>(
     apply_room_edit::<B>(w, last, room_edit.as_ref(), directory, ctx);
     if last.is_none_or(|l| l.room_menu != *room_menu) {
         apply_room_menu(w, room_menu.as_ref());
+    }
+    if last.is_none_or(|l| l.role_menu != *role_menu) {
+        apply_role_menu(w, role_menu.as_ref());
     }
     apply_user_info::<B>(w, last.map(|l| &l.user_info), user_info, ctx);
     if last.is_none_or(|l| l.pagination != *pagination) {

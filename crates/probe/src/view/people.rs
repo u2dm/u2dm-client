@@ -83,6 +83,8 @@ pub struct UserInfoDto {
     pub has_avatar_mxc: bool,
     pub pronouns: Option<Vec<String>>,
     pub role: Option<String>,
+    pub custom_role: Option<i64>,
+    pub role_standing: Option<String>,
     pub membership: Option<String>,
     pub identity: String,
     pub is_self: bool,

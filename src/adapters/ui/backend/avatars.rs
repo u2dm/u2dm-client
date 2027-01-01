@@ -23,6 +23,7 @@ struct AvatarTargets<'a> {
     spaces: HashSet<&'a str>,
     space_children: HashSet<&'a str>,
     members: HashSet<&'a str>,
+    edited_members: HashSet<&'a str>,
     readers: HashSet<&'a str>,
     mentions: HashSet<&'a str>,
     invitees: HashSet<&'a str>,
@@ -45,6 +46,9 @@ fn group_slots(slots: &[AvatarSlot]) -> AvatarTargets<'_> {
             AvatarSlot::Space(id) => targets.spaces.extend([id.as_str()]),
             AvatarSlot::SpaceChild(id) => targets.space_children.extend([id.as_str()]),
             AvatarSlot::Member(user_id) => targets.members.extend([user_id.as_str()]),
+            AvatarSlot::EditedMember(user_id) => {
+                targets.edited_members.extend([user_id.as_str()]);
+            }
             AvatarSlot::Reader(user_id) => targets.readers.extend([user_id.as_str()]),
             AvatarSlot::Mention(user_id) => targets.mentions.extend([user_id.as_str()]),
             AvatarSlot::Invitee(user_id) => targets.invitees.extend([user_id.as_str()]),
@@ -190,6 +194,7 @@ fn patch_person_avatars<B: UiBackend>(targets: &AvatarTargets<'_>, image: &Image
     let models = B::models();
     for (rows, ids) in [
         (&models.room_members, &targets.members),
+        (&models.edited_members, &targets.edited_members),
         (&models.readers, &targets.readers),
         (&models.mentions, &targets.mentions),
     ] {

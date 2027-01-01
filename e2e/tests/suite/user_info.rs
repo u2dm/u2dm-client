@@ -558,10 +558,7 @@ fn a_failed_removal_says_so_on_the_sheet_and_keeps_offering_remove() -> Outcome 
     assert_eq!(failed.user_info.membership.as_deref(), Some("joined"));
     assert!(failed.user_info.may_kick);
     assert_eq!(failed.toast.kind, "none");
-    app.until_labelled(&format!(
-        "Could not remove {} from the room",
-        isolated("Kai")
-    ))?;
+    app.until_labelled(&format!("Could not remove {}", isolated("Kai")))?;
     app.until_labelled("Remove from room")?;
     Ok(())
 }
@@ -594,7 +591,7 @@ fn the_drawers_header_opens_your_sheet_with_no_room_selected_by_pointer_and_by_k
     assert_eq!(opened.name, None);
     assert_eq!(opened.pronouns, None);
     assert!(opened.has_avatar_mxc);
-    assert_eq!(opened.role.as_deref(), Some("member"));
+    assert_eq!(opened.role, None);
     assert_eq!(opened.membership.as_deref(), Some("unknown"));
     assert_eq!(opened.direct, "hidden");
     assert_eq!(opened.verify, "hidden");

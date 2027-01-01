@@ -120,7 +120,8 @@ impl UserInfo {
         };
         let offered = open
             .seat()
-            .filter(|seat| profile.offers(action) && !self.moderating.contains_key(seat));
+            .filter(|_| open.card().is_some_and(|card| card.offers(action)))
+            .filter(|seat| !self.moderating.contains_key(seat));
         let Some(seat) = offered else {
             tracing::debug!(%user_id, ?action, "ignoring a moderation the sheet does not offer");
             return;

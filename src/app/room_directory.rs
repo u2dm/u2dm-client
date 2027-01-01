@@ -23,6 +23,7 @@ use crate::domain::room::{
     Room, RoomId, RoomList, Space, SpacePowers, UnreadFlags, UnreadMentions, without_replaced,
 };
 use crate::domain::room_access::JoinRule;
+use crate::domain::room_roles::RoomRoles;
 use crate::domain::room_search::TitleQuery;
 use crate::ports::output::AppOutputPort;
 
@@ -496,6 +497,12 @@ impl RoomDirectory {
 
     pub(super) fn space(&self, id: &str) -> Option<&Space> {
         self.graph.index.get(id).and_then(|&i| self.spaces.get(i))
+    }
+
+    pub(super) fn roles(&self, id: &str) -> Option<&Arc<RoomRoles>> {
+        self.room(id)
+            .map(|room| &room.roles)
+            .or_else(|| self.space(id).map(|space| &space.roles))
     }
 
     pub(super) fn joined_name(&self, id: &str) -> Option<&str> {

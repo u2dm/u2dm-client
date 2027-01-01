@@ -8,9 +8,12 @@ use crate::adapters::ui::present::{
 };
 use crate::adapters::ui::schema::{define_ui_enum, member_row_kinds};
 use crate::commands::messages::UserMessageKind;
-use crate::commands::view::{IgnoredPerson, InviteeRow, InviteeState, RosterRow};
+use crate::commands::view::{
+    IgnoredPerson, InviteeRow, InviteeState, RoleStanding, RosterRow, ShownRoles,
+};
 use crate::domain::member_name::{MemberName, isolated};
-use crate::domain::room_info::{MemberRole, Reader, RosterMember};
+use crate::domain::room_info::{MemberRole, Reader, RosterMember, RosterSection};
+use crate::domain::room_roles::PowerLevel;
 use crate::domain::sessions::OwnSession;
 use crate::domain::user_info::{DeviceTrust, Pronouns, UserDevice, UserProfile};
 use crate::ports::media::MediaCache;
@@ -28,8 +31,32 @@ pub struct MemberRowDto {
     pub initial: SharedString,
     pub color_index: i32,
     pub role: MemberRole,
+    pub custom_role: SharedString,
+    pub standing: RoleStanding,
+    pub absent: bool,
     pub avatar: Option<Image>,
     pub has_avatar: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct RoleRow<'a> {
+    pub row: &'a RosterRow,
+    pub level: PowerLevel,
+    pub standing: RoleStanding,
+}
+
+impl<'a> RoleRow<'a> {
+    pub fn of(row: &'a RosterRow, roles: &ShownRoles) -> Self {
+        let user_id = match row {
+            RosterRow::Member(member) => member.user_id.as_str(),
+            RosterRow::InvitedHeading => "",
+        };
+        Self {
+            row,
+            level: roles.level_of(user_id),
+            standing: roles.standing_of(user_id),
+        }
+    }
 }
 
 pub struct InviteeDto {
@@ -81,12 +108,32 @@ pub fn member_row_to_dto(row: &RosterRow, media: &dyn MediaCache) -> MemberRowDt
             initial: SharedString::new(),
             color_index: 0,
             role: MemberRole::Member,
+            custom_role: SharedString::new(),
+            standing: RoleStanding::Fixed,
+            absent: false,
             avatar: None,
             has_avatar: false,
         };
     };
     let avatar = member_avatar_path(member, media).and_then(|path| peek_avatar(&path));
     person_row(&member.user_id, &member.name, member.role, avatar)
+}
+
+pub fn custom_role(level: PowerLevel) -> SharedString {
+    level
+        .custom()
+        .map(|level| SharedString::from(level.to_string()))
+        .unwrap_or_default()
+}
+
+pub fn role_row_to_dto(shown: &RoleRow<'_>, media: &dyn MediaCache) -> MemberRowDto {
+    MemberRowDto {
+        role: shown.level.role(),
+        custom_role: custom_role(shown.level),
+        standing: shown.standing,
+        absent: matches!(shown.row, RosterRow::Member(member) if member.section == RosterSection::Absent),
+        ..member_row_to_dto(shown.row, media)
+    }
 }
 
 fn person_row(
@@ -102,6 +149,9 @@ fn person_row(
         initial: SharedString::from(name_initials(name, user_id)),
         color_index: avatar_color_index(user_id),
         role,
+        custom_role: SharedString::new(),
+        standing: RoleStanding::Fixed,
+        absent: false,
         has_avatar: avatar.is_some(),
         avatar,
     }
@@ -181,12 +231,16 @@ pub fn own_session_to_dto(session: &OwnSession) -> UserDeviceDto {
     }
 }
 
-pub fn request_member_avatar(row: &RosterRow, media: &dyn MediaCache) {
+pub fn request_member_avatar(
+    row: &RosterRow,
+    slot: impl FnOnce(String) -> AvatarSlot,
+    media: &dyn MediaCache,
+) {
     let RosterRow::Member(member) = row else {
         return;
     };
     let path = member_avatar_path(member, media);
-    load_avatar_async(path.as_deref(), AvatarSlot::Member(member.user_id.clone()));
+    load_avatar_async(path.as_deref(), slot(member.user_id.clone()));
 }
 
 fn member_avatar_path(member: &RosterMember, media: &dyn MediaCache) -> Option<PathBuf> {

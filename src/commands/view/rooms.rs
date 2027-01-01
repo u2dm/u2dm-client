@@ -12,8 +12,9 @@ use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSettings};
 use crate::domain::room_info::{RoomAbout, RosterMember};
 use crate::domain::room_preview::RoomPreview;
+use crate::domain::room_roles::{GivenRole, PowerLevel, RoomRoles};
 use crate::domain::space_index::SpaceChild;
-use crate::domain::user_info::{UserDevice, UserProfile};
+use crate::domain::user_info::{Moderation, UserDevice, UserId, UserProfile};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum RoomScope {
@@ -309,6 +310,71 @@ pub enum RosterRow {
     InvitedHeading,
 }
 
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct MemberListView {
+    pub status: RosterStatus,
+    pub rows: Arc<[RosterRow]>,
+    pub has_more: bool,
+    pub pages_landed: i32,
+    pub avatars_ready: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoleStanding {
+    #[default]
+    Fixed,
+    Changeable,
+    Changing,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct ShownRoles {
+    pub present: Arc<RoomRoles>,
+    pub changing: Vec<(UserId, GivenRole)>,
+}
+
+impl ShownRoles {
+    pub fn level_of(&self, user: &str) -> PowerLevel {
+        self.changing_to(user)
+            .map_or_else(|| self.present.level_of(user), PowerLevel::from)
+    }
+
+    pub fn standing_of(&self, user: &str) -> RoleStanding {
+        if self.changing_to(user).is_some() {
+            RoleStanding::Changing
+        } else if self.present.offers_any(user) {
+            RoleStanding::Changeable
+        } else {
+            RoleStanding::Fixed
+        }
+    }
+
+    fn changing_to(&self, user: &str) -> Option<GivenRole> {
+        self.changing
+            .iter()
+            .find(|(changed, _)| **changed == *user)
+            .map(|(_, role)| *role)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct RoleMenuTarget {
+    pub room_id: RoomId,
+    pub kind: RoomKind,
+    pub user_id: UserId,
+    pub name: String,
+    pub roles: Arc<RoomRoles>,
+    pub only_admin: OnlyAdminCheck,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OnlyAdminCheck {
+    #[default]
+    NotOnlyAdmin,
+    Checking,
+    OnlyAdmin,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct RoomMenuTarget {
@@ -335,8 +401,41 @@ pub enum CardStatus {
 #[derive(Clone, PartialEq, Eq)]
 pub struct UserCard {
     pub room_id: Option<RoomId>,
+    pub kind: RoomKind,
+    pub roles: Option<ShownRoles>,
     pub profile: UserProfile,
     pub status: CardStatus,
+}
+
+impl UserCard {
+    pub fn level(&self) -> Option<PowerLevel> {
+        let roles = self.roles.as_ref()?;
+        Some(roles.level_of(&self.profile.user_id))
+    }
+
+    pub fn role_standing(&self) -> RoleStanding {
+        let Some(roles) = self.roles.as_ref() else {
+            return RoleStanding::Fixed;
+        };
+        let user_id = &self.profile.user_id;
+        let standing = roles.standing_of(user_id);
+        if standing == RoleStanding::Changeable
+            && !self.profile.membership.is_member()
+            && !roles.present.stands_out(user_id)
+        {
+            return RoleStanding::Fixed;
+        }
+        standing
+    }
+
+    pub fn offers(&self, action: Moderation) -> bool {
+        self.roles.as_ref().is_some_and(|roles| {
+            roles
+                .present
+                .moderation_of(&self.profile.user_id)
+                .offer(action, self.profile.membership)
+        })
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -488,6 +587,7 @@ pub enum RoomEditPage {
     Addresses,
     History,
     Encryption,
+    Roles,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -557,6 +657,12 @@ pub struct AddressForm {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+pub struct RolesForm {
+    pub roles: ShownRoles,
+    pub members: MemberListView,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct RoomForm {
     pub serial: i32,
     pub room_id: RoomId,
@@ -574,6 +680,7 @@ pub struct RoomForm {
     pub addresses: AddressForm,
     pub history: HistoryForm,
     pub encryption: RoomEncryption,
+    pub roles: RolesForm,
 }
 
 #[derive(Clone, Default)]
@@ -581,11 +688,7 @@ pub struct RoomInfoView {
     pub placement: RoomInfoPlacement,
     pub card: Option<RoomCard>,
     pub about: Option<RoomAbout>,
-    pub roster: RosterStatus,
-    pub rows: Arc<[RosterRow]>,
-    pub has_more: bool,
-    pub pages_landed: i32,
-    pub avatars_ready: usize,
+    pub members: MemberListView,
     pub notify: NotifyMode,
     pub notify_busy: bool,
     pub leaving: bool,

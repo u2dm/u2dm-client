@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use super::roles::roles_at_first;
 use super::spaces::{DEMO_VIA, MATRIX_TO};
 use super::{OWN_NAME_IN_TIMELINES, data, own_user, pronouns};
 use crate::adapters::demo::dto::{DemoData, InviteDto, UnjoinedDto};
@@ -8,7 +9,7 @@ use crate::domain::member_name::MemberName;
 use crate::domain::room::RoomId;
 use crate::domain::room_info::{MemberRole, Reader, RosterMember, RosterSection, sort_roster};
 use crate::domain::user_info::{
-    IdentityTrust, ModerationPowers, ProfileBanner, Pronouns, RoomMembership, UserId, UserProfile,
+    IdentityTrust, ProfileBanner, Pronouns, RoomMembership, UserId, UserProfile,
 };
 
 pub(super) fn room_members(room_id: &RoomId) -> Vec<(String, RosterSection)> {
@@ -18,8 +19,13 @@ pub(super) fn room_members(room_id: &RoomId) -> Vec<(String, RosterSection)> {
         .invites
         .iter()
         .find(|entry| entry.id == room_id.as_ref());
+    let space = data
+        .spaces
+        .iter()
+        .find(|space| space.id() == room_id.as_ref());
     let joined_count = fixture
         .map(|room| room.members)
+        .or_else(|| space.map(|space| space.members))
         .or_else(|| {
             data.unjoined
                 .iter()
@@ -32,6 +38,11 @@ pub(super) fn room_members(room_id: &RoomId) -> Vec<(String, RosterSection)> {
     };
     let mut joined: Vec<String> = vec![own_user().to_owned()];
     joined.extend(invite.and_then(|entry| entry.inviter.clone()));
+    for user_id in space.into_iter().flat_map(|space| space.roles().keys()) {
+        if !joined.contains(user_id) {
+            joined.push(user_id.clone());
+        }
+    }
     let mut invited: Vec<String> = Vec::new();
     if let Some(room) = fixture {
         let senders = data
@@ -44,7 +55,7 @@ pub(super) fn room_members(room_id: &RoomId) -> Vec<(String, RosterSection)> {
             .into_iter()
             .map(|(user_id, _)| user_id.to_owned());
         for user_id in senders.chain(room.roles.keys().cloned()).chain(added) {
-            if !joined.contains(&user_id) {
+            if !joined.contains(&user_id) && !room.departed.contains(&user_id) {
                 joined.push(user_id);
             }
         }
@@ -93,24 +104,14 @@ pub fn names_in(room_id: &RoomId, referenced: impl IntoIterator<Item = String>) 
 }
 
 pub fn roster(room_id: &RoomId, avatar_of: impl Fn(&str) -> String) -> Vec<RosterMember> {
-    let roles: HashMap<String, MemberRole> = data()
-        .rooms
-        .iter()
-        .find(|room| room.id == room_id.as_ref())
-        .map(|room| {
-            room.roles
-                .iter()
-                .map(|(user, role)| (user.clone(), role.to_role()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let roles = roles_at_first(room_id);
     let book = names_in(room_id, []);
     let mut roster: Vec<RosterMember> = room_members(room_id)
         .into_iter()
         .map(|(user_id, section)| RosterMember {
             name: book.of(&user_id),
             avatar_mxc: Some(avatar_of(&user_id)),
-            role: roles.get(&user_id).copied().unwrap_or(MemberRole::Member),
+            role: roles.level_of(&user_id).role(),
             section,
             user_id,
         })
@@ -130,7 +131,7 @@ pub fn profile(
     let membership = match member.as_ref().map(|member| member.section) {
         Some(RosterSection::Joined) => RoomMembership::Joined,
         Some(RosterSection::Invited) => RoomMembership::Invited,
-        None => RoomMembership::Outside,
+        Some(RosterSection::Absent) | None => RoomMembership::Outside,
     };
     UserProfile {
         user_id: user_id.clone(),
@@ -139,9 +140,6 @@ pub fn profile(
             .map(|member| member.name.clone())
             .unwrap_or_default(),
         avatar_mxc: member.as_ref().and_then(|member| member.avatar_mxc.clone()),
-        role: member
-            .as_ref()
-            .map_or(MemberRole::Member, |member| member.role),
         membership,
         trust: IdentityTrust::Unverified,
         is_self: user_id.as_ref() == own_user(),
@@ -150,7 +148,6 @@ pub fn profile(
         link: user_link(user_id),
         direct_room: None,
         ignored: false,
-        powers: ModerationPowers::default(),
     }
 }
 
@@ -160,7 +157,6 @@ pub fn profile_without_room(user_id: &UserId, avatar_of: impl Fn(&str) -> String
         user_id: user_id.clone(),
         name: MemberName::Unset,
         avatar_mxc: is_self.then(|| avatar_of(user_id)),
-        role: MemberRole::Member,
         membership: RoomMembership::Unknown,
         trust: IdentityTrust::Unverified,
         is_self,
@@ -169,7 +165,6 @@ pub fn profile_without_room(user_id: &UserId, avatar_of: impl Fn(&str) -> String
         link: user_link(user_id),
         direct_room: None,
         ignored: false,
-        powers: ModerationPowers::default(),
     }
 }
 
@@ -191,7 +186,7 @@ pub fn readers(
                         user_id: user_id.clone(),
                         name: book.of(user_id),
                         avatar_mxc: Some(avatar_of(user_id)),
-                        role: role_of(room_id, user_id),
+                        role: roles_at_first(room_id).level_of(user_id).role(),
                     },
                     |member| Reader {
                         user_id: member.user_id.clone(),
@@ -202,15 +197,6 @@ pub fn readers(
                 )
         })
         .collect()
-}
-
-pub fn role_of(room_id: &RoomId, user_id: &str) -> MemberRole {
-    data()
-        .rooms
-        .iter()
-        .find(|room| room.id == room_id.as_ref())
-        .and_then(|room| room.roles.get(user_id))
-        .map_or(MemberRole::Member, |role| role.to_role())
 }
 
 pub fn person_name(user_id: &str) -> Option<String> {

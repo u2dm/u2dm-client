@@ -27,7 +27,7 @@ use tokio::sync::{Semaphore, mpsc};
 use super::account::capabilities;
 use super::encryption::names;
 use super::member_name::member_name;
-use super::permissions::{member_role, moderation_powers};
+use super::permissions::moderation_powers;
 use super::profile::{
     CachedProfile, GlobalProfileCache, PROFILE_BANNER_FIELD, PROFILE_BANNER_FIELD_UNSTABLE,
 };
@@ -38,10 +38,9 @@ use crate::domain::banner::Banner;
 use crate::domain::media::PickedAttachment;
 use crate::domain::member_name::MemberName;
 use crate::domain::room::RoomId;
-use crate::domain::room_info::MemberRole;
 use crate::domain::user_info::{
-    DeviceTrust, GlobalProfile, IdentityTrust, IgnoreChange, Moderation, ModerationPowers,
-    Pronouns, RoomMembership, UserDevice, UserId, UserProfile, UserTrust,
+    DeviceTrust, GlobalProfile, IdentityTrust, IgnoreChange, Moderation, Pronouns, RoomMembership,
+    UserDevice, UserId, UserProfile, UserTrust,
 };
 use crate::error::{AppError, Result};
 use crate::ports::matrix::UserInfoPort;
@@ -124,7 +123,6 @@ impl MatrixUserInfo {
             user_id: user_id.clone(),
             name: MemberName::Unset,
             avatar_mxc: None,
-            role: MemberRole::Member,
             membership: RoomMembership::Unknown,
             trust,
             is_self,
@@ -135,7 +133,6 @@ impl MatrixUserInfo {
                 .get_dm_room(user)
                 .map(|direct| RoomId::new(direct.room_id().to_string())),
             ignored: client.is_user_ignored(user).await,
-            powers: ModerationPowers::default(),
         }
     }
 }
@@ -162,7 +159,6 @@ impl UserInfoPort for MatrixUserInfo {
             .get_member_no_sync(&user)
             .await
             .map_err(AppError::other)?;
-        let levels = room.power_levels_or_default().await;
         let name = match &member {
             Some(member) => member_name(&room, member).await,
             None => MemberName::Unset,
@@ -176,9 +172,7 @@ impl UserInfoPort for MatrixUserInfo {
                 .as_ref()
                 .and_then(|member| member.avatar_url())
                 .map(ToString::to_string),
-            role: member_role(levels.for_user(&user)),
             membership: membership(&room, member.as_ref()),
-            powers: moderation_powers(&levels, room.own_user_id(), &user),
             ..profile
         })
     }

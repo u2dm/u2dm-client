@@ -13,6 +13,9 @@ export component EditPage inherits Rectangle {
     in property <string> title;
     in property <bool> above-modal;
     in property <FocusRegion> region: FocusRegion.none;
+    in property <length> side-padding: Space.xl;
+    out property <length> visible-height: scroll.visible-height;
+    out property <length> scrolled-by: -scroll.content-y;
     out property <bool> holds-keyboard: root.region == FocusRegion.none || FocusHome.region == root.region;
 
     property <bool> wants-focus: RoomEditDraft.wants-focus;
@@ -20,6 +23,10 @@ export component EditPage inherits Rectangle {
 
     public function focus-back() {
         back-button.take-focus();
+    }
+
+    public function scroll-to-top() {
+        scroll.content-y = 0;
     }
 
     function answer-focus() {
@@ -105,8 +112,8 @@ export component EditPage inherits Rectangle {
 
         body := VerticalLayout {
             width: scroll.visible-width;
-            padding-left: Space.xl;
-            padding-right: Space.xl;
+            padding-left: root.side-padding;
+            padding-right: root.side-padding;
             padding-top: Space.md;
             padding-bottom: Space.xl;
             spacing: Space.xl;

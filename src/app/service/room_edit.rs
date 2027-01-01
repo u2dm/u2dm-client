@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use super::AppService;
 use crate::app::event::RoomEditEvent;
-use crate::app::room_edit::{Detail, EditPorts, ListedRoom, OfferedSpace, RoomEdit};
+use crate::app::room_edit::{Detail, EditPorts, ListedRoom, OfferedSpace, PagePorts, RoomEdit};
 use crate::commands::ui::RoomEditCommand;
+use crate::commands::view::RoomEditPage;
 use crate::domain::room::RoomId;
 use crate::domain::room_addresses::AddressChange;
 use crate::domain::user_info::server_part;
-use crate::ports::matrix::{RoomAddressPort, RoomEditPort};
+use crate::ports::matrix::{RoomAddressPort, RoomEditPort, RoomInfoPort};
 
 impl AppService {
     pub(super) fn handle_room_edit_command(&mut self, command: RoomEditCommand) {
@@ -31,9 +32,7 @@ impl AppService {
             } => self.with_settings(|edit, port| {
                 edit.admit_space(port, &room_id, &space_id, admitted);
             }),
-            RoomEditCommand::ShowPage(page) => {
-                self.with_addresses(|edit, port| edit.show_page(port, page));
-            }
+            RoomEditCommand::ShowPage(page) => self.show_room_edit_page(page),
             RoomEditCommand::RetryAddresses => {
                 self.with_addresses(RoomEdit::load_addresses);
             }
@@ -58,6 +57,11 @@ impl AppService {
             RoomEditCommand::TurnOnEncryption(room_id) => {
                 self.with_settings(|edit, port| edit.turn_on_encryption(port, &room_id));
             }
+            RoomEditCommand::PageMembers => self.with_members(RoomEdit::page_members),
+            RoomEditCommand::RetryMembers => self.with_members(RoomEdit::retry_members),
+            RoomEditCommand::FilterMembers(query) => {
+                self.with_members(|edit, port| edit.filter_members(port, query));
+            }
         }
     }
 
@@ -71,6 +75,23 @@ impl AppService {
         if let Some(port) = self.port(|a| &a.room_addresses) {
             act(&mut self.room_edit, port);
         }
+    }
+
+    fn with_members(&mut self, act: impl FnOnce(&mut RoomEdit, Arc<dyn RoomInfoPort>)) {
+        if let Some(port) = self.port(|a| &a.room_info) {
+            act(&mut self.room_edit, port);
+        }
+    }
+
+    fn show_room_edit_page(&mut self, page: RoomEditPage) {
+        let (Some(addresses), Some(members)) = (
+            self.port(|a| &a.room_addresses),
+            self.port(|a| &a.room_info),
+        ) else {
+            return;
+        };
+        self.room_edit
+            .show_page(PagePorts { addresses, members }, page);
     }
 
     fn change_address(&mut self, room_id: &RoomId, change: AddressChange) {
@@ -100,16 +121,18 @@ impl AppService {
             .room_edit
             .edited_room()
             .and_then(|room_id| self.listed_room(room_id));
-        self.room_edit.follow_room(listed);
+        let port = self.port(|a| &a.room_info);
+        self.room_edit.follow_room(port, listed);
     }
 
     fn listed_room(&self, room_id: &RoomId) -> Option<ListedRoom> {
-        let in_your_call = self.calls.joined_room() == Some(room_id);
-        let room = self
-            .room_directory
-            .room(room_id)
-            .map(|room| ListedRoom::from(room).or_in_your_call(in_your_call));
-        room.or_else(|| self.room_directory.space(room_id).map(ListedRoom::from))
+        let roles = self.shown_roles(room_id)?;
+        if let Some(room) = self.room_directory.room(room_id) {
+            let in_your_call = self.calls.joined_room() == Some(room_id);
+            return Some(ListedRoom::of_room(room, roles).or_in_your_call(in_your_call));
+        }
+        let space = self.room_directory.space(room_id)?;
+        Some(ListedRoom::of_space(space, roles))
     }
 
     pub(super) fn handle_room_edit(&mut self, event: RoomEditEvent) {
@@ -155,6 +178,9 @@ impl AppService {
                 request,
                 outcome,
             } => self.room_edit.listing_changed(form, request, outcome),
+            RoomEditEvent::Members(event) => {
+                self.with_members(|edit, port| edit.members_landed(port, event));
+            }
         }
     }
 
