@@ -7,8 +7,9 @@ use crate::adapters::demo::uploads::{UploadedAs, upload};
 use crate::adapters::demo::{attachments, room_edit};
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
-use crate::domain::room_access::JoinRule;
+use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_addresses::{RoomAddresses, ServerAddresses};
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSettings;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomEditPort;
@@ -93,6 +94,28 @@ impl RoomEditPort for DemoAuthed {
         self.echo_setting(room_id, move |settings| settings.join_rule = rule);
         Ok(())
     }
+
+    async fn set_history_readers(&self, room_id: &RoomId, readers: HistoryReaders) -> Result<()> {
+        room_edit::pause().await;
+        unavailable_if(
+            room_edit::scenario().history_fails,
+            "changing who can read a room's history",
+        )?;
+        tracing::info!(%room_id, ?readers, "demo: who can read the room's history is changed");
+        self.echo_setting(room_id, move |settings| settings.history = readers);
+        Ok(())
+    }
+
+    async fn turn_on_encryption(&self, room_id: &RoomId) -> Result<()> {
+        room_edit::pause().await;
+        unavailable_if(
+            room_edit::scenario().encryption_fails,
+            "turning on a room's encryption",
+        )?;
+        tracing::info!(%room_id, "demo: the room's encryption is turned on");
+        self.echo_setting(room_id, |settings| settings.encrypted = true);
+        Ok(())
+    }
 }
 
 impl DemoAuthed {
@@ -131,7 +154,7 @@ impl DemoAuthed {
             join_rule,
             version,
             addresses,
-            powers: room_edit::powers(),
+            powers: room_edit::powers(RoomKind::Room),
             ..RoomSettings::default()
         };
         let lists = current_lists(&self.lists);
@@ -145,6 +168,7 @@ impl DemoAuthed {
                     .map(|topic| topic.plain)
                     .unwrap_or_default(),
                 avatar_mxc: space.avatar_mxc.clone(),
+                powers: room_edit::powers(RoomKind::Space),
                 ..unset
             };
         }
@@ -152,14 +176,17 @@ impl DemoAuthed {
         let Some(room) = rooms.iter().find(|room| room.id == *room_id) else {
             return unset;
         };
-        let topic = room.topic.clone().unwrap_or_default();
-        if room.is_direct {
-            return RoomSettings { topic, ..unset };
-        }
+        let (name, avatar_mxc) = if room.is_direct {
+            (String::new(), None)
+        } else {
+            (room.display_name.clone(), room.avatar_mxc.clone())
+        };
         RoomSettings {
-            name: room.display_name.clone(),
-            topic,
-            avatar_mxc: room.avatar_mxc.clone(),
+            name,
+            topic: room.topic.clone().unwrap_or_default(),
+            avatar_mxc,
+            history: HistoryReaders::from(room.history_visibility),
+            encrypted: room.is_encrypted,
             ..unset
         }
     }

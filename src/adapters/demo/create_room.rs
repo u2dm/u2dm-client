@@ -5,6 +5,7 @@ use super::catalog::{Flag, Scenarios, scenario_from_env};
 use super::pace::sleep;
 use super::{invite_people, room_edit};
 use crate::domain::room::SpacePowers;
+use crate::domain::room_creation::RoomKind;
 
 const ENV_VAR: &str = "U2DM_DEMO_CREATE_ROOM";
 const SHAPING: &str = "demo mode: shaping room creation";
@@ -98,6 +99,6 @@ pub fn space_powers() -> SpacePowers {
     SpacePowers {
         invite: invite_people::may_invite(),
         add_children: !scenario().no_space_rights,
-        edit: room_edit::may_edit(),
+        edit: room_edit::may_edit(RoomKind::Space),
     }
 }

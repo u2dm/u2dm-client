@@ -220,7 +220,7 @@ impl ImagePackPort for DemoAuthed {
         };
         Ok(PackCatalog {
             packs,
-            room_encrypted: demo.room_is_encrypted || data::room_is_encrypted(room_id),
+            room_encrypted: demo.room_is_encrypted || self.room_is_encrypted(room_id),
         })
     }
 

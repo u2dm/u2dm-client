@@ -172,12 +172,7 @@ impl App {
     pub fn focus_composer(&self) -> Outcome {
         let mut clicked: Option<Instant> = None;
         self.until_inspected("the composer's focus ring", |app| {
-            let field = app.element(COMPOSER)?;
-            let ringed = app
-                .elements(FOCUS_RING)?
-                .iter()
-                .any(|ring| ring.shown() && ring.covers(&field));
-            if ringed {
+            if app.composer_focused()? {
                 return Ok(Some(()));
             }
             if clicked.is_none_or(|at| at.elapsed() > CLICK_AGAIN_AFTER) {
@@ -186,6 +181,14 @@ impl App {
             }
             Ok(None)
         })
+    }
+
+    pub fn composer_focused(&self) -> Result<bool, Failure> {
+        let field = self.element(COMPOSER)?;
+        Ok(self
+            .elements(FOCUS_RING)?
+            .iter()
+            .any(|ring| ring.shown() && ring.covers(&field)))
     }
 
     pub fn by_id(&self, id: &str) -> Result<Element, Failure> {

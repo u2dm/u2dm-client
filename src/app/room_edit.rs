@@ -2,6 +2,7 @@ mod access;
 mod addresses;
 mod at_once;
 mod changes;
+mod privacy;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -10,6 +11,7 @@ use self::access::Access;
 pub(super) use self::access::OfferedSpace;
 pub(super) use self::addresses::AddressOutcome;
 use self::addresses::Addresses;
+use self::at_once::{AtOnce, NewValue};
 use self::changes::{Change, PictureEdit, failure_message};
 pub(super) use self::changes::{Detail, EditPorts};
 use super::event::{AppEvent, RoomEditEvent};
@@ -37,6 +39,7 @@ pub(super) struct ListedRoom {
     topic: Option<String>,
     avatar_mxc: Option<String>,
     may_edit: bool,
+    in_call: bool,
 }
 
 impl From<&Room> for ListedRoom {
@@ -47,6 +50,7 @@ impl From<&Room> for ListedRoom {
             topic: room.topic.clone(),
             avatar_mxc: room.avatar_mxc.clone(),
             may_edit: room.may_edit,
+            in_call: room.call.is_some(),
         }
     }
 }
@@ -59,6 +63,7 @@ impl From<&Space> for ListedRoom {
             topic: None,
             avatar_mxc: space.avatar_mxc.clone(),
             may_edit: space.powers.edit,
+            in_call: false,
         }
     }
 }
@@ -66,6 +71,13 @@ impl From<&Space> for ListedRoom {
 impl ListedRoom {
     pub(super) const fn may_edit(&self) -> bool {
         self.may_edit
+    }
+
+    pub(super) fn or_in_your_call(self, joined: bool) -> Self {
+        Self {
+            in_call: self.in_call || joined,
+            ..self
+        }
     }
 
     fn caught_up_with(&self, settings: &RoomSettings) -> bool {
@@ -95,6 +107,7 @@ struct Form {
     errors: BTreeMap<RoomSetting, UserMessage>,
     page: RoomEditPage,
     page_error: UserMessage,
+    at_once: BTreeMap<RoomSetting, AtOnce<NewValue>>,
     access: Access,
     addresses: Addresses,
 }
@@ -169,12 +182,15 @@ impl Form {
             RoomSetting::Name
             | RoomSetting::Topic
             | RoomSetting::Access
-            | RoomSetting::Addresses => {}
+            | RoomSetting::Addresses
+            | RoomSetting::History
+            | RoomSetting::Encryption => {}
         }
     }
 
     fn view(&self, saving: bool) -> Option<RoomForm> {
         let settings = self.settings.clone()?;
+        let shown = self.with_new_values(settings.clone());
         Some(RoomForm {
             serial: self.serial,
             room_id: self.room_id.clone(),
@@ -193,8 +209,12 @@ impl Form {
                 PictureEdit::Picked(picked) => EditedBanner::Picked(picked.path.clone()),
                 PictureEdit::Removed => EditedBanner::Removed,
             },
-            access: self.access.view(&settings.join_rule),
+            access: self
+                .access
+                .view(&shown.join_rule, self.is_changing(RoomSetting::Access)),
             addresses: self.addresses.view(&settings.addresses),
+            history: self.history(&shown),
+            encryption: self.encryption(&settings),
             settings,
             picking: self.picking,
             saving,
@@ -280,6 +300,7 @@ impl RoomEdit {
             errors: BTreeMap::new(),
             page: RoomEditPage::Form,
             page_error: UserMessage::default(),
+            at_once: BTreeMap::new(),
             access: Access::default(),
             addresses: Addresses::new(server),
         });
@@ -569,6 +590,7 @@ impl RoomEdit {
             form.access.follow(&settings.join_rule);
             form.addresses.follow(&settings.addresses);
         }
+        form.settle_at_once();
         let waiting = self.writes.len();
         self.writes.retain(|_, write| {
             if write.form != form.serial || !form.shows(write) {

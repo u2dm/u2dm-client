@@ -8,6 +8,7 @@ use crate::domain::event_size::Encryption;
 use crate::domain::message::MessagePermissions;
 use crate::domain::poll::PollPermissions;
 use crate::domain::room::SpacePowers;
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{EditPowers, RoomSetting};
 use crate::domain::room_info::MemberRole;
 use crate::domain::user_info::ModerationPowers;
@@ -86,7 +87,7 @@ pub(super) async fn room_permissions(room: &Room) -> RoomPermissions {
         polls: sending.polls(),
         messages: sending.messages(),
         invite: levels.user_can_invite(own),
-        edit: edit_powers(&levels, own).any(),
+        edit: edit_powers(RoomKind::Room, &levels, own).any(),
         calls: levels.user_can_send_state(own, StateEventType::CallMember),
     }
 }
@@ -99,11 +100,15 @@ pub(super) fn written_as(setting: RoomSetting) -> StateEventType {
         RoomSetting::Banner => StateEventType::from(UNSTABLE_BANNER_TYPE),
         RoomSetting::Access => StateEventType::RoomJoinRules,
         RoomSetting::Addresses => StateEventType::RoomCanonicalAlias,
+        RoomSetting::History => StateEventType::RoomHistoryVisibility,
+        RoomSetting::Encryption => StateEventType::RoomEncryption,
     }
 }
 
-pub(super) fn edit_powers(levels: &RoomPowerLevels, own: &UserId) -> EditPowers {
-    EditPowers::of(|setting| levels.user_can_send_state(own, written_as(setting)))
+pub(super) fn edit_powers(kind: RoomKind, levels: &RoomPowerLevels, own: &UserId) -> EditPowers {
+    EditPowers::of(kind, |setting| {
+        levels.user_can_send_state(own, written_as(setting))
+    })
 }
 
 pub(super) async fn may_change(room: &Room, setting: RoomSetting) -> bool {
@@ -118,7 +123,7 @@ pub(super) async fn space_powers(space: &Room) -> SpacePowers {
     SpacePowers {
         invite: levels.user_can_invite(own),
         add_children: levels.user_can_send_state(own, StateEventType::SpaceChild),
-        edit: edit_powers(&levels, own).any(),
+        edit: edit_powers(RoomKind::Space, &levels, own).any(),
     }
 }
 

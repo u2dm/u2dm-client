@@ -6,7 +6,7 @@ use matrix_sdk::ruma::room_version_rules::EventIdFormatVersion;
 
 use crate::domain::event_size::EventIds;
 use crate::domain::room::RoomId;
-use crate::domain::room_access::{JoinRule, RoomVersion};
+use crate::domain::room_access::{HistoryReaders, JoinRule, RoomVersion};
 use crate::domain::room_state::{GuestAccess, HistoryVisibility};
 
 pub(super) fn join_rule(summary: &JoinRuleSummary) -> JoinRule {
@@ -58,6 +58,15 @@ pub(super) fn history_visibility(visibility: &SdkHistoryVisibility) -> HistoryVi
         SdkHistoryVisibility::Invited => HistoryVisibility::Invited,
         SdkHistoryVisibility::Joined => HistoryVisibility::Joined,
         _ => HistoryVisibility::Unknown,
+    }
+}
+
+pub(super) fn readable_by(readers: HistoryReaders) -> SdkHistoryVisibility {
+    match readers {
+        HistoryReaders::Anyone => SdkHistoryVisibility::WorldReadable,
+        HistoryReaders::Members => SdkHistoryVisibility::Shared,
+        HistoryReaders::SinceInvited => SdkHistoryVisibility::Invited,
+        HistoryReaders::SinceJoined => SdkHistoryVisibility::Joined,
     }
 }
 

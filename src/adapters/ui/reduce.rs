@@ -4,6 +4,7 @@ mod directory;
 mod media;
 mod room_access;
 mod room_edit;
+mod room_privacy;
 mod security;
 mod send_as;
 mod settings;

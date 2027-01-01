@@ -479,6 +479,11 @@ macro_rules! simple_callbacks {
             RoomEditCommand::ListInDirectory;
         on_retry_room_addresses "retry-room-addresses" retry_room_addresses plain
             RoomEditCommand::RetryAddresses;
+        on_share_room_history "share-room-history" share_room_history
+            request(room_id "room-id" text, readers "readers" variant)
+            RoomEditCommand::ShareHistory;
+        on_turn_on_encryption "turn-on-encryption" turn_on_encryption room
+            RoomEditCommand::TurnOnEncryption;
         on_open_leave_space "open-leave-space" open_leave_space room
             DepartureCommand::OpenLeaveSpace;
         on_close_leave_space "close-leave-space" close_leave_space plain
@@ -765,6 +770,9 @@ macro_rules! bool_props {
         RoomEditAddingAddress RoomEditView "RoomEditView" "adding-address" set_adding_address get_adding_address;
         RoomEditListed RoomEditView "RoomEditView" "listed" set_listed get_listed;
         RoomEditListingBusy RoomEditView "RoomEditView" "listing-busy" set_listing_busy get_listing_busy;
+        RoomEditMayChangeHistory RoomEditView "RoomEditView" "may-change-history" set_may_change_history get_may_change_history;
+        RoomEditHistoryBusy RoomEditView "RoomEditView" "history-busy" set_history_busy get_history_busy;
+        RoomEditMayTurnOnEncryption RoomEditView "RoomEditView" "may-turn-on-encryption" set_may_turn_on_encryption get_may_turn_on_encryption;
         RoomMenuUnread RoomMenuView "RoomMenuView" "unread" set_unread get_unread;
         RoomMenuNotifyBusy RoomMenuView "RoomMenuView" "notify-busy" set_notify_busy get_notify_busy;
         RoomMenuLeaving RoomMenuView "RoomMenuView" "leaving" set_leaving get_leaving;
@@ -1017,6 +1025,10 @@ macro_rules! enum_props {
             RoomEditView "RoomEditView" "access" set_access get_access;
         RoomEditAddressesStatus set_room_edit_addresses_status(AddressesStatus)
             RoomEditView "RoomEditView" "addresses-status" set_addresses_status get_addresses_status;
+        RoomEditHistory set_room_edit_history(HistoryReaders)
+            RoomEditView "RoomEditView" "history" set_history get_history;
+        RoomEditEncryption set_room_edit_encryption(RoomEncryption)
+            RoomEditView "RoomEditView" "encryption" set_encryption get_encryption;
         RoomMenuNotify set_room_menu_notify(NotifyMode)
             RoomMenuView "RoomMenuView" "notify" set_notify get_notify;
         UserInfoRole set_user_info_role(MemberRole)
@@ -1372,6 +1384,8 @@ macro_rules! slint_enums {
             join_policies JoinPolicy JoinPolicy;
             address_standings AddressStanding AddressStanding;
             addresses_statuses AddressesStatus AddressesStatus;
+            history_readers HistoryReaders HistoryReaders;
+            room_encryptions RoomEncryption RoomEncryption;
             service_kinds ServiceKind ServiceKind;
             log_levels LogLevel LogLevel;
             pack_surfaces PackSurface PackSurface;
@@ -1615,6 +1629,8 @@ macro_rules! user_message_kinds {
         MainAddressChangeFailed   MainAddressChangeFailed "main-address-change-failed";
         DirectoryListingRefused   DirectoryListingRefused "directory-listing-refused";
         DirectoryListingFailed    DirectoryListingFailed  "directory-listing-failed";
+        RoomHistoryChangeFailed   RoomHistoryChangeFailed "room-history-change-failed";
+        RoomEncryptionFailed      RoomEncryptionFailed    "room-encryption-failed";
         ProfileBannerChangeFailed ProfileBannerChangeFailed "profile-banner-change-failed";
         ProfileBannerRemoveFailed ProfileBannerRemoveFailed "profile-banner-remove-failed";
         MarkReadFailed            MarkReadFailed          "mark-read-failed";
@@ -2780,9 +2796,11 @@ pub(crate) use room_pictures;
 
 macro_rules! room_edit_pages {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
-        Form      Form      "form";
-        Access    Access    "access";
-        Addresses Addresses "addresses";
+        Form       Form       "form";
+        Access     Access     "access";
+        Addresses  Addresses  "addresses";
+        History    History    "history";
+        Encryption Encryption "encryption";
     } };
 }
 pub(crate) use room_edit_pages;
@@ -2815,6 +2833,26 @@ macro_rules! addresses_statuses {
     } };
 }
 pub(crate) use addresses_statuses;
+
+macro_rules! history_readers {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Anyone       Anyone       "anyone";
+        Members      Members      "members";
+        SinceInvited SinceInvited "since-invited";
+        SinceJoined  SinceJoined  "since-joined";
+    } };
+}
+pub(crate) use history_readers;
+
+macro_rules! room_encryptions {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        Off           Off           "off";
+        OffDuringCall OffDuringCall "off-during-call";
+        TurningOn     TurningOn     "turning-on";
+        On            On            "on";
+    } };
+}
+pub(crate) use room_encryptions;
 
 macro_rules! service_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

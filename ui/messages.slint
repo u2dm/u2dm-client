@@ -1,4 +1,4 @@
-import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, JoinPolicy, KeyringState, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind, ViewedKind } from "./enums.slint";
+import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, HistoryReaders, JoinPolicy, KeyringState, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind, ViewedKind } from "./enums.slint";
 import { CallStates } from "./call-states.slint";
 import { CallPersonEntry, CallTileEntry, KeyChord, ProfileTriggerEntry, ShortcutBinding, ShortcutVerdict } from "./types.slint";
 import { Shortcuts } from "./shortcuts.slint";
@@ -322,6 +322,12 @@ export global UserMessages {
         }
         if kind == UserMessageKind.directory-listing-failed {
             return @tr("Could not change the directory listing of {}", detail);
+        }
+        if kind == UserMessageKind.room-history-change-failed {
+            return @tr("Could not change who can read the history of {}", detail);
+        }
+        if kind == UserMessageKind.room-encryption-failed {
+            return @tr("Could not turn on encryption in {}", detail);
         }
         if kind == UserMessageKind.profile-banner-change-failed {
             return @tr("Could not change your banner");
@@ -2628,18 +2634,61 @@ export global RoomAccessWords {
         return @tr("Custom");
     }
 
-    public pure function detail(policy: JoinPolicy) -> string {
+    public pure function detail(policy: JoinPolicy, encrypted: bool) -> string {
         if policy == JoinPolicy.spaces {
             return @tr("They can join without an invite");
         }
         if policy == JoinPolicy.anyone {
-            return @tr("Anyone with the address or a link can join");
+            return encrypted
+                ? @tr("Anyone with the address or a link can join and read new messages, even encrypted ones")
+                : @tr("Anyone with the address or a link can join");
         }
         if policy == JoinPolicy.asking {
             return @tr("People join once their request is accepted");
         }
         if policy == JoinPolicy.other {
             return @tr("U2DM does not support this rule");
+        }
+        return "";
+    }
+}
+
+export global RoomHistoryWords {
+    public pure function summary(readers: HistoryReaders) -> string {
+        if readers == HistoryReaders.anyone {
+            return @tr("Anyone");
+        }
+        if readers == HistoryReaders.since-invited {
+            return @tr("Since invited");
+        }
+        if readers == HistoryReaders.since-joined {
+            return @tr("Since joined");
+        }
+        return @tr("Members");
+    }
+
+    public pure function choice(readers: HistoryReaders) -> string {
+        if readers == HistoryReaders.anyone {
+            return @tr("Anyone, even without joining");
+        }
+        if readers == HistoryReaders.since-invited {
+            return @tr("Members, since they were invited");
+        }
+        if readers == HistoryReaders.since-joined {
+            return @tr("Members, since they joined");
+        }
+        return @tr("Members, all messages");
+    }
+
+    public pure function detail(readers: HistoryReaders, encrypted: bool) -> string {
+        if !encrypted {
+            return "";
+        }
+        if readers == HistoryReaders.anyone {
+            return @tr("Only members can decrypt the messages");
+        }
+        if readers == HistoryReaders.members {
+            return @tr("New members may not be able to decrypt messages from before they were invited");
         }
         return "";
     }

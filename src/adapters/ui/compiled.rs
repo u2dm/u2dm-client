@@ -97,9 +97,9 @@ use crate::commands::view::{
     DeviceTrouble, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionStep, HandView,
     InviteeState, JoinRefusal, KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView,
     PendingAnswer, PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble,
-    ReactionView, ReadersStatus, RoomEditPage, RoomInfoPlacement, RoomPreviewSheet, RoomScope,
-    RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus, UpgradeLink,
-    VerifyOffer,
+    ReactionView, ReadersStatus, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomPreviewSheet,
+    RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus,
+    UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -115,7 +115,7 @@ use crate::domain::message::{
 use crate::domain::presence::PresenceLine;
 use crate::domain::profile_book::{AvatarChoice, Trigger, new_profile_id};
 use crate::domain::room::{NotifyMode, wants_reading};
-use crate::domain::room_access::JoinPolicy;
+use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_creation::{RoomAccess, RoomKind};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;

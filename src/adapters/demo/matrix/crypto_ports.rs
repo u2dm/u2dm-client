@@ -339,7 +339,7 @@ impl IdentityPort for DemoAuthed {
         room_id: &RoomId,
         alerts_tx: mpsc::Sender<Vec<RoomAlert>>,
     ) -> Result<()> {
-        if !data::room_is_encrypted(room_id) {
+        if !self.room_is_encrypted(room_id) {
             return Ok(());
         }
         identity::pause_room_alerts().await;

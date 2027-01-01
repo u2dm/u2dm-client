@@ -1,7 +1,6 @@
 use serde_json::json;
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, ROOM_EDIT};
-use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{
     DESIGN, DEVOPS, FRONTEND, LINUX, MATRIX_HQ, MUSIC, RUST, SPACE_MATRIX, SPACE_RUST,
@@ -9,23 +8,17 @@ use u2dm_e2e::fixture::{
 };
 use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, SHIFT, SPACE, TAB, UP};
 use u2dm_e2e::room_form::{
-    ACCESS_CHANGED, ADDRESS_CREATED, ADDRESS_DELETED, CANCEL, CARD, LISTING_CHANGED, NAME,
-    NAME_CHANGED, PUBLISHED_CHANGED, SAVE, changes_sent, field, fill, form_where, press,
-    shown_buttons, typed, until_button, until_closed, until_typed,
+    ACCESS_CHANGED, ADDRESS_CREATED, ADDRESS_DELETED, AT_ONCE_REFUSED, BACK, CANCEL, CARD,
+    EDIT_ROOM, FORM, LISTING_CHANGED, NAME, NAME_CHANGED, PANE, PUBLISHED_CHANGED, RADIO_BUTTON,
+    SAVE, SHEET_WINDOW, SWITCH, WIDE_ENOUGH_FOR_THE_PANE, back, changes_sent, choose, control,
+    controls, edit, field, fill, form_where, launch, open_form, past_a_harmless_command, press,
+    refused, show_pane, shown_buttons, typed, until_button, until_closed, until_page, until_typed,
 };
 use u2dm_e2e::viewer::ringed;
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::rooms::sheets::RoomEditDto;
 
-const SHEET_WINDOW: (u32, u32) = (900, 760);
-const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
-const SHOW_THE_PANE: &str = "Show the room info panel";
-const EDIT_ROOM: &str = "Edit room";
-const BACK: &str = "Back";
-const RADIO_BUTTON: &str = "RadioButton";
-const SWITCH: &str = "Switch";
-const FORM: &str = "form";
 const ACCESS: &str = "access";
 const ADDRESSES: &str = "addresses";
 const RUST_NAME: &str = "Rust Programming";
@@ -46,7 +39,6 @@ const SPACE_YOU_ARE_NOT_IN: &str = "!space-ops:example.org";
 const ONE_SPACE_NEEDED: &str = "At least one space is required";
 const WHO_CAN_JOIN_IS_NOT_YOURS: &str = "You do not have permission to change who can join";
 const ADDRESSES_ARE_NOT_YOURS: &str = "You do not have permission to change the addresses";
-const CHANGE_REFUSED: &str = "failed to change who can join the room";
 
 const THREE_ADDRESSES: &str = "Addresses: 3";
 const TWO_ADDRESSES: &str = "Addresses: 2";
@@ -61,33 +53,6 @@ const FOREIGN: &str = "#rust-lang:example.org";
 const UNPUBLISHED: &str = "#rust-old:matrix.org";
 const ADDRESSES_LOADED: &str = "the homeserver's addresses of the room";
 const NEW: &str = "#rustaceans:matrix.org";
-
-fn launch(window: (u32, u32), flags: &str) -> Result<App, Failure> {
-    let demo = Demo::new().window(window.0, window.1);
-    App::launch(if flags.is_empty() {
-        demo
-    } else {
-        demo.with(ROOM_EDIT, flags)
-    })
-}
-
-fn open_form(app: &App, room_id: &str) -> Result<RoomEditDto, Failure> {
-    app.select_room(room_id)?;
-    app.op(Op::OpenRoomInfo { room_id: None })?;
-    app.until("the room info", |view| {
-        (view.room_info.open && view.room_info.room_id.as_deref() == Some(room_id)).then_some(())
-    })?;
-    edit(app, room_id)
-}
-
-fn edit(app: &App, room_id: &str) -> Result<RoomEditDto, Failure> {
-    press(app, EDIT_ROOM)?;
-    form_where(app, "the form", |form| form.room_id == room_id)
-}
-
-fn until_page(app: &App, page: &str) -> Result<RoomEditDto, Failure> {
-    form_where(app, &format!("the {page} page"), |form| form.page == page)
-}
 
 fn open_access(app: &App, room_id: &str, row: &str) -> Result<RoomEditDto, Failure> {
     open_form(app, room_id)?;
@@ -105,36 +70,6 @@ fn open_addresses(app: &App, room_id: &str, row: &str) -> Result<RoomEditDto, Fa
     open_form(app, room_id)?;
     press(app, row)?;
     until_addresses(app)
-}
-
-fn back(app: &App) -> Outcome {
-    press(app, BACK)?;
-    until_page(app, FORM).map(drop)
-}
-
-fn control(app: &App, role: &str, label: &str) -> Result<Element, Failure> {
-    app.until_inspected(&format!("the {role} {label:?}"), |app| {
-        Ok(app
-            .labelled(label)?
-            .into_iter()
-            .find(|element| element.shown() && element.role.as_deref() == Some(role)))
-    })
-}
-
-fn controls(app: &App, role: &str, labels: &[&str]) -> Result<usize, Failure> {
-    let mut shown = 0;
-    for label in labels {
-        shown += app
-            .labelled(label)?
-            .iter()
-            .filter(|element| element.shown() && element.role.as_deref() == Some(role))
-            .count();
-    }
-    Ok(shown)
-}
-
-fn choose(app: &App, option: &str) -> Outcome {
-    app.click_element(&control(app, RADIO_BUTTON, option)?)
 }
 
 fn flip(app: &App, switch: &str) -> Outcome {
@@ -166,11 +101,6 @@ fn admits(app: &App, spaces: &[&str]) -> Result<RoomEditDto, Failure> {
     )
 }
 
-fn past_a_harmless_command(app: &App) -> Outcome {
-    app.op(Op::DismissToast)?;
-    app.until_handled("the harmless command taken", "DismissToast")
-}
-
 fn standings(form: &RoomEditDto) -> Vec<(&str, &str)> {
     form.addresses
         .rows
@@ -187,10 +117,6 @@ fn settled(app: &App, what: &str, rows: &[(&str, &str)]) -> Result<RoomEditDto, 
 
 fn type_address(app: &App, typed: &str) -> Outcome {
     fill(app, NEW_ADDRESS, typed)
-}
-
-fn refused(app: &App, kind: &str) -> Result<RoomEditDto, Failure> {
-    form_where(app, kind, |form| form.page_error.kind == kind)
 }
 
 fn info_alias(view: &ViewDto) -> Option<&str> {
@@ -414,7 +340,7 @@ fn a_change_refused_once_its_page_is_closed_says_so_in_a_toast() -> Outcome {
     form_where(&app, "the change on its way", |form| form.access.busy)?;
     back(&app)?;
     until_button(&app, OPEN_TO_THE_INVITED)?;
-    app.until_logged("the refusal", CHANGE_REFUSED)?;
+    app.until_logged("the refusal", AT_ONCE_REFUSED)?;
     let toasted = app.until("the refusal in a toast", |view| {
         (view.toast.kind == "room-access-change-failed").then(|| view.clone())
     })?;
@@ -874,8 +800,7 @@ fn by_keyboard_the_focus_survives_every_address_that_changes_or_goes() -> Outcom
 #[test]
 fn in_the_pane_a_page_waits_for_its_room_and_leaves_the_composer_its_keyboard() -> Outcome {
     let app = launch(WIDE_ENOUGH_FOR_THE_PANE, "")?;
-    app.select_room(RUST)?;
-    app.click(SHOW_THE_PANE)?;
+    show_pane(&app, RUST)?;
     edit(&app, RUST)?;
     app.focus_composer()?;
     press(&app, THREE_ADDRESSES)?;
@@ -889,7 +814,7 @@ fn in_the_pane_a_page_waits_for_its_room_and_leaves_the_composer_its_keyboard() 
     app.select_room(RUST)?;
     until_button(&app, BACK)?;
     until_typed(&app, NEW_ADDRESS, "half typed")?;
-    app.golden_of("pane", "RoomInfoPane")?;
+    app.golden_of("pane", PANE)?;
 
     control(&app, SWITCH, LISTED)?;
     app.click_element(&field(&app, NEW_ADDRESS)?)?;
@@ -916,8 +841,7 @@ fn a_space_id_and_an_address_longer_than_their_rows_break_inside_them() -> Outco
             .fixture(demo_data_admitting(RUST, &access)?)
             .window(width, height),
     )?;
-    app.select_room(RUST)?;
-    app.click(SHOW_THE_PANE)?;
+    show_pane(&app, RUST)?;
     edit(&app, RUST)?;
     press(&app, "Who can join: Members of 2 spaces")?;
     until_page(&app, ACCESS)?;

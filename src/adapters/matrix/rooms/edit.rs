@@ -3,22 +3,27 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use matrix_sdk::Room;
+use matrix_sdk::ruma::events::room::history_visibility::RoomHistoryVisibilityEventContent;
 use matrix_sdk::ruma::events::room::name::RoomNameEventContent;
 use matrix_sdk::ruma::room::JoinRuleSummary;
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
+use super::encrypting::turn_on_encryption;
 use super::pictures::{picture_content, uploaded_picture};
 use super::state_writes::{current_content, refuse_unpermitted, write_setting};
 use crate::adapters::markdown::topic_content;
 use crate::adapters::matrix::permissions::edit_powers;
-use crate::adapters::matrix::room_state::{join_rule, room_version};
+use crate::adapters::matrix::room_state::{
+    history_visibility, join_rule, readable_by, room_version,
+};
 use crate::adapters::matrix::session::ClientHandle;
 use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
-use crate::domain::room_access::JoinRule;
+use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_addresses::RoomAddresses;
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomSetting, RoomSettings};
 use crate::error::{AppError, Result};
 use crate::ports::matrix::RoomEditPort;
@@ -27,6 +32,14 @@ const NEW_AVATAR_WAIT: Duration = Duration::from_secs(5);
 const RULE_FIELD: &str = "join_rule";
 const ALLOW_FIELD: &str = "allow";
 const MEMBERSHIP_CONDITION: &str = "m.room_membership";
+
+fn kind_of(room: &Room) -> RoomKind {
+    if room.is_space() {
+        RoomKind::Space
+    } else {
+        RoomKind::Room
+    }
+}
 
 async fn settings_of(room: &Room) -> RoomSettings {
     let levels = room.power_levels_or_default().await;
@@ -43,7 +56,9 @@ async fn settings_of(room: &Room) -> RoomSettings {
             room.alt_aliases().iter().map(ToString::to_string),
         ),
         version: room_version(room.version().as_ref()),
-        powers: edit_powers(&levels, room.own_user_id()),
+        history: HistoryReaders::from(history_visibility(&room.history_visibility_or_default())),
+        encrypted: room.encryption_state().is_encrypted(),
+        powers: edit_powers(kind_of(room), &levels, room.own_user_id()),
     }
 }
 
@@ -202,6 +217,23 @@ impl RoomEditPort for MatrixRoomEdit {
         let content = join_rule_content(&room, rule).await?;
         write_setting(&room, RoomSetting::Access, &content).await?;
         tracing::info!(%room_id, ?rule, "changed who can join the room");
+        Ok(())
+    }
+
+    async fn set_history_readers(&self, room_id: &RoomId, readers: HistoryReaders) -> Result<()> {
+        let room = self.permitted_room(room_id, RoomSetting::History).await?;
+        let content = RoomHistoryVisibilityEventContent::new(readable_by(readers));
+        write_setting(&room, RoomSetting::History, &content).await?;
+        tracing::info!(%room_id, ?readers, "changed who can read the room's history");
+        Ok(())
+    }
+
+    async fn turn_on_encryption(&self, room_id: &RoomId) -> Result<()> {
+        let room = self
+            .permitted_room(room_id, RoomSetting::Encryption)
+            .await?;
+        turn_on_encryption(&room).await?;
+        tracing::info!(%room_id, "turned on the room's encryption");
         Ok(())
     }
 }

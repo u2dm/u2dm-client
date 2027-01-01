@@ -23,8 +23,8 @@ pub(super) use self::watches::{
 };
 use super::props::send_command;
 use super::schema::{
-    join_policies, notify_modes, picture_subjects, room_accesses, room_edit_pages, room_kinds,
-    room_pictures, simple_callbacks, variant_named,
+    history_readers, join_policies, notify_modes, picture_subjects, room_accesses, room_edit_pages,
+    room_kinds, room_pictures, simple_callbacks, variant_named,
 };
 use super::{clipboard, permalink};
 use crate::app::input::CommandSender;
@@ -42,7 +42,7 @@ use crate::domain::link::LauncherSafeUrl;
 use crate::domain::matrix_link::MatrixLink;
 use crate::domain::media::AttachmentPick;
 use crate::domain::room::{NotifyMode, RoomId};
-use crate::domain::room_access::JoinPolicy;
+use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_creation::{RoomAccess, RoomDraft, RoomKind};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::uia::AccountPassword;
@@ -409,6 +409,8 @@ room_edit_pages!(variant_named room_edit_page_named RoomEditPage;);
 
 join_policies!(variant_named join_policy_named JoinPolicy;);
 
+history_readers!(variant_named history_readers_named HistoryReaders;);
+
 pub fn show_room_edit_page(tx: &Tx, page: &str) {
     let Some(page) = room_edit_page_named(page) else {
         tracing::warn!(
@@ -478,6 +480,18 @@ pub fn list_room_in_directory(tx: &Tx, room_id: String, listed: bool) {
         return;
     };
     send_command(tx, RoomEditCommand::ListInDirectory { room_id, listed });
+}
+
+pub fn share_room_history(tx: &Tx, room_id: String, readers: &str) {
+    let (Some(room_id), Some(readers)) = (optional_room(room_id), history_readers_named(readers))
+    else {
+        tracing::warn!(
+            readers,
+            "ignoring a choice of who can read the history that names nothing known"
+        );
+        return;
+    };
+    send_command(tx, RoomEditCommand::ShareHistory { room_id, readers });
 }
 
 pub fn open_link(tx: &Tx, url: String) {

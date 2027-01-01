@@ -16,6 +16,8 @@ pub struct Element {
     pub description: Option<String>,
     pub value: Option<String>,
     pub read_only: bool,
+    pub enabled: bool,
+    pub checked: bool,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -74,6 +76,10 @@ pub(crate) struct WireElement {
     #[serde(default)]
     accessible_read_only: bool,
     #[serde(default)]
+    accessible_enabled: bool,
+    #[serde(default)]
+    accessible_checked: bool,
+    #[serde(default)]
     absolute_position: Point,
     #[serde(default)]
     size: Extent,
@@ -126,6 +132,8 @@ impl WireElement {
             description: self.accessible_description,
             value: self.accessible_value,
             read_only: self.accessible_read_only,
+            enabled: self.accessible_enabled,
+            checked: self.accessible_checked,
             x: self.absolute_position.x,
             y: self.absolute_position.y,
             width: self.size.width,

@@ -401,6 +401,7 @@ impl AppService {
                 }
             }
             self.sync_call_room();
+            self.follow_edited_room();
             self.follow_banners();
             self.follow_admitted_spaces();
             self.standby.follow(self.lifecycle.phase());

@@ -67,6 +67,7 @@ const REMOVAL_SLINT: &str = "ui/screens/chat/components/removal.slint";
 const CREATE_ROOM_SLINT: &str = "ui/screens/chat/components/create-room.slint";
 const INVITE_PEOPLE_SLINT: &str = "ui/screens/chat/components/invite-people.slint";
 const ROOM_ADDRESSES_SLINT: &str = "ui/screens/chat/components/room-edit/addresses-page.slint";
+const ROOM_ENCRYPTION_SLINT: &str = "ui/screens/chat/components/room-edit/encryption-page.slint";
 const SETTINGS_SLINT: &str = "ui/screens/chat/components/settings/settings.slint";
 const DRAWER_SLINT: &str = "ui/screens/chat/components/drawer.slint";
 const MAIN_SLINT: &str = "ui/main.slint";
@@ -146,6 +147,8 @@ const ENUM_COVERAGE: &[EnumCoverage] = &[
     covers("JoinPolicy", MESSAGES_SLINT, &["other"]),
     covers("AddressStanding", ROOM_ADDRESSES_SLINT, &["published"]),
     covers("AddressesStatus", ROOM_ADDRESSES_SLINT, &[]),
+    covers("HistoryReaders", MESSAGES_SLINT, &[]),
+    covers("RoomEncryption", ROOM_ENCRYPTION_SLINT, &[]),
     covers("PeopleSearchStatus", INVITE_PEOPLE_SLINT, &[]),
     covers("InviteeState", INVITE_PEOPLE_SLINT, &["available"]),
 ];
@@ -174,6 +177,8 @@ const ENUM_TABLES: &[(&str, &str)] = &[
     ("JoinPolicy", "join_policies"),
     ("AddressStanding", "address_standings"),
     ("AddressesStatus", "addresses_statuses"),
+    ("HistoryReaders", "history_readers"),
+    ("RoomEncryption", "room_encryptions"),
     ("DirectChat", "direct_chats"),
     ("UpgradeLink", "upgrade_links"),
     ("InviteKind", "invite_kinds"),

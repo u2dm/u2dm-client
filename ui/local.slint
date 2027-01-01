@@ -800,6 +800,7 @@ export global RoomEditDraft {
     in-out property <string> name;
     in-out property <string> topic;
     in-out property <string> address;
+    in-out property <bool> asking;
     out property <bool> wants-focus;
 
     property <string> seed-name;
@@ -832,6 +833,8 @@ export global RoomEditDraft {
     public function step-back() {
         if RoomEditView.page == RoomEditPage.form {
             Actions.cancel-room-edit();
+        } else if root.asking {
+            root.asking = false;
         } else {
             Actions.show-room-edit-page({ page: RoomEditPage.form });
         }
@@ -853,6 +856,7 @@ export global RoomEditDraft {
         root.topic = "";
         root.address = "";
         root.addresses-added = 0;
+        root.asking = false;
         root.wants-focus = false;
     }
 }

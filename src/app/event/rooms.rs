@@ -13,7 +13,7 @@ use crate::domain::media::PickedAttachment;
 use crate::domain::room::RoomId;
 use crate::domain::room_addresses::ServerAddresses;
 use crate::domain::room_creation::CreateResult;
-use crate::domain::room_edit::{RoomPicture, RoomSettings};
+use crate::domain::room_edit::{RoomPicture, RoomSetting, RoomSettings};
 use crate::domain::room_info::RoomAbout;
 use crate::domain::room_preview::{PreviewFailure, RoomPreview};
 use crate::ports::matrix::PackCatalog;
@@ -188,9 +188,10 @@ pub(in crate::app) enum RoomEditEvent {
         room_id: RoomId,
         outcome: Result<Detail, UserMessage>,
     },
-    RuleWritten {
+    ChangedAtOnce {
         form: i32,
         request: u64,
+        setting: RoomSetting,
         outcome: Result<(), UserMessage>,
     },
     AddressesFound {
@@ -216,7 +217,7 @@ impl RoomEditEvent {
             Self::Followed { .. } => "RoomSettingsFollowed",
             Self::Picked { .. } => "RoomPicturePicked",
             Self::Written { .. } => "RoomSettingWritten",
-            Self::RuleWritten { .. } => "RoomJoinRuleWritten",
+            Self::ChangedAtOnce { .. } => "RoomChangedAtOnce",
             Self::AddressesFound { .. } => "RoomAddressesFound",
             Self::AddressChanged { .. } => "RoomAddressChanged",
             Self::ListingChanged { .. } => "RoomListingChanged",

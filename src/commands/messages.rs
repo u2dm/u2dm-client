@@ -148,6 +148,8 @@ pub enum UserMessageKind {
     MainAddressChangeFailed,
     DirectoryListingRefused,
     DirectoryListingFailed,
+    RoomHistoryChangeFailed,
+    RoomEncryptionFailed,
     ProfileBannerChangeFailed,
     ProfileBannerRemoveFailed,
     MarkReadFailed,

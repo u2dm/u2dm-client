@@ -1,4 +1,5 @@
 use crate::domain::room::RoomId;
+use crate::domain::room_state::HistoryVisibility;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum JoinRule {
@@ -55,4 +56,30 @@ impl JoinRule {
 pub struct RoomVersion {
     pub id: String,
     pub admits_spaces: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HistoryReaders {
+    Anyone,
+    #[default]
+    Members,
+    SinceInvited,
+    SinceJoined,
+}
+
+impl HistoryReaders {
+    pub fn offered(self, encrypted: bool) -> bool {
+        !encrypted || self != Self::Anyone
+    }
+}
+
+impl From<HistoryVisibility> for HistoryReaders {
+    fn from(visibility: HistoryVisibility) -> Self {
+        match visibility {
+            HistoryVisibility::WorldReadable => Self::Anyone,
+            HistoryVisibility::Shared | HistoryVisibility::Unknown => Self::Members,
+            HistoryVisibility::Invited => Self::SinceInvited,
+            HistoryVisibility::Joined => Self::SinceJoined,
+        }
+    }
 }

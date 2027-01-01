@@ -201,6 +201,14 @@ pub struct RoomEditDto {
     pub page_error: MessageDto,
     pub access: AccessFormDto,
     pub addresses: AddressFormDto,
+    pub history: HistoryFormDto,
+    pub encryption: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct HistoryFormDto {
+    pub readers: String,
+    pub busy: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

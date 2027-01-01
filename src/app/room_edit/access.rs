@@ -1,10 +1,8 @@
 use std::sync::Arc;
 
 use super::RoomEdit;
-use super::at_once::AtOnce;
-use crate::app::event::{AppEvent, RoomEditEvent};
-use crate::commands::messages::{UserMessage, UserMessageKind};
-use crate::commands::view::{AccessForm, AdmittedSpace, RoomEditPage};
+use super::at_once::NewValue;
+use crate::commands::view::{AccessForm, AdmittedSpace};
 use crate::domain::room::RoomId;
 use crate::domain::room_access::{JoinPolicy, JoinRule};
 use crate::domain::room_edit::{RoomSetting, RoomSettings};
@@ -18,7 +16,6 @@ pub(in crate::app) struct OfferedSpace {
 
 #[derive(Default)]
 pub(super) struct Access {
-    change: Option<AtOnce<JoinRule>>,
     choosing_spaces: bool,
     named: Vec<RoomId>,
     offered: Vec<OfferedSpace>,
@@ -31,13 +28,6 @@ impl Access {
                 self.named.push(space.clone());
             }
         }
-        if self
-            .change
-            .as_ref()
-            .is_some_and(|change| change.is_shown_by(rule))
-        {
-            self.change = None;
-        }
     }
 
     pub(super) fn stop_choosing(&mut self) {
@@ -48,15 +38,14 @@ impl Access {
         &self.named
     }
 
-    pub(super) fn view(&self, listed: &JoinRule) -> AccessForm {
-        let rule = self.change.as_ref().map_or(listed, AtOnce::target);
+    pub(super) fn view(&self, rule: &JoinRule, busy: bool) -> AccessForm {
         AccessForm {
             policy: if self.choosing_spaces {
                 JoinPolicy::Spaces
             } else {
                 rule.policy()
             },
-            busy: self.change.is_some(),
+            busy,
             spaces: self
                 .offered
                 .iter()
@@ -69,21 +58,10 @@ impl Access {
         }
     }
 
-    fn answered(&mut self, request: u64, accepted: bool) {
-        let Some(change) = self.change.as_mut().filter(|change| change.is(request)) else {
-            return;
-        };
-        if accepted {
-            change.accept();
-        } else {
-            self.change = None;
-        }
-    }
-
     fn picked(&mut self, settings: &RoomSettings, policy: JoinPolicy) -> Option<JoinRule> {
+        self.stop_choosing();
         let rule = &settings.join_rule;
         if rule.policy() == policy {
-            self.choosing_spaces = false;
             return None;
         }
         match policy {
@@ -142,8 +120,8 @@ impl RoomEdit {
         room_id: &RoomId,
         policy: JoinPolicy,
     ) {
-        self.change_rule(port, room_id, |access, settings| {
-            access.picked(settings, policy)
+        self.change_at_once(port, room_id, RoomSetting::Access, |access, settings| {
+            access.picked(settings, policy).map(NewValue::Rule)
         });
     }
 
@@ -154,76 +132,11 @@ impl RoomEdit {
         space_id: &RoomId,
         admitted: bool,
     ) {
-        self.change_rule(port, room_id, |_, settings| {
-            Access::with_space(&settings.join_rule, space_id, admitted)
-                .filter(|_| settings.version.admits_spaces)
+        self.change_at_once(port, room_id, RoomSetting::Access, |access, settings| {
+            let rule = Access::with_space(&settings.join_rule, space_id, admitted)
+                .filter(|_| settings.version.admits_spaces)?;
+            access.stop_choosing();
+            Some(NewValue::Rule(rule))
         });
-    }
-
-    pub(in crate::app) fn rule_written(
-        &mut self,
-        form: i32,
-        request: u64,
-        outcome: Result<(), UserMessage>,
-    ) {
-        if let Some(shown) = self.form_of(form) {
-            shown.access.answered(request, outcome.is_ok());
-            if let Some(settings) = &shown.settings {
-                shown.access.follow(&settings.join_rule);
-            }
-        }
-        if let Err(message) = outcome {
-            self.tell_failure(form, RoomEditPage::Access, message);
-        }
-        self.publish();
-    }
-
-    fn change_rule(
-        &mut self,
-        port: Arc<dyn RoomEditPort>,
-        room_id: &RoomId,
-        target: impl FnOnce(&mut Access, &RoomSettings) -> Option<JoinRule>,
-    ) {
-        let request = self.requests.wrapping_add(1);
-        let Some(form) = self.form.as_mut().filter(|form| form.room_id == *room_id) else {
-            tracing::debug!(%room_id, "the room is not being edited, keeping who can join it");
-            return;
-        };
-        let Some(settings) = form
-            .settings
-            .as_ref()
-            .filter(|settings| settings.powers.allow(RoomSetting::Access))
-        else {
-            tracing::debug!(%room_id, "who can join the room is not yours to change");
-            return;
-        };
-        if form.access.change.is_some() {
-            tracing::debug!(%room_id, "who can join the room is already being changed");
-            return;
-        }
-        let Some(target) = target(&mut form.access, settings) else {
-            self.publish();
-            return;
-        };
-        self.requests = request;
-        let before = settings.join_rule.clone();
-        form.page_error = UserMessage::default();
-        form.access.stop_choosing();
-        form.access.change = Some(AtOnce::new(request, before, target.clone()));
-        let serial = form.serial;
-        let name = form.listed.name.clone();
-        let room_id = room_id.clone();
-        self.writing.spawn_reporting(&self.events, async move {
-            let outcome = port.set_join_rule(&room_id, &target).await.map_err(|e| {
-                tracing::warn!(%room_id, ?target, "failed to change who can join the room: {e}");
-                UserMessage::about(UserMessageKind::RoomAccessChangeFailed, &name)
-            });
-            AppEvent::RoomEdit(RoomEditEvent::RuleWritten {
-                form: serial,
-                request,
-                outcome,
-            })
-        });
-        self.publish();
     }
 }

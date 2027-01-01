@@ -186,6 +186,8 @@ export enum UserMessageKind {
     main-address-change-failed,
     directory-listing-refused,
     directory-listing-failed,
+    room-history-change-failed,
+    room-encryption-failed,
     profile-banner-change-failed,
     profile-banner-remove-failed,
     mark-read-failed,
@@ -1103,6 +1105,8 @@ export enum RoomEditPage {
     form,
     access,
     addresses,
+    history,
+    encryption,
 }
 
 export enum JoinPolicy {
@@ -1123,6 +1127,20 @@ export enum AddressesStatus {
     loading,
     ready,
     failed,
+}
+
+export enum HistoryReaders {
+    anyone,
+    members,
+    since-invited,
+    since-joined,
+}
+
+export enum RoomEncryption {
+    off,
+    off-during-call,
+    turning-on,
+    on,
 }
 
 export enum ServiceKind {

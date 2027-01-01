@@ -7,6 +7,7 @@ use super::pace::sleep;
 use super::room_banners;
 use crate::adapters::markdown::topic_content;
 use crate::domain::message::RichText;
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{EditPowers, RoomSetting};
 
 const ENV_VAR: &str = "U2DM_DEMO_ROOM_EDIT";
@@ -83,6 +84,16 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "history-fails",
+            effect: "changing who can read the message history fails",
+            note: "",
+        },
+        Flag {
+            value: "encryption-fails",
+            effect: "turning on encryption fails",
+            note: "",
+        },
+        Flag {
             value: "no-permission",
             effect: "no room or space lets you change anything, so neither room info nor the menu of a room or a space offers Edit",
             note: "",
@@ -100,6 +111,7 @@ pub const CATALOG: Scenarios = Scenarios {
         "a direct chat starts without a name or a picture of its own",
         "an address whose name a room of the demo has is taken",
         "a room's join rule, version and addresses come from its access in data.json; one without it needs an invite",
+        "who can read the messages of a room and whether it is encrypted come from its history_visibility and encrypted in data.json",
     ],
 };
 const SLOW_DELAY: Duration = Duration::from_millis(1500);
@@ -121,6 +133,8 @@ pub struct Scenario {
     pub publish_fails: bool,
     pub removal_fails: bool,
     pub listing_refused: bool,
+    pub history_fails: bool,
+    pub encryption_fails: bool,
     pub no_permission: bool,
     pub only_topic: bool,
 }
@@ -145,6 +159,8 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "publish-fails" => scenario.publish_fails = true,
         "removal-fails" => scenario.removal_fails = true,
         "listing-refused" => scenario.listing_refused = true,
+        "history-fails" => scenario.history_fails = true,
+        "encryption-fails" => scenario.encryption_fails = true,
         "no-permission" => scenario.no_permission = true,
         "only-topic" => scenario.only_topic = true,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
@@ -168,21 +184,24 @@ pub fn addresses_fail_to_load_now() -> bool {
     scenario().first_load_fails && !FAILED.swap(true, Ordering::Relaxed)
 }
 
-pub fn powers() -> EditPowers {
+pub fn powers(kind: RoomKind) -> EditPowers {
     let scenario = scenario();
-    EditPowers::of(|setting| match setting {
+    EditPowers::of(kind, |setting| match setting {
         _ if scenario.no_permission => false,
         RoomSetting::Topic => true,
         _ if scenario.only_topic => false,
-        RoomSetting::Name | RoomSetting::Avatar | RoomSetting::Access | RoomSetting::Addresses => {
-            true
-        }
+        RoomSetting::Name
+        | RoomSetting::Avatar
+        | RoomSetting::Access
+        | RoomSetting::Addresses
+        | RoomSetting::History
+        | RoomSetting::Encryption => true,
         RoomSetting::Banner => room_banners::may_change_banner(),
     })
 }
 
-pub fn may_edit() -> bool {
-    powers().any()
+pub fn may_edit(kind: RoomKind) -> bool {
+    powers(kind).any()
 }
 
 pub fn shown_topic(topic: &str) -> Option<RichText> {

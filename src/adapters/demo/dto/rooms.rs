@@ -12,6 +12,7 @@ use crate::domain::message::{MessagePreviewKind, RichText};
 use crate::domain::room::{NotifyMode, Room, RoomId, Space, UnreadMentions};
 use crate::domain::room_access::{JoinRule, RoomVersion};
 use crate::domain::room_addresses::RoomAddresses;
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_state::HistoryVisibility;
@@ -596,7 +597,7 @@ pub fn quiet_room(id: RoomId, display_name: String, last_activity_ts: u64) -> Ro
         poll_permissions: powers::polls(),
         message_permissions: powers::messages(),
         may_invite: invite_people::may_invite(),
-        may_edit: room_edit::may_edit(),
+        may_edit: room_edit::may_edit(RoomKind::Room),
         may_join_calls: true,
         call: None,
         member_count: 1,

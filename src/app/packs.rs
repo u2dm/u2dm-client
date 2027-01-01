@@ -80,9 +80,18 @@ impl Packs {
             generation,
             packs: Arc::from(catalog.packs),
             ready_images: 0,
-            room_encrypted: catalog.room_encrypted,
+            room_encrypted: catalog.room_encrypted || self.shown.room_encrypted,
             loading: false,
         });
+    }
+
+    pub(super) fn note_encrypted(&mut self) {
+        if !self.shown.room_encrypted {
+            self.show(PackView {
+                room_encrypted: true,
+                ..self.shown.clone()
+            });
+        }
     }
 
     pub(super) fn images_ready(&mut self, generation: i32, ready: usize) {

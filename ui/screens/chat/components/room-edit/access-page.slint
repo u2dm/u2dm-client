@@ -1,6 +1,6 @@
 import { Choice, ChoiceGroup } from "../../../../components/choice-group.slint";
 import { SwitchRow } from "../../../../components/switch-row.slint";
-import { JoinPolicy } from "../../../../enums.slint";
+import { JoinPolicy, RoomEncryption } from "../../../../enums.slint";
 import { FocusHome } from "../../../../local.slint";
 import { RoomEditView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
@@ -30,7 +30,7 @@ export component AccessPage inherits EditPage {
         let policy = root.policies[index];
         return {
             text: RoomAccessWords.choice(policy, root.only-space),
-            detail: RoomAccessWords.detail(policy),
+            detail: RoomAccessWords.detail(policy, RoomEditView.encryption == RoomEncryption.on),
             refusal: policy == JoinPolicy.spaces && !RoomEditView.admits-spaces
                 ? @tr("Room version {} does not support this", RoomEditView.version)
                 : "",

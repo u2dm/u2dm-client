@@ -39,7 +39,7 @@ use crate::domain::presence::{Availability, BeaconResult, LookupResult};
 use crate::domain::profile_book::{DefaultProfile, ProfileBook, ProfileWrite, SavedProfile};
 use crate::domain::push::PushNotice;
 use crate::domain::room::{NotifyMode, RoomId};
-use crate::domain::room_access::JoinRule;
+use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_addresses::{
     AddressChange, AddressResult, ListingResult, RoomAddresses, ServerAddresses,
 };
@@ -413,6 +413,8 @@ pub trait RoomEditPort: Send + Sync {
     async fn set_avatar(&self, room_id: &RoomId, picked: &PickedAttachment) -> Result<String>;
     async fn remove_avatar(&self, room_id: &RoomId) -> Result<()>;
     async fn set_join_rule(&self, room_id: &RoomId, rule: &JoinRule) -> Result<()>;
+    async fn set_history_readers(&self, room_id: &RoomId, readers: HistoryReaders) -> Result<()>;
+    async fn turn_on_encryption(&self, room_id: &RoomId) -> Result<()>;
 }
 
 #[async_trait]

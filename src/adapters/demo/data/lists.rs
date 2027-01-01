@@ -12,9 +12,11 @@ use crate::domain::invite::Invite;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessagePreviewKind, RichText, ServiceEvent};
 use crate::domain::room::{NotifyMode, Room, RoomId, Space, SpacePowers, UnreadMentions};
-use crate::domain::room_access::JoinRule;
+use crate::domain::room_access::{HistoryReaders, JoinRule};
+use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSettings;
 use crate::domain::room_info::RoomAbout;
+use crate::domain::room_state::HistoryVisibility;
 use crate::domain::user_info::{UserId, localpart};
 use crate::util::unix_now_ms;
 
@@ -201,7 +203,7 @@ pub(super) fn created_space(created: &Created) -> Space {
         powers: SpacePowers {
             invite: invite_people::may_invite(),
             add_children: true,
-            edit: room_edit::may_edit(),
+            edit: room_edit::may_edit(RoomKind::Space),
         },
         alert: false,
         mention: false,
@@ -322,7 +324,18 @@ fn edited_when_saved(mut room: Room, edited: &HashMap<String, RoomSettings>) -> 
         room.avatar_mxc.clone_from(&settings.avatar_mxc);
     }
     room.canonical_alias = settings.addresses.main().map(str::to_owned);
+    room.history_visibility = visible_to(settings.history);
+    room.is_encrypted = settings.encrypted;
     room
+}
+
+fn visible_to(readers: HistoryReaders) -> HistoryVisibility {
+    match readers {
+        HistoryReaders::Anyone => HistoryVisibility::WorldReadable,
+        HistoryReaders::Members => HistoryVisibility::Shared,
+        HistoryReaders::SinceInvited => HistoryVisibility::Invited,
+        HistoryReaders::SinceJoined => HistoryVisibility::Joined,
+    }
 }
 
 fn name_without_one(room: &Room) -> String {

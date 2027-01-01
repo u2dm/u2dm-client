@@ -209,6 +209,18 @@ pub(super) fn room_access(
     })
 }
 
+pub(super) fn room_history(
+    explicit: Option<String>,
+    readers: &str,
+    selected: Selection<'_>,
+) -> Result<Driven, Rejected> {
+    let readers = names::history_readers_named(readers)
+        .ok_or_else(|| Rejected(format!("{readers} does not say who can read the history")))?;
+    in_room(explicit, selected, |room_id| {
+        RoomEditCommand::ShareHistory { room_id, readers }
+    })
+}
+
 pub(super) fn leave_space(with_rooms: bool) -> impl FnOnce(RoomId) -> DepartureCommand {
     move |space_id| DepartureCommand::LeaveSpace {
         space_id,

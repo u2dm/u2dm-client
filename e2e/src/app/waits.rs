@@ -224,9 +224,18 @@ impl App {
         needle: &str,
         times: usize,
     ) -> Result<(), Failure> {
+        self.until_counted(what, times, || self.logged_times(needle))
+    }
+
+    fn until_counted(
+        &self,
+        what: &str,
+        times: usize,
+        counted: impl Fn() -> usize,
+    ) -> Result<(), Failure> {
         let deadline = Instant::now() + WAIT;
         loop {
-            if self.logged_times(needle) >= times {
+            if counted() >= times {
                 return Ok(());
             }
             if Instant::now() > deadline {
@@ -271,6 +280,15 @@ impl App {
             names_command(fields, command)
         })
         .map(drop)
+    }
+
+    pub fn until_handled_times(
+        &self,
+        what: &str,
+        command: &str,
+        times: usize,
+    ) -> Result<(), Failure> {
+        self.until_counted(what, times, || self.handled_times(command))
     }
 
     pub fn handled_times(&self, command: &str) -> usize {

@@ -13,7 +13,7 @@ use super::drafts::{emote_of, message_edit, poll_draft, room_draft};
 use super::targets::{
     Selection, ban, in_room, in_space, keyword_rule, kick, leave_space, moderation,
     one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_access,
-    room_default, room_edit_page, room_notify, room_picture, send_as, setting_change,
+    room_default, room_edit_page, room_history, room_notify, room_picture, send_as, setting_change,
     settings_page, shortcut_change, target,
 };
 use crate::adapters::demo::invites::Cue;
@@ -368,6 +368,12 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             });
         }
         ProbeCommand::RetryRoomAddresses => RoomEditCommand::RetryAddresses.into(),
+        ProbeCommand::ShareRoomHistory { room_id, readers } => {
+            return room_history(room_id, &readers, selected);
+        }
+        ProbeCommand::TurnOnRoomEncryption { room_id } => {
+            return in_room(room_id, selected, RoomEditCommand::TurnOnEncryption);
+        }
         ProbeCommand::OpenRoomMenu { room_id } => {
             return in_room(room_id, selected, UiCommand::OpenRoomMenu);
         }

@@ -6,23 +6,19 @@ use u2dm_e2e::key::{CONTROL, END, ENTER, ESCAPE, SHIFT, TAB};
 use u2dm_e2e::lookup::room;
 use u2dm_e2e::room_form::{
     AVATAR_CHANGED, AVATAR_REMOVED, BANNER_CHANGED, CANCEL, CARD, CHOOSE_AVATAR, CHOOSE_BANNER,
-    EVERYTHING, FIRST_AVATAR, FIRST_BANNER, NAME, NAME_CHANGED, NOTHING_TO_EDIT, PICK, PICKED_FILE,
-    REMOVE_AVATAR, REMOVE_BANNER, SAVE, TOPIC_CHANGED, changes_sent, choose_avatar, choose_banner,
-    field, fill, form_where, press, refusals, shown_buttons, text_area_ringed, typed,
-    until_band_pictured, until_button, until_closed, until_no_band, until_typed,
+    EDIT_ROOM, EVERYTHING, FIRST_AVATAR, FIRST_BANNER, NAME, NAME_CHANGED, NOTHING_TO_EDIT, PANE,
+    PICK, PICKED_FILE, REMOVE_AVATAR, REMOVE_BANNER, SAVE, SHEET_WINDOW, TOPIC_CHANGED,
+    WIDE_ENOUGH_FOR_THE_PANE, changes_sent, choose_avatar, choose_banner, edit, field, fill,
+    form_where, open_form, open_info, past_a_harmless_command, press, refusals, show_pane,
+    shown_buttons, text_area_ringed, typed, until_band_pictured, until_button, until_closed,
+    until_no_band, until_pane_of, until_typed,
 };
 use u2dm_e2e::viewer::ringed;
 use u2dm_probe::command::{ProbeCommand as Op, SaveRoomEdit};
-use u2dm_probe::view::rooms::sheets::RoomEditDto;
 
-const SHEET_WINDOW: (u32, u32) = (900, 760);
-const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
-const SHOW_THE_PANE: &str = "Show the room info panel";
-const PANE: &str = "RoomInfoPane";
 const TEXT_AREA: &str = "TextArea";
 const ROOM_ROW: &str = "RoomRow";
 const BEHIND_THE_DIALOG: &str = "SidebarSearch";
-const EDIT_ROOM: &str = "Edit room";
 const EDIT_FROM_THE_MENU: &str = "Edit room...";
 const TOPIC: &str = "Topic";
 const RUST_NAME: &str = "Rust Programming";
@@ -36,37 +32,6 @@ const BANNER_SHOWN: &str = "showing the room's banner";
 const FIELD_INSET: f64 = 12.0;
 const LEEWAY: f64 = 1.0;
 const SCROLL_DOWN_A_LITTLE: f64 = -40.0;
-
-fn open_info(app: &App, room_id: &str) -> Outcome {
-    app.select_room(room_id)?;
-    app.op(Op::OpenRoomInfo { room_id: None })?;
-    app.until("the room info", |view| {
-        (view.room_info.open && view.room_info.room_id.as_deref() == Some(room_id)).then_some(())
-    })
-}
-
-fn edit(app: &App, room_id: &str) -> Result<RoomEditDto, Failure> {
-    app.click_element(&until_button(app, EDIT_ROOM)?)?;
-    form_where(app, "the form", |form| form.room_id == room_id)
-}
-
-fn open_form(app: &App, room_id: &str) -> Result<RoomEditDto, Failure> {
-    open_info(app, room_id)?;
-    edit(app, room_id)
-}
-
-fn show_pane(app: &App, room_id: &str) -> Outcome {
-    app.select_room(room_id)?;
-    app.click(SHOW_THE_PANE)?;
-    until_pane_of(app, room_id)
-}
-
-fn until_pane_of(app: &App, room_id: &str) -> Outcome {
-    app.until("the room in the pane", |view| {
-        let info = &view.room_info;
-        (info.placement == "pane" && info.room_id.as_deref() == Some(room_id)).then_some(())
-    })
-}
 
 #[test]
 fn saving_shows_the_new_name_topic_and_picture_everywhere_and_closes_the_form() -> Outcome {
@@ -123,8 +88,7 @@ fn save_sends_only_what_changed_and_nothing_when_nothing_did() -> Outcome {
     let app = App::launch(Demo::new().window(width, height))?;
     let form = open_form(&app, RUST)?;
     press(&app, SAVE)?;
-    app.op(Op::DismissToast)?;
-    app.until_handled("the harmless command taken", "DismissToast")?;
+    past_a_harmless_command(&app)?;
     assert_eq!(app.handled_times("SaveRoomEdit"), 0);
 
     app.op(Op::SaveRoomEdit(SaveRoomEdit {
@@ -217,8 +181,7 @@ fn a_click_outside_leaves_the_form_open_and_closes_the_room_info_after_it() -> O
     fill(&app, NAME, NEW_NAME)?;
     let outside = app.element(BEHIND_THE_DIALOG)?;
     app.click_element(&outside)?;
-    app.op(Op::DismissToast)?;
-    app.until_handled("the harmless command taken", "DismissToast")?;
+    past_a_harmless_command(&app)?;
     let after = app.view()?;
     assert!(after.room_info.open);
     assert!(after.room_edit.is_some());
@@ -324,8 +287,7 @@ fn a_change_the_room_never_shows_keeps_the_form_saving_until_you_cancel_it() -> 
     fill(&app, NAME, NEW_NAME)?;
     press(&app, SAVE)?;
     app.until_logged("the name accepted", NAME_CHANGED)?;
-    app.op(Op::DismissToast)?;
-    app.until_handled("the harmless command taken", "DismissToast")?;
+    past_a_harmless_command(&app)?;
     form_where(&app, "the form still saving", |form| form.saving)?;
     assert!(field(&app, NAME)?.read_only);
     press(&app, CANCEL)?;
@@ -477,7 +439,15 @@ fn a_banner_you_may_not_change_stays_while_the_rest_is_yours() -> Outcome {
     let form = open_form(&app, MATRIX_HQ)?;
     assert_eq!(
         form.may_change,
-        ["name", "topic", "avatar", "access", "addresses"]
+        [
+            "name",
+            "topic",
+            "avatar",
+            "access",
+            "addresses",
+            "history",
+            "encryption"
+        ]
     );
     press(&app, CHOOSE_BANNER)?;
     press(&app, REMOVE_BANNER)?;

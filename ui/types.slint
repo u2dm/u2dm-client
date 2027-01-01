@@ -1,4 +1,4 @@
-import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
+import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, HistoryReaders, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
 
 export struct RoomEntry {
     id: string,
@@ -674,6 +674,11 @@ export struct RoomEditPageRequest {
 export struct RoomAccessRequest {
     room-id: string,
     policy: JoinPolicy,
+}
+
+export struct RoomHistoryRequest {
+    room-id: string,
+    readers: HistoryReaders,
 }
 
 export struct AdmitSpaceRequest {

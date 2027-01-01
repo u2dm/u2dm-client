@@ -7,7 +7,7 @@ use crate::domain::departure::{AdminStanding, Removal, RemovalList};
 use crate::domain::invite::{Invite, InviteList};
 use crate::domain::invite_people::Person;
 use crate::domain::room::{NotifyMode, RoomId, RoomList, Space, UnreadFlags};
-use crate::domain::room_access::JoinPolicy;
+use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSettings};
 use crate::domain::room_info::{RoomAbout, RosterMember};
@@ -486,6 +486,8 @@ pub enum RoomEditPage {
     Form,
     Access,
     Addresses,
+    History,
+    Encryption,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -500,6 +502,20 @@ pub struct AccessForm {
     pub policy: JoinPolicy,
     pub busy: bool,
     pub spaces: Vec<AdmittedSpace>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct HistoryForm {
+    pub readers: HistoryReaders,
+    pub busy: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomEncryption {
+    Off,
+    OffDuringCall,
+    TurningOn,
+    On,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -556,6 +572,8 @@ pub struct RoomForm {
     pub page_error: UserMessage,
     pub access: AccessForm,
     pub addresses: AddressForm,
+    pub history: HistoryForm,
+    pub encryption: RoomEncryption,
 }
 
 #[derive(Clone, Default)]

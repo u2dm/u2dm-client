@@ -31,7 +31,7 @@ impl DemoAuthed {
     pub(in crate::adapters::demo::matrix) fn refuse_held(&self, room_id: &RoomId) -> Result<()> {
         let alert_stands =
             self.encryption.holds_encrypted_sends() || self.identity.holds_sends(room_id);
-        if data::room_is_encrypted(room_id) && alert_stands {
+        if alert_stands && self.room_is_encrypted(room_id) {
             tracing::debug!(%room_id, "demo: an identity alert holds the encrypted send");
             return Err(AppError::SendHeld);
         }

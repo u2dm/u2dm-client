@@ -440,16 +440,25 @@ async fn demo_oauth_start() -> Result<OAuthLoginData> {
     })
 }
 
-fn with_room_facts<T>(room_id: &RoomId, measure: impl FnOnce(&RoomFacts<'_>) -> T) -> T {
-    let session = data::session();
-    measure(&RoomFacts {
-        room_id: room_id.as_ref(),
-        sender: &session.user_id,
-        device_id: &session.device_id,
-        encryption: Encryption::when(data::room_is_encrypted(room_id)),
-        event_ids: EventIds::Hashed,
-        room_mentions: RoomMentions::when(powers::messages().notify_room),
-    })
+impl DemoAuthed {
+    fn room_is_encrypted(&self, room_id: &RoomId) -> bool {
+        current_lists(&self.lists)
+            .rooms()
+            .iter()
+            .any(|room| room.id == *room_id && room.is_encrypted)
+    }
+
+    fn with_room_facts<T>(&self, room_id: &RoomId, measure: impl FnOnce(&RoomFacts<'_>) -> T) -> T {
+        let session = data::session();
+        measure(&RoomFacts {
+            room_id: room_id.as_ref(),
+            sender: &session.user_id,
+            device_id: &session.device_id,
+            encryption: Encryption::when(self.room_is_encrypted(room_id)),
+            event_ids: EventIds::Hashed,
+            room_mentions: RoomMentions::when(powers::messages().notify_room),
+        })
+    }
 }
 
 fn unavailable(action: &str) -> AppError {

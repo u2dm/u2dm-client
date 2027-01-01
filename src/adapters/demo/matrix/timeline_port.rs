@@ -18,7 +18,7 @@ pub(super) use self::sends::{send_patch, send_update};
 pub(super) use self::window::opening_patch;
 use self::window::{OpenedWindow, Paging};
 use super::timeline_tasks::{spawn_poll_activity, spawn_scenario_tasks, spawn_upload_progress};
-use super::{ActiveRoom, DemoAuthed, unavailable, unavailable_if, with_room_facts};
+use super::{ActiveRoom, DemoAuthed, unavailable, unavailable_if};
 use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
     attachments, data, media, message_menu, powers, reactions, receipts, settings, source, timeline,
@@ -422,7 +422,7 @@ impl TimelinePort for DemoAuthed {
         powers::refuse_unless(powers::messages().send_messages, "sending messages")?;
         self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending messages")?;
-        with_room_facts(room_id, |facts| {
+        self.with_room_facts(room_id, |facts| {
             draft_size::message(body, emotes, profile, facts)
         })
         .checked()?;
@@ -450,7 +450,7 @@ impl TimelinePort for DemoAuthed {
         powers::refuse_unless(powers::messages().send_messages, "sending replies")?;
         self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending replies")?;
-        with_room_facts(room_id, |facts| {
+        self.with_room_facts(room_id, |facts| {
             draft_size::reply(body, emotes, in_reply_to, profile, facts)
         })
         .checked()?;
@@ -476,7 +476,8 @@ impl TimelinePort for DemoAuthed {
             id: &profile.id,
             fallback: profile.fallback_name(),
         });
-        with_room_facts(room_id, |facts| draft_size::edit(edit, kept, facts)).checked()?;
+        self.with_room_facts(room_id, |facts| draft_size::edit(edit, kept, facts))
+            .checked()?;
         let RevisedText {
             timeline_tx,
             row,
@@ -510,7 +511,8 @@ impl TimelinePort for DemoAuthed {
         powers::refuse_unless(powers::polls().start, "starting polls")?;
         self.refuse_held(room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending polls")?;
-        with_room_facts(room_id, |facts| draft_size::poll_start(draft, facts)).checked()?;
+        self.with_room_facts(room_id, |facts| draft_size::poll_start(draft, facts))
+            .checked()?;
         self.append_own_poll(room_id, draft).await;
         Ok(())
     }
@@ -594,7 +596,8 @@ impl TimelinePort for DemoAuthed {
             content_type,
             thumbnail: false,
         };
-        with_room_facts(room_id, |facts| draft_size::media(&media, facts)).checked()?;
+        self.with_room_facts(room_id, |facts| draft_size::media(&media, facts))
+            .checked()?;
         if attachments::scenario().send_fails {
             tokio::select! {
                 biased;

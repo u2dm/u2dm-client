@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
-use crate::domain::room_access::{JoinRule, RoomVersion};
+use crate::domain::room_access::{HistoryReaders, JoinRule, RoomVersion};
 use crate::domain::room_addresses::RoomAddresses;
+use crate::domain::room_creation::RoomKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RoomSetting {
@@ -11,10 +12,12 @@ pub enum RoomSetting {
     Banner,
     Access,
     Addresses,
+    History,
+    Encryption,
 }
 
 impl RoomSetting {
-    const ALL: [Self; 6] = [
+    const OF_ROOMS_AND_SPACES: [Self; 6] = [
         Self::Name,
         Self::Topic,
         Self::Avatar,
@@ -22,16 +25,26 @@ impl RoomSetting {
         Self::Access,
         Self::Addresses,
     ];
+    const OF_ROOMS: [Self; 2] = [Self::History, Self::Encryption];
+
+    fn offered_in(kind: RoomKind) -> impl Iterator<Item = Self> {
+        let of_rooms = match kind {
+            RoomKind::Room => Self::OF_ROOMS.as_slice(),
+            RoomKind::Space => &[],
+        };
+        Self::OF_ROOMS_AND_SPACES
+            .into_iter()
+            .chain(of_rooms.iter().copied())
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EditPowers(BTreeSet<RoomSetting>);
 
 impl EditPowers {
-    pub fn of(allowed: impl Fn(RoomSetting) -> bool) -> Self {
+    pub fn of(kind: RoomKind, allowed: impl Fn(RoomSetting) -> bool) -> Self {
         Self(
-            RoomSetting::ALL
-                .into_iter()
+            RoomSetting::offered_in(kind)
                 .filter(|setting| allowed(*setting))
                 .collect(),
         )
@@ -54,6 +67,8 @@ pub struct RoomSettings {
     pub join_rule: JoinRule,
     pub addresses: RoomAddresses,
     pub version: RoomVersion,
+    pub history: HistoryReaders,
+    pub encrypted: bool,
     pub powers: EditPowers,
 }
 

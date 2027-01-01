@@ -5,6 +5,7 @@ mod build;
 mod creation;
 mod directory;
 mod edit;
+mod encrypting;
 mod health;
 mod hierarchy;
 mod info;

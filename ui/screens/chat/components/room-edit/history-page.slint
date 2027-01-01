@@ -1,0 +1,57 @@
+import { Choice, ChoiceGroup } from "../../../../components/choice-group.slint";
+import { HistoryReaders, RoomEncryption } from "../../../../enums.slint";
+import { RoomEditView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { RoomHistoryWords } from "../../../../messages.slint";
+import { SettingsGroup } from "../settings/group.slint";
+import { EditPage } from "./page.slint";
+
+export component HistoryPage inherits EditPage {
+    property <HistoryReaders> readers: RoomEditView.history;
+    property <bool> may-change: RoomEditView.may-change-history;
+    property <string> not-yours: @tr("You do not have permission to change who can read the history");
+    property <bool> encrypted: RoomEditView.encryption == RoomEncryption.on;
+    property <bool> keeps-anyone: root.encrypted && root.readers == HistoryReaders.anyone;
+    property <[HistoryReaders]> offered: !root.encrypted
+        ? [HistoryReaders.anyone, HistoryReaders.members, HistoryReaders.since-invited, HistoryReaders.since-joined]
+        : root.keeps-anyone
+        ? [HistoryReaders.members, HistoryReaders.since-invited, HistoryReaders.since-joined, HistoryReaders.anyone]
+        : [HistoryReaders.members, HistoryReaders.since-invited, HistoryReaders.since-joined];
+    property <int> members: root.encrypted ? 0 : 1;
+
+    pure function choice(index: int) -> Choice {
+        let readers = root.offered[index];
+        return {
+            text: RoomHistoryWords.choice(readers),
+            detail: RoomHistoryWords.detail(readers, root.encrypted),
+            refusal: "",
+        };
+    }
+
+    title: @tr("Message history");
+
+    SettingsGroup {
+        label: @tr("Who can read messages");
+        note: root.may-change ? @tr("Changes apply only to messages sent from then on") : root.not-yours;
+
+        ChoiceGroup {
+            label: root.title;
+            options: root.offered.length == 4
+                ? [root.choice(0), root.choice(1), root.choice(2), root.choice(3)]
+                : [root.choice(0), root.choice(1), root.choice(2)];
+            selected: root.readers == HistoryReaders.members ? root.members
+                : root.readers == HistoryReaders.since-invited ? root.members + 1
+                : root.readers == HistoryReaders.since-joined ? root.members + 2
+                : root.encrypted ? 3 : 0;
+            enabled: root.may-change;
+            reason: root.not-yours;
+            busy: RoomEditView.history-busy;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-readers";
+            chose(index) => {
+                Actions.share-room-history({ room-id: RoomEditView.room-id, readers: root.offered[index] });
+            }
+        }
+    }
+}

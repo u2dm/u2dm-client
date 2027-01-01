@@ -1,12 +1,33 @@
+use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::rooms::sheets::RoomEditDto;
 
 use crate::app::App;
+use crate::demo::{Demo, ROOM_EDIT};
 use crate::element::Element;
 use crate::failure::{Failure, Outcome};
 
-pub const EVERYTHING: [&str; 6] = ["name", "topic", "avatar", "banner", "access", "addresses"];
+pub const SHEET_WINDOW: (u32, u32) = (900, 760);
+pub const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
+pub const EVERYTHING: [&str; 8] = [
+    "name",
+    "topic",
+    "avatar",
+    "banner",
+    "access",
+    "addresses",
+    "history",
+    "encryption",
+];
+pub const EVERYTHING_OF_A_SPACE: [&str; 6] =
+    ["name", "topic", "avatar", "banner", "access", "addresses"];
 pub const CARD: &str = "DialogCard";
+pub const PANE: &str = "RoomInfoPane";
+pub const EDIT_ROOM: &str = "Edit room";
+pub const BACK: &str = "Back";
+pub const FORM: &str = "form";
+pub const RADIO_BUTTON: &str = "RadioButton";
+pub const SWITCH: &str = "Switch";
 pub const NAME: &str = "Name";
 pub const SAVE: &str = "Save";
 pub const CANCEL: &str = "Cancel";
@@ -29,15 +50,21 @@ pub const ADDRESS_CREATED: &str = "demo: the address is created";
 pub const ADDRESS_DELETED: &str = "demo: the address is deleted";
 pub const PUBLISHED_CHANGED: &str = "demo: the room's published addresses are changed";
 pub const LISTING_CHANGED: &str = "demo: the room's directory listing is changed";
+pub const HISTORY_CHANGED: &str = "demo: who can read the room's history is changed";
+pub const ENCRYPTION_TURNED_ON: &str = "demo: the room's encryption is turned on";
+pub const AT_ONCE_REFUSED: &str = "failed to change the room at once";
 pub const NOTHING_TO_EDIT: &str = "the room is not listed or nothing about it is yours to change";
 
+const SHOW_THE_PANE: &str = "Show the room info panel";
+const HARMLESS: &str = "DismissToast";
+const CHOICE: &str = "ChoiceLine";
 const BAND: &str = "BannerImage";
 const PICTURE: &str = "Image";
 const BUTTON: &str = "Button";
 const TEXT_INPUT: &str = "TextInput";
 const TEXT_AREA: &str = "TextArea";
 const FOCUS_RING: &str = "FocusRing";
-const EVERY_CHANGE: [&str; 11] = [
+const EVERY_CHANGE: [&str; 13] = [
     NAME_CHANGED,
     TOPIC_CHANGED,
     AVATAR_CHANGED,
@@ -49,7 +76,105 @@ const EVERY_CHANGE: [&str; 11] = [
     ADDRESS_DELETED,
     PUBLISHED_CHANGED,
     LISTING_CHANGED,
+    HISTORY_CHANGED,
+    ENCRYPTION_TURNED_ON,
 ];
+
+pub fn launch(window: (u32, u32), flags: &str) -> Result<App, Failure> {
+    let demo = Demo::new().window(window.0, window.1);
+    App::launch(if flags.is_empty() {
+        demo
+    } else {
+        demo.with(ROOM_EDIT, flags)
+    })
+}
+
+pub fn open_info(app: &App, room_id: &str) -> Outcome {
+    app.select_room(room_id)?;
+    app.op(Op::OpenRoomInfo { room_id: None })?;
+    app.until("the room info", |view| {
+        (view.room_info.open && view.room_info.room_id.as_deref() == Some(room_id)).then_some(())
+    })
+}
+
+pub fn edit(app: &App, room_id: &str) -> Result<RoomEditDto, Failure> {
+    press(app, EDIT_ROOM)?;
+    form_where(app, "the form", |form| form.room_id == room_id)
+}
+
+pub fn open_form(app: &App, room_id: &str) -> Result<RoomEditDto, Failure> {
+    open_info(app, room_id)?;
+    edit(app, room_id)
+}
+
+pub fn show_pane(app: &App, room_id: &str) -> Outcome {
+    app.select_room(room_id)?;
+    app.click(SHOW_THE_PANE)?;
+    until_pane_of(app, room_id)
+}
+
+pub fn until_pane_of(app: &App, room_id: &str) -> Outcome {
+    app.until("the room in the pane", |view| {
+        let info = &view.room_info;
+        (info.placement == "pane" && info.room_id.as_deref() == Some(room_id)).then_some(())
+    })
+}
+
+pub fn until_page(app: &App, page: &str) -> Result<RoomEditDto, Failure> {
+    form_where(app, &format!("the {page} page"), |form| form.page == page)
+}
+
+pub fn back(app: &App) -> Outcome {
+    press(app, BACK)?;
+    until_page(app, FORM).map(drop)
+}
+
+pub fn refused(app: &App, kind: &str) -> Result<RoomEditDto, Failure> {
+    form_where(app, kind, |form| form.page_error.kind == kind)
+}
+
+pub fn past_a_harmless_command(app: &App) -> Outcome {
+    let before = app.handled_times(HARMLESS);
+    app.op(Op::DismissToast)?;
+    app.until_handled_times("the harmless command taken", HARMLESS, before + 1)
+}
+
+pub fn control(app: &App, role: &str, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("the {role} {label:?}"), |app| {
+        Ok(app
+            .labelled(label)?
+            .into_iter()
+            .find(|element| element.shown() && element.role.as_deref() == Some(role)))
+    })
+}
+
+pub fn controls(app: &App, role: &str, labels: &[&str]) -> Result<usize, Failure> {
+    let mut shown = 0;
+    for label in labels {
+        shown += app
+            .labelled(label)?
+            .iter()
+            .filter(|element| element.shown() && element.role.as_deref() == Some(role))
+            .count();
+    }
+    Ok(shown)
+}
+
+pub fn until_checked(app: &App, option: &str) -> Outcome {
+    app.until_inspected(&format!("{option:?} alone checked"), |app| {
+        let checked: Vec<_> = app
+            .elements(CHOICE)?
+            .into_iter()
+            .filter(|line| line.shown() && line.checked)
+            .filter_map(|line| line.label)
+            .collect();
+        Ok((checked == [option]).then_some(()))
+    })
+}
+
+pub fn choose(app: &App, option: &str) -> Outcome {
+    app.click_element(&control(app, RADIO_BUTTON, option)?)
+}
 
 pub fn form_where(
     app: &App,

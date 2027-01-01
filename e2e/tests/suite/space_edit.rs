@@ -5,10 +5,11 @@ use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{RUST, SPACE_RUST, SPACE_RUST_WEB, SPACE_SOCIAL};
 use u2dm_e2e::key::{DOWN, END, ENTER, ESCAPE, MENU};
 use u2dm_e2e::room_form::{
-    AVATAR_CHANGED, BANNER_CHANGED, BANNER_REMOVED, CANCEL, CARD, EVERYTHING, FIRST_AVATAR,
-    FIRST_BANNER, NAME, NAME_CHANGED, NOTHING_TO_EDIT, PICK, REMOVE_BANNER, SAVE, TOPIC_CHANGED,
-    changes_sent, choose_avatar, choose_banner, fill, form_where, press, refusals, shown_buttons,
-    typed, until_band_pictured, until_button, until_closed, until_typed,
+    AVATAR_CHANGED, BANNER_CHANGED, BANNER_REMOVED, CANCEL, CARD, EDIT_ROOM, EVERYTHING_OF_A_SPACE,
+    FIRST_AVATAR, FIRST_BANNER, NAME, NAME_CHANGED, NOTHING_TO_EDIT, PICK, REMOVE_BANNER, SAVE,
+    SHEET_WINDOW, TOPIC_CHANGED, WIDE_ENOUGH_FOR_THE_PANE, changes_sent, choose_avatar,
+    choose_banner, edit, fill, form_where, past_a_harmless_command, press, refusals, show_pane,
+    shown_buttons, typed, until_band_pictured, until_button, until_closed, until_typed,
 };
 use u2dm_e2e::sidebar::{list_space, until_row_ringed};
 use u2dm_e2e::viewer::ringed;
@@ -17,13 +18,9 @@ use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::rooms::SpaceDto;
 use u2dm_probe::view::rooms::sheets::RoomEditDto;
 
-const WINDOW: (u32, u32) = (900, 760);
-const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
-const SHOW_THE_PANE: &str = "Show the room info panel";
 const TILE: &str = "SpaceTile";
 const BEHIND_THE_DIALOG: &str = "SidebarSearch";
 const EDIT_SPACE: &str = "Edit space...";
-const EDIT_ROOM: &str = "Edit room";
 const COPY_LINK: &str = "Copy link";
 const DESCRIPTION: &str = "Description";
 const ENTER_A_NAME: &str = "Enter a name";
@@ -76,14 +73,9 @@ fn edit_from_tile(app: &App, name: &str, space_id: &str) -> Result<RoomEditDto, 
     until_form(app, space_id)
 }
 
-fn past_a_harmless_command(app: &App) -> Outcome {
-    app.op(Op::DismissToast)?;
-    app.until_handled("the harmless command taken", "DismissToast")
-}
-
 #[test]
 fn saving_a_space_shows_its_name_and_pictures_in_its_header_and_the_rail() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(
         Demo::new()
             .with(ROOM_EDIT, "slow")
@@ -95,7 +87,7 @@ fn saving_a_space_shows_its_name_and_pictures_in_its_header_and_the_rail() -> Ou
     press(&app, EDIT_SPACE)?;
     let opened = until_form(&app, SPACE_RUST)?;
     assert!(opened.is_space);
-    assert_eq!(opened.may_change, EVERYTHING);
+    assert_eq!(opened.may_change, EVERYTHING_OF_A_SPACE);
     until_typed(&app, NAME, RUST_NAME)?;
     until_typed(&app, DESCRIPTION, RUST_DESCRIPTION)?;
     ringed(&app, NAME)?;
@@ -134,7 +126,7 @@ fn saving_a_space_shows_its_name_and_pictures_in_its_header_and_the_rail() -> Ou
 
 #[test]
 fn by_keyboard_a_subspace_is_renamed_from_its_row_which_has_the_keyboard_again() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
     list_space(&app, SPACE_RUST)?;
     until_row_ringed(&app, FIRST_ROW_OF_RUST)?;
@@ -165,7 +157,7 @@ fn by_keyboard_a_subspace_is_renamed_from_its_row_which_has_the_keyboard_again()
 
 #[test]
 fn a_space_is_not_saved_without_a_name() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
     edit_from_tile(&app, SOCIAL_NAME, SPACE_SOCIAL)?;
     ringed(&app, NAME)?;
@@ -194,7 +186,7 @@ fn a_space_is_not_saved_without_a_name() -> Outcome {
 
 #[test]
 fn a_space_that_is_not_listed_is_edited_with_its_own_banner() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(
         Demo::new()
             .with(ROOM_BANNERS, "slow")
@@ -227,7 +219,7 @@ fn a_space_that_is_not_listed_is_edited_with_its_own_banner() -> Outcome {
 
 #[test]
 fn a_description_the_homeserver_refuses_is_named_in_the_form_and_kept() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(
         Demo::new()
             .with(ROOM_EDIT, "topic-too-long")
@@ -249,7 +241,7 @@ fn a_description_the_homeserver_refuses_is_named_in_the_form_and_kept() -> Outco
 
 #[test]
 fn a_description_refused_after_the_form_is_cancelled_says_so_in_a_toast() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(
         Demo::new()
             .with(ROOM_EDIT, "slow,topic-fails")
@@ -270,7 +262,7 @@ fn a_description_refused_after_the_form_is_cancelled_says_so_in_a_toast() -> Out
 
 #[test]
 fn a_click_outside_keeps_a_spaces_form_and_escape_drops_it() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
     edit_from_tile(&app, SOCIAL_NAME, SPACE_SOCIAL)?;
     fill(&app, NAME, NEW_NAME)?;
@@ -288,7 +280,7 @@ fn a_click_outside_keeps_a_spaces_form_and_escape_drops_it() -> Outcome {
 
 #[test]
 fn without_any_power_a_spaces_menu_does_not_offer_to_edit_it() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(
         Demo::new()
             .with(ROOM_EDIT, "no-permission")
@@ -309,7 +301,7 @@ fn without_any_power_a_spaces_menu_does_not_offer_to_edit_it() -> Outcome {
 
 #[test]
 fn a_space_you_are_no_longer_in_closes_its_form() -> Outcome {
-    let (width, height) = WINDOW;
+    let (width, height) = SHEET_WINDOW;
     let app = App::launch(Demo::new().window(width, height))?;
     edit_from_tile(&app, SOCIAL_NAME, SPACE_SOCIAL)?;
     fill(&app, NAME, NEW_NAME)?;
@@ -333,10 +325,8 @@ fn a_space_you_are_no_longer_in_closes_its_form() -> Outcome {
 fn editing_a_space_drops_a_rooms_unfinished_edit() -> Outcome {
     let (width, height) = WIDE_ENOUGH_FOR_THE_PANE;
     let app = App::launch(Demo::new().window(width, height))?;
-    app.select_room(RUST)?;
-    app.click(SHOW_THE_PANE)?;
-    press(&app, EDIT_ROOM)?;
-    form_where(&app, "the form of the room", |form| form.room_id == RUST)?;
+    show_pane(&app, RUST)?;
+    edit(&app, RUST)?;
     fill(&app, NAME, NEW_NAME)?;
 
     edit_from_tile(&app, SOCIAL_NAME, SPACE_SOCIAL)?;

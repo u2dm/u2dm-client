@@ -154,9 +154,6 @@ impl IdentityBook {
     }
 
     pub fn room_alerts(&self, room_id: &RoomId) -> Vec<RoomAlert> {
-        if !data::room_is_encrypted(room_id) {
-            return Vec::new();
-        }
         let book = data::names_in(room_id, []);
         let named = |user_id: &str| NamedUser::new(user_id, book.of(user_id));
         self.read(|decisions| {

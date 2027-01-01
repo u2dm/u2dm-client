@@ -52,6 +52,12 @@ impl AppService {
             RoomEditCommand::ListInDirectory { room_id, listed } => {
                 self.with_addresses(|edit, port| edit.list_in_directory(port, &room_id, listed));
             }
+            RoomEditCommand::ShareHistory { room_id, readers } => {
+                self.with_settings(|edit, port| edit.share_history(port, &room_id, readers));
+            }
+            RoomEditCommand::TurnOnEncryption(room_id) => {
+                self.with_settings(|edit, port| edit.turn_on_encryption(port, &room_id));
+            }
         }
     }
 
@@ -98,7 +104,11 @@ impl AppService {
     }
 
     fn listed_room(&self, room_id: &RoomId) -> Option<ListedRoom> {
-        let room = self.room_directory.room(room_id).map(ListedRoom::from);
+        let in_your_call = self.calls.joined_room() == Some(room_id);
+        let room = self
+            .room_directory
+            .room(room_id)
+            .map(|room| ListedRoom::from(room).or_in_your_call(in_your_call));
         room.or_else(|| self.room_directory.space(room_id).map(ListedRoom::from))
     }
 
@@ -120,11 +130,14 @@ impl AppService {
                 }
                 self.room_edit.written(request, outcome);
             }
-            RoomEditEvent::RuleWritten {
+            RoomEditEvent::ChangedAtOnce {
                 form,
                 request,
+                setting,
                 outcome,
-            } => self.room_edit.rule_written(form, request, outcome),
+            } => self
+                .room_edit
+                .changed_at_once(form, request, setting, outcome),
             RoomEditEvent::AddressesFound {
                 form,
                 request,

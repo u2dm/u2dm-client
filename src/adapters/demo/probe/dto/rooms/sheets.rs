@@ -1,8 +1,8 @@
 use u2dm_probe::view::rooms::sheets::{
     AccessFormDto, AddressFormDto, AddressRowDto, AdmittedSpaceDto, BannerDto, CreateRoomDto,
-    EditedPictureDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto, ListingDto,
-    MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoomEditDto, RoomInfoDto, RoomLogDto,
-    RoomMenuDto, RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
+    EditedPictureDto, HistoryFormDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto,
+    ListingDto, MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoomEditDto, RoomInfoDto,
+    RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
 };
 
 use super::{invite, removal};
@@ -279,6 +279,8 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
         ("banner", RoomSetting::Banner),
         ("access", RoomSetting::Access),
         ("addresses", RoomSetting::Addresses),
+        ("history", RoomSetting::History),
+        ("encryption", RoomSetting::Encryption),
     ];
     RoomEditDto {
         room_id: source.room_id.to_string(),
@@ -302,6 +304,11 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
         page_error: message(&source.page_error),
         access: access_form(source),
         addresses: address_form(source),
+        history: HistoryFormDto {
+            readers: names::history_readers(source.history.readers).to_owned(),
+            busy: source.history.busy,
+        },
+        encryption: names::room_encryption(source.encryption).to_owned(),
     }
 }
 

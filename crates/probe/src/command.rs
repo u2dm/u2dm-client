@@ -253,6 +253,15 @@ pub enum ProbeCommand {
         listed: bool,
     },
     RetryRoomAddresses,
+    ShareRoomHistory {
+        #[serde(default)]
+        room_id: Option<String>,
+        readers: String,
+    },
+    TurnOnRoomEncryption {
+        #[serde(default)]
+        room_id: Option<String>,
+    },
     OpenRoomMenu {
         #[serde(default)]
         room_id: Option<String>,

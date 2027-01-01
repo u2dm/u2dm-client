@@ -36,7 +36,10 @@ impl Detail {
             RoomSetting::Topic => Some(Self::Topic(settings.topic.clone())),
             RoomSetting::Avatar => Some(Self::Avatar(settings.avatar_mxc.clone())),
             RoomSetting::Banner => banner_at_rest(banner),
-            RoomSetting::Access | RoomSetting::Addresses => None,
+            RoomSetting::Access
+            | RoomSetting::Addresses
+            | RoomSetting::History
+            | RoomSetting::Encryption => None,
         }
     }
 }

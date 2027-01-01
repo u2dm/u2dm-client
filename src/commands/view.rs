@@ -22,13 +22,13 @@ pub(crate) use self::keyring::{KeyringReminder, KeyringState, KeyringView};
 pub(crate) use self::rooms::{
     AccessForm, AddressForm, AddressRow, AddressStanding, AddressesStatus, AdmittedSpace,
     BannerShown, BannerView, CardStatus, ChildAccess, CreateRoomStatus, CreateRoomView, DirectChat,
-    DirectoryListing, DirectoryView, EditedAvatar, EditedBanner, InvitePeopleView, InviteTarget,
-    InviteView, InviteeRow, InviteeState, InvitesSection, LeaveSpaceView, OtherLevels,
-    PendingAnswer, PendingModeration, PeopleSearchStatus, RemovalView, RoomBannersView, RoomCard,
-    RoomEditPage, RoomForm, RoomInfoPlacement, RoomInfoView, RoomMenuTarget, RoomPreviewSheet,
-    RoomPreviewView, RoomScope, RosterRow, RosterStatus, ShownPreview, SpaceHeading, SpaceIndexRow,
-    SpaceIndexStatus, SpaceIndexView, SpaceRow, SpaceToLeave, UnreadRoom, UserCard, UserInfoView,
-    VerifyOffer,
+    DirectoryListing, DirectoryView, EditedAvatar, EditedBanner, HistoryForm, InvitePeopleView,
+    InviteTarget, InviteView, InviteeRow, InviteeState, InvitesSection, LeaveSpaceView,
+    OtherLevels, PendingAnswer, PendingModeration, PeopleSearchStatus, RemovalView,
+    RoomBannersView, RoomCard, RoomEditPage, RoomEncryption, RoomForm, RoomInfoPlacement,
+    RoomInfoView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RoomScope, RosterRow,
+    RosterStatus, ShownPreview, SpaceHeading, SpaceIndexRow, SpaceIndexStatus, SpaceIndexView,
+    SpaceRow, SpaceToLeave, UnreadRoom, UserCard, UserInfoView, VerifyOffer,
 };
 pub(crate) use self::security::{
     AccountActivity, AccountAuth, AccountDialog, AccountStep, AccountView, AuthPrompt, AuthStage,

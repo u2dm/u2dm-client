@@ -8,7 +8,7 @@ use crate::domain::capabilities::AccountPage;
 use crate::domain::encryption::KeyPassphrase;
 use crate::domain::profile_book::ProfileEdit;
 use crate::domain::room::RoomId;
-use crate::domain::room_access::JoinPolicy;
+use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault};
 use crate::domain::settings::SettingChange;
@@ -86,6 +86,13 @@ pub enum RoomEditCommand {
     ListInDirectory { room_id: RoomId, listed: bool },
     #[strum(to_string = "RetryRoomAddresses")]
     RetryAddresses,
+    #[strum(to_string = "ShareRoomHistory({room_id})")]
+    ShareHistory {
+        room_id: RoomId,
+        readers: HistoryReaders,
+    },
+    #[strum(to_string = "TurnOnRoomEncryption({0})")]
+    TurnOnEncryption(RoomId),
 }
 
 impl RoomEditCommand {
@@ -99,7 +106,9 @@ impl RoomEditCommand {
             | Self::PublishAddress { room_id, .. }
             | Self::MakeMainAddress { room_id, .. }
             | Self::RemoveAddress { room_id, .. }
-            | Self::ListInDirectory { room_id, .. } => Some(room_id),
+            | Self::ListInDirectory { room_id, .. }
+            | Self::ShareHistory { room_id, .. }
+            | Self::TurnOnEncryption(room_id) => Some(room_id),
             Self::Cancel
             | Self::Pick(_)
             | Self::Remove(_)

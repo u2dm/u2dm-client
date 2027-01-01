@@ -349,6 +349,7 @@ impl AppService {
                 .is_some_and(|last| last.id == next.id && !last.meta.encrypted);
         if became_encrypted {
             self.follow_identity_alerts(next.id.clone());
+            self.packs.note_encrypted();
         }
         self.emit_selected_room(next).await;
     }

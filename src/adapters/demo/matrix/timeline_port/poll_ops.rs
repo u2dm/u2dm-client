@@ -4,8 +4,8 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
 use super::sends::{outgoing_send_state, send_patch};
+use crate::adapters::demo::matrix::DemoAuthed;
 use crate::adapters::demo::matrix::timeline_tasks::spawn_poll_refusal;
-use crate::adapters::demo::matrix::{DemoAuthed, with_room_facts};
 use crate::adapters::demo::{data, polls, powers};
 use crate::adapters::draft_size;
 use crate::domain::event_size::EventSize;
@@ -128,7 +128,7 @@ impl DemoAuthed {
             return;
         }
         let measured = self.active_room_id().map(|room_id| {
-            with_room_facts(&room_id, |facts| {
+            self.with_room_facts(&room_id, |facts| {
                 draft_size::poll_edit(draft, event_id, facts)
             })
         });
