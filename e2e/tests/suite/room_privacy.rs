@@ -9,7 +9,7 @@ use u2dm_e2e::lookup::room;
 use u2dm_e2e::room_form::{
     AT_ONCE_REFUSED, BACK, CANCEL, CARD, ENCRYPTION_TURNED_ON, EVERYTHING_OF_A_SPACE, FORM,
     HISTORY_CHANGED, NAME, PANE, RADIO_BUTTON, SHEET_WINDOW, WIDE_ENOUGH_FOR_THE_PANE, back,
-    changes_sent, choose, control, controls, edit, form_where, launch, open_form,
+    changes_sent, choose, control, controls, edit, form_where, launch, open_form, open_space_form,
     past_a_harmless_command, press, refused, show_pane, shown_buttons, until_button, until_checked,
     until_closed, until_page,
 };
@@ -423,19 +423,12 @@ fn a_call_that_starts_takes_the_question_back_until_it_ends() -> Outcome {
 #[test]
 fn a_space_has_no_history_or_encryption_to_change() -> Outcome {
     let app = launch(SHEET_WINDOW, "")?;
-    app.until("the spaces", |view| {
-        let mut spaces = view.directory.spaces.iter();
-        spaces.any(|space| space.id == SPACE_RUST).then_some(())
-    })?;
-    let space = Some(SPACE_RUST.to_owned());
-    app.op(Op::EditRoom {
-        room_id: space.clone(),
-    })?;
-    let form = form_where(&app, "the form of the space", |form| form.is_space)?;
+    let form = open_space_form(&app, SPACE_RUST)?;
     assert_eq!(form.may_change, EVERYTHING_OF_A_SPACE);
     until_button(&app, OPEN_TO_ANYONE)?;
     assert!(shown_buttons(&app, FOR_MEMBERS)?.is_empty());
     assert!(shown_buttons(&app, OFF)?.is_empty());
+    let space = Some(SPACE_RUST.to_owned());
     app.op(Op::ShareRoomHistory {
         room_id: space.clone(),
         readers: "since-joined".to_owned(),

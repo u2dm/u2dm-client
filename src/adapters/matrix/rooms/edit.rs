@@ -12,7 +12,7 @@ use tokio::time::timeout;
 
 use super::encrypting::turn_on_encryption;
 use super::pictures::{picture_content, uploaded_picture};
-use super::roles::give_role;
+use super::roles::{give_role, require_role};
 use super::state_writes::{current_content, refuse_unpermitted, write_setting};
 use crate::adapters::markdown::topic_content;
 use crate::adapters::matrix::permissions::edit_powers;
@@ -27,6 +27,8 @@ use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_addresses::RoomAddresses;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomSetting, RoomSettings};
+use crate::domain::room_info::MemberRole;
+use crate::domain::room_permissions::Permission;
 use crate::domain::room_roles::GivenRole;
 use crate::domain::user_info::UserId;
 use crate::error::{AppError, Result};
@@ -245,6 +247,18 @@ impl RoomEditPort for MatrixRoomEdit {
         let room = self.matrix.room(room_id).await?;
         give_role(&room, &parse_user(user_id)?, role).await?;
         tracing::info!(%room_id, %user_id, ?role, "changed someone's role in the room");
+        Ok(())
+    }
+
+    async fn require_role(
+        &self,
+        room_id: &RoomId,
+        permission: Permission,
+        role: MemberRole,
+    ) -> Result<()> {
+        let room = self.matrix.room(room_id).await?;
+        require_role(&room, permission, role).await?;
+        tracing::info!(%room_id, ?permission, ?role, "changed what each role may do in the room");
         Ok(())
     }
 }

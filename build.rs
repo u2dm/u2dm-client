@@ -151,6 +151,7 @@ const ENUM_COVERAGE: &[EnumCoverage] = &[
     covers("HistoryReaders", MESSAGES_SLINT, &[]),
     covers("RoomEncryption", ROOM_ENCRYPTION_SLINT, &[]),
     covers("RoleStanding", ROLE_ROW_SLINT, &[]),
+    covers("Permission", MESSAGES_SLINT, &["upgrade"]),
     covers("PeopleSearchStatus", INVITE_PEOPLE_SLINT, &[]),
     covers("InviteeState", INVITE_PEOPLE_SLINT, &["available"]),
 ];
@@ -182,6 +183,7 @@ const ENUM_TABLES: &[(&str, &str)] = &[
     ("HistoryReaders", "history_readers"),
     ("RoomEncryption", "room_encryptions"),
     ("RoleStanding", "role_standings"),
+    ("Permission", "permissions"),
     ("DirectChat", "direct_chats"),
     ("UpgradeLink", "upgrade_links"),
     ("InviteKind", "invite_kinds"),

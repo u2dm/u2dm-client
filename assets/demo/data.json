@@ -162,6 +162,9 @@
         "@priya:matrix.org": 75,
         "@treat-bot:example.org": "moderator"
       },
+      "permissions": {
+        "change-details": [0, 50]
+      },
       "departed": ["@treat-bot:example.org"],
       "days_ago": 1,
       "last_message": {

@@ -10,6 +10,7 @@ use crate::domain::message::RichText;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{EditPowers, RoomSetting};
 use crate::domain::room_info::ADMIN_LEVEL;
+use crate::domain::room_roles::OWNERS_ONLY_LEVEL;
 
 const ENV_VAR: &str = "U2DM_DEMO_ROOM_EDIT";
 const SHAPING: &str = "demo mode: shaping the form that edits a room";
@@ -100,6 +101,11 @@ pub const CATALOG: Scenarios = Scenarios {
             note: "",
         },
         Flag {
+            value: "permission-fails",
+            effect: "changing what each role may do fails",
+            note: "",
+        },
+        Flag {
             value: "no-permission",
             effect: "no room or space lets you change anything, so neither room info nor the menu of a room or a space offers Edit",
             note: "",
@@ -119,6 +125,7 @@ pub const CATALOG: Scenarios = Scenarios {
         "a room's join rule, version and addresses come from its access in data.json; one without it needs an invite",
         "who can read the messages of a room and whether it is encrypted come from its history_visibility and encrypted in data.json",
         "everyone's role comes from the roles of a room or a space in data.json: you are an admin in cat tax and in the Social space, a moderator in music and an owner of Book Club, a version 12 room; the departed are not in the room",
+        "the level a permission takes comes from the permissions of a room or a space in data.json, a number or the lowest and the highest of several, else the level a new room gives it",
     ],
 };
 const SLOW_DELAY: Duration = Duration::from_millis(1500);
@@ -143,6 +150,7 @@ pub struct Scenario {
     pub history_fails: bool,
     pub encryption_fails: bool,
     pub role_fails: bool,
+    pub permission_fails: bool,
     pub no_permission: bool,
     pub only_topic: bool,
 }
@@ -170,6 +178,7 @@ fn apply(scenario: &mut Scenario, flag: &str) {
         "history-fails" => scenario.history_fails = true,
         "encryption-fails" => scenario.encryption_fails = true,
         "role-fails" => scenario.role_fails = true,
+        "permission-fails" => scenario.permission_fails = true,
         "no-permission" => scenario.no_permission = true,
         "only-topic" => scenario.only_topic = true,
         other => tracing::warn!("unknown {ENV_VAR} flag: {other}"),
@@ -196,7 +205,7 @@ pub fn addresses_fail_to_load_now() -> bool {
 pub fn level_to_change_roles() -> i64 {
     let scenario = scenario();
     if scenario.no_permission || scenario.only_topic {
-        i64::MAX
+        OWNERS_ONLY_LEVEL
     } else {
         ADMIN_LEVEL
     }

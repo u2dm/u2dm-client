@@ -45,7 +45,8 @@ use crate::domain::room_addresses::{
 };
 use crate::domain::room_creation::{CreateResult, RoomBlueprint};
 use crate::domain::room_edit::RoomSettings;
-use crate::domain::room_info::{Reader, RoomAbout, RosterMember};
+use crate::domain::room_info::{MemberRole, Reader, RoomAbout, RosterMember};
+use crate::domain::room_permissions::Permission;
 use crate::domain::room_preview::PreviewResult;
 use crate::domain::room_roles::GivenRole;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault, ServerRules};
@@ -417,6 +418,12 @@ pub trait RoomEditPort: Send + Sync {
     async fn set_history_readers(&self, room_id: &RoomId, readers: HistoryReaders) -> Result<()>;
     async fn turn_on_encryption(&self, room_id: &RoomId) -> Result<()>;
     async fn give_role(&self, room_id: &RoomId, user_id: &UserId, role: GivenRole) -> Result<()>;
+    async fn require_role(
+        &self,
+        room_id: &RoomId,
+        permission: Permission,
+        role: MemberRole,
+    ) -> Result<()>;
 }
 
 #[async_trait]

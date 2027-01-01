@@ -10,7 +10,8 @@ use crate::domain::room::{NotifyMode, RoomId, RoomList, Space, UnreadFlags};
 use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSettings};
-use crate::domain::room_info::{RoomAbout, RosterMember};
+use crate::domain::room_info::{MemberRole, RoomAbout, RosterMember};
+use crate::domain::room_permissions::{Permission, PermissionGroups, RequiredRole};
 use crate::domain::room_preview::RoomPreview;
 use crate::domain::room_roles::{GivenRole, PowerLevel, RoomRoles};
 use crate::domain::space_index::SpaceChild;
@@ -331,6 +332,7 @@ pub enum RoleStanding {
 pub struct ShownRoles {
     pub present: Arc<RoomRoles>,
     pub changing: Vec<(UserId, GivenRole)>,
+    pub requiring: Vec<(Permission, MemberRole)>,
 }
 
 impl ShownRoles {
@@ -349,12 +351,45 @@ impl ShownRoles {
         }
     }
 
+    pub fn permissions(&self, kind: RoomKind) -> Vec<PermissionRow> {
+        PermissionGroups::of(kind)
+            .all()
+            .map(|permission| self.permission(permission))
+            .collect()
+    }
+
+    fn permission(&self, permission: Permission) -> PermissionRow {
+        let changing = self
+            .requiring
+            .iter()
+            .find(|(changed, _)| *changed == permission);
+        let (required, standing) = match changing {
+            Some((_, role)) => (RequiredRole::Role(*role), RoleStanding::Changing),
+            None if self.present.offers_another_role_for(permission) => {
+                (self.present.required(permission), RoleStanding::Changeable)
+            }
+            None => (self.present.required(permission), RoleStanding::Fixed),
+        };
+        PermissionRow {
+            permission,
+            required,
+            standing,
+        }
+    }
+
     fn changing_to(&self, user: &str) -> Option<GivenRole> {
         self.changing
             .iter()
             .find(|(changed, _)| **changed == *user)
             .map(|(_, role)| *role)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PermissionRow {
+    pub permission: Permission,
+    pub required: RequiredRole,
+    pub standing: RoleStanding,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -588,6 +623,7 @@ pub enum RoomEditPage {
     History,
     Encryption,
     Roles,
+    Permissions,
 }
 
 #[derive(Clone, PartialEq, Eq)]

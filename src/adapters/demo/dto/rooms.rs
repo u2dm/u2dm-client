@@ -6,6 +6,7 @@ use serde::Deserialize;
 use super::messages::{HistoryDto, ServiceDto};
 use super::{ago_ms, rich_text};
 use crate::adapters::demo::{create_room, data, invite_people, powers, room_edit};
+use crate::adapters::ui::schema::{permissions, variant_named};
 use crate::domain::event_size::EventIds;
 use crate::domain::invite::{Invite, InviteKind};
 use crate::domain::member_name::NamedUser;
@@ -14,6 +15,7 @@ use crate::domain::room::{NotifyMode, Room, RoomId, Space, UnreadMentions};
 use crate::domain::room_access::{JoinRule, RoomVersion};
 use crate::domain::room_addresses::RoomAddresses;
 use crate::domain::room_creation::RoomKind;
+use crate::domain::room_permissions::{Permission, PermissionLevel};
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_roles::{GivenRole, PowerLevel};
 use crate::domain::room_state::HistoryVisibility;
@@ -90,6 +92,49 @@ impl RoleDto {
     }
 }
 
+permissions!(variant_named permission_named Permission;);
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Hash)]
+#[serde(try_from = "String")]
+pub struct NamedPermissionDto(Permission);
+
+impl TryFrom<String> for NamedPermissionDto {
+    type Error = String;
+
+    fn try_from(name: String) -> Result<Self, String> {
+        permission_named(&name)
+            .map(Self)
+            .ok_or_else(|| format!("{name} is not a permission"))
+    }
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(untagged)]
+enum RequiredLevelDto {
+    One(i64),
+    Several(i64, i64),
+}
+
+impl RequiredLevelDto {
+    fn to_level(self) -> PermissionLevel {
+        match self {
+            Self::One(level) => PermissionLevel::at(level),
+            Self::Several(one, other) => PermissionLevel::spanning([one, other]),
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(transparent)]
+pub struct PermissionsDto(HashMap<NamedPermissionDto, RequiredLevelDto>);
+
+impl PermissionsDto {
+    pub fn level(&self, permission: Permission) -> Option<PermissionLevel> {
+        let named = self.0.get(&NamedPermissionDto(permission));
+        named.copied().map(RequiredLevelDto::to_level)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoomDto {
@@ -108,6 +153,8 @@ pub struct RoomDto {
     joined_days_ago: Option<u64>,
     #[serde(default)]
     pub roles: HashMap<String, RoleDto>,
+    #[serde(default)]
+    pub permissions: PermissionsDto,
     #[serde(default)]
     pub departed: Vec<String>,
     #[serde(default)]
@@ -251,6 +298,8 @@ pub struct SpaceDto {
     pub members: u64,
     #[serde(default)]
     roles: HashMap<String, RoleDto>,
+    #[serde(default)]
+    pub permissions: PermissionsDto,
     #[serde(default)]
     rooms: Vec<String>,
     #[serde(default)]

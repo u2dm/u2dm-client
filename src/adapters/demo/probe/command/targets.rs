@@ -243,6 +243,23 @@ pub(super) fn give_role(
     })
 }
 
+pub(super) fn require_role(
+    explicit: Option<String>,
+    permission: &str,
+    role: &str,
+    selected: Selection<'_>,
+) -> Result<Driven, Rejected> {
+    let permission = names::permission_named(permission)
+        .ok_or_else(|| Rejected(format!("{permission} is not a permission")))?;
+    let role =
+        names::member_role_named(role).ok_or_else(|| Rejected(format!("{role} is not a role")))?;
+    in_room(explicit, selected, |room_id| RoomEditCommand::RequireRole {
+        room_id,
+        permission,
+        role,
+    })
+}
+
 pub(super) fn leave_space(with_rooms: bool) -> impl FnOnce(RoomId) -> DepartureCommand {
     move |space_id| DepartureCommand::LeaveSpace {
         space_id,

@@ -9,7 +9,7 @@ use serde::Deserialize;
 use self::messages::MessageDto;
 use self::packs::ImagePackDto;
 pub(super) use self::rooms::{
-    AccessDto, InviteDto, RoleDto, RoomDto, SpaceDto, UnjoinedDto, quiet_room,
+    AccessDto, InviteDto, PermissionsDto, RoleDto, RoomDto, SpaceDto, UnjoinedDto, quiet_room,
 };
 use super::data;
 use crate::domain::auth::Session;

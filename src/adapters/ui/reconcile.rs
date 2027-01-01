@@ -23,7 +23,8 @@ use super::dto::{
     request_saved_profile_avatar, request_space_child_avatar,
 };
 use crate::commands::view::{
-    AddressRow, AdmittedSpace, CallTile, InviteeRow, RosterRow, SavedProfileRow, SpaceIndexRow,
+    AddressRow, AdmittedSpace, CallTile, InviteeRow, PermissionRow, RosterRow, SavedProfileRow,
+    SpaceIndexRow,
 };
 use crate::domain::room::Space;
 use crate::domain::room_info::{Reader, RosterMember};
@@ -76,6 +77,12 @@ impl SameItem for AdmittedSpace {
 }
 
 impl SameItem for AddressRow {
+    fn same_item(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl SameItem for PermissionRow {
     fn same_item(&self, other: &Self) -> bool {
         self == other
     }

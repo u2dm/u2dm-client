@@ -14,6 +14,12 @@ export global Placement {
     public pure function above(start: length, floor: length, edge: length) -> length {
         return max(floor + edge, start);
     }
+
+    public pure function hang(top: length, bottom: length, size: length, extent: length) -> length {
+        let below = bottom + Space.xs;
+        return root.fit(
+            below + size + Space.md > extent ? top - Space.xs - size : below, size, extent, Space.md);
+    }
 }
 
 export component PickerCard inherits Rectangle {

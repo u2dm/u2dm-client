@@ -111,14 +111,14 @@ impl RoomEdit {
             .map(|member| member.name.shown(&member.user_id))
     }
 
-    pub(in crate::app) fn shows_roles_of(&self, room_id: &RoomId) -> bool {
+    pub(in crate::app) fn shows_page_of(&self, room_id: &RoomId, page: RoomEditPage) -> bool {
         self.form
             .as_ref()
-            .is_some_and(|form| form.room_id == *room_id && form.page == RoomEditPage::Roles)
+            .is_some_and(|form| form.room_id == *room_id && form.page == page)
     }
 
-    pub(in crate::app) fn tell_on_roles_page(&mut self, message: UserMessage) {
-        let Some(form) = self.form_on_roles() else {
+    pub(in crate::app) fn tell_on_page(&mut self, message: UserMessage) {
+        let Some(form) = self.form.as_mut() else {
             return;
         };
         if form.page_error != message {

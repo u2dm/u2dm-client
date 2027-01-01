@@ -10,6 +10,8 @@ use crate::domain::profile_book::ProfileEdit;
 use crate::domain::room::RoomId;
 use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_edit::RoomPicture;
+use crate::domain::room_info::MemberRole;
+use crate::domain::room_permissions::Permission;
 use crate::domain::room_roles::GivenRole;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault};
 use crate::domain::settings::SettingChange;
@@ -100,6 +102,12 @@ pub enum RoomEditCommand {
     RetryMembers,
     #[strum(to_string = "FilterEditedMembers")]
     FilterMembers(String),
+    #[strum(to_string = "RequireRole({room_id}, {permission:?}, {role:?})")]
+    RequireRole {
+        room_id: RoomId,
+        permission: Permission,
+        role: MemberRole,
+    },
 }
 
 impl RoomEditCommand {
@@ -115,7 +123,8 @@ impl RoomEditCommand {
             | Self::RemoveAddress { room_id, .. }
             | Self::ListInDirectory { room_id, .. }
             | Self::ShareHistory { room_id, .. }
-            | Self::TurnOnEncryption(room_id) => Some(room_id),
+            | Self::TurnOnEncryption(room_id)
+            | Self::RequireRole { room_id, .. } => Some(room_id),
             Self::Cancel
             | Self::Pick(_)
             | Self::Remove(_)

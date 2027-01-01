@@ -1,4 +1,4 @@
-import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, HistoryReaders, JoinPolicy, KeyringState, MediaFailure, MotionChoice, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind, ViewedKind } from "./enums.slint";
+import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, HistoryReaders, JoinPolicy, KeyringState, MediaFailure, MemberRole, MotionChoice, Permission, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind, ViewedKind } from "./enums.slint";
 import { CallStates } from "./call-states.slint";
 import { CallPersonEntry, CallTileEntry, KeyChord, ProfileTriggerEntry, ShortcutBinding, ShortcutVerdict } from "./types.slint";
 import { Shortcuts } from "./shortcuts.slint";
@@ -331,6 +331,9 @@ export global UserMessages {
         }
         if kind == UserMessageKind.role-change-failed {
             return @tr("Could not change the role of {}", detail);
+        }
+        if kind == UserMessageKind.permission-change-failed {
+            return @tr("Could not change the permissions of {}", detail);
         }
         if kind == UserMessageKind.own-role-change-failed {
             return @tr("Could not change your role");
@@ -2656,6 +2659,85 @@ export global RoomAccessWords {
             return @tr("U2DM does not support this rule");
         }
         return "";
+    }
+}
+
+export global RoomPermissionWords {
+    public pure function name(permission: Permission, is-space: bool) -> string {
+        if permission == Permission.send-messages {
+            return @tr("Send messages");
+        }
+        if permission == Permission.react {
+            return @tr("React to messages");
+        }
+        if permission == Permission.notify-everyone {
+            return @tr("Notify everyone with @room");
+        }
+        if permission == Permission.delete-messages {
+            return @tr("Delete messages sent by others");
+        }
+        if permission == Permission.pin-messages {
+            return @tr("Pin messages");
+        }
+        if permission == Permission.join-calls {
+            return @tr("Start and join calls");
+        }
+        if permission == Permission.invite {
+            return @tr("Invite people");
+        }
+        if permission == Permission.remove {
+            return @tr("Remove people");
+        }
+        if permission == Permission.ban {
+            return @tr("Ban people");
+        }
+        if permission == Permission.add-rooms {
+            return @tr("Add and remove rooms");
+        }
+        if permission == Permission.change-details {
+            return is-space
+                ? @tr("Change name, description, avatar and banner")
+                : @tr("Change name, topic, avatar and banner");
+        }
+        if permission == Permission.change-addresses {
+            return @tr("Change addresses");
+        }
+        if permission == Permission.change-access {
+            return @tr("Change who can join");
+        }
+        if permission == Permission.change-history {
+            return @tr("Change who can read the history");
+        }
+        if permission == Permission.turn-on-encryption {
+            return @tr("Turn on encryption");
+        }
+        if permission == Permission.change-roles {
+            return @tr("Change roles and permissions");
+        }
+        return @tr("Upgrade the room");
+    }
+
+    public pure function who(role: MemberRole) -> string {
+        if role == MemberRole.owner {
+            return @tr("Owners");
+        }
+        if role == MemberRole.admin {
+            return @tr("Admins");
+        }
+        if role == MemberRole.moderator {
+            return @tr("Moderators");
+        }
+        return @tr("Everyone");
+    }
+
+    public pure function holders(role: MemberRole, mixed: bool, custom: string) -> string {
+        if mixed {
+            return @tr("Permission" => "Mixed");
+        }
+        if custom != "" {
+            return @tr("MemberRole" => "Custom ({})", custom);
+        }
+        return root.who(role);
     }
 }
 

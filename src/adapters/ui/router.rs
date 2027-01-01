@@ -23,8 +23,8 @@ pub(super) use self::watches::{
 };
 use super::props::send_command;
 use super::schema::{
-    history_readers, join_policies, member_roles, notify_modes, picture_subjects, room_accesses,
-    room_edit_pages, room_kinds, room_pictures, simple_callbacks, variant_named,
+    history_readers, join_policies, member_roles, notify_modes, permissions, picture_subjects,
+    room_accesses, room_edit_pages, room_kinds, room_pictures, simple_callbacks, variant_named,
 };
 use super::{clipboard, permalink};
 use crate::app::input::CommandSender;
@@ -46,6 +46,7 @@ use crate::domain::room_access::{HistoryReaders, JoinPolicy};
 use crate::domain::room_creation::{RoomAccess, RoomDraft, RoomKind};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;
+use crate::domain::room_permissions::Permission;
 use crate::domain::room_roles::GivenRole;
 use crate::domain::uia::AccountPassword;
 use crate::domain::user_info::UserId;
@@ -537,6 +538,31 @@ pub fn share_room_history(tx: &Tx, room_id: String, readers: &str) {
         return;
     };
     send_command(tx, RoomEditCommand::ShareHistory { room_id, readers });
+}
+
+permissions!(variant_named permission_named Permission;);
+
+pub fn require_role(tx: &Tx, room_id: String, permission: &str, role: &str) {
+    let (Some(room_id), Some(permission), Some(role)) = (
+        optional_room(room_id),
+        permission_named(permission),
+        member_role_named(role),
+    ) else {
+        tracing::warn!(
+            permission,
+            role,
+            "ignoring a permission or a role that names nothing known"
+        );
+        return;
+    };
+    send_command(
+        tx,
+        RoomEditCommand::RequireRole {
+            room_id,
+            permission,
+            role,
+        },
+    );
 }
 
 pub fn open_link(tx: &Tx, url: String) {

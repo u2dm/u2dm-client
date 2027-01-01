@@ -7,17 +7,16 @@ use matrix_sdk::config::RequestConfig;
 use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
 use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
-use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevels;
-use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, UserId};
+use matrix_sdk::ruma::{OwnedRoomId, UserId};
 use matrix_sdk::{Client, Room, RoomState};
 use tokio::time::timeout;
 
-use crate::adapters::matrix::permissions::member_role;
+use crate::adapters::matrix::permissions::roles_in;
 use crate::adapters::matrix::requests::{absent_as_none, in_time};
 use crate::adapters::matrix::session::ClientHandle;
+use crate::adapters::matrix::user_info::parse_user;
 use crate::domain::departure::AdminStanding;
 use crate::domain::room::RoomId;
-use crate::domain::room_info::MemberRole;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::LeavePort;
 
@@ -66,12 +65,13 @@ impl LeavePort for MatrixLeaves {
     async fn admin_standing(&self, room_id: &RoomId) -> Result<AdminStanding> {
         let room = self.matrix.room(room_id).await?;
         let levels = room.power_levels_or_default().await;
-        let own = room.own_user_id();
-        if !is_admin(&levels, own) {
+        let roles = roles_in(&levels, room.own_user_id());
+        if !roles.you_are_an_admin() || roles.everyone_manages() {
             return Ok(AdminStanding::NotOnlyAdmin);
         }
-        for admin in other_admins(&levels, own) {
-            if membership_of(&room, &admin).await? == Some(MembershipState::Join) {
+        for user_id in roles.others_who_manage() {
+            let user = parse_user(user_id)?;
+            if membership_of(&room, &user).await? == Some(MembershipState::Join) {
                 return Ok(AdminStanding::NotOnlyAdmin);
             }
         }
@@ -124,24 +124,6 @@ async fn forget_left(room: &Room) {
         Ok(Err(e)) => tracing::warn!(%room_id, "left the room, but could not forget it: {e}"),
         Err(_) => tracing::warn!(%room_id, "left the room; forgetting it took too long"),
     }
-}
-
-fn is_admin(levels: &RoomPowerLevels, user: &UserId) -> bool {
-    member_role(levels.for_user(user)) >= MemberRole::Admin
-}
-
-fn other_admins(levels: &RoomPowerLevels, own: &UserId) -> Vec<OwnedUserId> {
-    let creators = levels.rules.privileged_creators.iter().flatten().cloned();
-    let mut admins: Vec<OwnedUserId> = levels
-        .users
-        .keys()
-        .cloned()
-        .chain(creators)
-        .filter(|user| user != own && is_admin(levels, user))
-        .collect();
-    admins.sort();
-    admins.dedup();
-    admins
 }
 
 async fn membership_of(room: &Room, user: &UserId) -> Result<Option<MembershipState>> {

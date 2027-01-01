@@ -29,6 +29,7 @@ import {
     ModerationRequest,
     MemberRequest,
     RoleRequest,
+    PermissionRequest,
     LeaveSpaceRequest,
     CallSheetRequest,
     StartCallRequest,
@@ -213,6 +214,7 @@ export global Actions {
     callback page-edited-members();
     callback retry-edited-members();
     callback filter-edited-members(string);
+    callback require-role(PermissionRequest);
     callback open-role-menu(MemberRequest);
     callback close-role-menu();
     callback give-role(RoleRequest);

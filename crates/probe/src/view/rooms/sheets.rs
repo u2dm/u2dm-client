@@ -204,6 +204,7 @@ pub struct RoomEditDto {
     pub history: HistoryFormDto,
     pub encryption: String,
     pub roles: RolesFormDto,
+    pub permissions: PermissionsFormDto,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -225,6 +226,20 @@ pub struct RoleRowDto {
     pub role: Option<String>,
     pub custom_role: Option<i64>,
     pub standing: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PermissionsFormDto {
+    pub offers: Vec<String>,
+    pub rows: Vec<PermissionRowDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PermissionRowDto {
+    pub permission: String,
+    pub role: Option<String>,
+    pub custom: Option<i64>,
+    pub standing: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

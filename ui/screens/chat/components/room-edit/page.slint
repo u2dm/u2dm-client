@@ -29,6 +29,10 @@ export component EditPage inherits Rectangle {
         scroll.content-y = 0;
     }
 
+    public function scroll-to-end() {
+        scroll.content-y = min(0px, scroll.visible-height - scroll.content-height);
+    }
+
     function answer-focus() {
         if RoomEditDraft.answer-focus() {
             root.focus-back();

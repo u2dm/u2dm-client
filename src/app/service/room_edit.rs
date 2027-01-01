@@ -62,6 +62,11 @@ impl AppService {
             RoomEditCommand::FilterMembers(query) => {
                 self.with_members(|edit, port| edit.filter_members(port, query));
             }
+            RoomEditCommand::RequireRole {
+                room_id,
+                permission,
+                role,
+            } => self.require_role(&room_id, permission, role),
         }
     }
 

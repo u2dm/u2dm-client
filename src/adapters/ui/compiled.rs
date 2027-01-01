@@ -16,12 +16,12 @@ use u2dm_ui::{
     IdentityAlertView, IgnoredPersonEntry, InvitePeopleView, InviteView, InviteeEntry, KeyChord,
     KeyringReminderText, KeyringView, KeywordEntry, LeaveSpaceView, LogLineEntry, LoginView,
     LogoutView, MemberEntry, MentionWord, MentionsView, MessageEntry, MessageLink, Motion,
-    NotificationText, PackCell, PackRow, PackTabEntry, PackView, PollAnswerEntry, PresenceView,
-    ProfileSaveRequest, ProfileTriggerEntry, ReactionEntry, ReactorAvatar, ReadersView,
-    RemovalView, ReplySwipe, RoleMenuView, RoomAddressEntry, RoomEditView, RoomEntry, RoomInfoView,
-    RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry, SendAsView,
-    SessionView, SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts,
-    SourceView, SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice,
+    NotificationText, PackCell, PackRow, PackTabEntry, PackView, PermissionEntry, PollAnswerEntry,
+    PresenceView, ProfileSaveRequest, ProfileTriggerEntry, ReactionEntry, ReactorAvatar,
+    ReadersView, RemovalView, ReplySwipe, RoleMenuView, RoomAddressEntry, RoomEditView, RoomEntry,
+    RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry,
+    SendAsView, SessionView, SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict,
+    Shortcuts, SourceView, SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice,
     TouchpadView, TrayText, TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
     UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, ViewerView,
     WindowTitle, WindowView,
@@ -44,9 +44,9 @@ use super::dto::{
     CallOfferMark, CallPersonDto, CallScreenMark, CallTileDto, CallTileMark, EmojiArt,
     IgnoredPersonDto, InviteeDto, KeywordDto, LinkKind, LogLineDto, MediaFailureKind, MediaState,
     MemberRowDto, MemberRowKind, MessageDto, MessageLinkDto, PackCellDto, PackRowDto, PackSurface,
-    PackTabDto, PollAnswerDto, ProfileTriggerDto, ReactionDto, ReactorAvatarDto, RoomAddressDto,
-    RoomCallMark, RoomDto, RoomRowKind, SavedProfileDto, SheetPreviewMark, SpaceChildDto, SpaceDto,
-    SpoilerState, TestPhaseMark, UserDeviceDto, pack_surface_named,
+    PackTabDto, PermissionDto, PollAnswerDto, ProfileTriggerDto, ReactionDto, ReactorAvatarDto,
+    RoomAddressDto, RoomCallMark, RoomDto, RoomRowKind, SavedProfileDto, SheetPreviewMark,
+    SpaceChildDto, SpaceDto, SpoilerState, TestPhaseMark, UserDeviceDto, pack_surface_named,
 };
 #[cfg(feature = "demo")]
 use super::dump;
@@ -54,9 +54,9 @@ use super::fields::{
     AdmittedSpaceFields, BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields,
     CallPersonFields, CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields,
     LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, PackCellFields,
-    PackRowFields, PackTabFields, PollAnswerFields, ProfileTriggerFields, ReactionFields,
-    ReactorFields, RoomAddressFields, RoomFields, SavedProfileFields, SpaceChildFields,
-    SpaceFields, UserDeviceFields,
+    PackRowFields, PackTabFields, PermissionFields, PollAnswerFields, ProfileTriggerFields,
+    ReactionFields, ReactorFields, RoomAddressFields, RoomFields, SavedProfileFields,
+    SpaceChildFields, SpaceFields, UserDeviceFields,
 };
 use super::notices::{self, NoticeWords};
 use super::present::{
@@ -75,9 +75,10 @@ use super::schema::{
     call_device_fields, call_person_fields, call_tile_fields, enum_props, ignored_person_fields,
     image_props, int_props, invitee_fields, keyword_fields, log_line_fields, member_row_fields,
     message_fields, message_link_fields, model_props, pack_cell_fields, pack_row_fields,
-    pack_tab_fields, poll_answer_fields, profile_trigger_fields, reaction_fields, reactor_fields,
-    room_address_fields, room_fields, saved_profile_fields, shortcut_props, simple_callbacks,
-    slint_enums, space_child_fields, space_fields, string_props, user_device_fields,
+    pack_tab_fields, permission_fields, poll_answer_fields, profile_trigger_fields,
+    reaction_fields, reactor_fields, room_address_fields, room_fields, saved_profile_fields,
+    shortcut_props, simple_callbacks, slint_enums, space_child_fields, space_fields, string_props,
+    user_device_fields,
 };
 use super::session::active_models;
 use super::standby::{self, Opening};
@@ -120,6 +121,7 @@ use crate::domain::room_creation::{RoomAccess, RoomKind};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_log::LogLevel;
+use crate::domain::room_permissions::Permission;
 use crate::domain::server_rules::{RoomClass, RoomDefault};
 use crate::domain::settings::quick_reactions::QuickReactions;
 use crate::domain::settings::{
@@ -649,6 +651,7 @@ user_device_fields!(impl_entry UserDeviceDto UserDeviceFields UserDeviceEntry;);
 keyword_fields!(impl_entry KeywordDto KeywordFields KeywordEntry;);
 admitted_space_fields!(impl_entry AdmittedSpaceDto AdmittedSpaceFields AdmittedSpaceEntry;);
 room_address_fields!(impl_entry RoomAddressDto RoomAddressFields RoomAddressEntry;);
+permission_fields!(impl_entry PermissionDto PermissionFields PermissionEntry;);
 ignored_person_fields!(impl_entry IgnoredPersonDto IgnoredPersonFields IgnoredPersonEntry;);
 saved_profile_fields!(impl_entry SavedProfileDto SavedProfileFields SavedProfileEntry;);
 profile_trigger_fields!(impl_entry ProfileTriggerDto ProfileTriggerFields ProfileTriggerEntry;);
@@ -701,6 +704,7 @@ impl UiBackend for CompiledBackend {
     type Keyword = KeywordEntry;
     type AdmittedSpace = AdmittedSpaceEntry;
     type RoomAddress = RoomAddressEntry;
+    type Permission = PermissionEntry;
     type IgnoredPerson = IgnoredPersonEntry;
     type SavedProfile = SavedProfileEntry;
     type ProfileTrigger = ProfileTriggerEntry;

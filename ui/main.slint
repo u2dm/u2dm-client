@@ -61,7 +61,7 @@ import { Actions } from "./actions.slint";
 import { Shortcuts } from "./shortcuts.slint";
 import { EmojiStore } from "./emoji-store.slint";
 import { KeyringWords, NotificationText, SpoilerCover, TrayText } from "./messages.slint";
-import { CallPanel, FocusHome, FocusKeeper, FocusRegion, Overlays, Polls, Probe, ReplySwipe, RoleMenu, RoomMenu, RoomSearch, Shell } from "./local.slint";
+import { CallPanel, FocusHome, FocusKeeper, FocusRegion, Overlays, PermissionMenu, Polls, Probe, ReplySwipe, RoleMenu, RoomMenu, RoomSearch, Shell } from "./local.slint";
 import { Metrics, Motion, Space } from "./theme.slint";
 import { LoadingScreen } from "./screens/login/loading.slint";
 import { AwaitingKeyringScreen } from "./screens/login/awaiting-keyring.slint";
@@ -83,6 +83,7 @@ import { RoomInfoDialog } from "./screens/chat/components/room-info.slint";
 import { EventSourceDialog } from "./screens/chat/components/event-source.slint";
 import { UserInfoDialog } from "./screens/chat/components/user-info.slint";
 import { RoleMenuHost } from "./screens/chat/components/role-menu.slint";
+import { PermissionMenuHost } from "./screens/chat/components/permission-menu.slint";
 import { MediaViewer } from "./screens/chat/components/viewer/media-viewer.slint";
 import { InviteDialog } from "./screens/chat/components/invite.slint";
 import { RemovalDialog } from "./screens/chat/components/removal.slint";
@@ -259,6 +260,9 @@ export component AppWindow inherits Window {
     }
     if LoginView.step == LoginPhase.logged-in && RoleMenu.visible: RoleMenuHost {
         layer: Overlays.role-menu;
+    }
+    if LoginView.step == LoginPhase.logged-in && PermissionMenu.visible: PermissionMenuHost {
+        layer: Overlays.permission-menu;
     }
     if Shell.viewer-open: MediaViewer {
         layer: Overlays.viewer;

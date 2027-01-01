@@ -16,7 +16,8 @@ use crate::domain::room::{NotifyMode, Room, RoomId, Space, SpacePowers, UnreadMe
 use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSettings;
-use crate::domain::room_info::RoomAbout;
+use crate::domain::room_info::{MemberRole, RoomAbout};
+use crate::domain::room_permissions::Permission;
 use crate::domain::room_roles::GivenRole;
 use crate::domain::room_state::HistoryVisibility;
 use crate::domain::user_info::{UserId, localpart};
@@ -38,6 +39,7 @@ pub struct RoomOverrides {
     pub forgotten: HashSet<String>,
     pub edited: HashMap<String, RoomSettings>,
     pub roles: HashMap<String, HashMap<String, GivenRole>>,
+    pub required_roles: HashMap<String, HashMap<Permission, MemberRole>>,
 }
 
 #[derive(Clone)]

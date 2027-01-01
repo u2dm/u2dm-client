@@ -190,6 +190,7 @@ export enum UserMessageKind {
     room-encryption-failed,
     role-change-failed,
     own-role-change-failed,
+    permission-change-failed,
     profile-banner-change-failed,
     profile-banner-remove-failed,
     mark-read-failed,
@@ -460,6 +461,26 @@ export enum RoleStanding {
     fixed,
     changeable,
     changing,
+}
+
+export enum Permission {
+    send-messages,
+    react,
+    notify-everyone,
+    delete-messages,
+    pin-messages,
+    join-calls,
+    invite,
+    remove,
+    ban,
+    add-rooms,
+    change-details,
+    change-addresses,
+    change-access,
+    change-history,
+    turn-on-encryption,
+    change-roles,
+    upgrade,
 }
 
 export enum RoomMembership {
@@ -1116,6 +1137,7 @@ export enum RoomEditPage {
     history,
     encryption,
     roles,
+    permissions,
 }
 
 export enum JoinPolicy {

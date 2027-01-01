@@ -257,7 +257,8 @@ impl RoomInfo {
             return true;
         };
         let card = card_of(room);
-        let members_moved = card.member_count != open.card.member_count || room.roles != open.roles;
+        let members_moved = card.member_count != open.card.member_count
+            || !room.roles.ranks_everyone_like(&open.roles);
         let about_moved = card.alias != open.card.alias || card.topic != open.card.topic;
         let changed = card != open.card;
         open.card = card;

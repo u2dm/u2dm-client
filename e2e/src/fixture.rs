@@ -92,6 +92,14 @@ pub fn demo_data_admitting(room: &str, access: &Value) -> Result<Value, Failure>
     Ok(data)
 }
 
+pub fn demo_data_ranking(room: &str, roles: &Value, permissions: &Value) -> Result<Value, Failure> {
+    let mut data = demo_data()?;
+    for (key, value) in [("roles", roles), ("permissions", permissions)] {
+        write_in(rooms_in(&mut data)?, "id", room, key, value)?;
+    }
+    Ok(data)
+}
+
 fn rooms_in(data: &mut Value) -> Result<&mut Vec<Value>, Failure> {
     data.get_mut("rooms")
         .and_then(Value::as_array_mut)

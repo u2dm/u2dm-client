@@ -12,7 +12,7 @@ export component PageRow inherits ShadedClickArea {
     background: AppStyle.control;
     ring-radius: Radius.sm;
     ring-inset: Stroke.emphasis;
-    label: @tr("{}: {}", root.text, root.value);
+    label: root.value == "" ? root.text : @tr("{}: {}", root.text, root.value);
 
     HorizontalLayout {
         padding-left: Space.lg;

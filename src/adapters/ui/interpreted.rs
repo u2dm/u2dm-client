@@ -124,6 +124,7 @@ impl UiBackend for InterpretedBackend {
     type Keyword = Value;
     type AdmittedSpace = Value;
     type RoomAddress = Value;
+    type Permission = Value;
     type IgnoredPerson = Value;
     type SavedProfile = Value;
     type ProfileTrigger = Value;

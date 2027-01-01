@@ -97,6 +97,7 @@ pub mod room_creation;
 pub mod room_edit;
 pub mod room_info;
 pub mod room_log;
+pub mod room_permissions;
 pub mod room_preview;
 pub mod room_roles;
 pub mod room_search;

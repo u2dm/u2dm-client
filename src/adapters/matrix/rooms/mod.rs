@@ -13,6 +13,7 @@ mod invite_people;
 mod invites;
 mod leave;
 mod pictures;
+mod power_levels;
 mod presence;
 mod preview;
 mod push;

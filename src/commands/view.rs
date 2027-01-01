@@ -25,11 +25,11 @@ pub(crate) use self::rooms::{
     DirectoryListing, DirectoryView, EditedAvatar, EditedBanner, HistoryForm, InvitePeopleView,
     InviteTarget, InviteView, InviteeRow, InviteeState, InvitesSection, LeaveSpaceView,
     MemberListView, OnlyAdminCheck, OtherLevels, PendingAnswer, PendingModeration,
-    PeopleSearchStatus, RemovalView, RoleMenuTarget, RoleStanding, RolesForm, RoomBannersView,
-    RoomCard, RoomEditPage, RoomEncryption, RoomForm, RoomInfoPlacement, RoomInfoView,
-    RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RoomScope, RosterRow, RosterStatus,
-    ShownPreview, ShownRoles, SpaceHeading, SpaceIndexRow, SpaceIndexStatus, SpaceIndexView,
-    SpaceRow, SpaceToLeave, UnreadRoom, UserCard, UserInfoView, VerifyOffer,
+    PeopleSearchStatus, PermissionRow, RemovalView, RoleMenuTarget, RoleStanding, RolesForm,
+    RoomBannersView, RoomCard, RoomEditPage, RoomEncryption, RoomForm, RoomInfoPlacement,
+    RoomInfoView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RoomScope, RosterRow,
+    RosterStatus, ShownPreview, ShownRoles, SpaceHeading, SpaceIndexRow, SpaceIndexStatus,
+    SpaceIndexView, SpaceRow, SpaceToLeave, UnreadRoom, UserCard, UserInfoView, VerifyOffer,
 };
 pub(crate) use self::security::{
     AccountActivity, AccountAuth, AccountDialog, AccountStep, AccountView, AuthPrompt, AuthStage,

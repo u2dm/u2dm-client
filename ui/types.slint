@@ -1,4 +1,4 @@
-import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, HistoryReaders, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoleStanding, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
+import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, HistoryReaders, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, Permission, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoleStanding, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
 
 export struct RoomEntry {
     id: string,
@@ -185,6 +185,12 @@ export struct MemberRequest {
 export struct RoleRequest {
     room-id: string,
     user-id: string,
+    role: MemberRole,
+}
+
+export struct PermissionRequest {
+    room-id: string,
+    permission: Permission,
     role: MemberRole,
 }
 
@@ -726,6 +732,14 @@ export struct RoomAddressEntry {
     alias: string,
     standing: AddressStanding,
     busy: bool,
+}
+
+export struct PermissionEntry {
+    permission: Permission,
+    role: MemberRole,
+    mixed: bool,
+    custom: string,
+    standing: RoleStanding,
 }
 
 export struct SendStickerRequest {

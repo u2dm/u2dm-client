@@ -1,0 +1,134 @@
+import { Announcer, RovingList } from "../../../../components/a11y.slint";
+import { GroupNote, SettingsGroup } from "../settings/group.slint";
+import { UserMessageKind } from "../../../../enums.slint";
+import { FocusRegion } from "../../../../local.slint";
+import { RoomEditView, WindowView } from "../../../../views.slint";
+import { Metrics, Space } from "../../../../theme.slint";
+import { EditPage } from "./page.slint";
+import { PermissionRow } from "./permission-row.slint";
+
+component PermissionGroup inherits SettingsGroup {
+    in property <int> first;
+    in property <int> count;
+    in property <int> cursor;
+    in property <int> cursor-asks;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+
+    callback taken(int);
+    callback settled(string);
+
+    for at in root.count: PermissionRow {
+        index: root.first + at;
+        entry: RoomEditView.permissions[self.index];
+        above-modal: root.above-modal;
+        region: root.region;
+        tab-stop: self.cursor;
+        cursor: self.index == root.cursor;
+        cursor-asks: root.cursor-asks;
+        cursor-taken => {
+            root.taken(self.index);
+        }
+        settled(words) => {
+            root.settled(words);
+        }
+    }
+}
+
+export component PermissionsPage inherits EditPage {
+    property <int> messages: RoomEditView.message-permissions;
+    property <int> members: RoomEditView.member-permissions;
+    property <int> count: RoomEditView.permissions.length;
+
+    function say(words: string) {
+        if RoomEditView.page-error == UserMessageKind.none {
+            news.say(words);
+        }
+    }
+
+    function took(index: int) {
+        keys.took(index, "");
+        if WindowView.keyboard-in-use {
+            if index == 0 {
+                root.scroll-to-top();
+            } else if index == root.count - 1 {
+                root.scroll-to-end();
+            }
+        }
+    }
+
+    title: @tr("Permissions");
+
+    if !RoomEditView.may-change-roles: GroupNote {
+        text: @tr("You do not have permission to change what each role can do");
+    }
+
+    Rectangle {
+        height: groups.preferred-height;
+        accessible-role: list;
+        accessible-label: root.title;
+        accessible-item-count: root.count;
+
+        news := Announcer {
+            x: 0;
+            y: 0;
+        }
+
+        keys := RovingList {
+            count: root.count;
+            above-modal: root.above-modal;
+            page: max(1, floor(root.visible-height / Metrics.settings-row));
+
+            groups := VerticalLayout {
+                spacing: Space.xl;
+
+                if root.messages > 0: PermissionGroup {
+                    label: @tr("Messages");
+                    count: root.messages;
+                    cursor: keys.cursor;
+                    cursor-asks: keys.asks;
+                    above-modal: root.above-modal;
+                    region: root.region;
+                    taken(index) => {
+                        root.took(index);
+                    }
+                    settled(words) => {
+                        root.say(words);
+                    }
+                }
+
+                PermissionGroup {
+                    label: @tr("Members");
+                    first: root.messages;
+                    count: root.members;
+                    cursor: keys.cursor;
+                    cursor-asks: keys.asks;
+                    above-modal: root.above-modal;
+                    region: root.region;
+                    taken(index) => {
+                        root.took(index);
+                    }
+                    settled(words) => {
+                        root.say(words);
+                    }
+                }
+
+                PermissionGroup {
+                    label: RoomEditView.is-space ? @tr("Space") : @tr("Room");
+                    first: root.messages + root.members;
+                    count: root.count - self.first;
+                    cursor: keys.cursor;
+                    cursor-asks: keys.asks;
+                    above-modal: root.above-modal;
+                    region: root.region;
+                    taken(index) => {
+                        root.took(index);
+                    }
+                    settled(words) => {
+                        root.say(words);
+                    }
+                }
+            }
+        }
+    }
+}

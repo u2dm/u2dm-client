@@ -300,6 +300,12 @@ pub enum ProbeCommand {
         user_id: String,
         role: String,
     },
+    RequireRole {
+        #[serde(default)]
+        room_id: Option<String>,
+        permission: String,
+        role: String,
+    },
     PageEditedMembers,
     RetryEditedMembers,
     FilterEditedMembers {

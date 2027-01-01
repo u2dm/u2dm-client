@@ -1,9 +1,9 @@
 use u2dm_probe::view::rooms::sheets::{
     AccessFormDto, AddressFormDto, AddressRowDto, AdmittedSpaceDto, BannerDto, CreateRoomDto,
     EditedPictureDto, HistoryFormDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto,
-    ListingDto, MemberRowDto, PreviewedRoomDto, RemovalSheetDto, RoleMenuDto, RoleRowDto,
-    RolesFormDto, RoomEditDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceChildDto,
-    SpaceIndexDto, UpgradeDto,
+    ListingDto, MemberRowDto, PermissionRowDto, PermissionsFormDto, PreviewedRoomDto,
+    RemovalSheetDto, RoleMenuDto, RoleRowDto, RolesFormDto, RoomEditDto, RoomInfoDto, RoomLogDto,
+    RoomMenuDto, RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
 };
 
 use super::{invite, removal};
@@ -12,15 +12,17 @@ use crate::adapters::demo::probe::names;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
     BannerShown, BannerView, CreateRoomView, EditedAvatar, EditedBanner, InvitePeopleView,
-    InviteView, InviteeRow, LeaveSpaceView, OnlyAdminCheck, RemovalView, RoleMenuTarget, RolesForm,
-    RoomBannersView, RoomForm, RoomInfoView, RoomLogView, RoomMenuTarget, RoomPreviewSheet,
-    RoomPreviewView, RosterRow, ShownRoles, SpaceIndexRow, SpaceIndexView, UpgradeView,
+    InviteView, InviteeRow, LeaveSpaceView, OnlyAdminCheck, PermissionRow, RemovalView,
+    RoleMenuTarget, RolesForm, RoomBannersView, RoomForm, RoomInfoView, RoomLogView,
+    RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RosterRow, ShownRoles, SpaceIndexRow,
+    SpaceIndexView, UpgradeView,
 };
 use crate::domain::departure::AdminStanding;
 use crate::domain::room_access::JoinRule;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSetting;
 use crate::domain::room_info::RosterSection;
+use crate::domain::room_permissions::RequiredRole;
 use crate::domain::room_preview::{PreviewMembership, RoomPreview};
 use crate::domain::room_roles::{GivenRole, PowerLevel};
 use crate::domain::room_state::HistoryVisibility;
@@ -313,6 +315,37 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
         },
         encryption: names::room_encryption(source.encryption).to_owned(),
         roles: roles_form(&source.roles),
+        permissions: permissions_form(source),
+    }
+}
+
+fn permissions_form(source: &RoomForm) -> PermissionsFormDto {
+    let roles = &source.roles.roles;
+    PermissionsFormDto {
+        offers: roles
+            .present
+            .roles_to_require()
+            .map(|role| names::member_role(role).to_owned())
+            .collect(),
+        rows: roles
+            .permissions(source.kind)
+            .iter()
+            .map(permission_row)
+            .collect(),
+    }
+}
+
+fn permission_row(source: &PermissionRow) -> PermissionRowDto {
+    let (role, custom) = match source.required {
+        RequiredRole::Role(role) => (Some(names::member_role(role).to_owned()), None),
+        RequiredRole::Custom(level) => (None, Some(level)),
+        RequiredRole::Mixed => (None, None),
+    };
+    PermissionRowDto {
+        permission: names::permission(source.permission).to_owned(),
+        role,
+        custom,
+        standing: names::role_standing(source.standing).to_owned(),
     }
 }
 

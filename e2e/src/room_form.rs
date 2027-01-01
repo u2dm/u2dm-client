@@ -1,3 +1,4 @@
+use serde_json::Value;
 use u2dm_probe::command::ProbeCommand as Op;
 use u2dm_probe::view::ViewDto;
 use u2dm_probe::view::rooms::sheets::RoomEditDto;
@@ -6,6 +7,8 @@ use crate::app::App;
 use crate::demo::{Demo, ROOM_EDIT};
 use crate::element::Element;
 use crate::failure::{Failure, Outcome};
+use crate::fixture::demo_data_ranking;
+use crate::key::TAB;
 
 pub const SHEET_WINDOW: (u32, u32) = (900, 760);
 pub const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
@@ -53,6 +56,7 @@ pub const LISTING_CHANGED: &str = "demo: the room's directory listing is changed
 pub const HISTORY_CHANGED: &str = "demo: who can read the room's history is changed";
 pub const ENCRYPTION_TURNED_ON: &str = "demo: the room's encryption is turned on";
 pub const ROLE_CHANGED: &str = "demo: someone's role is changed";
+pub const PERMISSION_CHANGED: &str = "demo: what each role may do is changed";
 pub const AT_ONCE_REFUSED: &str = "failed to change the room at once";
 pub const NOTHING_TO_EDIT: &str = "the room is not listed or nothing about it is yours to change";
 
@@ -64,8 +68,10 @@ const PICTURE: &str = "Image";
 const BUTTON: &str = "Button";
 const TEXT_INPUT: &str = "TextInput";
 const TEXT_AREA: &str = "TextArea";
+const CLICK_AREA: &str = "ClickArea";
 const FOCUS_RING: &str = "FocusRing";
-const EVERY_CHANGE: [&str; 14] = [
+const MOST_TAB_STOPS: usize = 20;
+const EVERY_CHANGE: [&str; 15] = [
     NAME_CHANGED,
     TOPIC_CHANGED,
     AVATAR_CHANGED,
@@ -80,6 +86,7 @@ const EVERY_CHANGE: [&str; 14] = [
     HISTORY_CHANGED,
     ENCRYPTION_TURNED_ON,
     ROLE_CHANGED,
+    PERMISSION_CHANGED,
 ];
 
 pub fn launch(window: (u32, u32), flags: &str) -> Result<App, Failure> {
@@ -89,6 +96,15 @@ pub fn launch(window: (u32, u32), flags: &str) -> Result<App, Failure> {
     } else {
         demo.with(ROOM_EDIT, flags)
     })
+}
+
+pub fn launch_ranking(room_id: &str, roles: &Value, permissions: &Value) -> Result<App, Failure> {
+    let (width, height) = SHEET_WINDOW;
+    App::launch(
+        Demo::new()
+            .fixture(demo_data_ranking(room_id, roles, permissions)?)
+            .window(width, height),
+    )
 }
 
 pub fn open_info(app: &App, room_id: &str) -> Outcome {
@@ -109,6 +125,19 @@ pub fn open_form(app: &App, room_id: &str) -> Result<RoomEditDto, Failure> {
     edit(app, room_id)
 }
 
+pub fn open_space_form(app: &App, space_id: &str) -> Result<RoomEditDto, Failure> {
+    app.until("the spaces", |view| {
+        let mut spaces = view.directory.spaces.iter();
+        spaces.any(|space| space.id == space_id).then_some(())
+    })?;
+    app.op(Op::EditRoom {
+        room_id: Some(space_id.to_owned()),
+    })?;
+    form_where(app, "the form of the space", |form| {
+        form.is_space && form.room_id == space_id
+    })
+}
+
 pub fn show_pane(app: &App, room_id: &str) -> Outcome {
     app.select_room(room_id)?;
     app.click(SHOW_THE_PANE)?;
@@ -124,6 +153,30 @@ pub fn until_pane_of(app: &App, room_id: &str) -> Outcome {
 
 pub fn until_page(app: &App, page: &str) -> Result<RoomEditDto, Failure> {
     form_where(app, &format!("the {page} page"), |form| form.page == page)
+}
+
+pub fn show_page(app: &App, page: &str) -> Result<RoomEditDto, Failure> {
+    app.op(Op::ShowRoomEditPage {
+        page: page.to_owned(),
+    })?;
+    until_page(app, page)
+}
+
+pub fn menu_row(app: &App, card: &str, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("{label:?} in the menu"), |app| {
+        let card = app.element(card)?;
+        Ok(app
+            .descendants(&card, CLICK_AREA)?
+            .into_iter()
+            .filter(Element::shown)
+            .find(|row| row.label.as_deref() == Some(label)))
+    })
+}
+
+pub fn until_menu_gone(app: &App, card: &str) -> Outcome {
+    app.until_inspected("no menu on screen", |app| {
+        Ok(app.elements(card)?.is_empty().then_some(()))
+    })
 }
 
 pub fn back(app: &App) -> Outcome {
@@ -246,6 +299,29 @@ pub fn text_area_ringed(app: &App) -> Outcome {
             .any(|ring| areas.iter().any(|area| ring.covers(area)));
         Ok(on_it.then_some(()))
     })
+}
+
+fn ringed_now(app: &App, label: &str) -> Result<bool, Failure> {
+    let rings = app.elements(FOCUS_RING)?;
+    Ok(app
+        .labelled(label)?
+        .iter()
+        .filter(|element| element.shown())
+        .any(|element| {
+            rings
+                .iter()
+                .any(|ring| ring.shown() && ring.inside(element))
+        }))
+}
+
+pub fn tab_to(app: &App, label: &str) -> Outcome {
+    for _ in 0..MOST_TAB_STOPS {
+        app.key(TAB)?;
+        if ringed_now(app, label)? {
+            return Ok(());
+        }
+    }
+    Err(Failure::new(format!("Tab never reached {label:?}")))
 }
 
 pub fn choose_avatar(app: &App) -> Result<RoomEditDto, Failure> {

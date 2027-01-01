@@ -1,0 +1,112 @@
+import { IconSet } from "@lucide";
+
+import { RovingKeys } from "../../../components/a11y.slint";
+import { MenuCard } from "../../../components/menu.slint";
+import { MenuRow } from "../../../components/menu-row.slint";
+import { ModalHost, Placement } from "../../../components/overlay.slint";
+import { MemberRoles } from "./member-roles.slint";
+import { MemberRole } from "../../../enums.slint";
+import { MetaTip, PermissionMenu, Reactions } from "../../../local.slint";
+import { RoomPermissionWords } from "../../../messages.slint";
+import { PermissionEntry } from "../../../types.slint";
+import { RoomEditView } from "../../../views.slint";
+import { Actions } from "../../../actions.slint";
+import { Metrics, Space } from "../../../theme.slint";
+
+component PermissionMenuCard inherits MenuCard {
+    out property <int> spoken-count: root.row-count;
+    out property <int> spoken-index: keys.cursor;
+
+    property <[MemberRole]> roles: [MemberRole.member, MemberRole.moderator, MemberRole.admin, MemberRole.owner];
+    property <PermissionEntry> entry: PermissionMenu.entry;
+    property <int> current: root.entry.mixed || root.entry.custom != "" ? -1
+        : root.entry.role == MemberRole.member ? 0
+        : root.entry.role == MemberRole.moderator ? 1
+        : root.entry.role == MemberRole.admin ? 2
+        : 3;
+
+    width: Metrics.role-menu-width;
+    row-count: RoomEditView.roles-to-require;
+    row-height: Metrics.room-menu-row;
+
+    public function open(by-keys: bool) {
+        keys.cursor = by-keys ? clamp(root.current, 0, root.row-count - 1) : -1;
+        keys.focus();
+    }
+
+    public function focus-keys() {
+        keys.focus();
+    }
+
+    function choose(index: int) {
+        if index != root.current {
+            Actions.require-role({
+                room-id: RoomEditView.room-id,
+                permission: root.entry.permission,
+                role: root.roles[index],
+            });
+        }
+        PermissionMenu.close();
+    }
+
+    keys := RovingKeys {
+        count: root.row-count;
+        intercept(event) => {
+            return event.text == Key.Tab || event.text == Key.Backtab ? EventResult.accept : EventResult.reject;
+        }
+        activated(index) => {
+            root.choose(index);
+        }
+    }
+
+    VerticalLayout {
+        padding: root.pad;
+        alignment: start;
+
+        for index in root.row-count: MenuRow {
+            property <MemberRole> role: root.roles[index];
+
+            height: root.row-height;
+            icon: self.role == MemberRole.member ? IconSet.UsersRound : MemberRoles.icon(self.role);
+            label: RoomPermissionWords.who(self.role);
+            index: index;
+            checkable: true;
+            checked: index == root.current;
+            trailing: self.checked ? IconSet.Check : { };
+            above-modal: true;
+            focusable: false;
+            roving-focus: keys.has-focus && keys.cursor == index;
+            clicked => {
+                root.choose(index);
+            }
+        }
+    }
+}
+
+export component PermissionMenuHost inherits ModalHost {
+    any-button-dismisses: true;
+    label: RoomPermissionWords.name(PermissionMenu.entry.permission, RoomEditView.is-space);
+    accessible-delegate-focus: card.spoken-index;
+    accessible-item-count: card.spoken-count;
+    opened => {
+        Reactions.close();
+        MetaTip.clear();
+        card.open(PermissionMenu.by-keyboard);
+    }
+    reclaimed => {
+        card.focus-keys();
+    }
+    dismissed => {
+        PermissionMenu.close();
+    }
+
+    card := PermissionMenuCard {
+        x: Placement.fit(
+            PermissionMenu.right - root.absolute-position.x - self.width, self.width, root.width, Space.md);
+        y: Placement.hang(
+            PermissionMenu.top - root.absolute-position.y,
+            PermissionMenu.bottom - root.absolute-position.y,
+            self.height,
+            root.height);
+    }
+}

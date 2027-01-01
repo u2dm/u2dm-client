@@ -1,7 +1,9 @@
 use matrix_sdk::Room;
 use matrix_sdk::ruma::UserId;
-use matrix_sdk::ruma::events::room::power_levels::{RoomPowerLevels, UserPowerLevel};
-use matrix_sdk::ruma::events::{MessageLikeEventType, StateEventType};
+use matrix_sdk::ruma::events::room::power_levels::{
+    PowerLevelAction, RoomPowerLevels, UserPowerLevel,
+};
+use matrix_sdk::ruma::events::{MessageLikeEventType, StateEventType, TimelineEventType};
 
 use crate::adapters::room_banner::UNSTABLE_BANNER_TYPE;
 use crate::domain::event_size::Encryption;
@@ -11,6 +13,7 @@ use crate::domain::room::SpacePowers;
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{EditPowers, RoomSetting};
 use crate::domain::room_info::MemberRole;
+use crate::domain::room_permissions::{Permission, PermissionLevel, Permissions};
 use crate::domain::room_roles::{GivenRole, RoomRoles};
 use crate::domain::user_info::{ModerationPowers, UserId as DomainUserId};
 
@@ -100,7 +103,7 @@ pub(super) async fn room_permissions(room: &Room) -> RoomPermissions {
     }
 }
 
-fn roles_in(levels: &RoomPowerLevels, own: &UserId) -> RoomRoles {
+pub(super) fn roles_in(levels: &RoomPowerLevels, own: &UserId) -> RoomRoles {
     let creators = levels.rules.privileged_creators.iter().flatten();
     RoomRoles {
         own: DomainUserId::new(own.as_str()),
@@ -113,10 +116,74 @@ fn roles_in(levels: &RoomPowerLevels, own: &UserId) -> RoomRoles {
             .map(|(user, level)| (DomainUserId::new(user.as_str()), i64::from(*level)))
             .collect(),
         everyone_else: levels.users_default.into(),
-        change_roles: levels.for_state(StateEventType::RoomPowerLevels).into(),
-        kick: levels.kick.into(),
-        ban: levels.ban.into(),
+        permissions: Permissions::of(|permission| level_of(levels, permission)),
     }
+}
+
+pub(super) const MESSAGE_TYPES: [TimelineEventType; 3] = [
+    TimelineEventType::RoomMessage,
+    TimelineEventType::RoomEncrypted,
+    TimelineEventType::Sticker,
+];
+
+pub(super) fn state_types(permission: Permission) -> Vec<StateEventType> {
+    match permission {
+        Permission::PinMessages => vec![StateEventType::RoomPinnedEvents],
+        Permission::JoinCalls => vec![StateEventType::CallMember],
+        Permission::AddRooms => vec![StateEventType::SpaceChild],
+        Permission::ChangeDetails => [
+            RoomSetting::Name,
+            RoomSetting::Topic,
+            RoomSetting::Avatar,
+            RoomSetting::Banner,
+        ]
+        .map(written_as)
+        .into(),
+        Permission::ChangeAddresses => vec![written_as(RoomSetting::Addresses)],
+        Permission::ChangeAccess => vec![written_as(RoomSetting::Access)],
+        Permission::ChangeHistory => vec![written_as(RoomSetting::History)],
+        Permission::TurnOnEncryption => vec![written_as(RoomSetting::Encryption)],
+        Permission::ChangeRoles => vec![written_as(RoomSetting::Roles)],
+        Permission::Upgrade => vec![StateEventType::RoomTombstone],
+        Permission::SendMessages
+        | Permission::React
+        | Permission::NotifyEveryone
+        | Permission::DeleteMessages
+        | Permission::Invite
+        | Permission::Remove
+        | Permission::Ban => Vec::new(),
+    }
+}
+
+fn level_of(levels: &RoomPowerLevels, permission: Permission) -> PermissionLevel {
+    let needed = match permission {
+        Permission::SendMessages => {
+            let named = MESSAGE_TYPES
+                .iter()
+                .filter_map(|kind| levels.events.get(kind));
+            named.chain([&levels.events_default]).copied().collect()
+        }
+        Permission::React => vec![levels.for_message(MessageLikeEventType::Reaction)],
+        Permission::NotifyEveryone => vec![levels.notifications.room],
+        Permission::DeleteMessages => vec![levels.for_action(PowerLevelAction::RedactOther)],
+        Permission::Invite => vec![levels.invite],
+        Permission::Remove => vec![levels.kick],
+        Permission::Ban => vec![levels.ban],
+        Permission::PinMessages
+        | Permission::JoinCalls
+        | Permission::AddRooms
+        | Permission::ChangeDetails
+        | Permission::ChangeAddresses
+        | Permission::ChangeAccess
+        | Permission::ChangeHistory
+        | Permission::TurnOnEncryption
+        | Permission::ChangeRoles
+        | Permission::Upgrade => state_types(permission)
+            .into_iter()
+            .map(|kind| levels.for_state(kind))
+            .collect(),
+    };
+    PermissionLevel::spanning(needed.into_iter().map(i64::from))
 }
 
 pub(super) fn written_as(setting: RoomSetting) -> StateEventType {
@@ -162,6 +229,18 @@ pub(super) async fn may_give_role(room: &Room, user: &UserId, role: GivenRole) -
     let levels = room.power_levels_or_default().await;
     let own = room.own_user_id();
     levels.user_can_change_user_power_level(own, user) && roles_in(&levels, own).may_give(role)
+}
+
+pub(super) async fn level_to_require(
+    room: &Room,
+    permission: Permission,
+    role: MemberRole,
+) -> Option<i64> {
+    let levels = room.power_levels_or_default().await;
+    let roles = roles_in(&levels, room.own_user_id());
+    roles
+        .may_require(permission, role)
+        .then(|| roles.level_requiring(role))
 }
 
 pub(super) async fn may_invite(room: &Room) -> bool {

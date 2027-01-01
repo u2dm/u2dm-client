@@ -17,10 +17,9 @@ use crate::domain::room_access::JoinRule;
 use crate::domain::room_creation::{
     ChildLink, CreateFailure, CreateResult, CreatedRoom, JoinAccess, RoomBlueprint, RoomKind, Shape,
 };
-use crate::domain::room_info::MemberRole;
 use crate::domain::room_preview::{PreviewFailure, PreviewMembership, PreviewResult};
 use crate::domain::space_index::HierarchyPage;
-use crate::domain::user_info::{UserId, server_part};
+use crate::domain::user_info::server_part;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{
     InvitePort, LeavePort, PushPort, RoomCreationPort, RoomPreviewPort, SpaceIndexPort,
@@ -311,11 +310,9 @@ impl LeavePort for DemoAuthed {
         departures::pause().await;
         tracing::debug!(%room_id, "demo: reading who else manages the room");
         let roles = self.roles_in(room_id);
-        let leads = |user: &UserId| roles.level_of(user).role() >= MemberRole::Admin;
-        let alone = leads(&roles.own)
-            && roles
-                .holders()
-                .all(|user| *user == roles.own || !leads(user));
+        let alone = roles.you_are_an_admin()
+            && !roles.everyone_manages()
+            && roles.others_who_manage().next().is_none();
         if departures::scenario().sole_admin || alone {
             Ok(AdminStanding::OnlyAdmin)
         } else {

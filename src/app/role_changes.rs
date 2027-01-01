@@ -9,23 +9,75 @@ use crate::commands::view::{OnlyAdminCheck, RoleMenuTarget, ShownRoles};
 use crate::domain::departure::AdminStanding;
 use crate::domain::room::RoomId;
 use crate::domain::room_creation::RoomKind;
-use crate::domain::room_roles::{GivenRole, PowerLevel};
+use crate::domain::room_info::MemberRole;
+use crate::domain::room_permissions::{Permission, PermissionGroups, PermissionLevel};
+use crate::domain::room_roles::{GivenRole, PowerLevel, RoomRoles};
 use crate::domain::user_info::UserId;
 use crate::ports::matrix::{LeavePort, RoomEditPort};
 use crate::ports::output::AppOutputPort;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Level {
+    OfPerson(PowerLevel),
+    OfPermission(PermissionLevel),
+}
+
+#[derive(Clone)]
+enum Wanted {
+    Role {
+        user_id: UserId,
+        name: String,
+        role: GivenRole,
+    },
+    Permission {
+        permission: Permission,
+        role: MemberRole,
+    },
+}
+
+impl Wanted {
+    fn level_in(&self, roles: &RoomRoles) -> Level {
+        match self {
+            Self::Role { user_id, .. } => Level::OfPerson(roles.level_of(user_id)),
+            Self::Permission { permission, .. } => {
+                Level::OfPermission(roles.permissions.level(*permission))
+            }
+        }
+    }
+
+    fn target_in(&self, roles: &RoomRoles) -> Level {
+        match self {
+            Self::Role { role, .. } => Level::OfPerson(PowerLevel::from(*role)),
+            Self::Permission { role, .. } => {
+                Level::OfPermission(PermissionLevel::at(roles.level_requiring(*role)))
+            }
+        }
+    }
+
+    async fn write(&self, port: &dyn RoomEditPort, room_id: &RoomId) -> ActionOutcome {
+        match self {
+            Self::Role { user_id, role, .. } => ActionOutcome::of(
+                port.give_role(room_id, user_id, *role).await,
+                |e| tracing::warn!(%room_id, %user_id, ?role, "failed to change the role: {e}"),
+            ),
+            Self::Permission { permission, role } => ActionOutcome::of(
+                port.require_role(room_id, *permission, *role).await,
+                |e| tracing::warn!(%room_id, ?permission, ?role, "failed to change the permission: {e}"),
+            ),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
     Waiting,
-    Sent { request: u64, before: PowerLevel },
-    Accepted { before: PowerLevel },
+    Sent { request: u64, before: Level },
+    Accepted { before: Level },
 }
 
 struct Change {
     room_id: RoomId,
-    user_id: UserId,
-    name: String,
-    role: GivenRole,
+    wanted: Wanted,
     stage: Stage,
 }
 
@@ -34,8 +86,9 @@ impl Change {
         matches!(self.stage, Stage::Sent { request, .. } if request == sent)
     }
 
-    fn is_shown_by(&self, level: PowerLevel) -> bool {
-        level == PowerLevel::from(self.role)
+    fn is_shown_by(&self, roles: &RoomRoles) -> bool {
+        let level = self.wanted.level_in(roles);
+        level == self.wanted.target_in(roles)
             || matches!(self.stage, Stage::Accepted { before } if level != before)
     }
 }
@@ -48,10 +101,51 @@ struct OpenMenu {
     only_admin: OnlyAdminCheck,
 }
 
-pub(super) struct RoleFailure {
-    pub(super) room_id: RoomId,
-    pub(super) user_id: UserId,
-    pub(super) message: UserMessage,
+fn kind_of(room_id: &RoomId, directory: &RoomDirectory) -> RoomKind {
+    if directory.room(room_id).is_some() {
+        RoomKind::Room
+    } else {
+        RoomKind::Space
+    }
+}
+
+pub(super) enum RoleFailure {
+    OfPerson {
+        room_id: RoomId,
+        user_id: UserId,
+        message: UserMessage,
+    },
+    OfPermission {
+        room_id: RoomId,
+        message: UserMessage,
+    },
+}
+
+fn failure_of(room_id: RoomId, wanted: Wanted, directory: &RoomDirectory) -> RoleFailure {
+    match wanted {
+        Wanted::Role { user_id, name, .. } => {
+            let yours = directory
+                .roles(&room_id)
+                .is_some_and(|roles| roles.own == user_id);
+            let message = if yours {
+                UserMessage::new(UserMessageKind::OwnRoleChangeFailed)
+            } else {
+                UserMessage::about(UserMessageKind::RoleChangeFailed, &name)
+            };
+            RoleFailure::OfPerson {
+                room_id,
+                user_id,
+                message,
+            }
+        }
+        Wanted::Permission { .. } => {
+            let name = directory.joined_name(&room_id).unwrap_or_default();
+            RoleFailure::OfPermission {
+                message: UserMessage::about(UserMessageKind::PermissionChangeFailed, &name),
+                room_id,
+            }
+        }
+    }
 }
 
 pub(super) struct RoleChanges {
@@ -140,7 +234,7 @@ impl RoleChanges {
         role: GivenRole,
         directory: &RoomDirectory,
     ) {
-        let offered = !self.changes(room_id, user_id)
+        let offered = !self.changes_role(room_id, user_id)
             && directory
                 .roles(room_id)
                 .is_some_and(|roles| roles.offers(user_id, role));
@@ -153,14 +247,37 @@ impl RoleChanges {
             .as_ref()
             .filter(|menu| menu.room_id == *room_id && menu.user_id == *user_id)
             .map_or_else(|| user_id.to_string(), |menu| menu.name.clone());
-        self.changes.push(Change {
-            room_id: room_id.clone(),
-            user_id: user_id.clone(),
-            name,
-            role,
-            stage: Stage::Waiting,
-        });
+        self.enqueue(
+            room_id,
+            Wanted::Role {
+                user_id: user_id.clone(),
+                name,
+                role,
+            },
+        );
         self.close_menu();
+    }
+
+    pub(super) fn require(
+        &mut self,
+        room_id: &RoomId,
+        permission: Permission,
+        role: MemberRole,
+        directory: &RoomDirectory,
+    ) {
+        let listed = PermissionGroups::of(kind_of(room_id, directory))
+            .all()
+            .any(|known| known == permission);
+        let offered = listed
+            && !self.changes_permission(room_id, permission)
+            && directory
+                .roles(room_id)
+                .is_some_and(|roles| roles.offers_to_require(permission, role));
+        if !offered {
+            tracing::debug!(%room_id, ?permission, ?role, "ignoring a permission that is not offered");
+            return;
+        }
+        self.enqueue(room_id, Wanted::Permission { permission, role });
     }
 
     pub(super) fn answered(
@@ -180,24 +297,9 @@ impl RoleChanges {
             }
             ActionOutcome::Failed => {
                 let Change {
-                    room_id,
-                    user_id,
-                    name,
-                    ..
+                    room_id, wanted, ..
                 } = self.changes.remove(at);
-                let yours = directory
-                    .roles(&room_id)
-                    .is_some_and(|roles| roles.own == user_id);
-                let message = if yours {
-                    UserMessage::new(UserMessageKind::OwnRoleChangeFailed)
-                } else {
-                    UserMessage::about(UserMessageKind::RoleChangeFailed, &name)
-                };
-                Some(RoleFailure {
-                    room_id,
-                    user_id,
-                    message,
-                })
+                Some(failure_of(room_id, wanted, directory))
             }
         }
     }
@@ -210,7 +312,7 @@ impl RoleChanges {
         self.changes.retain(|change| {
             directory
                 .roles(&change.room_id)
-                .is_some_and(|roles| !change.is_shown_by(roles.level_of(&change.user_id)))
+                .is_some_and(|roles| !change.is_shown_by(roles))
         });
         if let Some(port) = port {
             for at in self.due() {
@@ -221,15 +323,20 @@ impl RoleChanges {
     }
 
     pub(super) fn shown(&self, room_id: &RoomId, directory: &RoomDirectory) -> Option<ShownRoles> {
-        Some(ShownRoles {
+        let mut shown = ShownRoles {
             present: Arc::clone(directory.roles(room_id)?),
-            changing: self
-                .changes
-                .iter()
-                .filter(|change| change.room_id == *room_id)
-                .map(|change| (change.user_id.clone(), change.role))
-                .collect(),
-        })
+            changing: Vec::new(),
+            requiring: Vec::new(),
+        };
+        for wanted in self.wanted_in(room_id) {
+            match wanted {
+                Wanted::Role { user_id, role, .. } => shown.changing.push((user_id.clone(), *role)),
+                Wanted::Permission { permission, role } => {
+                    shown.requiring.push((*permission, *role));
+                }
+            }
+        }
+        Some(shown)
     }
 
     pub(super) async fn restart(&mut self) {
@@ -243,10 +350,30 @@ impl RoleChanges {
         tokio::join!(self.writing.shutdown(), self.checking.shutdown());
     }
 
-    fn changes(&self, room_id: &RoomId, user_id: &UserId) -> bool {
+    fn enqueue(&mut self, room_id: &RoomId, wanted: Wanted) {
+        self.changes.push(Change {
+            room_id: room_id.clone(),
+            wanted,
+            stage: Stage::Waiting,
+        });
+    }
+
+    fn wanted_in(&self, room_id: &RoomId) -> impl Iterator<Item = &Wanted> {
         self.changes
             .iter()
-            .any(|change| change.room_id == *room_id && change.user_id == *user_id)
+            .filter(move |change| change.room_id == *room_id)
+            .map(|change| &change.wanted)
+    }
+
+    fn changes_role(&self, room_id: &RoomId, person: &UserId) -> bool {
+        self.wanted_in(room_id)
+            .any(|wanted| matches!(wanted, Wanted::Role { user_id, .. } if user_id == person))
+    }
+
+    fn changes_permission(&self, room_id: &RoomId, sought: Permission) -> bool {
+        self.wanted_in(room_id).any(
+            |wanted| matches!(wanted, Wanted::Permission { permission, .. } if *permission == sought),
+        )
     }
 
     fn due(&self) -> Vec<usize> {
@@ -276,15 +403,11 @@ impl RoleChanges {
         let request = self.requests;
         change.stage = Stage::Sent {
             request,
-            before: roles.level_of(&change.user_id),
+            before: change.wanted.level_in(roles),
         };
-        let (room_id, user_id, role) =
-            (change.room_id.clone(), change.user_id.clone(), change.role);
+        let (room_id, wanted) = (change.room_id.clone(), change.wanted.clone());
         self.writing.spawn_reporting(&self.events, async move {
-            let outcome = ActionOutcome::of(
-                port.give_role(&room_id, &user_id, role).await,
-                |e| tracing::warn!(%room_id, %user_id, ?role, "failed to change the role: {e}"),
-            );
+            let outcome = wanted.write(port.as_ref(), &room_id).await;
             AppEvent::Role(RoleEvent::Answered { request, outcome })
         });
     }
@@ -308,14 +431,10 @@ impl RoleChanges {
     fn follow_menu(&mut self, directory: &RoomDirectory) {
         let target = self.menu.as_ref().and_then(|menu| {
             let roles = directory.roles(&menu.room_id)?;
-            (roles.offers_any(&menu.user_id) && !self.changes(&menu.room_id, &menu.user_id)).then(
-                || RoleMenuTarget {
+            (roles.offers_any(&menu.user_id) && !self.changes_role(&menu.room_id, &menu.user_id))
+                .then(|| RoleMenuTarget {
                     room_id: menu.room_id.clone(),
-                    kind: if directory.room(&menu.room_id).is_some() {
-                        RoomKind::Room
-                    } else {
-                        RoomKind::Space
-                    },
+                    kind: kind_of(&menu.room_id, directory),
                     user_id: menu.user_id.clone(),
                     name: menu.name.clone(),
                     roles: Arc::clone(roles),

@@ -364,7 +364,8 @@ impl RoomEdit {
             RoomEditPage::Form
             | RoomEditPage::Access
             | RoomEditPage::History
-            | RoomEditPage::Encryption => {}
+            | RoomEditPage::Encryption
+            | RoomEditPage::Permissions => {}
         }
         self.publish();
     }

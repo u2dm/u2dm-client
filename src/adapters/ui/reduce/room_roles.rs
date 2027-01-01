@@ -2,13 +2,15 @@ use slint::SharedString;
 
 use super::sheets::invited_row;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
-use crate::adapters::ui::dto::{RoleRow, custom_role, role_row_to_dto};
-use crate::adapters::ui::fields::MemberRowFields;
+use crate::adapters::ui::dto::{RoleRow, custom_role, permission_to_dto, role_row_to_dto};
+use crate::adapters::ui::fields::{MemberRowFields, PermissionFields};
 use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
-use crate::adapters::ui::reconcile::apply_rows;
-use crate::commands::view::{OnlyAdminCheck, RoleMenuTarget, RolesForm, RoomForm};
+use crate::adapters::ui::reconcile::{apply_reconcile, apply_rows};
+use crate::adapters::ui::schema::{define_ui_names, permissions};
+use crate::commands::view::{OnlyAdminCheck, PermissionRow, RoleMenuTarget, RolesForm, RoomForm};
 use crate::domain::room_creation::RoomKind;
-use crate::domain::room_roles::GivenRole;
+use crate::domain::room_permissions::{Permission, PermissionGroups};
+use crate::domain::room_roles::{GivenRole, PowerLevel};
 use crate::util::saturating_i32;
 
 fn role_rows(form: &RolesForm) -> Vec<RoleRow<'_>> {
@@ -53,6 +55,41 @@ pub(super) fn show_roles<B: UiBackend>(
     );
 }
 
+permissions!(define_ui_names Permission;);
+
+fn permission_rows(form: &RoomForm) -> Vec<PermissionRow> {
+    form.roles.roles.permissions(form.kind)
+}
+
+pub(super) fn show_permissions<B: UiBackend>(
+    w: &B::Window,
+    shown: Option<&RoomForm>,
+    form: &RoomForm,
+    ctx: &UiEventContext<'_, B>,
+) {
+    let groups = PermissionGroups::of(form.kind);
+    w.set_int(
+        IntProp::RoomEditMessagePermissions,
+        saturating_i32(groups.messages.len()),
+    );
+    w.set_int(
+        IntProp::RoomEditMemberPermissions,
+        saturating_i32(groups.members.len()),
+    );
+    w.set_int(
+        IntProp::RoomEditRolesToRequire,
+        saturating_i32(form.roles.roles.present.roles_to_require().count()),
+    );
+    apply_reconcile(
+        &ctx.models.permissions,
+        &permission_rows(form),
+        &shown.map(permission_rows).unwrap_or_default(),
+        &|row| row.permission.ui_name(),
+        &|row| B::Permission::from(permission_to_dto(row)),
+        &B::Permission::permission,
+    );
+}
+
 pub(super) fn apply_role_menu(w: &impl UiProps, menu: Option<&RoleMenuTarget>) {
     let Some(menu) = menu else {
         w.set_string(StringProp::RoleMenuUserId, SharedString::default());
@@ -94,6 +131,13 @@ pub(super) fn apply_role_menu(w: &impl UiProps, menu: Option<&RoleMenuTarget>) {
     w.set_bool(
         BoolProp::RoleMenuOnlyAdmin,
         *only_admin == OnlyAdminCheck::OnlyAdmin,
+    );
+    let managing = GivenRole::ALL
+        .into_iter()
+        .filter(|role| roles.lets_manage(PowerLevel::from(*role)));
+    w.set_int(
+        IntProp::RoleMenuManagingRoles,
+        saturating_i32(managing.count()),
     );
     w.set_text(StringProp::RoleMenuUserId, user_id.as_ref());
 }

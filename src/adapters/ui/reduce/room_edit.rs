@@ -6,7 +6,7 @@ use slint::SharedString;
 use super::SheetAvatar;
 use super::room_access::{show_access, show_addresses};
 use super::room_privacy::show_privacy;
-use super::room_roles::show_roles;
+use super::room_roles::{show_permissions, show_roles};
 use super::sheets::show_sheet_picture;
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
 use crate::adapters::ui::decode::{AvatarSlot, load_avatar_async};
@@ -37,6 +37,7 @@ pub(super) fn apply_room_edit<B: UiBackend>(
             ctx.models.admitted_spaces.set_vec(Vec::new());
             ctx.models.room_addresses.set_vec(Vec::new());
             ctx.models.edited_members.set_vec(Vec::new());
+            ctx.models.permissions.set_vec(Vec::new());
         }
         return;
     };
@@ -54,6 +55,7 @@ pub(super) fn apply_room_edit<B: UiBackend>(
         show_addresses::<B>(w, shown, form, ctx);
         show_privacy(w, form);
         show_roles::<B>(w, shown, form, ctx);
+        show_permissions::<B>(w, shown, form, ctx);
         show_form(w, form);
     }
 }

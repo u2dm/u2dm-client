@@ -1,3 +1,4 @@
+use serde_json::json;
 use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{DEPARTURES, Demo, ROOM_EDIT, ROOM_INFO, USER_INFO};
 use u2dm_e2e::element::Element;
@@ -9,9 +10,9 @@ use u2dm_e2e::key::{DOWN, END, ENTER, ESCAPE, F6, LEFT, RIGHT, SHIFT, SPACE, TAB
 use u2dm_e2e::lookup::plain;
 use u2dm_e2e::room_form::{
     AT_ONCE_REFUSED, BACK, CANCEL, CARD, FORM, PANE, ROLE_CHANGED, SHEET_WINDOW,
-    WIDE_ENOUGH_FOR_THE_PANE, back, edit, form_where, launch, open_form, open_info,
-    past_a_harmless_command, press, refused, show_pane, shown_buttons, until_button, until_closed,
-    until_page,
+    WIDE_ENOUGH_FOR_THE_PANE, back, edit, form_where, launch, launch_ranking, menu_row, open_form,
+    open_info, open_space_form, past_a_harmless_command, press, refused, show_page, show_pane,
+    shown_buttons, tab_to, until_button, until_closed, until_menu_gone, until_page,
 };
 use u2dm_e2e::sidebar::guards_presses;
 use u2dm_e2e::viewer::{announced, ringed};
@@ -22,6 +23,7 @@ use u2dm_probe::view::rooms::sheets::{RoleMenuDto, RoleRowDto, RoomEditDto};
 const ROLES: &str = "roles";
 const SEARCH: &str = "Search members";
 const MENU_CARD: &str = "RoleMenuCard";
+const PROFILE: &str = "SheetCard";
 const ROLE: &str = "Role";
 const TREAT_BOT: &str = "@treat-bot:example.org";
 const GUEST: &str = "@guest-1:demo.local";
@@ -37,8 +39,6 @@ const NOBODY_ELSE: &str =
     "You are the only admin. Once you change your role, nobody can manage this room.";
 const NO_MATCH: &str = "No member matches your search.";
 const ROLE_REFUSED: &str = "failed to change the role";
-const FOCUS_RING: &str = "FocusRing";
-const MOST_TAB_STOPS: usize = 20;
 
 fn isolated(name: &str) -> String {
     format!("\u{2068}{name}\u{2069}")
@@ -49,9 +49,7 @@ fn role_of(name: &str, role: &str) -> String {
 }
 
 fn show_roles(app: &App) -> Result<RoomEditDto, Failure> {
-    app.op(Op::ShowRoomEditPage {
-        page: ROLES.to_owned(),
-    })?;
+    show_page(app, ROLES)?;
     until_listed(app)
 }
 
@@ -60,19 +58,8 @@ fn open_roles(app: &App, room_id: &str) -> Result<RoomEditDto, Failure> {
     show_roles(app)
 }
 
-fn open_form_of_the_space(app: &App) -> Result<RoomEditDto, Failure> {
-    app.until("the spaces", |view| {
-        let mut spaces = view.directory.spaces.iter();
-        spaces.any(|space| space.id == SPACE_SOCIAL).then_some(())
-    })?;
-    app.op(Op::EditRoom {
-        room_id: Some(SPACE_SOCIAL.to_owned()),
-    })?;
-    form_where(app, "the form of the space", |form| form.is_space)
-}
-
 fn open_roles_of_the_space(app: &App) -> Result<RoomEditDto, Failure> {
-    open_form_of_the_space(app)?;
+    open_space_form(app, SPACE_SOCIAL)?;
     show_roles(app)
 }
 
@@ -128,26 +115,13 @@ fn until_no_menu(app: &App) -> Outcome {
     })
 }
 
-fn until_no_card(app: &App) -> Outcome {
-    app.until_inspected("no menu on screen", |app| {
-        Ok(app.elements(MENU_CARD)?.is_empty().then_some(()))
-    })
-}
-
 fn open_menu(app: &App, user_id: &str, button: &str) -> Result<RoleMenuDto, Failure> {
     press(app, button)?;
     until_menu(app, user_id)
 }
 
 fn in_menu(app: &App, label: &str) -> Result<Element, Failure> {
-    app.until_inspected(&format!("{label:?} in the menu"), |app| {
-        let card = app.element(MENU_CARD)?;
-        Ok(app
-            .descendants(&card, "ClickArea")?
-            .into_iter()
-            .filter(Element::shown)
-            .find(|row| row.label.as_deref() == Some(label)))
-    })
+    menu_row(app, MENU_CARD, label)
 }
 
 fn pick(app: &App, label: &str) -> Outcome {
@@ -181,6 +155,9 @@ fn close_sheet(app: &App) -> Outcome {
     app.key(ESCAPE)?;
     app.until("the profile closed", |view| {
         (!view.user_info.open).then_some(())
+    })?;
+    app.until_inspected("no profile on screen", |app| {
+        Ok(app.elements(PROFILE)?.is_empty().then_some(()))
     })
 }
 
@@ -190,29 +167,6 @@ fn until_sheet_role(app: &App, role: &str, standing: &str) -> Result<UserInfoDto
         (sheet.role.as_deref() == Some(role) && sheet.role_standing.as_deref() == Some(standing))
             .then(|| sheet.clone())
     })
-}
-
-fn ringed_now(app: &App, label: &str) -> Result<bool, Failure> {
-    let rings = app.elements(FOCUS_RING)?;
-    Ok(app
-        .labelled(label)?
-        .iter()
-        .filter(|element| element.shown())
-        .any(|element| {
-            rings
-                .iter()
-                .any(|ring| ring.shown() && ring.inside(element))
-        }))
-}
-
-fn tab_to(app: &App, label: &str) -> Outcome {
-    for _ in 0..MOST_TAB_STOPS {
-        app.key(TAB)?;
-        if ringed_now(app, label)? {
-            return Ok(());
-        }
-    }
-    Err(Failure::new(format!("Tab never reached {label:?}")))
 }
 
 fn give(app: &App, user_id: &str, role: &str) -> Outcome {
@@ -354,10 +308,51 @@ fn lowering_your_own_role_warns_when_nobody_else_manages_the_room() -> Outcome {
     pick(&app, CHANGE_ROLE)?;
     let after = until_role(&app, ALEX, "member", "fixed")?;
     assert!(!after.roles.may_change);
-    assert!(!after.may_change.iter().any(|setting| setting == ROLES));
+    form_where(&app, "the roles no longer yours to change", |form| {
+        !form.may_change.iter().any(|setting| setting == ROLES)
+    })?;
     app.until_labelled(ROLES_ARE_NOT_YOURS)?;
     assert!(!until_button(&app, &role_of("Kai", MODERATOR))?.enabled);
     app.golden_of("given-away", CARD)
+}
+
+#[test]
+fn a_role_that_still_manages_the_room_is_taken_without_a_warning() -> Outcome {
+    let app = launch_ranking(
+        CATS,
+        &json!({ ALEX: "admin" }),
+        &json!({ "change-roles": 50 }),
+    )?;
+    open_roles(&app, CATS)?;
+    let menu = open_menu(&app, ALEX, &role_of("Alex", ADMIN))?;
+    assert_eq!(menu.only_admin, "yes");
+    pick(&app, MODERATOR)?;
+    assert_eq!(
+        asked(&app, CHANGE_ROLE)?,
+        "Change your role to Moderator? You cannot change it back yourself."
+    );
+    pick(&app, CANCEL)?;
+    pick(&app, MEMBER)?;
+    assert_eq!(
+        asked(&app, CHANGE_ROLE)?,
+        format!("Change your role to Member? You cannot change it back yourself. {NOBODY_ELSE}")
+    );
+    Ok(())
+}
+
+#[test]
+fn others_who_may_change_roles_manage_the_room_without_being_admins() -> Outcome {
+    for (kai, required) in [(50, 50), (0, 0)] {
+        let app = launch_ranking(
+            CATS,
+            &json!({ ALEX: "admin", KAI: kai }),
+            &json!({ "change-roles": required }),
+        )?;
+        open_roles(&app, CATS)?;
+        let menu = open_menu(&app, ALEX, &role_of("Alex", ADMIN))?;
+        assert_eq!(menu.only_admin, "no", "with {required} to change roles");
+    }
+    Ok(())
 }
 
 #[test]
@@ -549,10 +544,8 @@ fn a_list_that_failed_to_load_is_asked_for_again() -> Outcome {
             .with(ROOM_INFO, "roster-fails")
             .window(width, height),
     )?;
-    open_form_of_the_space(&app)?;
-    app.op(Op::ShowRoomEditPage {
-        page: ROLES.to_owned(),
-    })?;
+    open_space_form(&app, SPACE_SOCIAL)?;
+    show_page(&app, ROLES)?;
     form_where(&app, "a list that failed to load", |form| {
         form.roles.status == "failed"
     })?;
@@ -596,7 +589,7 @@ fn the_menu_goes_with_the_page_it_was_opened_from() -> Outcome {
         page: FORM.to_owned(),
     })?;
     until_no_menu(&app)?;
-    until_no_card(&app)
+    until_menu_gone(&app, MENU_CARD)
 }
 
 #[test]
@@ -608,10 +601,10 @@ fn the_menu_goes_when_another_room_opens_behind_it() -> Outcome {
     open_menu(&app, KAI, &role_of("Kai", MODERATOR))?;
     app.select_room(RUST)?;
     until_no_menu(&app)?;
-    until_no_card(&app)?;
+    until_menu_gone(&app, MENU_CARD)?;
     app.select_room(CATS)?;
     until_button(&app, &role_of("Kai", MODERATOR))?;
-    until_no_card(&app)
+    until_menu_gone(&app, MENU_CARD)
 }
 
 #[test]

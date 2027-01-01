@@ -11,8 +11,9 @@ use u2dm_e2e::room_form::{
     ACCESS_CHANGED, ADDRESS_CREATED, ADDRESS_DELETED, AT_ONCE_REFUSED, BACK, CANCEL, CARD,
     EDIT_ROOM, FORM, LISTING_CHANGED, NAME, NAME_CHANGED, PANE, PUBLISHED_CHANGED, RADIO_BUTTON,
     SAVE, SHEET_WINDOW, SWITCH, WIDE_ENOUGH_FOR_THE_PANE, back, changes_sent, choose, control,
-    controls, edit, field, fill, form_where, launch, open_form, past_a_harmless_command, press,
-    refused, show_pane, shown_buttons, typed, until_button, until_closed, until_page, until_typed,
+    controls, edit, field, fill, form_where, launch, open_form, open_space_form,
+    past_a_harmless_command, press, refused, show_pane, shown_buttons, typed, until_button,
+    until_closed, until_page, until_typed,
 };
 use u2dm_e2e::viewer::ringed;
 use u2dm_probe::command::ProbeCommand as Op;
@@ -875,16 +876,7 @@ fn while_the_form_is_saving_its_pages_stay_closed() -> Outcome {
 #[test]
 fn a_space_has_the_same_pages_and_escape_steps_back_before_it_cancels() -> Outcome {
     let app = launch(SHEET_WINDOW, "")?;
-    app.until("the spaces", |view| {
-        let mut spaces = view.directory.spaces.iter();
-        spaces.any(|space| space.id == SPACE_RUST).then_some(())
-    })?;
-    app.op(Op::EditRoom {
-        room_id: Some(SPACE_RUST.to_owned()),
-    })?;
-    form_where(&app, "the form of the space", |form| {
-        form.is_space && form.room_id == SPACE_RUST
-    })?;
+    open_space_form(&app, SPACE_RUST)?;
     ringed(&app, NAME)?;
     press(&app, "Addresses: 1")?;
     until_addresses(&app)?;

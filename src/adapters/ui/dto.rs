@@ -3,6 +3,7 @@ mod call_rows;
 mod message;
 mod packs;
 mod people;
+mod permissions;
 mod profiles;
 mod reactions;
 mod room_access;
@@ -35,6 +36,7 @@ pub(super) use self::people::{
     request_member_avatar, request_mention_avatar, request_reader_avatar, role_row_to_dto,
     user_device_to_dto, user_info_pronouns,
 };
+pub(super) use self::permissions::{PermissionDto, permission_to_dto};
 pub(super) use self::profiles::{
     ProfileTriggerDto, SavedProfileDto, load_picked_profile_avatar, request_saved_profile_avatar,
     saved_profile_to_dto,

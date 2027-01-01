@@ -1,6 +1,21 @@
+import { Icon, IconSet } from "@lucide";
+
 import { MemberRole } from "../../../enums.slint";
 
 export global MemberRoles {
+    public pure function icon(role: MemberRole) -> Icon {
+        if role == MemberRole.owner {
+            return IconSet.Crown;
+        }
+        if role == MemberRole.admin {
+            return IconSet.UserRoundCog;
+        }
+        if role == MemberRole.moderator {
+            return IconSet.Gavel;
+        }
+        return IconSet.UserRound;
+    }
+
     public pure function label(role: MemberRole) -> string {
         if role == MemberRole.owner {
             return @tr("Owner");

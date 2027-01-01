@@ -152,6 +152,7 @@ pub enum UserMessageKind {
     RoomEncryptionFailed,
     RoleChangeFailed,
     OwnRoleChangeFailed,
+    PermissionChangeFailed,
     ProfileBannerChangeFailed,
     ProfileBannerRemoveFailed,
     MarkReadFailed,

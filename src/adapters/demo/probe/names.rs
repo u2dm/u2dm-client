@@ -7,7 +7,7 @@ use crate::adapters::ui::schema::{
     enum_names, history_readers, identity_alert_kinds, identity_trusts, invite_answers,
     invite_kinds, invitee_states, join_policies, keyring_states, log_levels, login_activities,
     login_methods, login_phases, member_roles, motion_choices, notify_modes, pending_moderations,
-    people_search_statuses, presence_lines, preview_kinds, profile_avatar_choices,
+    people_search_statuses, permissions, presence_lines, preview_kinds, profile_avatar_choices,
     readers_statuses, receipt_visibilities, recovery_statuses, removal_kinds, role_standings,
     room_accesses, room_classes, room_defaults, room_edit_pages, room_encryptions,
     room_info_placements, room_kinds, room_memberships, room_pictures, room_preview_statuses,
@@ -40,6 +40,7 @@ use crate::domain::room_creation::{RoomAccess, RoomKind};
 use crate::domain::room_edit::RoomPicture;
 use crate::domain::room_info::MemberRole;
 use crate::domain::room_log::LogLevel;
+use crate::domain::room_permissions::Permission;
 use crate::domain::server_rules::{RoomClass, RoomDefault};
 use crate::domain::settings::{
     CallLayout, ClockChoice, MotionChoice, ReceiptVisibility, SendKey, SettingFlag, ThemeChoice,
@@ -72,6 +73,8 @@ call_device_troubles!(enum_names val call_device_trouble DeviceTrouble;);
 member_roles!(enum_names val member_role MemberRole;);
 member_roles!(variant_named member_role_named MemberRole;);
 role_standings!(enum_names val role_standing RoleStanding;);
+permissions!(enum_names val permission Permission;);
+permissions!(variant_named permission_named Permission;);
 roster_statuses!(enum_names val roster_status RosterStatus;);
 room_info_placements!(enum_names val room_info_placement RoomInfoPlacement;);
 room_memberships!(enum_names val room_membership RoomMembership;);

@@ -12,9 +12,9 @@ use super::Rejected;
 use super::drafts::{emote_of, message_edit, poll_draft, room_draft};
 use super::targets::{
     Selection, ban, give_role, in_room, in_space, keyword_rule, kick, leave_space, moderation,
-    one_click_reaction, open_settings, person, profile_save, quick_reaction, room, room_access,
-    room_default, room_edit_page, room_history, room_notify, room_picture, send_as, setting_change,
-    settings_page, shortcut_change, target,
+    one_click_reaction, open_settings, person, profile_save, quick_reaction, require_role, room,
+    room_access, room_default, room_edit_page, room_history, room_notify, room_picture, send_as,
+    setting_change, settings_page, shortcut_change, target,
 };
 use crate::adapters::demo::invites::Cue;
 use crate::adapters::demo::{attachments, keyring};
@@ -408,6 +408,11 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             user_id,
             role,
         } => return give_role(room_id, user_id, &role, selected),
+        ProbeCommand::RequireRole {
+            room_id,
+            permission,
+            role,
+        } => return require_role(room_id, &permission, &role, selected),
         ProbeCommand::PageEditedMembers => RoomEditCommand::PageMembers.into(),
         ProbeCommand::RetryEditedMembers => RoomEditCommand::RetryMembers.into(),
         ProbeCommand::FilterEditedMembers { query } => RoomEditCommand::FilterMembers(query).into(),

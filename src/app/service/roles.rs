@@ -4,8 +4,10 @@ use crate::app::role_changes::RoleFailure;
 use crate::app::show_toast;
 use crate::commands::messages::UserMessage;
 use crate::commands::ui::RoleCommand;
-use crate::commands::view::{ShownRoles, Toast};
+use crate::commands::view::{RoomEditPage, ShownRoles, Toast};
 use crate::domain::room::RoomId;
+use crate::domain::room_info::MemberRole;
+use crate::domain::room_permissions::Permission;
 use crate::domain::room_roles::GivenRole;
 use crate::domain::user_info::UserId;
 
@@ -41,19 +43,25 @@ impl AppService {
             .give(room_id, user_id, role, &self.room_directory);
     }
 
+    pub(super) fn require_role(
+        &mut self,
+        room_id: &RoomId,
+        permission: Permission,
+        role: MemberRole,
+    ) {
+        self.tell_on_page(room_id, RoomEditPage::Permissions, UserMessage::default());
+        self.role_changes
+            .require(room_id, permission, role, &self.room_directory);
+    }
+
     pub(super) fn handle_role_event(&mut self, event: RoleEvent) {
         match event {
             RoleEvent::Answered { request, outcome } => {
                 let failure = self
                     .role_changes
                     .answered(request, outcome, &self.room_directory);
-                if let Some(RoleFailure {
-                    room_id,
-                    user_id,
-                    message,
-                }) = failure
-                {
-                    self.tell_about_role(&room_id, &user_id, message);
+                if let Some(failure) = failure {
+                    self.tell_role_failure(failure);
                 }
             }
             RoleEvent::StandingRead {
@@ -63,11 +71,30 @@ impl AppService {
         }
     }
 
+    fn tell_role_failure(&mut self, failure: RoleFailure) {
+        match failure {
+            RoleFailure::OfPerson {
+                room_id,
+                user_id,
+                message,
+            } => self.tell_about_role(&room_id, &user_id, message),
+            RoleFailure::OfPermission { room_id, message } => {
+                self.tell_on_page(&room_id, RoomEditPage::Permissions, message);
+            }
+        }
+    }
+
     fn tell_about_role(&mut self, room_id: &RoomId, user_id: &UserId, message: UserMessage) {
         if self.user_info.shows_member(room_id, user_id) {
             self.user_info.tell(message);
-        } else if self.room_edit.shows_roles_of(room_id) {
-            self.room_edit.tell_on_roles_page(message);
+        } else {
+            self.tell_on_page(room_id, RoomEditPage::Roles, message);
+        }
+    }
+
+    fn tell_on_page(&mut self, room_id: &RoomId, page: RoomEditPage, message: UserMessage) {
+        if self.room_edit.shows_page_of(room_id, page) {
+            self.room_edit.tell_on_page(message);
         } else if message != UserMessage::default() {
             show_toast(self.output.as_ref(), Toast::Error(message));
         }
@@ -98,7 +125,7 @@ impl AppService {
             .menu_seat()
             .is_some_and(|(room_id, user_id)| {
                 !self.user_info.shows_member(room_id, user_id)
-                    && !self.room_edit.shows_roles_of(room_id)
+                    && !self.room_edit.shows_page_of(room_id, RoomEditPage::Roles)
             })
     }
 }

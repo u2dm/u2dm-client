@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use tokio::sync::{mpsc, watch};
 
 use super::{DemoAuthed, ListKind, announce_lists, current_lists, unavailable_if};
-use crate::adapters::demo::data::{self, AccessAtFirst};
+use crate::adapters::demo::data::{self, AccessAtFirst, RoomOverrides};
 use crate::adapters::demo::uploads::{UploadedAs, upload};
 use crate::adapters::demo::{attachments, room_edit};
 use crate::domain::media::PickedAttachment;
@@ -11,6 +11,8 @@ use crate::domain::room_access::{HistoryReaders, JoinRule};
 use crate::domain::room_addresses::{RoomAddresses, ServerAddresses};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSettings;
+use crate::domain::room_info::MemberRole;
+use crate::domain::room_permissions::Permission;
 use crate::domain::room_roles::{GivenRole, RoomRoles};
 use crate::domain::user_info::UserId;
 use crate::error::{AppError, Result};
@@ -126,7 +128,33 @@ impl RoomEditPort for DemoAuthed {
             return Err(AppError::SendNotAllowed);
         }
         tracing::info!(%room_id, %user_id, ?role, "demo: someone's role is changed");
-        self.echo_role(room_id.to_string(), user_id.to_string(), role);
+        let user_id = user_id.to_string();
+        self.echo_roles(room_id.to_string(), move |overrides, room_id| {
+            let given = overrides.roles.entry(room_id).or_default();
+            given.insert(user_id, role);
+        });
+        Ok(())
+    }
+
+    async fn require_role(
+        &self,
+        room_id: &RoomId,
+        permission: Permission,
+        role: MemberRole,
+    ) -> Result<()> {
+        room_edit::pause().await;
+        unavailable_if(
+            room_edit::scenario().permission_fails,
+            "changing permissions",
+        )?;
+        if !self.roles_in(room_id).may_require(permission, role) {
+            return Err(AppError::SendNotAllowed);
+        }
+        tracing::info!(%room_id, ?permission, ?role, "demo: what each role may do is changed");
+        self.echo_roles(room_id.to_string(), move |overrides, room_id| {
+            let required = overrides.required_roles.entry(room_id).or_default();
+            required.insert(permission, role);
+        });
         Ok(())
     }
 }
@@ -136,7 +164,11 @@ impl DemoAuthed {
         data::roles_in(room_id, &current_lists(&self.lists).overrides)
     }
 
-    fn echo_role(&self, room_id: String, user_id: String, role: GivenRole) {
+    fn echo_roles(
+        &self,
+        room_id: String,
+        change: impl FnOnce(&mut RoomOverrides, String) + Send + 'static,
+    ) {
         if room_edit::scenario().echo_is_lost {
             return;
         }
@@ -144,8 +176,7 @@ impl DemoAuthed {
         let changed = self.list_of(&room_id);
         self.after_lag(room_edit::ECHO_LAG, move |sink, lists| {
             if let Ok(mut lists) = lists.lock() {
-                let given = lists.overrides.roles.entry(room_id.clone()).or_default();
-                given.insert(user_id, role);
+                change(&mut lists.overrides, room_id.clone());
                 let roles = data::roles_in(&room_id, &lists.overrides);
                 if let Some(board) = board {
                     board.send_modify(|settings| {

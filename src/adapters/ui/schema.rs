@@ -496,6 +496,9 @@ macro_rules! simple_callbacks {
             RoomEditCommand::RetryMembers;
         on_filter_edited_members "filter-edited-members" filter_edited_members pass
             RoomEditCommand::FilterMembers;
+        on_require_role "require-role" require_role
+            request(room_id "room-id" text, permission "permission" variant, role "role" variant)
+            RoomEditCommand::RequireRole;
         on_open_role_menu "open-role-menu" open_role_menu
             request(room_id "room-id" text, user_id "user-id" text) RoleCommand::OpenMenu;
         on_close_role_menu "close-role-menu" close_role_menu plain RoleCommand::CloseMenu;
@@ -929,6 +932,10 @@ macro_rules! int_props {
         RoomEditRoleHolders RoomEditView "RoomEditView" "role-holders" set_role_holders get_role_holders;
         RoomEditInvitedRow RoomEditView "RoomEditView" "invited-row" set_invited_row get_invited_row;
         RoomEditMembersLanded RoomEditView "RoomEditView" "members-landed" set_members_landed get_members_landed;
+        RoomEditMessagePermissions RoomEditView "RoomEditView" "message-permissions" set_message_permissions get_message_permissions;
+        RoomEditMemberPermissions RoomEditView "RoomEditView" "member-permissions" set_member_permissions get_member_permissions;
+        RoomEditRolesToRequire RoomEditView "RoomEditView" "roles-to-require" set_roles_to_require get_roles_to_require;
+        RoleMenuManagingRoles RoleMenuView "RoleMenuView" "managing-roles" set_managing_roles get_managing_roles;
         RoomLinkSerial RoomMenuView "RoomMenuView" "link-serial" set_link_serial get_link_serial;
         UserInfoColorIndex UserInfoView "UserInfoView" "color-index" set_color_index get_color_index;
         RoomLogDropped RoomLogView "RoomLogView" "dropped" set_dropped get_dropped;
@@ -1216,6 +1223,7 @@ macro_rules! model_props {
         room_members MemberRow VecModel RoomInfoView "RoomInfoView" "rows" set_rows;
         admitted_spaces AdmittedSpace VecModel RoomEditView "RoomEditView" "spaces" set_spaces;
         room_addresses RoomAddress VecModel RoomEditView "RoomEditView" "addresses" set_addresses;
+        permissions Permission VecModel RoomEditView "RoomEditView" "permissions" set_permissions;
         edited_members MemberRow VecModel RoomEditView "RoomEditView" "members" set_members;
         readers MemberRow VecModel ReadersView "ReadersView" "rows" set_rows;
         mentions MemberRow VecModel MentionsView "MentionsView" "rows" set_rows;
@@ -1355,6 +1363,7 @@ macro_rules! slint_enums {
             notify_modes NotifyMode NotifyMode;
             member_roles MemberRole MemberRole;
             role_standings RoleStanding RoleStanding;
+            permissions Permission Permission;
             member_row_kinds MemberRowKind MemberRowKind;
             room_row_kinds RoomRowKind RoomRowKind;
             room_call_marks RoomCallMark RoomCallMark;
@@ -1675,6 +1684,7 @@ macro_rules! user_message_kinds {
         RoomEncryptionFailed      RoomEncryptionFailed    "room-encryption-failed";
         RoleChangeFailed          RoleChangeFailed        "role-change-failed";
         OwnRoleChangeFailed       OwnRoleChangeFailed     "own-role-change-failed";
+        PermissionChangeFailed    PermissionChangeFailed  "permission-change-failed";
         ProfileBannerChangeFailed ProfileBannerChangeFailed "profile-banner-change-failed";
         ProfileBannerRemoveFailed ProfileBannerRemoveFailed "profile-banner-remove-failed";
         MarkReadFailed            MarkReadFailed          "mark-read-failed";
@@ -1974,6 +1984,29 @@ macro_rules! role_standings {
     } };
 }
 pub(crate) use role_standings;
+
+macro_rules! permissions {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        SendMessages     SendMessages     "send-messages";
+        React            React            "react";
+        NotifyEveryone   NotifyEveryone   "notify-everyone";
+        DeleteMessages   DeleteMessages   "delete-messages";
+        PinMessages      PinMessages      "pin-messages";
+        JoinCalls        JoinCalls        "join-calls";
+        Invite           Invite           "invite";
+        Remove           Remove           "remove";
+        Ban              Ban              "ban";
+        AddRooms         AddRooms         "add-rooms";
+        ChangeDetails    ChangeDetails    "change-details";
+        ChangeAddresses  ChangeAddresses  "change-addresses";
+        ChangeAccess     ChangeAccess     "change-access";
+        ChangeHistory    ChangeHistory    "change-history";
+        TurnOnEncryption TurnOnEncryption "turn-on-encryption";
+        ChangeRoles      ChangeRoles      "change-roles";
+        Upgrade          Upgrade          "upgrade";
+    } };
+}
+pub(crate) use permissions;
 
 macro_rules! room_memberships {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
@@ -2855,6 +2888,7 @@ macro_rules! room_edit_pages {
         History    History    "history";
         Encryption Encryption "encryption";
         Roles      Roles      "roles";
+        Permissions Permissions "permissions";
     } };
 }
 pub(crate) use room_edit_pages;
@@ -3347,6 +3381,17 @@ macro_rules! room_address_fields {
     } };
 }
 pub(crate) use room_address_fields;
+
+macro_rules! permission_fields {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        permission set_permission "permission" enumk(Permission);
+        role set_role "role" enumk(MemberRole);
+        mixed set_mixed "mixed" flag;
+        custom set_custom "custom" text;
+        standing set_standing "standing" enumk(RoleStanding);
+    } };
+}
+pub(crate) use permission_fields;
 
 macro_rules! ignored_person_fields {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

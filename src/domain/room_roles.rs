@@ -1,7 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::domain::room_info::{ADMIN_LEVEL, MODERATOR_LEVEL, MemberRole};
+use crate::domain::room_permissions::{Permission, PermissionLevel, Permissions, RequiredRole};
 use crate::domain::user_info::{ModerationPowers, UserId};
+
+pub const OWNERS_ONLY_LEVEL: i64 = 150;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PowerLevel {
@@ -58,9 +61,7 @@ pub struct RoomRoles {
     pub owners: HashSet<UserId>,
     pub levels: HashMap<UserId, i64>,
     pub everyone_else: i64,
-    pub change_roles: i64,
-    pub kick: i64,
-    pub ban: i64,
+    pub permissions: Permissions,
 }
 
 impl RoomRoles {
@@ -86,7 +87,7 @@ impl RoomRoles {
     }
 
     pub fn may_change_roles(&self) -> bool {
-        self.you_reach(self.change_roles)
+        self.you_have(Permission::ChangeRoles)
     }
 
     pub fn may_give(&self, role: GivenRole) -> bool {
@@ -106,10 +107,33 @@ impl RoomRoles {
         self.owners.iter().chain(named)
     }
 
+    pub fn lets_manage(&self, level: PowerLevel) -> bool {
+        level >= PowerLevel::Number(self.permissions.level(Permission::ChangeRoles).most)
+    }
+
+    pub fn everyone_manages(&self) -> bool {
+        self.lets_manage(PowerLevel::Number(self.everyone_else))
+    }
+
+    pub fn you_are_an_admin(&self) -> bool {
+        self.own_level().role() >= MemberRole::Admin
+    }
+
+    pub fn others_who_manage(&self) -> impl Iterator<Item = &UserId> {
+        self.owners
+            .iter()
+            .chain(self.levels.keys())
+            .filter(|user| **user != self.own)
+            .filter(|user| {
+                let level = self.level_of(user);
+                level.role() >= MemberRole::Admin || self.lets_manage(level)
+            })
+    }
+
     pub fn moderation_of(&self, user: &str) -> ModerationPowers {
         let outranked = self.own_level() > self.level_of(user);
-        let kick = outranked && self.you_reach(self.kick);
-        let ban = outranked && self.you_reach(self.ban);
+        let kick = outranked && self.you_have(Permission::Remove);
+        let ban = outranked && self.you_have(Permission::Ban);
         ModerationPowers {
             kick,
             ban,
@@ -117,8 +141,74 @@ impl RoomRoles {
         }
     }
 
+    pub fn ranks_everyone_like(&self, other: &Self) -> bool {
+        self.owners == other.owners
+            && self.levels == other.levels
+            && self.everyone_else == other.everyone_else
+    }
+
+    pub fn required(&self, permission: Permission) -> RequiredRole {
+        let PermissionLevel { least, most } = self.permissions.level(permission);
+        let required = self.lowest_role_reaching(most);
+        if self.lowest_role_reaching(least) == required {
+            required
+        } else {
+            RequiredRole::Mixed
+        }
+    }
+
+    pub fn level_requiring(&self, role: MemberRole) -> i64 {
+        match role {
+            MemberRole::Member => GivenRole::Member.level().min(self.everyone_else),
+            MemberRole::Moderator => MODERATOR_LEVEL,
+            MemberRole::Admin => ADMIN_LEVEL,
+            MemberRole::Owner => OWNERS_ONLY_LEVEL,
+        }
+    }
+
+    pub fn roles_to_require(&self) -> impl Iterator<Item = MemberRole> {
+        let owner = (!self.owners.is_empty()).then_some(MemberRole::Owner);
+        [MemberRole::Member, MemberRole::Moderator, MemberRole::Admin]
+            .into_iter()
+            .chain(owner)
+            .take_while(|role| self.you_reach(self.level_requiring(*role)))
+    }
+
+    pub fn may_require(&self, permission: Permission, role: MemberRole) -> bool {
+        self.may_change_roles()
+            && self.you_have(permission)
+            && self.roles_to_require().any(|offered| offered == role)
+    }
+
+    pub fn offers_to_require(&self, permission: Permission, role: MemberRole) -> bool {
+        self.may_require(permission, role) && self.required(permission) != RequiredRole::Role(role)
+    }
+
+    pub fn offers_another_role_for(&self, permission: Permission) -> bool {
+        self.roles_to_require()
+            .any(|role| self.offers_to_require(permission, role))
+    }
+
+    fn lowest_role_reaching(&self, level: i64) -> RequiredRole {
+        if level <= self.everyone_else {
+            RequiredRole::Role(MemberRole::Member)
+        } else if level <= MODERATOR_LEVEL {
+            RequiredRole::Role(MemberRole::Moderator)
+        } else if level <= ADMIN_LEVEL {
+            RequiredRole::Role(MemberRole::Admin)
+        } else if self.owners.is_empty() {
+            RequiredRole::Custom(level)
+        } else {
+            RequiredRole::Role(MemberRole::Owner)
+        }
+    }
+
     fn own_level(&self) -> PowerLevel {
         self.level_of(&self.own)
+    }
+
+    fn you_have(&self, permission: Permission) -> bool {
+        self.you_reach(self.permissions.level(permission).most)
     }
 
     fn you_reach(&self, level: i64) -> bool {

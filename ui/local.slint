@@ -1,7 +1,7 @@
-import { CallLayout, Delivery, LoginPhase, MessageKind, PollPhase, ReactionSend, RoomEditPage, RoomInfoPlacement, SettingKey, Shield, Shortcut } from "./enums.slint";
+import { CallLayout, Delivery, LoginPhase, MessageKind, PollPhase, ReactionSend, RoleStanding, RoomEditPage, RoomInfoPlacement, SettingKey, Shield, Shortcut } from "./enums.slint";
 import { AccountView, AttachmentView, CallView, CreateRoomView, DirectoryView, EncryptionView, InvitePeopleView, InviteView, LeaveSpaceView, LoginView, LogoutView, ReadersView, RemovalView, RoleMenuView, RoomEditView, RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SettingsView, SourceView, UserInfoView, VerificationView, ViewerView, WindowView } from "./views.slint";
 import { Actions } from "./actions.slint";
-import { CallSheetRequest, EditedMessage, MessageEntry, ReactionEntry, ReplyDraft } from "./types.slint";
+import { CallSheetRequest, EditedMessage, MessageEntry, PermissionEntry, ReactionEntry, ReplyDraft } from "./types.slint";
 import { AuthorWords, MessagePreview } from "./messages.slint";
 import { Metrics } from "./theme.slint";
 import { Shortcuts } from "./shortcuts.slint";
@@ -477,6 +477,47 @@ export global RoleMenu {
     }
 }
 
+export global PermissionMenu {
+    out property <length> right;
+    out property <length> top;
+    out property <length> bottom;
+    out property <bool> by-keyboard;
+    property <int> form;
+    property <int> row: -1;
+
+    out property <PermissionEntry> entry: root.row >= 0 && root.row < RoomEditView.permissions.length
+        ? RoomEditView.permissions[root.row]
+        : { };
+    out property <bool> visible: root.row >= 0
+        && root.form == RoomEditView.form
+        && RoomEditView.room-id != ""
+        && RoomEditView.page == RoomEditPage.permissions
+        && root.entry.standing == RoleStanding.changeable;
+
+    public pure function shows(row: int) -> bool {
+        return root.visible && root.row == row;
+    }
+
+    public function open(row: int, right: length, top: length, bottom: length, keyboard: bool) {
+        root.form = RoomEditView.form;
+        root.row = row;
+        root.right = right;
+        root.top = top;
+        root.bottom = bottom;
+        root.by-keyboard = keyboard;
+    }
+
+    public function close() {
+        root.row = -1;
+    }
+
+    public function close-at(row: int) {
+        if root.row == row {
+            root.close();
+        }
+    }
+}
+
 export global Shell {
     in-out property <bool> drawer-open: false;
     in-out property <bool> nav-open: false;
@@ -564,6 +605,7 @@ export global Shell {
         CallPanel.more-open = false;
         CallPanel.people-open = false;
         RoleMenu.close();
+        PermissionMenu.close();
     }
 }
 
@@ -1157,22 +1199,23 @@ export global Overlays {
     out property <int> readers: 105;
     out property <int> user-info: 106;
     out property <int> role-menu: 107;
-    out property <int> viewer: 108;
-    out property <int> invite: 109;
-    out property <int> removal: 110;
-    out property <int> leave-space: 111;
-    out property <int> invite-people: 112;
-    out property <int> room-preview: 113;
-    out property <int> source: 114;
-    out property <int> call-details: 115;
-    out property <int> room-log: 116;
-    out property <int> settings: 117;
-    out property <int> account: 118;
-    out property <int> encryption: 119;
-    out property <int> logout: 120;
-    out property <int> call-sheet: 121;
-    out property <int> ring-devices: 122;
-    out property <int> verification: 123;
+    out property <int> permission-menu: 108;
+    out property <int> viewer: 109;
+    out property <int> invite: 110;
+    out property <int> removal: 111;
+    out property <int> leave-space: 112;
+    out property <int> invite-people: 113;
+    out property <int> room-preview: 114;
+    out property <int> source: 115;
+    out property <int> call-details: 116;
+    out property <int> room-log: 117;
+    out property <int> settings: 118;
+    out property <int> account: 119;
+    out property <int> encryption: 120;
+    out property <int> logout: 121;
+    out property <int> call-sheet: 122;
+    out property <int> ring-devices: 123;
+    out property <int> verification: 124;
 
     out property <bool> logged-in: LoginView.step == LoginPhase.logged-in;
     out property <bool> popup-open: Shell.picker-open
@@ -1201,6 +1244,7 @@ export global Overlays {
         : Shell.removal-open ? root.removal
         : Shell.invite-open ? root.invite
         : Shell.viewer-open ? root.viewer
+        : root.logged-in && PermissionMenu.visible ? root.permission-menu
         : root.logged-in && RoleMenu.visible ? root.role-menu
         : Shell.user-info-open ? root.user-info
         : Shell.readers-open ? root.readers
@@ -1279,6 +1323,7 @@ export global LocalState {
         MessageMenu.close();
         RoomMenu.close();
         RoleMenu.close();
+        PermissionMenu.close();
         RoomEditDraft.forget();
         ReplySwipe.clear();
         MetaTip.clear();
@@ -1293,6 +1338,7 @@ export global LocalState {
         Reactions.close();
         MessageMenu.close();
         RoleMenu.close();
+        PermissionMenu.close();
         ReplySwipe.clear();
         MetaTip.clear();
         Polls.clear();

@@ -1,0 +1,123 @@
+import { IconDisplay, IconSet } from "@lucide";
+
+import { Interaction, ListItemArea } from "../../../../components/a11y.slint";
+import { DotPulse } from "../../../../components/dot-pulse.slint";
+import { StateLayer } from "../../../../components/state-layer.slint";
+import { RoleStanding } from "../../../../enums.slint";
+import { FocusHome, PermissionMenu, SheetReturn } from "../../../../local.slint";
+import { RoomPermissionWords } from "../../../../messages.slint";
+import { PermissionEntry } from "../../../../types.slint";
+import { RoomEditView, WindowView } from "../../../../views.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Radius, Space, Stroke } from "../../../../theme.slint";
+
+export component PermissionRow inherits ListItemArea {
+    in property <PermissionEntry> entry;
+
+    callback settled(string);
+
+    property <string> name: RoomPermissionWords.name(root.entry.permission, RoomEditView.is-space);
+    property <string> holders: RoomPermissionWords.holders(root.entry.role, root.entry.mixed, root.entry.custom);
+    property <bool> changeable: root.entry.standing == RoleStanding.changeable;
+    property <bool> changing: root.entry.standing == RoleStanding.changing;
+    property <bool> was-changing: root.changing;
+    property <int> sheet-returns: SheetReturn.returns;
+    property <int> focus-asks: FocusHome.asks;
+
+    height: max(Metrics.settings-row, content.preferred-height + Space.md);
+    background: AppStyle.control;
+    ring-radius: Radius.sm;
+    ring-inset: Stroke.emphasis;
+    shows-pointer: root.changeable;
+    label: @tr("{}: {}", root.name, root.holders);
+    place: "permission-\{root.index}";
+    accessible-enabled: Interaction.actionable(root.changeable || root.changing, root.above-modal);
+    accessible-description: root.changing ? @tr("Changing...") : "";
+    accessible-expandable: root.changeable;
+    accessible-expanded: PermissionMenu.shows(root.index);
+    clicked => {
+        if root.changeable {
+            SheetReturn.opened-by(root.has-focus ? root.place : "");
+            PermissionMenu.open(
+                root.index,
+                root.absolute-position.x + root.width,
+                root.absolute-position.y,
+                root.absolute-position.y + root.height,
+                root.has-focus && WindowView.keyboard-in-use);
+        }
+    }
+
+    changed sheet-returns => {
+        if SheetReturn.opener == root.place {
+            root.take-focus();
+        }
+    }
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, root.place) {
+            root.take-focus();
+        }
+    }
+
+    changed changeable => {
+        if !root.changeable {
+            PermissionMenu.close-at(root.index);
+        }
+    }
+
+    changed changing => {
+        if root.was-changing && !root.changing {
+            root.settled(root.label);
+        }
+        root.was-changing = root.changing;
+    }
+
+    StateLayer {
+        hovered: root.has-hover && root.changeable;
+        pressed: root.pressed && root.changeable;
+    }
+
+    content := HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: RoomEditView.may-change-roles ? Space.md : Space.lg;
+        spacing: Space.md;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.name;
+            font-size: Fonts.label;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            min-width: 0;
+            accessible-role: none;
+        }
+
+        Text {
+            horizontal-stretch: 0;
+            text: root.holders;
+            font-size: Fonts.label;
+            color: AppStyle.overlay-foreground-muted;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        if RoomEditView.may-change-roles: Rectangle {
+            cross-axis-self-alignment: center;
+            width: IconSize.sm;
+            height: IconSize.sm;
+
+            if root.changeable: IconDisplay {
+                icon: IconSet.ChevronDown;
+                size: IconSize.sm;
+                stroke: AppStyle.overlay-foreground-muted;
+            }
+
+            if root.changing: DotPulse {
+                width: 100%;
+                height: 100%;
+                dot-size: Space.xs * 1.5;
+                spacing: Space.xs;
+                tint: AppStyle.overlay-foreground-muted;
+            }
+        }
+    }
+}
