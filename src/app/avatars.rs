@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use super::event::AppEvent;
 use super::input::EventSender;
 use super::task_group::TaskGroup;
-use crate::ports::matrix::{InvitePeoplePort, RoomInfoPort, SpaceIndexPort};
+use crate::ports::matrix::{InvitePeoplePort, OutsiderPort, RoomInfoPort, SpaceIndexPort};
 
 pub(super) const AVATAR_BATCH: usize = 8;
 
@@ -23,6 +23,13 @@ impl AvatarSource for dyn RoomInfoPort {
 
 #[async_trait]
 impl AvatarSource for dyn InvitePeoplePort {
+    async fn fetch_batch(&self, mxcs: &[String]) -> usize {
+        self.fetch_avatars(mxcs).await
+    }
+}
+
+#[async_trait]
+impl AvatarSource for dyn OutsiderPort {
     async fn fetch_batch(&self, mxcs: &[String]) -> usize {
         self.fetch_avatars(mxcs).await
     }

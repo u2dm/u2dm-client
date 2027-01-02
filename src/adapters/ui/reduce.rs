@@ -2,6 +2,7 @@ mod banners;
 mod composer;
 mod directory;
 mod media;
+mod outsiders;
 mod room_access;
 mod room_edit;
 mod room_privacy;
@@ -22,6 +23,7 @@ use self::banners::apply_room_banners;
 use self::composer::{apply_attachment, apply_composer_banners, apply_mentions, apply_unsent};
 use self::directory::{apply_directory, apply_room_menu, apply_space_index};
 use self::media::{apply_audio, apply_image_copy, apply_packs, audio_start, rebuild_pack_grid};
+use self::outsiders::apply_outsiders;
 use self::room_edit::apply_room_edit;
 use self::room_roles::apply_role_menu;
 use self::security::{
@@ -311,6 +313,7 @@ fn apply_snapshot<B: UiBackend>(
         room_info,
         room_banners,
         room_edit,
+        outsiders,
         room_menu,
         role_menu,
         user_info,
@@ -361,6 +364,7 @@ fn apply_snapshot<B: UiBackend>(
     show_room_info_avatar(w, last, room_info, &directory.rooms, ctx.media);
     apply_room_banners(w, last, room_banners, room_info, directory, ctx.media);
     apply_room_edit::<B>(w, last, room_edit.as_ref(), directory, ctx);
+    apply_outsiders::<B>(w, last.map(|l| &l.outsiders), outsiders, ctx);
     if last.is_none_or(|l| l.room_menu != *room_menu) {
         apply_room_menu(w, room_menu.as_ref());
     }

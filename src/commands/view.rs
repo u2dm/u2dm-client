@@ -1,5 +1,6 @@
 mod call;
 mod keyring;
+mod outsiders;
 mod rooms;
 mod security;
 mod settings;
@@ -19,6 +20,9 @@ pub(crate) use self::call::{
     ServerDetails, ShareNews, SheetPreview, SheetTests, TestPhase, TileKey, TileKind, TileState,
 };
 pub(crate) use self::keyring::{KeyringReminder, KeyringState, KeyringView};
+pub(crate) use self::outsiders::{
+    OutsiderList, OutsiderListView, OutsiderRow, OutsidersView, PendingDecision,
+};
 pub(crate) use self::rooms::{
     AccessForm, AddressForm, AddressRow, AddressStanding, AddressesStatus, AdmittedSpace,
     BannerShown, BannerView, CardStatus, ChildAccess, CreateRoomStatus, CreateRoomView, DirectChat,
@@ -80,6 +84,7 @@ pub struct AppViewState {
     pub room_info: RoomInfoView,
     pub room_banners: RoomBannersView,
     pub room_edit: Option<RoomForm>,
+    pub outsiders: OutsidersView,
     pub room_menu: Option<RoomMenuTarget>,
     pub role_menu: Option<RoleMenuTarget>,
     pub user_info: UserInfoView,

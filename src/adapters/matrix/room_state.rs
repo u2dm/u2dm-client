@@ -33,11 +33,18 @@ fn allowed_rooms(rule: &RestrictedSummary) -> Vec<RoomId> {
 }
 
 pub(super) fn room_version(version: Option<&RoomVersionId>) -> RoomVersion {
+    let rules = version
+        .and_then(RoomVersionId::rules)
+        .map(|rules| rules.authorization);
     RoomVersion {
         id: version.map(ToString::to_string).unwrap_or_default(),
-        admits_spaces: version
-            .and_then(RoomVersionId::rules)
-            .is_none_or(|rules| rules.authorization.restricted_join_rule),
+        admits_spaces: rules
+            .as_ref()
+            .is_none_or(|rules| rules.restricted_join_rule),
+        admits_requests: rules.as_ref().is_none_or(|rules| rules.knocking),
+        admits_requests_beside_spaces: rules
+            .as_ref()
+            .is_none_or(|rules| rules.knock_restricted_join_rule),
     }
 }
 

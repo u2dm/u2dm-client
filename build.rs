@@ -69,6 +69,7 @@ const INVITE_PEOPLE_SLINT: &str = "ui/screens/chat/components/invite-people.slin
 const ROOM_ADDRESSES_SLINT: &str = "ui/screens/chat/components/room-edit/addresses-page.slint";
 const ROOM_ENCRYPTION_SLINT: &str = "ui/screens/chat/components/room-edit/encryption-page.slint";
 const ROLE_ROW_SLINT: &str = "ui/screens/chat/components/room-edit/role-row.slint";
+const OUTSIDERS_SLINT: &str = "ui/screens/chat/components/outsiders.slint";
 const SETTINGS_SLINT: &str = "ui/screens/chat/components/settings/settings.slint";
 const DRAWER_SLINT: &str = "ui/screens/chat/components/drawer.slint";
 const MAIN_SLINT: &str = "ui/main.slint";
@@ -152,6 +153,7 @@ const ENUM_COVERAGE: &[EnumCoverage] = &[
     covers("RoomEncryption", ROOM_ENCRYPTION_SLINT, &[]),
     covers("RoleStanding", ROLE_ROW_SLINT, &[]),
     covers("Permission", MESSAGES_SLINT, &["upgrade"]),
+    covers("Decision", OUTSIDERS_SLINT, &["none"]),
     covers("PeopleSearchStatus", INVITE_PEOPLE_SLINT, &[]),
     covers("InviteeState", INVITE_PEOPLE_SLINT, &["available"]),
 ];
@@ -190,6 +192,7 @@ const ENUM_TABLES: &[(&str, &str)] = &[
     ("RemovalKind", "removal_kinds"),
     ("InviteAnswer", "invite_answers"),
     ("Moderation", "pending_moderations"),
+    ("Decision", "pending_decisions"),
     ("IdentityTrust", "identity_trusts"),
     ("VerifyOffer", "verify_offers"),
     ("DeviceTrust", "device_trusts"),

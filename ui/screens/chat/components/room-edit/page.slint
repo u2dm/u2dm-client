@@ -126,3 +126,31 @@ export component EditPage inherits Rectangle {
         }
     }
 }
+
+export component PagedEditPage inherits EditPage {
+    in property <length> rows-bottom;
+    in property <bool> have-more;
+    in property <int> landed;
+
+    callback page-asked();
+
+    property <int> asked-after: -1;
+    property <bool> wants-page: root.have-more
+        && root.asked-after != root.landed
+        && root.rows-bottom - root.scrolled-by - root.visible-height <= Metrics.room-info-page-ahead;
+
+    function page-if-wanted() {
+        if root.wants-page {
+            root.asked-after = root.landed;
+            root.page-asked();
+        }
+    }
+
+    init => {
+        root.page-if-wanted();
+    }
+
+    changed wants-page => {
+        root.page-if-wanted();
+    }
+}

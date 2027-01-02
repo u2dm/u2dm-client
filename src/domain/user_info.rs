@@ -105,6 +105,14 @@ pub struct ModerationPowers {
 }
 
 impl ModerationPowers {
+    pub const fn allow(self, action: Moderation) -> bool {
+        match action {
+            Moderation::Kick => self.kick,
+            Moderation::Ban => self.ban,
+            Moderation::Unban => self.unban,
+        }
+    }
+
     pub fn offer(self, action: Moderation, membership: RoomMembership) -> bool {
         match action {
             Moderation::Kick => self.kick && membership.is_member(),

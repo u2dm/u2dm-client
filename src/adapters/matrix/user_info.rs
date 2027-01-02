@@ -1,4 +1,5 @@
 use std::pin::Pin;
+use std::result;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -20,7 +21,7 @@ use matrix_sdk::ruma::events::{GlobalAccountDataEventType, InitialStateEvent};
 use matrix_sdk::ruma::profile::{AvatarUrl, DisplayName, ProfileFieldName, ProfileFieldValue};
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
-use matrix_sdk::{Client, Room};
+use matrix_sdk::{Client, HttpError, Room};
 use serde_json::Value as JsonValue;
 use tokio::sync::{Semaphore, mpsc};
 
@@ -305,17 +306,14 @@ impl UserInfoPort for MatrixUserInfo {
         let user = parse_user(user_id)?;
         let levels = room.power_levels_or_default().await;
         let powers = moderation_powers(&levels, room.own_user_id(), &user);
-        let allowed = match action {
-            Moderation::Kick => powers.kick,
-            Moderation::Ban => powers.ban,
-            Moderation::Unban => powers.unban,
-        };
-        if !allowed {
+        if !powers.allow(action) {
             return Err(AppError::Other(
                 "the room's power levels do not allow that".to_owned(),
             ));
         }
-        send_moderation(&room, user, action, reason).await
+        send_moderation(&room, user, action, reason)
+            .await
+            .map_err(AppError::other)
     }
 
     async fn follow_trust(
@@ -458,17 +456,17 @@ pub(super) async fn next_wake(wakes: &mut TrustWakes) -> bool {
     false
 }
 
-async fn send_moderation(
+pub(super) async fn send_moderation(
     room: &Room,
     user: OwnedUserId,
     action: Moderation,
     reason: Option<&str>,
-) -> Result<()> {
+) -> result::Result<(), HttpError> {
     let client = room.client();
     let room_id = room.room_id().to_owned();
     let config = RequestConfig::short_retry();
     let reason = reason.map(ToOwned::to_owned);
-    let sent = match action {
+    match action {
         Moderation::Kick => {
             let mut request = kick_user::v3::Request::new(room_id, user);
             request.reason = reason;
@@ -496,8 +494,7 @@ async fn send_moderation(
                 .await
                 .map(drop)
         }
-    };
-    sent.map_err(AppError::other)
+    }
 }
 
 pub(super) async fn write_ignore_change(

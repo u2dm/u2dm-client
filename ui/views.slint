@@ -2,6 +2,7 @@ import {
     InviteeEntry,
     LogLineEntry,
     MemberEntry,
+    OutsiderEntry,
     RoomEntry,
     SpaceChildEntry,
     SpaceEntry,
@@ -219,6 +220,10 @@ export global RoomEditView {
     in property <string> version;
     in property <bool> may-change-access;
     in property <bool> admits-spaces;
+    in property <bool> admits-requests;
+    in property <bool> admits-requests-beside-spaces;
+    in property <bool> offers-requests;
+    in property <bool> others-ask;
     in property <JoinPolicy> access: JoinPolicy.invited;
     in property <bool> access-busy;
     in property <[AdmittedSpaceEntry]> spaces;
@@ -250,6 +255,25 @@ export global RoomEditView {
     in property <int> message-permissions;
     in property <int> member-permissions;
     in property <int> roles-to-require;
+}
+
+export global OutsidersView {
+    in property <[OutsiderEntry]> room-requests;
+    in property <int> room-request-count;
+    in property <int> room-landed;
+    in property <UserMessageKind> room-error: UserMessageKind.none;
+    in property <string> room-error-detail;
+    in property <[string]> asking;
+    in property <[OutsiderEntry]> space-requests;
+    in property <int> space-request-count;
+    in property <bool> space-have-more;
+    in property <int> space-landed;
+    in property <[OutsiderEntry]> banned;
+    in property <int> banned-count;
+    in property <RosterStatus> banned-status: RosterStatus.loading;
+    in property <bool> banned-have-more;
+    in property <int> banned-landed;
+    in property <bool> may-unban;
 }
 
 export global RoomLogView {

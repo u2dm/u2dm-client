@@ -29,8 +29,8 @@ use super::schema::{
 use super::{clipboard, permalink};
 use crate::app::input::CommandSender;
 use crate::commands::ui::{
-    AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
-    RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
+    AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, OutsiderCommand,
+    ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
 };
 use crate::commands::view::{PictureSubject, RoomEditPage};
 use crate::domain::auth::LoginCredentials;
@@ -489,6 +489,49 @@ pub fn admit_space(tx: &Tx, room_id: String, space_id: String, admitted: bool) {
             room_id,
             space_id,
             admitted,
+        },
+    );
+}
+
+fn about_outsider(
+    tx: &Tx,
+    room_id: String,
+    user_id: String,
+    command: impl FnOnce(RoomId, UserId) -> OutsiderCommand,
+) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(tx, command(room_id, UserId::new(user_id)));
+}
+
+pub fn accept_join_request(tx: &Tx, room_id: String, user_id: String) {
+    about_outsider(tx, room_id, user_id, |room_id, user_id| {
+        OutsiderCommand::Accept { room_id, user_id }
+    });
+}
+
+pub fn decline_join_request(tx: &Tx, room_id: String, user_id: String) {
+    about_outsider(tx, room_id, user_id, |room_id, user_id| {
+        OutsiderCommand::Decline { room_id, user_id }
+    });
+}
+
+pub fn unban_person(tx: &Tx, room_id: String, user_id: String) {
+    about_outsider(tx, room_id, user_id, |room_id, user_id| {
+        OutsiderCommand::Unban { room_id, user_id }
+    });
+}
+
+pub fn let_others_ask(tx: &Tx, room_id: String, others_ask: bool) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(
+        tx,
+        RoomEditCommand::LetOthersAsk {
+            room_id,
+            others_ask,
         },
     );
 }

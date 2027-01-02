@@ -10,36 +10,22 @@ import { RoomEditDraft } from "../../../../local.slint";
 import { RoomEditView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { Metrics, Space } from "../../../../theme.slint";
-import { EditPage } from "./page.slint";
+import { PagedEditPage } from "./page.slint";
 import { RoleRow } from "./role-row.slint";
 
-export component RolesPage inherits EditPage {
+export component RolesPage inherits PagedEditPage {
     property <bool> is-space: RoomEditView.is-space;
     property <int> invited-row: RoomEditView.invited-row;
     property <bool> on-roles;
-    property <int> asked-after: -1;
-    property <length> rows-bottom: people.y + RoomEditView.members.length * Metrics.room-info-row;
-    property <bool> wants-page: RoomEditView.members-have-more
-        && root.asked-after != RoomEditView.members-landed
-        && root.rows-bottom - root.scrolled-by - root.visible-height <= Metrics.room-info-page-ahead;
-
-    function page-if-wanted() {
-        if root.wants-page {
-            root.asked-after = RoomEditView.members-landed;
-            Actions.page-edited-members();
-        }
-    }
-
-    init => {
-        root.page-if-wanted();
-    }
-
-    changed wants-page => {
-        root.page-if-wanted();
-    }
 
     title: @tr("Roles");
     side-padding: 0px;
+    rows-bottom: people.y + RoomEditView.members.length * Metrics.room-info-row;
+    have-more: RoomEditView.members-have-more;
+    landed: RoomEditView.members-landed;
+    page-asked => {
+        Actions.page-edited-members();
+    }
 
     VerticalLayout {
         padding-left: Space.xl;

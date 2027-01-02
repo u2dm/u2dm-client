@@ -7,8 +7,8 @@ use super::art::apply_pack_avatars;
 use crate::adapters::ui::call;
 use crate::adapters::ui::decode::{AvatarSlot, DecodeOutcome};
 use crate::adapters::ui::fields::{
-    InviteeFields, MemberRowFields, MessageFields, ReactionFields, ReactorFields, RoomFields,
-    SavedProfileFields, SpaceChildFields, SpaceFields,
+    InviteeFields, MemberRowFields, MessageFields, OutsiderFields, ReactionFields, ReactorFields,
+    RoomFields, SavedProfileFields, SpaceChildFields, SpaceFields,
 };
 use crate::adapters::ui::props::{ImageProp, UiProps};
 use crate::adapters::ui::reconcile::timeline_row_of;
@@ -24,6 +24,7 @@ struct AvatarTargets<'a> {
     space_children: HashSet<&'a str>,
     members: HashSet<&'a str>,
     edited_members: HashSet<&'a str>,
+    outsiders: HashSet<&'a str>,
     readers: HashSet<&'a str>,
     mentions: HashSet<&'a str>,
     invitees: HashSet<&'a str>,
@@ -49,6 +50,7 @@ fn group_slots(slots: &[AvatarSlot]) -> AvatarTargets<'_> {
             AvatarSlot::EditedMember(user_id) => {
                 targets.edited_members.extend([user_id.as_str()]);
             }
+            AvatarSlot::Outsider(user_id) => targets.outsiders.extend([user_id.as_str()]),
             AvatarSlot::Reader(user_id) => targets.readers.extend([user_id.as_str()]),
             AvatarSlot::Mention(user_id) => targets.mentions.extend([user_id.as_str()]),
             AvatarSlot::Invitee(user_id) => targets.invitees.extend([user_id.as_str()]),
@@ -203,6 +205,23 @@ fn patch_person_avatars<B: UiBackend>(targets: &AvatarTargets<'_>, image: &Image
                 entry.set_avatar(image.clone());
                 entry.set_has_avatar(true);
             });
+        }
+    }
+    if !targets.outsiders.is_empty() {
+        for rows in [
+            &models.room_requests,
+            &models.space_requests,
+            &models.banned_people,
+        ] {
+            patch_rows_by_id(
+                &**rows,
+                &targets.outsiders,
+                &B::Outsider::user_id,
+                |entry| {
+                    entry.set_avatar(image.clone());
+                    entry.set_has_avatar(true);
+                },
+            );
         }
     }
     if !targets.saved_profiles.is_empty() {

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use crate::domain::outsiders::Decision;
 use crate::domain::room_info::{ADMIN_LEVEL, MODERATOR_LEVEL, MemberRole};
 use crate::domain::room_permissions::{Permission, PermissionLevel, Permissions, RequiredRole};
 use crate::domain::user_info::{ModerationPowers, UserId};
@@ -138,6 +139,22 @@ impl RoomRoles {
             kick,
             ban,
             unban: kick && ban,
+        }
+    }
+
+    pub fn may_answer_requests(&self) -> bool {
+        self.you_have(Permission::Invite) || self.you_have(Permission::Remove)
+    }
+
+    pub fn may_unban(&self) -> bool {
+        self.you_have(Permission::Remove) && self.you_have(Permission::Ban)
+    }
+
+    pub fn may_decide(&self, user: &str, decision: Decision) -> bool {
+        match decision {
+            Decision::Accept => self.you_have(Permission::Invite),
+            Decision::Decline => self.moderation_of(user).kick,
+            Decision::Unban => self.moderation_of(user).unban,
         }
     }
 

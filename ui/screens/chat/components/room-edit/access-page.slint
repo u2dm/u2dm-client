@@ -8,32 +8,75 @@ import { RoomAccessWords } from "../../../../messages.slint";
 import { SettingsGroup } from "../settings/group.slint";
 import { EditPage } from "./page.slint";
 
+component PageSwitch inherits SwitchRow {
+    property <int> focus-asks: FocusHome.asks;
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, root.place) {
+            root.take-focus();
+        }
+    }
+}
+
 export component AccessPage inherits EditPage {
     property <JoinPolicy> policy: RoomEditView.access;
     property <bool> may-change: RoomEditView.may-change-access;
     property <string> not-yours: @tr("You do not have permission to change who can join");
     property <string> needs-one: @tr("At least one space is required");
+    property <string> not-in-this-version: @tr("Room version {} does not support this", RoomEditView.version);
     property <int> spaces: RoomEditView.spaces.length;
     property <bool> offers-spaces: root.spaces > 0 || root.policy == JoinPolicy.spaces;
-    property <bool> keeps-another: root.policy == JoinPolicy.asking || root.policy == JoinPolicy.other;
+    property <bool> keeps-another: root.policy == JoinPolicy.other;
     property <string> only-space: root.spaces == 1 ? RoomEditView.spaces[0].name : "";
     property <bool> named-in-its-choice: root.only-space != "" && RoomEditView.admitted-spaces == 1;
-    property <[JoinPolicy]> policies: root.offers-spaces
-        ? (root.keeps-another
-            ? [JoinPolicy.invited, JoinPolicy.spaces, JoinPolicy.anyone, root.policy]
-            : [JoinPolicy.invited, JoinPolicy.spaces, JoinPolicy.anyone])
-        : (root.keeps-another
-            ? [JoinPolicy.invited, JoinPolicy.anyone, root.policy]
-            : [JoinPolicy.invited, JoinPolicy.anyone]);
+    property <bool> may-let-others-ask: RoomEditView.others-ask || RoomEditView.admits-requests-beside-spaces;
+    property <int> policy-count: 3 + (root.offers-spaces ? 1 : 0) + (root.keeps-another ? 1 : 0);
+
+    pure function policy-at(index: int) -> JoinPolicy {
+        if index == 0 {
+            return JoinPolicy.invited;
+        }
+        if index == 1 {
+            return JoinPolicy.asking;
+        }
+        if root.offers-spaces && index == 2 {
+            return JoinPolicy.spaces;
+        }
+        return index == (root.offers-spaces ? 3 : 2) ? JoinPolicy.anyone : JoinPolicy.other;
+    }
+
+    pure function index-of(policy: JoinPolicy) -> int {
+        if policy == JoinPolicy.invited {
+            return 0;
+        }
+        if policy == JoinPolicy.asking {
+            return 1;
+        }
+        if policy == JoinPolicy.spaces {
+            return 2;
+        }
+        if policy == JoinPolicy.anyone {
+            return root.offers-spaces ? 3 : 2;
+        }
+        return root.policy-count - 1;
+    }
+
+    pure function supported(policy: JoinPolicy) -> bool {
+        if policy == JoinPolicy.spaces {
+            return RoomEditView.admits-spaces;
+        }
+        if policy == JoinPolicy.asking {
+            return RoomEditView.admits-requests;
+        }
+        return true;
+    }
 
     pure function choice(index: int) -> Choice {
-        let policy = root.policies[index];
+        let policy = root.policy-at(index);
         return {
             text: RoomAccessWords.choice(policy, root.only-space),
             detail: RoomAccessWords.detail(policy, RoomEditView.encryption == RoomEncryption.on),
-            refusal: policy == JoinPolicy.spaces && !RoomEditView.admits-spaces
-                ? @tr("Room version {} does not support this", RoomEditView.version)
-                : "",
+            refusal: root.supported(policy) ? "" : root.not-in-this-version,
         };
     }
 
@@ -44,14 +87,11 @@ export component AccessPage inherits EditPage {
 
         ChoiceGroup {
             label: root.title;
-            options: root.policies.length == 4 ? [root.choice(0), root.choice(1), root.choice(2), root.choice(3)]
-                : root.policies.length == 3 ? [root.choice(0), root.choice(1), root.choice(2)]
-                : [root.choice(0), root.choice(1)];
-            selected: root.policy == JoinPolicy.invited ? 0
-                : root.policy == JoinPolicy.spaces ? 1
-                : root.policy == JoinPolicy.anyone && root.offers-spaces ? 2
-                : root.policy == JoinPolicy.anyone ? 1
-                : root.policies.length - 1;
+            options: root.policy-count == 5
+                ? [root.choice(0), root.choice(1), root.choice(2), root.choice(3), root.choice(4)]
+                : root.policy-count == 4 ? [root.choice(0), root.choice(1), root.choice(2), root.choice(3)]
+                : [root.choice(0), root.choice(1), root.choice(2)];
+            selected: root.index-of(root.policy);
             enabled: root.may-change;
             reason: root.not-yours;
             busy: RoomEditView.access-busy;
@@ -59,7 +99,7 @@ export component AccessPage inherits EditPage {
             region: root.region;
             place: "edit-choices";
             chose(index) => {
-                Actions.choose-room-access({ room-id: RoomEditView.room-id, policy: root.policies[index] });
+                Actions.choose-room-access({ room-id: RoomEditView.room-id, policy: root.policy-at(index) });
             }
         }
     }
@@ -68,8 +108,7 @@ export component AccessPage inherits EditPage {
         label: @tr("Members of these spaces can join");
         note: root.may-change && RoomEditView.admitted-spaces < 2 ? root.needs-one : "";
 
-        for space in RoomEditView.spaces: SwitchRow {
-            property <int> focus-asks: FocusHome.asks;
+        for space in RoomEditView.spaces: PageSwitch {
             property <bool> last-admitted: space.admitted && RoomEditView.admitted-spaces == 1;
 
             text: space.name == "" ? space.id : space.name;
@@ -83,10 +122,24 @@ export component AccessPage inherits EditPage {
             toggled(on) => {
                 Actions.admit-space({ room-id: RoomEditView.room-id, space-id: space.id, admitted: on });
             }
-            changed focus-asks => {
-                if FocusHome.asks-for(self.region, self.place) {
-                    self.take-focus();
-                }
+        }
+    }
+
+    if RoomEditView.offers-requests: SettingsGroup {
+        PageSwitch {
+            text: @tr("Others can ask to join");
+            detail: root.may-let-others-ask
+                ? @tr("They join once their request is accepted")
+                : root.not-in-this-version;
+            on: RoomEditView.others-ask;
+            enabled: root.may-change && root.may-let-others-ask;
+            reason: root.may-change ? root.not-in-this-version : root.not-yours;
+            busy: RoomEditView.access-busy;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-others-ask";
+            toggled(on) => {
+                Actions.let-others-ask({ room-id: RoomEditView.room-id, others-ask: on });
             }
         }
     }

@@ -3,20 +3,16 @@ import { ListItemArea } from "../../../components/a11y.slint";
 import { MemberRoles } from "./member-roles.slint";
 import { MemberEntry } from "../../../types.slint";
 import { MemberRowKind } from "../../../enums.slint";
-import { FocusHome, FocusRegion, SheetReturn } from "../../../local.slint";
+import { FocusHome, SheetReturn } from "../../../local.slint";
 import { Actions } from "../../../actions.slint";
 import { AppStyle, Fonts, Metrics, Space, Weight } from "../../../theme.slint";
 
-export component MemberRow inherits ListItemArea {
-    in property <MemberEntry> entry;
+export component PersonRow inherits ListItemArea {
+    in property <string> user-id;
     in property <string> room-id;
-    in property <string> list: "member";
-    in property <string> role: MemberRoles.label(root.entry.role);
-    in property <bool> shows-role: true;
-    in property <string> note;
-    in property <length> end-padding: Space.xl;
+    in property <string> list;
 
-    property <string> key: "\{root.list}:\{root.entry.user-id}";
+    property <string> key: "\{root.list}:\{root.user-id}";
     property <int> sheet-returns: SheetReturn.returns;
     property <int> focus-asks: FocusHome.asks;
 
@@ -27,10 +23,29 @@ export component MemberRow inherits ListItemArea {
     }
 
     changed focus-asks => {
-        if root.region != FocusRegion.none && FocusHome.asked == root.region && FocusHome.asked-place == root.key {
+        if FocusHome.asks-for(root.region, root.key) {
             root.take-focus();
         }
     }
+
+    background: root.has-hover && root.enabled ? AppStyle.overlay-hover : transparent;
+    place: root.key;
+    clicked => {
+        SheetReturn.opened-by(root.has-focus ? root.key : "");
+        if root.room-id == "" {
+            Actions.open-user-info(root.user-id);
+        } else {
+            Actions.open-member-info({ room-id: root.room-id, user-id: root.user-id });
+        }
+    }
+}
+
+export component MemberRow inherits PersonRow {
+    in property <MemberEntry> entry;
+    in property <string> role: MemberRoles.label(root.entry.role);
+    in property <bool> shows-role: true;
+    in property <string> note;
+    in property <length> end-padding: Space.xl;
 
     pure function describe(entry: MemberEntry) -> string {
         if root.role == "" {
@@ -41,19 +56,11 @@ export component MemberRow inherits ListItemArea {
             : @tr("{}, {}, {}", entry.name, entry.user-id, root.role);
     }
 
+    user-id: root.entry.user-id;
+    list: "member";
     enabled: root.entry.kind == MemberRowKind.member;
     label: root.describe(root.entry);
     accessible-description: root.note;
-    background: root.has-hover && root.enabled ? AppStyle.overlay-hover : transparent;
-    place: root.key;
-    clicked => {
-        SheetReturn.opened-by(root.has-focus ? root.key : "");
-        if root.room-id == "" {
-            Actions.open-user-info(root.entry.user-id);
-        } else {
-            Actions.open-member-info({ room-id: root.room-id, user-id: root.entry.user-id });
-        }
-    }
 
     if root.entry.kind == MemberRowKind.member: HorizontalLayout {
         padding-left: Space.xl;

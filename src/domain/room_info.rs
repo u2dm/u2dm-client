@@ -54,12 +54,7 @@ impl RosterMember {
     }
 
     pub fn matches(&self, query: &MemberQuery) -> bool {
-        query.is_empty()
-            || self.user_id.to_lowercase().contains(&query.0)
-            || self
-                .name
-                .set()
-                .is_some_and(|name| name.to_lowercase().contains(&query.0))
+        query.finds(&self.user_id, &self.name)
     }
 }
 
@@ -73,6 +68,14 @@ impl MemberQuery {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    pub fn finds(&self, user_id: &str, name: &MemberName) -> bool {
+        self.is_empty()
+            || user_id.to_lowercase().contains(&self.0)
+            || name
+                .set()
+                .is_some_and(|name| name.to_lowercase().contains(&self.0))
     }
 }
 

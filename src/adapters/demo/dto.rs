@@ -9,7 +9,8 @@ use serde::Deserialize;
 use self::messages::MessageDto;
 use self::packs::ImagePackDto;
 pub(super) use self::rooms::{
-    AccessDto, InviteDto, PermissionsDto, RoleDto, RoomDto, SpaceDto, UnjoinedDto, quiet_room,
+    AccessDto, InviteDto, OutsidersDto, PermissionsDto, RoleDto, RoomDto, SpaceDto, UnjoinedDto,
+    quiet_room,
 };
 use super::data;
 use crate::domain::auth::Session;
@@ -63,6 +64,9 @@ pub(super) fn rich_text(body: &str, html: Option<&str>) -> RichText {
 }
 
 fn ago_ms(now_ms: u64, minutes: u64, days: u64) -> u64 {
-    let minutes = minutes.saturating_add(days.saturating_mul(24 * 60));
-    data::minutes_before(now_ms, minutes)
+    data::minutes_before(now_ms, minutes_in(minutes, days))
+}
+
+fn minutes_in(minutes: u64, days: u64) -> u64 {
+    minutes.saturating_add(days.saturating_mul(24 * 60))
 }

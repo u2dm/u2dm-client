@@ -538,6 +538,13 @@ impl SlintUiAdapter {
             ))
         })?;
 
+        bind_action(&self.instance, callback::OUTSIDER_ROW_OF, |args| {
+            num(list_keys::row_with_id(
+                row_fields(args.get(1), "user-id"),
+                &string_arg(args, 0),
+            ))
+        })?;
+
         bind_action(&self.instance, callback::ROOM_ROW_STARTING_WITH, |args| {
             num(list_keys::row_starting_with(
                 &row_fields(args.get(1), "name"),

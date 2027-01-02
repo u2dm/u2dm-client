@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 
 use super::messages::{HistoryDto, ServiceDto};
-use super::{ago_ms, rich_text};
+use super::{ago_ms, minutes_in, rich_text};
 use crate::adapters::demo::{create_room, data, invite_people, powers, room_edit};
 use crate::adapters::ui::schema::{permissions, variant_named};
 use crate::domain::event_size::EventIds;
@@ -160,6 +160,8 @@ pub struct RoomDto {
     #[serde(default)]
     pub invited: Vec<String>,
     #[serde(default)]
+    pub outsiders: OutsidersDto,
+    #[serde(default)]
     direct: bool,
     #[serde(default)]
     pub encrypted: bool,
@@ -191,6 +193,38 @@ pub struct RoomDto {
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
+pub struct OutsidersDto {
+    #[serde(default)]
+    pub asking: Vec<OutsiderDto>,
+    #[serde(default)]
+    pub banned: Vec<OutsiderDto>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutsiderDto {
+    pub user_id: String,
+    pub event: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub by: Option<String>,
+    #[serde(default)]
+    minutes_ago: u64,
+    #[serde(default)]
+    days_ago: u64,
+}
+
+impl OutsiderDto {
+    pub fn minutes(&self) -> u64 {
+        minutes_in(self.minutes_ago, self.days_ago)
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct AccessDto {
     #[serde(default)]
     join_rule: Option<JoinRuleDto>,
@@ -211,7 +245,9 @@ pub struct AccessDto {
 #[derive(Deserialize, Default, Clone, Copy)]
 enum VersionDto {
     #[serde(rename = "6")]
-    BeforeSpaces,
+    BeforeRequests,
+    #[serde(rename = "9")]
+    BeforeRequestsBesideSpaces,
     #[default]
     #[serde(rename = "11")]
     Current,
@@ -221,14 +257,19 @@ enum VersionDto {
 
 impl VersionDto {
     fn to_version(self) -> RoomVersion {
-        let (id, admits_spaces) = match self {
-            Self::BeforeSpaces => ("6", false),
-            Self::Current => ("11", true),
-            Self::WithOwners => ("12", true),
+        let id = match self {
+            Self::BeforeRequests => "6",
+            Self::BeforeRequestsBesideSpaces => "9",
+            Self::Current => "11",
+            Self::WithOwners => "12",
         };
+        let admits_requests = !matches!(self, Self::BeforeRequests);
         RoomVersion {
             id: id.to_owned(),
-            admits_spaces,
+            admits_spaces: admits_requests,
+            admits_requests,
+            admits_requests_beside_spaces: admits_requests
+                && !matches!(self, Self::BeforeRequestsBesideSpaces),
         }
     }
 }
@@ -300,6 +341,8 @@ pub struct SpaceDto {
     roles: HashMap<String, RoleDto>,
     #[serde(default)]
     pub permissions: PermissionsDto,
+    #[serde(default)]
+    pub outsiders: OutsidersDto,
     #[serde(default)]
     rooms: Vec<String>,
     #[serde(default)]

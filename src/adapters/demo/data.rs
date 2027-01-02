@@ -1,6 +1,7 @@
 mod access;
 mod history;
 mod lists;
+mod outsiders;
 mod people;
 mod roles;
 mod sent;
@@ -18,9 +19,10 @@ pub(super) use self::lists::{
     Arrived, Created, Removed, RoomOverrides, alias_localparts, created_about, created_room_id,
     invites_with, removals_with, rooms_with, started_chat_id,
 };
+pub(super) use self::outsiders::outsiders_at_first;
 pub(super) use self::people::{
     direct_room_with, directory_people, guest_user, named_member, names_in, person_name, profile,
-    profile_without_room, readers, roster,
+    profile_without_room, readers, roster, visitor,
 };
 pub(super) use self::roles::{roles_at_first, roles_in};
 pub(super) use self::sent::{

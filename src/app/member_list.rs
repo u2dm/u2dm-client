@@ -1,16 +1,14 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::avatars::spawn_avatar_batches;
 use super::event::AppEvent;
 use super::input::EventSender;
+use super::list_window::{ListWindow, Revealed};
 use super::task_group::TaskGroup;
 use crate::commands::view::{MemberListView, RosterRow, RosterStatus};
 use crate::domain::room::RoomId;
 use crate::domain::room_info::{MemberQuery, RosterMember, RosterSection};
 use crate::ports::matrix::RoomInfoPort;
-
-const MEMBER_PAGE: usize = 50;
 
 pub(super) type Members = Arc<[Arc<RosterMember>]>;
 
@@ -121,23 +119,15 @@ pub(super) struct MemberList {
     generation: u64,
     roster: Roster,
     fetch: Fetch,
-    query: String,
-    shown: usize,
-    rows: Arc<[RosterRow]>,
-    has_more: bool,
-    pages_landed: i32,
-    requested: HashSet<String>,
-    avatars_ready: usize,
+    window: ListWindow<RosterRow>,
 }
 
 impl MemberList {
     pub(super) fn clear(&mut self) {
-        *self = Self {
-            generation: self.generation.wrapping_add(1),
-            shown: MEMBER_PAGE,
-            pages_landed: self.pages_landed,
-            ..Self::default()
-        };
+        self.generation = self.generation.wrapping_add(1);
+        self.roster = Roster::Loading;
+        self.fetch = Fetch::Idle;
+        self.window.start_over();
     }
 
     pub(super) fn start(&mut self, mut loader: MemberLoader<'_>) {
@@ -147,22 +137,19 @@ impl MemberList {
     }
 
     pub(super) fn page(&mut self, loader: MemberLoader<'_>) -> bool {
-        if !self.has_more {
-            return false;
+        let paged = self.window.page();
+        if paged {
+            self.reveal(loader);
         }
-        self.shown = self.shown.saturating_add(MEMBER_PAGE);
-        self.reveal(loader);
-        true
+        paged
     }
 
     pub(super) fn filter(&mut self, loader: MemberLoader<'_>, query: String) -> bool {
-        if self.query == query {
-            return false;
+        let searched = self.window.search(query);
+        if searched {
+            self.reveal(loader);
         }
-        self.query = query;
-        self.shown = MEMBER_PAGE;
-        self.reveal(loader);
-        true
+        searched
     }
 
     pub(super) fn retry(&mut self, mut loader: MemberLoader<'_>) -> bool {
@@ -190,7 +177,7 @@ impl MemberList {
                 if generation != self.generation {
                     return false;
                 }
-                self.avatars_ready = self.avatars_ready.saturating_add(ready);
+                self.window.avatars_landed(ready);
             }
             MembersEvent::Fetched {
                 generation,
@@ -223,10 +210,10 @@ impl MemberList {
     pub(super) fn view(&self) -> MemberListView {
         MemberListView {
             status: self.roster.status(),
-            rows: Arc::clone(&self.rows),
-            has_more: self.has_more,
-            pages_landed: self.pages_landed,
-            avatars_ready: self.avatars_ready,
+            rows: Arc::clone(self.window.rows()),
+            has_more: self.window.has_more(),
+            pages_landed: self.window.pages_landed(),
+            avatars_ready: self.window.avatars_ready(),
         }
     }
 
@@ -241,34 +228,19 @@ impl MemberList {
     }
 
     fn reveal(&mut self, mut loader: MemberLoader<'_>) {
-        let (rows, has_more) =
-            derive_rows(&self.roster, &MemberQuery::new(&self.query), self.shown);
-        if *self.rows != *rows || self.has_more != has_more {
-            self.rows = rows.into();
-            self.has_more = has_more;
-            self.pages_landed = self.pages_landed.wrapping_add(1);
-        }
-        let wanted = self.unrequested_avatars();
+        let revealed = derive_rows(&self.roster, &self.window.query(), self.window.shown());
+        let wanted = self.window.reveal(revealed, |row| match row {
+            RosterRow::Member(member) => member.avatar_mxc.as_ref(),
+            RosterRow::InvitedHeading => None,
+        });
         loader.load_avatars(self.generation, wanted);
-    }
-
-    fn unrequested_avatars(&mut self) -> Vec<String> {
-        let Self {
-            rows, requested, ..
-        } = self;
-        rows.iter()
-            .filter_map(|row| match row {
-                RosterRow::Member(member) => member.avatar_mxc.clone(),
-                RosterRow::InvitedHeading => None,
-            })
-            .filter(|mxc| requested.insert(mxc.clone()))
-            .collect()
     }
 }
 
-fn derive_rows(roster: &Roster, query: &MemberQuery, shown: usize) -> (Vec<RosterRow>, bool) {
-    let Roster::Ready(members) = roster else {
-        return (Vec::new(), false);
+fn derive_rows(roster: &Roster, query: &MemberQuery, shown: usize) -> Revealed<RosterRow> {
+    let members = match roster {
+        Roster::Ready(members) => members.as_ref(),
+        Roster::Loading | Roster::Failed => &[],
     };
     let mut matching = members.iter().filter(|member| member.matches(query));
     let mut rows = Vec::new();
@@ -280,6 +252,8 @@ fn derive_rows(roster: &Roster, query: &MemberQuery, shown: usize) -> (Vec<Roste
         }
         rows.push(RosterRow::Member(Arc::clone(member)));
     }
-    let has_more = matching.next().is_some();
-    (rows, has_more)
+    Revealed {
+        has_more: matching.next().is_some(),
+        rows,
+    }
 }

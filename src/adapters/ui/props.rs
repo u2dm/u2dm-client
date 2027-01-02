@@ -136,6 +136,7 @@ pub trait UiProps {
     fn apply_login_messages(&self, messages: &[UserMessage]);
     fn apply_room_edit_errors(&self, errors: &[UserMessage]);
     fn apply_quick_reactions(&self, reactions: &QuickReactions);
+    fn apply_asking(&self, requests: &[String]);
     fn apply_shortcuts(&self, table: &ShortcutTable);
     fn apply_emoji_model(&self, emojis: &[DomainVerificationEmoji]);
     fn clear_emoji_model(&self);

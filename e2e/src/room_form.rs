@@ -9,6 +9,7 @@ use crate::element::Element;
 use crate::failure::{Failure, Outcome};
 use crate::fixture::demo_data_ranking;
 use crate::key::TAB;
+use crate::zoom::Point;
 
 pub const SHEET_WINDOW: (u32, u32) = (900, 760);
 pub const WIDE_ENOUGH_FOR_THE_PANE: (u32, u32) = (1200, 800);
@@ -71,6 +72,7 @@ const TEXT_AREA: &str = "TextArea";
 const CLICK_AREA: &str = "ClickArea";
 const FOCUS_RING: &str = "FocusRing";
 const MOST_TAB_STOPS: usize = 20;
+const BESIDE_THE_DIALOG: Point = (5.0, 5.0);
 const EVERY_CHANGE: [&str; 15] = [
     NAME_CHANGED,
     TOPIC_CHANGED,
@@ -186,6 +188,10 @@ pub fn back(app: &App) -> Outcome {
 
 pub fn refused(app: &App, kind: &str) -> Result<RoomEditDto, Failure> {
     form_where(app, kind, |form| form.page_error.kind == kind)
+}
+
+pub fn take_the_pointer_away(app: &App) -> Outcome {
+    app.point_at(BESIDE_THE_DIALOG)
 }
 
 pub fn past_a_harmless_command(app: &App) -> Outcome {

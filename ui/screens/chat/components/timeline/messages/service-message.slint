@@ -4,8 +4,8 @@ import { CallWords, ServiceLabel, UpgradeLinks } from "../../../../../messages.s
 import { LinkButton } from "../../../../../components/button.slint";
 import { Actions } from "../../../../../actions.slint";
 import { CallOffer, ServiceKind, UpgradeLink } from "../../../../../enums.slint";
-import { CallPanel, FocusRegion } from "../../../../../local.slint";
-import { CallView, DirectoryView, UpgradeView } from "../../../../../views.slint";
+import { CallPanel, FocusRegion, RequestsSought } from "../../../../../local.slint";
+import { CallView, DirectoryView, OutsidersView, RoomEditView, RoomInfoView, UpgradeView } from "../../../../../views.slint";
 import { ReaderCount, Readers } from "../delivery-mark.slint";
 
 export component ServiceMessage inherits VerticalLayout {
@@ -26,6 +26,8 @@ export component ServiceMessage inherits VerticalLayout {
     property <bool> calls-back: CallView.offer == CallOffer.start
         || (CallView.offer == CallOffer.refused && !root.call-here);
     property <bool> offers-call: root.call-row && root.room-offers && (root.joins || root.calls-back);
+
+    property <bool> editing-room: RoomEditView.room-id != "" && RoomEditView.room-id == RoomInfoView.room-id;
 
     padding-left: Metrics.timeline-inset;
     padding-right: Metrics.timeline-inset;
@@ -93,6 +95,26 @@ export component ServiceMessage inherits VerticalLayout {
                     video: root.msg.service-kind == ServiceKind.call-video-notification,
                     join: root.joins,
                 });
+            }
+        }
+    }
+
+    if root.msg.service-kind == ServiceKind.knocked: VerticalLayout {
+        for request in OutsidersView.asking: HorizontalLayout {
+            alignment: center;
+
+            if request == root.msg.event-id && !root.editing-room: LinkButton {
+                text: @tr("View join requests");
+                label: self.text;
+                tint: AppStyle.link;
+                pad: 2 * Space.sm;
+                region: FocusRegion.timeline;
+                region-row: true;
+                place: root.msg.unique-id;
+                clicked => {
+                    RequestsSought.seek(self.has-focus);
+                    Actions.open-room-info(DirectoryView.selected-room-id);
+                }
             }
         }
     }

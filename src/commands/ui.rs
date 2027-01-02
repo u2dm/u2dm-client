@@ -10,8 +10,8 @@ pub(crate) use self::activity::{
 };
 pub(crate) use self::drafts::{Draft, MessageDraft, ReplyDraft};
 pub(crate) use self::groups::{
-    AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, ProfileCommand,
-    RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand,
+    AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, OutsiderCommand,
+    ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand,
 };
 use crate::commands::view::PictureSubject;
 use crate::domain::auth::LoginCredentials;
@@ -135,6 +135,8 @@ pub enum UiCommand {
     RoomEdit(RoomEditCommand),
     #[strum(transparent)]
     Role(RoleCommand),
+    #[strum(transparent)]
+    Outsider(OutsiderCommand),
     #[strum(to_string = "OpenRoomMenu({0})")]
     OpenRoomMenu(RoomId),
     CloseRoomMenu,
@@ -459,6 +461,7 @@ impl UiCommand {
             | Self::JumpToLatest { room_id, .. } => Some(room_id),
             Self::Departure(command) => command.room_id(),
             Self::RoomEdit(command) => command.room_id(),
+            Self::Outsider(command) => command.room_id(),
             Self::Role(command) => command.room_id(),
             Self::Call(command) => command.room_id(),
             Self::RestoreSession

@@ -1,0 +1,46 @@
+import { Announcer } from "../../../../components/a11y.slint";
+import { RetryNotice } from "../../../../components/retry-notice.slint";
+import { OutsiderList } from "../outsiders.slint";
+import { OutsidersView, RoomEditView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { Metrics, Space } from "../../../../theme.slint";
+import { PagedEditPage } from "./page.slint";
+
+export component RequestsPage inherits PagedEditPage {
+    title: @tr("Join requests");
+    side-padding: 0px;
+    rows-bottom: people.y + requests.height;
+    have-more: OutsidersView.space-have-more;
+    landed: OutsidersView.space-landed;
+    page-asked => {
+        Actions.page-space-requests();
+    }
+
+    if OutsidersView.space-request-count == 0: RetryNotice {
+        text: @tr("No join requests");
+    }
+
+    people := VerticalLayout {
+        HorizontalLayout {
+            padding-left: Space.xl;
+
+            news := Announcer { }
+        }
+
+        requests := OutsiderList {
+            people: OutsidersView.space-requests;
+            landed: root.landed;
+            room-id: RoomEditView.room-id;
+            label: root.title;
+            above-modal: root.above-modal;
+            region: root.region;
+            page-rows: max(1, floor(root.visible-height / Metrics.room-info-row));
+            emptied => {
+                root.focus-back();
+            }
+            told(words) => {
+                news.say(words);
+            }
+        }
+    }
+}

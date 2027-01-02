@@ -2,8 +2,9 @@ use slint::{Image, StyledText};
 use slint_interpreter::{ComponentInstance, SharedString, Value};
 
 use super::names::{
-    key_chord, login_view, room_edit_view, room_info_view, settings_view, shortcut_binding,
-    shortcuts, user_message, verification_emoji, verification_view, viewer_view, window_props,
+    key_chord, login_view, outsiders_view, room_edit_view, room_info_view, settings_view,
+    shortcut_binding, shortcuts, user_message, verification_emoji, verification_view, viewer_view,
+    window_props,
 };
 #[cfg(feature = "demo")]
 use super::values::variant_of;
@@ -235,6 +236,15 @@ impl UiProps for ComponentInstance {
             settings_view::NAME,
             settings_view::QUICK_REACTIONS,
             model_value(keys),
+        );
+    }
+
+    fn apply_asking(&self, requests: &[String]) {
+        set_global(
+            self,
+            outsiders_view::NAME,
+            outsiders_view::ASKING,
+            model_value(requests.iter().map(text_value).collect()),
         );
     }
 

@@ -63,6 +63,7 @@ impl AppService {
         let room = self.selection.room.clone().map(|id| SheetRoom {
             roles: self.shown_roles(&id),
             kind: RoomKind::Room,
+            outsider: self.outsiders.listed_person(&id, &user_id),
             id,
         });
         self.open_user_info_in(room, user_id);
@@ -78,6 +79,7 @@ impl AppService {
             None => RoomKind::Room,
         };
         let room = SheetRoom {
+            outsider: self.outsiders.listed_person(&room_id, &user_id),
             id: room_id,
             kind,
             roles: Some(roles),

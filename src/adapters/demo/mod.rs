@@ -30,6 +30,7 @@ mod motion;
 mod msgtypes;
 mod names;
 pub mod notifications;
+mod outsiders;
 mod pace;
 mod pinned;
 mod polls;

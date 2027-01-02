@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use super::outsiders::{self, is_outside};
 use super::roles::roles_at_first;
 use super::spaces::{DEMO_VIA, MATRIX_TO};
 use super::{OWN_NAME_IN_TIMELINES, data, own_user, pronouns};
@@ -55,7 +56,10 @@ pub(super) fn room_members(room_id: &RoomId) -> Vec<(String, RosterSection)> {
             .into_iter()
             .map(|(user_id, _)| user_id.to_owned());
         for user_id in senders.chain(room.roles.keys().cloned()).chain(added) {
-            if !joined.contains(&user_id) && !room.departed.contains(&user_id) {
+            if !joined.contains(&user_id)
+                && !room.departed.contains(&user_id)
+                && !is_outside(&room.id, &user_id)
+            {
                 joined.push(user_id);
             }
         }
@@ -231,15 +235,23 @@ pub fn guest_user(n: usize) -> String {
 }
 
 const GUEST_PREFIX: &str = "@guest-";
+const VISITOR_PREFIX: &str = "@visitor-";
 
 fn guest_id(n: usize) -> String {
     format!("{GUEST_PREFIX}{n}:{DEMO_VIA}")
 }
 
+pub fn visitor(n: u64) -> String {
+    format!("{VISITOR_PREFIX}{n}:{DEMO_VIA}")
+}
+
 fn guest_name(user_id: &str) -> Option<String> {
-    let rest = user_id.strip_prefix(GUEST_PREFIX)?;
-    let (n, _) = rest.split_once(':')?;
-    Some(format!("Guest {n}"))
+    [(GUEST_PREFIX, "Guest"), (VISITOR_PREFIX, "Visitor")]
+        .into_iter()
+        .find_map(|(prefix, called)| {
+            let (n, _) = user_id.strip_prefix(prefix)?.split_once(':')?;
+            Some(format!("{called} {n}"))
+        })
 }
 
 fn names_a_person(name: &str) -> bool {
@@ -278,6 +290,11 @@ fn people_names(data: &DemoData) -> HashMap<String, String> {
                 .entry(sender.to_owned())
                 .or_insert_with(|| name.to_owned());
         }
+    }
+    for (user_id, name) in outsiders::names() {
+        names
+            .entry(user_id.to_owned())
+            .or_insert_with(|| name.to_owned());
     }
     names
 }

@@ -34,6 +34,7 @@ use crate::domain::media::{
 };
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessageEdit, PinChange, PinnedMessage};
+use crate::domain::outsiders::{Decision, Outsider, OutsiderKind};
 use crate::domain::poll::PollDraft;
 use crate::domain::presence::{Availability, BeaconResult, LookupResult};
 use crate::domain::profile_book::{DefaultProfile, ProfileBook, ProfileWrite, SavedProfile};
@@ -197,6 +198,7 @@ pub struct AuthenticatedSession {
     pub room_banners: Arc<dyn RoomBannerPort>,
     pub room_edit: Arc<dyn RoomEditPort>,
     pub room_addresses: Arc<dyn RoomAddressPort>,
+    pub outsiders: Arc<dyn OutsiderPort>,
     pub user_info: Arc<dyn UserInfoPort>,
     pub image_packs: Arc<dyn ImagePackPort>,
     pub account: Arc<dyn AccountPort>,
@@ -437,6 +439,18 @@ pub trait RoomAddressPort: Send + Sync {
         change: &AddressChange,
     ) -> Result<RoomAddresses>;
     async fn set_listed(&self, room_id: &RoomId, listed: bool) -> ListingResult;
+}
+
+#[async_trait]
+pub trait OutsiderPort: Send + Sync {
+    async fn follow_outsiders(
+        &self,
+        room_id: &RoomId,
+        kind: OutsiderKind,
+        listed_tx: mpsc::Sender<Result<Vec<Outsider>>>,
+    ) -> Result<()>;
+    async fn decide(&self, room_id: &RoomId, user_id: &UserId, decision: Decision) -> InviteResult;
+    async fn fetch_avatars(&self, mxcs: &[String]) -> usize;
 }
 
 #[async_trait]

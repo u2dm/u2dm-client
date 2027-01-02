@@ -39,13 +39,16 @@ impl Access {
     }
 
     pub(super) fn view(&self, rule: &JoinRule, busy: bool) -> AccessForm {
+        let policy = if self.choosing_spaces {
+            JoinPolicy::Spaces
+        } else {
+            rule.policy()
+        };
+        let settled_on_spaces = policy == JoinPolicy::Spaces && !self.choosing_spaces;
         AccessForm {
-            policy: if self.choosing_spaces {
-                JoinPolicy::Spaces
-            } else {
-                rule.policy()
-            },
+            policy,
             busy,
+            others_ask: settled_on_spaces.then(|| rule.lets_people_ask()),
             spaces: self
                 .offered
                 .iter()
@@ -67,6 +70,7 @@ impl Access {
         match policy {
             JoinPolicy::Invited => Some(JoinRule::Invite),
             JoinPolicy::Anyone => Some(JoinRule::Public),
+            JoinPolicy::Asking => settings.version.admits_requests.then_some(JoinRule::Knock),
             JoinPolicy::Spaces if !settings.version.admits_spaces => None,
             JoinPolicy::Spaces => match self.offered.as_slice() {
                 [only] => Some(rule.admitting(vec![only.id.clone()])),
@@ -75,7 +79,7 @@ impl Access {
                     None
                 }
             },
-            JoinPolicy::Asking | JoinPolicy::Other => None,
+            JoinPolicy::Other => None,
         }
     }
 
@@ -137,6 +141,21 @@ impl RoomEdit {
                 .filter(|_| settings.version.admits_spaces)?;
             access.stop_choosing();
             Some(NewValue::Rule(rule))
+        });
+    }
+
+    pub(in crate::app) fn let_others_ask(
+        &mut self,
+        port: Arc<dyn RoomEditPort>,
+        room_id: &RoomId,
+        others_ask: bool,
+    ) {
+        self.change_at_once(port, room_id, RoomSetting::Access, |_, settings| {
+            settings
+                .join_rule
+                .letting_others_ask(others_ask)
+                .filter(|_| !others_ask || settings.version.admits_requests_beside_spaces)
+                .map(NewValue::Rule)
         });
     }
 }

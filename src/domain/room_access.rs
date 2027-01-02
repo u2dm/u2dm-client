@@ -50,12 +50,34 @@ impl JoinRule {
             _ => Self::Restricted { allowed },
         }
     }
+
+    pub const fn lets_people_ask(&self) -> bool {
+        matches!(self, Self::Knock | Self::KnockRestricted { .. })
+    }
+
+    pub fn letting_others_ask(&self, others_ask: bool) -> Option<Self> {
+        match self {
+            Self::Restricted { allowed } | Self::KnockRestricted { allowed }
+                if self.lets_people_ask() != others_ask =>
+            {
+                let allowed = allowed.clone();
+                Some(if others_ask {
+                    Self::KnockRestricted { allowed }
+                } else {
+                    Self::Restricted { allowed }
+                })
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RoomVersion {
     pub id: String,
     pub admits_spaces: bool,
+    pub admits_requests: bool,
+    pub admits_requests_beside_spaces: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

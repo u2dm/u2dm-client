@@ -14,8 +14,9 @@ use crate::view::calls::CallDto;
 use crate::view::people::{MentionsDto, PresenceDto, ReadersDto, TypingDto, UserInfoDto};
 use crate::view::rooms::DirectoryDto;
 use crate::view::rooms::sheets::{
-    CreateRoomDto, InvitePeopleDto, InviteSheetDto, LeaveSpaceDto, RemovalSheetDto, RoleMenuDto,
-    RoomEditDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceIndexDto, UpgradeDto,
+    CreateRoomDto, InvitePeopleDto, InviteSheetDto, LeaveSpaceDto, OutsidersDto, RemovalSheetDto,
+    RoleMenuDto, RoomEditDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceIndexDto,
+    UpgradeDto,
 };
 use crate::view::settings::{SendingProfilesDto, SettingsDto, StandbyDto};
 use crate::view::timeline::{
@@ -38,6 +39,7 @@ pub struct ViewDto {
     pub invite_people: InvitePeopleDto,
     pub room_info: RoomInfoDto,
     pub room_edit: Option<RoomEditDto>,
+    pub outsiders: OutsidersDto,
     pub room_menu: Option<RoomMenuDto>,
     pub user_info: UserInfoDto,
     pub role_menu: Option<RoleMenuDto>,

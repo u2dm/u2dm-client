@@ -1,5 +1,6 @@
 use super::ActionOutcome;
 use crate::app::member_list::MembersEvent;
+use crate::app::outsiders::Seat;
 use crate::app::room_edit::{AddressOutcome, Detail};
 use crate::app::room_preview::JoinedRoom;
 use crate::app::space_index::{JoinOutcome, PageOutcome};
@@ -8,14 +9,17 @@ use crate::commands::messages::UserMessage;
 use crate::domain::banner::Banner;
 use crate::domain::departure::AdminStanding;
 use crate::domain::image_pack::PackId;
+use crate::domain::invite_people::InviteResult;
 use crate::domain::matrix_link::RoomAddress;
 use crate::domain::media::PickedAttachment;
+use crate::domain::outsiders::Outsider;
 use crate::domain::room::RoomId;
 use crate::domain::room_addresses::ServerAddresses;
 use crate::domain::room_creation::CreateResult;
 use crate::domain::room_edit::{RoomPicture, RoomSetting, RoomSettings};
 use crate::domain::room_info::RoomAbout;
 use crate::domain::room_preview::{PreviewFailure, RoomPreview};
+use crate::error::AppError;
 use crate::ports::matrix::PackCatalog;
 
 pub(in crate::app) enum PreviewEvent {
@@ -236,6 +240,32 @@ impl RoleEvent {
         match self {
             Self::Answered { .. } => "RoleChangeAnswered",
             Self::StandingRead { .. } => "RoomAdminStandingRead",
+        }
+    }
+}
+
+pub(in crate::app) enum OutsiderEvent {
+    Listed {
+        watch: u64,
+        listed: Result<Vec<Outsider>, AppError>,
+    },
+    AvatarsReady {
+        watch: u64,
+        ready: usize,
+    },
+    Decided {
+        seat: Seat,
+        request: u64,
+        outcome: InviteResult,
+    },
+}
+
+impl OutsiderEvent {
+    pub(in crate::app) const fn label(&self) -> &'static str {
+        match self {
+            Self::Listed { .. } => "OutsidersListed",
+            Self::AvatarsReady { .. } => "OutsiderAvatarsReady",
+            Self::Decided { .. } => "OutsiderDecided",
         }
     }
 }

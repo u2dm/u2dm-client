@@ -8,18 +8,18 @@ use crate::adapters::ui::dto::{
     AdmittedSpaceDto, BodyLineDto, BodyPieceDto, CallConnectionDto, CallDeviceDto, CallNoticeMark,
     CallOfferMark, CallPersonDto, CallScreenMark, CallTileDto, CallTileMark, EmojiArt,
     IgnoredPersonDto, InviteeDto, KeywordDto, LinkKind, LogLineDto, MediaFailureKind, MediaState,
-    MemberRowDto, MemberRowKind, MessageDto, MessageLinkDto, PackCellDto, PackRowDto, PackSurface,
-    PackTabDto, PermissionDto, PollAnswerDto, ProfileTriggerDto, ReactionDto, ReactorAvatarDto,
-    RoomAddressDto, RoomCallMark, RoomDto, RoomRowKind, SavedProfileDto, SheetPreviewMark,
-    SpaceChildDto, SpaceDto, SpoilerState, TestPhaseMark, UserDeviceDto,
+    MemberRowDto, MemberRowKind, MessageDto, MessageLinkDto, OutsiderDto, PackCellDto, PackRowDto,
+    PackSurface, PackTabDto, PermissionDto, PollAnswerDto, ProfileTriggerDto, ReactionDto,
+    ReactorAvatarDto, RoomAddressDto, RoomCallMark, RoomDto, RoomRowKind, SavedProfileDto,
+    SheetPreviewMark, SpaceChildDto, SpaceDto, SpoilerState, TestPhaseMark, UserDeviceDto,
 };
 use crate::adapters::ui::fields::{
     AdmittedSpaceFields, BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields,
     CallPersonFields, CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields,
-    LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, PackCellFields,
-    PackRowFields, PackTabFields, PermissionFields, PollAnswerFields, ProfileTriggerFields,
-    ReactionFields, ReactorFields, RoomAddressFields, RoomFields, SavedProfileFields,
-    SpaceChildFields, SpaceFields, UserDeviceFields,
+    LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, OutsiderFields,
+    PackCellFields, PackRowFields, PackTabFields, PermissionFields, PollAnswerFields,
+    ProfileTriggerFields, ReactionFields, ReactorFields, RoomAddressFields, RoomFields,
+    SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
 };
 use crate::adapters::ui::mention;
 use crate::adapters::ui::present::{
@@ -33,8 +33,8 @@ use crate::adapters::ui::schema::{
     admitted_space_fields, body_line_fields, body_piece_fields, call_connection_fields,
     call_device_fields, call_person_fields, call_tile_fields, ignored_person_fields,
     invitee_fields, keyword_fields, log_line_fields, member_row_fields, message_fields,
-    message_link_fields, pack_cell_fields, pack_row_fields, pack_tab_fields, permission_fields,
-    poll_answer_fields, profile_trigger_fields, reaction_fields, reactor_fields,
+    message_link_fields, outsider_fields, pack_cell_fields, pack_row_fields, pack_tab_fields,
+    permission_fields, poll_answer_fields, profile_trigger_fields, reaction_fields, reactor_fields,
     room_address_fields, room_fields, saved_profile_fields, slint_enums, space_child_fields,
     space_fields, user_device_fields,
 };
@@ -46,10 +46,10 @@ use crate::commands::view::{
     AuthStage, CallPhase, CameraView, ChildAccess, CreateRoomStatus, DeviceStatus, DeviceTrouble,
     DirectChat, DownloadedMedia, EncryptionActivity, EncryptionStep, HandView, InviteeState,
     JoinRefusal, KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView, PendingAnswer,
-    PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble, ReactionView,
-    ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomPreviewSheet,
-    RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus,
-    UpgradeLink, VerifyOffer,
+    PendingDecision, PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble,
+    ReactionView, ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption, RoomInfoPlacement,
+    RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState,
+    SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -326,6 +326,8 @@ admitted_space_fields!(impl_value AdmittedSpaceDto AdmittedSpaceFields;);
 
 room_address_fields!(impl_value RoomAddressDto RoomAddressFields;);
 permission_fields!(impl_value PermissionDto PermissionFields;);
+
+outsider_fields!(impl_value OutsiderDto OutsiderFields;);
 
 ignored_person_fields!(impl_value IgnoredPersonDto IgnoredPersonFields;);
 

@@ -166,6 +166,32 @@
         "change-details": [0, 50]
       },
       "departed": ["@treat-bot:example.org"],
+      "outsiders": {
+        "banned": [
+          {
+            "user_id": "@cheap-kibble:spam.example",
+            "event": "demo-cats-ban-kibble",
+            "by": "@kai:matrix.org",
+            "reason": "Posted the same shop link in every message",
+            "days_ago": 3
+          },
+          {
+            "user_id": "@victor:matrix.org",
+            "name": "Victor",
+            "event": "demo-cats-ban-victor",
+            "by": "@alex:matrix.org",
+            "days_ago": 40
+          },
+          {
+            "user_id": "@rolf:example.org",
+            "name": "Rolf",
+            "event": "demo-cats-ban-rolf",
+            "by": "@priya:matrix.org",
+            "reason": "Dogs only",
+            "days_ago": 90
+          }
+        ]
+      },
       "days_ago": 1,
       "last_message": {
         "sender": "Priya",
@@ -298,6 +324,23 @@
       "access": { "join_rule": "knock" },
       "members": 64,
       "roles": { "@leo:matrix.org": "admin", "@alex:matrix.org": "moderator" },
+      "outsiders": {
+        "asking": [
+          {
+            "user_id": "@mika:example.org",
+            "name": "Mika",
+            "event": "demo-music-knock-mika",
+            "reason": "Leo mentioned this room at the last concert. I record small venues and have about forty sets to share",
+            "days_ago": 2
+          },
+          {
+            "user_id": "@tove:matrix.org",
+            "name": "Tove",
+            "event": "demo-music-knock-tove",
+            "days_ago": 1
+          }
+        ]
+      },
       "unread": 1,
       "days_ago": 5,
       "last_message": {
@@ -426,6 +469,28 @@
         "@alex:matrix.org": "admin",
         "@sarah:matrix.org": "admin",
         "@kai:matrix.org": "moderator"
+      },
+      "access": { "join_rule": "knock" },
+      "outsiders": {
+        "asking": [
+          {
+            "user_id": "@rune:example.org",
+            "name": "Rune",
+            "event": "demo-social-knock-rune",
+            "reason": "New in town and looking for people to climb with",
+            "minutes_ago": 50
+          }
+        ],
+        "banned": [
+          {
+            "user_id": "@victor:matrix.org",
+            "name": "Victor",
+            "event": "demo-social-ban-victor",
+            "by": "@sarah:matrix.org",
+            "reason": "Ask Sarah",
+            "days_ago": 12
+          }
+        ]
       },
       "avatar": "social",
       "banner": "social",
@@ -1754,6 +1819,24 @@
         "name": "Leo",
         "body": "no skips on this one, i checked",
         "days_ago": 5
+      },
+      {
+        "id": "demo-music-knock-mika",
+        "sender": "@mika:example.org",
+        "name": "Mika",
+        "days_ago": 2,
+        "service": {
+          "kind": "knocked"
+        }
+      },
+      {
+        "id": "demo-music-knock-tove",
+        "sender": "@tove:matrix.org",
+        "name": "Tove",
+        "days_ago": 1,
+        "service": {
+          "kind": "knocked"
+        }
       }
     ],
     "!devops:demo.local": [

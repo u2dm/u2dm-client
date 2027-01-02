@@ -77,6 +77,8 @@ pub enum RoomEditCommand {
         space_id: RoomId,
         admitted: bool,
     },
+    #[strum(to_string = "LetOthersAsk({room_id}, {others_ask})")]
+    LetOthersAsk { room_id: RoomId, others_ask: bool },
     #[strum(to_string = "AddRoomAddress({room_id})")]
     AddAddress { room_id: RoomId, typed: String },
     #[strum(to_string = "PublishAddress({room_id})")]
@@ -117,6 +119,7 @@ impl RoomEditCommand {
             | Self::Save { room_id, .. }
             | Self::Admit { room_id, .. }
             | Self::AdmitSpace { room_id, .. }
+            | Self::LetOthersAsk { room_id, .. }
             | Self::AddAddress { room_id, .. }
             | Self::PublishAddress { room_id, .. }
             | Self::MakeMainAddress { room_id, .. }
@@ -156,6 +159,47 @@ impl RoleCommand {
         match self {
             Self::OpenMenu { room_id, .. } | Self::Give { room_id, .. } => Some(room_id),
             Self::CloseMenu => None,
+        }
+    }
+}
+
+#[derive(StrumDisplay)]
+pub enum OutsiderCommand {
+    #[strum(to_string = "AcceptJoinRequest({room_id}, {user_id})")]
+    Accept {
+        room_id: RoomId,
+        user_id: UserId,
+    },
+    #[strum(to_string = "DeclineJoinRequest({room_id}, {user_id})")]
+    Decline {
+        room_id: RoomId,
+        user_id: UserId,
+    },
+    #[strum(to_string = "UnbanPerson({room_id}, {user_id})")]
+    Unban {
+        room_id: RoomId,
+        user_id: UserId,
+    },
+    #[strum(to_string = "ShowMoreRequests")]
+    PageRoomRequests,
+    PageSpaceRequests,
+    PageBanned,
+    #[strum(to_string = "FilterBanned")]
+    FilterBanned(String),
+    RetryBanned,
+}
+
+impl OutsiderCommand {
+    pub fn room_id(&self) -> Option<&RoomId> {
+        match self {
+            Self::Accept { room_id, .. }
+            | Self::Decline { room_id, .. }
+            | Self::Unban { room_id, .. } => Some(room_id),
+            Self::PageRoomRequests
+            | Self::PageSpaceRequests
+            | Self::PageBanned
+            | Self::FilterBanned(_)
+            | Self::RetryBanned => None,
         }
     }
 }
@@ -400,6 +444,7 @@ command_groups! {
     Departure(DepartureCommand),
     RoomEdit(RoomEditCommand),
     Role(RoleCommand),
+    Outsider(OutsiderCommand),
     Keys(KeysCommand),
     Account(AccountCommand),
     Settings(SettingsCommand),

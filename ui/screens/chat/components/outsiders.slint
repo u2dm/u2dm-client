@@ -1,0 +1,514 @@
+import { Avatar } from "../../../components/avatar.slint";
+import { AppButton, LinkButton } from "../../../components/button.slint";
+import { ErrorBanner } from "../../../components/banner.slint";
+import { Interaction, RovingList } from "../../../components/a11y.slint";
+import { SectionLabel } from "../../../components/text-roles.slint";
+import { PersonRow } from "./member-row.slint";
+import { PressGuard } from "./press-guard.slint";
+import { Decision, UserMessageKind } from "../../../enums.slint";
+import { FocusHome, FocusRegion } from "../../../local.slint";
+import { OutsiderEntry } from "../../../types.slint";
+import { OutsidersView } from "../../../views.slint";
+import { Actions } from "../../../actions.slint";
+import { AppStyle, Fonts, Metrics, Size, Space, Weight } from "../../../theme.slint";
+
+global Decisions {
+    public pure function name(decision: Decision) -> string {
+        if decision == Decision.accept {
+            return @tr("Accept");
+        }
+        if decision == Decision.decline {
+            return @tr("Decline");
+        }
+        if decision == Decision.unban {
+            return @tr("Unban");
+        }
+        return "";
+    }
+
+    public pure function about(decision: Decision, person: string) -> string {
+        if decision == Decision.accept {
+            return @tr("Accept the request of {}", person);
+        }
+        if decision == Decision.decline {
+            return @tr("Decline the request of {}", person);
+        }
+        return @tr("Unban {}", person);
+    }
+
+    public pure function done(decision: Decision, person: string) -> string {
+        if decision == Decision.accept {
+            return @tr("Accepted the request of {}", person);
+        }
+        if decision == Decision.decline {
+            return @tr("Declined the request of {}", person);
+        }
+        return @tr("Unbanned {}", person);
+    }
+
+    public pure function offered(person: OutsiderEntry) -> int {
+        return person.second != Decision.none ? 2 : person.first != Decision.none ? 1 : 0;
+    }
+
+    public function make(decision: Decision, room-id: string, user-id: string) {
+        if decision == Decision.accept {
+            Actions.accept-join-request({ room-id: room-id, user-id: user-id });
+        } else if decision == Decision.decline {
+            Actions.decline-join-request({ room-id: room-id, user-id: user-id });
+        } else if decision == Decision.unban {
+            Actions.unban-person({ room-id: room-id, user-id: user-id });
+        }
+    }
+}
+
+component DecisionButton inherits AppButton {
+    in property <Decision> decision;
+    in property <Decision> pending;
+    in property <string> person;
+    in property <string> user-id;
+
+    property <bool> offered: root.decision != Decision.none;
+    property <int> focus-asks: FocusHome.asks;
+
+    width: root.offered ? self.preferred-width : 0px;
+    height: Size.lg;
+    visible: root.offered;
+    enabled: root.offered && (root.pending == Decision.none || root.busy);
+    busy: root.offered && root.pending == root.decision;
+    text: Decisions.name(root.decision);
+    label: Decisions.about(root.decision, root.person);
+    filled: root.decision == Decision.accept;
+    place: "decide-\{root.text}:\{root.user-id}";
+
+    changed focus-asks => {
+        if root.offered && FocusHome.asks-for(root.region, root.place) {
+            root.take-focus();
+        }
+    }
+
+    if root.offered && root.pending != Decision.none: TouchArea { }
+}
+
+component OutsiderRow inherits Rectangle {
+    in property <OutsiderEntry> person;
+    in property <string> room-id;
+    in property <bool> banned;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    in property <int> index;
+    in property <bool> cursor;
+    in property <int> cursor-asks;
+    in property <int> column;
+    out property <bool> holds-focus: row.has-focus || first-button.has-focus || second-button.has-focus;
+
+    callback taken(int);
+    callback decided(Decision);
+
+    public function focus-row() {
+        row.take-focus();
+    }
+
+    property <string> shown-name: root.person.name == "" ? root.person.user-id : root.person.name;
+    property <string> banned-by: !root.banned ? ""
+        : root.person.by == "" ? @tr("Banned by you")
+        : @tr("Banned by {}", root.person.by);
+    property <bool> acts: Decisions.offered(root.person) > 0;
+    property <length> texts-x: Space.xl + Metrics.room-info-member-avatar + Space.lg;
+    property <length> beside: root.banned && root.acts ? first-button.width + Space.lg : 0px;
+    property <length> below: !root.banned && root.acts ? first-button.height + Space.md : 0px;
+
+    function take-focus() {
+        if root.column >= 2 && Decisions.offered(root.person) == 2 {
+            second-button.take-focus();
+        } else if root.column >= 1 && root.acts {
+            first-button.take-focus();
+        } else {
+            row.take-focus();
+        }
+    }
+
+    height: max(Metrics.room-info-row, body.preferred-height);
+
+    changed cursor-asks => {
+        if root.cursor {
+            root.take-focus();
+        }
+    }
+
+    row := PersonRow {
+        width: 100%;
+        height: 100%;
+        user-id: root.person.user-id;
+        room-id: root.room-id;
+        list: root.banned ? "banned" : "request";
+        label: root.person.name == ""
+            ? root.person.user-id
+            : @tr("{}, {}", root.person.name, root.person.user-id);
+        accessible-description: root.banned-by == "" ? root.person.reason
+            : root.person.reason == "" ? root.banned-by
+            : @tr("{}: {}", root.banned-by, root.person.reason);
+        index: root.index;
+        above-modal: root.above-modal;
+        region: root.region;
+        tab-stop: root.cursor;
+        cursor-taken => {
+            root.taken(0);
+        }
+    }
+
+    body := HorizontalLayout {
+        width: 100%;
+        padding-left: Space.xl;
+        padding-right: Space.xl + root.beside;
+        padding-top: Space.md;
+        padding-bottom: Space.md + root.below;
+        spacing: Space.lg;
+
+        Avatar {
+            cross-axis-self-alignment: start;
+            width: Metrics.room-info-member-avatar;
+            height: Metrics.room-info-member-avatar;
+            color-index: root.person.color-index;
+            has-image: root.person.has-avatar;
+            image: root.person.avatar;
+            initial: root.person.initial;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.xs;
+
+            Text {
+                text: root.shown-name;
+                font-family: Fonts.emoji;
+                font-size: Fonts.body;
+                font-weight: Weight.semibold;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.person.name != "": Text {
+                text: root.person.user-id;
+                font-size: Fonts.body-small;
+                color: AppStyle.foreground-muted;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.banned-by != "": Text {
+                text: root.banned-by;
+                font-family: Fonts.emoji;
+                font-size: Fonts.body-small;
+                color: AppStyle.foreground-muted;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.person.reason != "": Text {
+                height: min(self.preferred-height, Metrics.outsider-reason-most);
+                text: root.person.reason;
+                font-family: Fonts.emoji;
+                font-size: Fonts.body-small;
+                wrap: word-wrap;
+                overflow: elide;
+                min-width: 0;
+                accessible-role: none;
+            }
+        }
+    }
+
+    first-button := DecisionButton {
+        x: root.banned ? root.width - self.width - Space.xl : root.texts-x;
+        y: root.banned ? (root.height - self.height) / 2 : root.height - self.height - Space.md;
+        decision: root.person.first;
+        pending: root.person.pending;
+        person: root.shown-name;
+        user-id: root.person.user-id;
+        tab-stop: root.cursor;
+        above-modal: root.above-modal;
+        region: root.region;
+        clicked => {
+            root.decided(self.decision);
+        }
+        changed has-focus => {
+            if self.has-focus {
+                root.taken(1);
+            }
+        }
+    }
+
+    second-button := DecisionButton {
+        x: first-button.x + first-button.width + Space.md;
+        y: first-button.y;
+        decision: root.person.second;
+        pending: root.person.pending;
+        person: root.shown-name;
+        user-id: root.person.user-id;
+        tab-stop: root.cursor;
+        above-modal: root.above-modal;
+        region: root.region;
+        clicked => {
+            root.decided(self.decision);
+        }
+        changed has-focus => {
+            if self.has-focus {
+                root.taken(2);
+            }
+        }
+    }
+}
+
+export component OutsiderList inherits Rectangle {
+    in property <[OutsiderEntry]> people;
+    in property <int> landed;
+    in property <string> room-id;
+    in property <bool> banned;
+    in property <string> label;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    in property <int> page-rows: 1;
+
+    callback emptied();
+    callback told(string);
+
+    property <int> count: root.people.length;
+    property <int> counted;
+    property <int> column;
+    property <bool> awaits-more;
+    property <string> holder;
+    property <string> wanted;
+    property <int> asks;
+    property <string> decided-person;
+    property <string> decided-words;
+
+    public function focus-cursor() {
+        root.column = 0;
+        keys.focus-cursor();
+    }
+
+    public function focus-what-comes() {
+        root.awaits-more = true;
+    }
+
+    public function forget-decision() {
+        root.decided-person = "";
+    }
+
+    function focus-person(index: int) {
+        root.column = 0;
+        root.wanted = root.people[min(index, root.count - 1)].user-id;
+        root.asks += 1;
+    }
+
+    pure function lists(user-id: string) -> bool {
+        return Actions.outsider-row-of(user-id, root.people) >= 0;
+    }
+
+    function held(user-id: string, holds: bool) {
+        if holds {
+            root.holder = user-id;
+        } else if root.holder == user-id {
+            root.holder = "";
+        }
+    }
+
+    function settle() {
+        if root.decided-person != "" && !root.lists(root.decided-person) {
+            root.told(root.decided-words);
+            root.decided-person = "";
+        }
+        if root.holder != "" && !root.lists(root.holder) {
+            root.holder = "";
+            if root.count > 0 {
+                root.focus-person(keys.cursor);
+            } else {
+                root.emptied();
+            }
+        }
+    }
+
+    height: max(rows.preferred-height, root.count * Metrics.room-info-row);
+    accessible-role: list;
+    accessible-label: root.label;
+    accessible-item-count: root.count;
+
+    init => {
+        root.counted = root.count;
+    }
+
+    changed landed => {
+        press-guard.guard();
+        root.wanted = "";
+        root.settle();
+        if root.awaits-more && root.count > root.counted {
+            root.focus-person(root.counted);
+        }
+        root.awaits-more = false;
+        root.counted = root.count;
+    }
+
+    row-built := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.asks += 1;
+        }
+    }
+
+    keys := RovingList {
+        count: root.count;
+        above-modal: root.above-modal;
+        page: root.page-rows;
+        other-key(event) => {
+            if Interaction.unmodified(event) && event.text == Key.RightArrow
+                && root.column < Decisions.offered(root.people[self.cursor]) {
+                root.column += 1;
+                self.focus-cursor();
+                return accept;
+            }
+            if Interaction.unmodified(event) && event.text == Key.LeftArrow && root.column > 0 {
+                root.column -= 1;
+                self.focus-cursor();
+                return accept;
+            }
+            return reject;
+        }
+
+        rows := VerticalLayout {
+            for person[idx] in root.people: OutsiderRow {
+                property <int> keyed-at: person.user-id == keys.cursor-key ? idx : -1;
+                property <int> person-asks: root.asks;
+
+                index: idx;
+                person: person;
+                room-id: root.room-id;
+                banned: root.banned;
+                above-modal: root.above-modal;
+                region: root.region;
+                cursor: idx == keys.cursor;
+                cursor-asks: keys.asks;
+                column: root.column;
+                taken(column) => {
+                    root.column = column;
+                    root.wanted = "";
+                    keys.took(idx, person.user-id);
+                }
+                decided(decision) => {
+                    root.decided-person = person.user-id;
+                    root.decided-words = Decisions.done(
+                        decision, person.name == "" ? person.user-id : person.name);
+                    Decisions.make(decision, root.room-id, person.user-id);
+                }
+                init => {
+                    if self.keyed-at >= 0 {
+                        keys.cursor = self.keyed-at;
+                    }
+                    if person.user-id == root.wanted {
+                        row-built.running = true;
+                        row-built.restart();
+                    }
+                }
+                changed keyed-at => {
+                    if self.keyed-at >= 0 {
+                        keys.cursor = self.keyed-at;
+                    }
+                }
+                changed person-asks => {
+                    if person.user-id == root.wanted {
+                        self.focus-row();
+                    }
+                }
+                changed holds-focus => {
+                    root.held(person.user-id, self.holds-focus);
+                }
+            }
+        }
+    }
+
+    press-guard := PressGuard {
+        width: 100%;
+        height: 100%;
+    }
+}
+
+export component JoinRequestsSection inherits VerticalLayout {
+    in property <string> room-id;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    out property <bool> has-requests: OutsidersView.room-request-count > 0;
+
+    callback emptied();
+    callback told(string);
+
+    property <int> hidden: OutsidersView.room-request-count - OutsidersView.room-requests.length;
+
+    public function focus-first() {
+        requests.focus-cursor();
+    }
+
+    padding-bottom: root.has-requests ? Space.lg : 0px;
+    spacing: Space.sm;
+
+    if root.has-requests: HorizontalLayout {
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+
+        SectionLabel {
+            text: @tr("Join requests");
+        }
+    }
+
+    if OutsidersView.room-error != UserMessageKind.none: HorizontalLayout {
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+
+        ErrorBanner {
+            messages: [{ kind: OutsidersView.room-error, detail: OutsidersView.room-error-detail }];
+        }
+    }
+
+    requests := OutsiderList {
+        people: OutsidersView.room-requests;
+        landed: OutsidersView.room-landed;
+        room-id: root.room-id;
+        label: @tr("Join requests");
+        above-modal: root.above-modal;
+        region: root.region;
+        emptied => {
+            root.emptied();
+        }
+        told(words) => {
+            root.told(words);
+        }
+    }
+
+    if root.hidden > 0: HorizontalLayout {
+        alignment: start;
+        padding-left: Space.xl + Metrics.room-info-member-avatar + Space.lg - Space.sm;
+
+        LinkButton {
+            property <int> focus-asks: FocusHome.asks;
+
+            min-height: Size.target-min;
+            pad: 2 * Space.sm;
+            text: @tr("Show {n} more" | "Show {n} more" % root.hidden);
+            label: @tr("Show {n} more join request" | "Show {n} more join requests" % root.hidden);
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "more-requests";
+            clicked => {
+                if self.has-focus {
+                    requests.focus-what-comes();
+                }
+                Actions.show-more-requests();
+            }
+            changed focus-asks => {
+                if FocusHome.asks-for(self.region, self.place) {
+                    self.take-focus();
+                }
+            }
+        }
+    }
+}

@@ -150,6 +150,7 @@ macro_rules! string_props {
         RoomEditServer RoomEditView "RoomEditView" "server" set_server get_server;
         RoomEditAdmittedSpace RoomEditView "RoomEditView" "admitted-space" set_admitted_space get_admitted_space;
         RoomEditPageErrorDetail RoomEditView "RoomEditView" "page-error-detail" set_page_error_detail get_page_error_detail;
+        OutsidersRoomErrorDetail OutsidersView "OutsidersView" "room-error-detail" set_room_error_detail get_room_error_detail;
         MessageLink RoomView "RoomView" "message-link" set_message_link get_message_link;
         SourceEventId SourceView "SourceView" "event-id" set_event_id get_event_id;
         SourceJson SourceView "SourceView" "json" set_json get_json;
@@ -472,6 +473,9 @@ macro_rules! simple_callbacks {
         on_admit_space "admit-space" admit_space
             request(room_id "room-id" text, space_id "space-id" text, admitted "admitted" flag)
             RoomEditCommand::AdmitSpace;
+        on_let_others_ask "let-others-ask" let_others_ask
+            request(room_id "room-id" text, others_ask "others-ask" flag)
+            RoomEditCommand::LetOthersAsk;
         on_add_room_address "add-room-address" add_room_address
             request(room_id "room-id" text, typed "typed" text) RoomEditCommand::AddAddress;
         on_publish_room_address "publish-room-address" publish_room_address
@@ -499,6 +503,22 @@ macro_rules! simple_callbacks {
         on_require_role "require-role" require_role
             request(room_id "room-id" text, permission "permission" variant, role "role" variant)
             RoomEditCommand::RequireRole;
+        on_accept_join_request "accept-join-request" accept_join_request
+            request(room_id "room-id" text, user_id "user-id" text) OutsiderCommand::Accept;
+        on_decline_join_request "decline-join-request" decline_join_request
+            request(room_id "room-id" text, user_id "user-id" text) OutsiderCommand::Decline;
+        on_unban_person "unban-person" unban_person
+            request(room_id "room-id" text, user_id "user-id" text) OutsiderCommand::Unban;
+        on_show_more_requests "show-more-requests" show_more_requests plain
+            OutsiderCommand::PageRoomRequests;
+        on_page_space_requests "page-space-requests" page_space_requests plain
+            OutsiderCommand::PageSpaceRequests;
+        on_page_banned_people "page-banned-people" page_banned_people plain
+            OutsiderCommand::PageBanned;
+        on_filter_banned_people "filter-banned-people" filter_banned_people pass
+            OutsiderCommand::FilterBanned;
+        on_retry_banned_people "retry-banned-people" retry_banned_people plain
+            OutsiderCommand::RetryBanned;
         on_open_role_menu "open-role-menu" open_role_menu
             request(room_id "room-id" text, user_id "user-id" text) RoleCommand::OpenMenu;
         on_close_role_menu "close-role-menu" close_role_menu plain RoleCommand::CloseMenu;
@@ -788,6 +808,10 @@ macro_rules! bool_props {
         RoomEditMayChangeAccess RoomEditView "RoomEditView" "may-change-access" set_may_change_access get_may_change_access;
         RoomEditMayChangeAddresses RoomEditView "RoomEditView" "may-change-addresses" set_may_change_addresses get_may_change_addresses;
         RoomEditAdmitsSpaces RoomEditView "RoomEditView" "admits-spaces" set_admits_spaces get_admits_spaces;
+        RoomEditAdmitsRequests RoomEditView "RoomEditView" "admits-requests" set_admits_requests get_admits_requests;
+        RoomEditAdmitsRequestsBesideSpaces RoomEditView "RoomEditView" "admits-requests-beside-spaces" set_admits_requests_beside_spaces get_admits_requests_beside_spaces;
+        RoomEditOffersRequests RoomEditView "RoomEditView" "offers-requests" set_offers_requests get_offers_requests;
+        RoomEditOthersAsk RoomEditView "RoomEditView" "others-ask" set_others_ask get_others_ask;
         RoomEditAccessBusy RoomEditView "RoomEditView" "access-busy" set_access_busy get_access_busy;
         RoomEditAddressesBusy RoomEditView "RoomEditView" "addresses-busy" set_addresses_busy get_addresses_busy;
         RoomEditAddingAddress RoomEditView "RoomEditView" "adding-address" set_adding_address get_adding_address;
@@ -798,6 +822,9 @@ macro_rules! bool_props {
         RoomEditMayTurnOnEncryption RoomEditView "RoomEditView" "may-turn-on-encryption" set_may_turn_on_encryption get_may_turn_on_encryption;
         RoomEditMayChangeRoles RoomEditView "RoomEditView" "may-change-roles" set_may_change_roles get_may_change_roles;
         RoomEditMembersHaveMore RoomEditView "RoomEditView" "members-have-more" set_members_have_more get_members_have_more;
+        OutsidersSpaceHaveMore OutsidersView "OutsidersView" "space-have-more" set_space_have_more get_space_have_more;
+        OutsidersBannedHaveMore OutsidersView "OutsidersView" "banned-have-more" set_banned_have_more get_banned_have_more;
+        OutsidersMayUnban OutsidersView "OutsidersView" "may-unban" set_may_unban get_may_unban;
         RoleMenuIsSelf RoleMenuView "RoleMenuView" "is-self" set_is_self get_is_self;
         RoleMenuIsSpace RoleMenuView "RoleMenuView" "is-space" set_is_space get_is_space;
         RoleMenuOffersAdmin RoleMenuView "RoleMenuView" "offers-admin" set_offers_admin get_offers_admin;
@@ -935,6 +962,12 @@ macro_rules! int_props {
         RoomEditMessagePermissions RoomEditView "RoomEditView" "message-permissions" set_message_permissions get_message_permissions;
         RoomEditMemberPermissions RoomEditView "RoomEditView" "member-permissions" set_member_permissions get_member_permissions;
         RoomEditRolesToRequire RoomEditView "RoomEditView" "roles-to-require" set_roles_to_require get_roles_to_require;
+        OutsidersRoomRequestCount OutsidersView "OutsidersView" "room-request-count" set_room_request_count get_room_request_count;
+        OutsidersSpaceRequestCount OutsidersView "OutsidersView" "space-request-count" set_space_request_count get_space_request_count;
+        OutsidersRoomLanded OutsidersView "OutsidersView" "room-landed" set_room_landed get_room_landed;
+        OutsidersSpaceLanded OutsidersView "OutsidersView" "space-landed" set_space_landed get_space_landed;
+        OutsidersBannedCount OutsidersView "OutsidersView" "banned-count" set_banned_count get_banned_count;
+        OutsidersBannedLanded OutsidersView "OutsidersView" "banned-landed" set_banned_landed get_banned_landed;
         RoleMenuManagingRoles RoleMenuView "RoleMenuView" "managing-roles" set_managing_roles get_managing_roles;
         RoomLinkSerial RoomMenuView "RoomMenuView" "link-serial" set_link_serial get_link_serial;
         UserInfoColorIndex UserInfoView "UserInfoView" "color-index" set_color_index get_color_index;
@@ -1072,6 +1105,10 @@ macro_rules! enum_props {
             RoomEditView "RoomEditView" "encryption" set_encryption get_encryption;
         RoomEditMembersStatus set_room_edit_members_status(RosterStatus)
             RoomEditView "RoomEditView" "members-status" set_members_status get_members_status;
+        OutsidersRoomError set_outsiders_room_error(UserMessageKind)
+            OutsidersView "OutsidersView" "room-error" set_room_error get_room_error;
+        OutsidersBannedStatus set_outsiders_banned_status(RosterStatus)
+            OutsidersView "OutsidersView" "banned-status" set_banned_status get_banned_status;
         RoomMenuNotify set_room_menu_notify(NotifyMode)
             RoomMenuView "RoomMenuView" "notify" set_notify get_notify;
         RoleMenuRole set_role_menu_role(MemberRole)
@@ -1225,6 +1262,9 @@ macro_rules! model_props {
         room_addresses RoomAddress VecModel RoomEditView "RoomEditView" "addresses" set_addresses;
         permissions Permission VecModel RoomEditView "RoomEditView" "permissions" set_permissions;
         edited_members MemberRow VecModel RoomEditView "RoomEditView" "members" set_members;
+        room_requests Outsider VecModel OutsidersView "OutsidersView" "room-requests" set_room_requests;
+        space_requests Outsider VecModel OutsidersView "OutsidersView" "space-requests" set_space_requests;
+        banned_people Outsider VecModel OutsidersView "OutsidersView" "banned" set_banned;
         readers MemberRow VecModel ReadersView "ReadersView" "rows" set_rows;
         mentions MemberRow VecModel MentionsView "MentionsView" "rows" set_rows;
         invitee_results Invitee VecModel InvitePeopleView "InvitePeopleView" "results" set_results;
@@ -1315,6 +1355,7 @@ macro_rules! message_props {
         RoomPreviewError set_room_preview_error RoomPreviewErrorDetail;
         RoomInfoError set_room_info_error RoomInfoErrorDetail;
         RoomEditPageError set_room_edit_page_error RoomEditPageErrorDetail;
+        OutsidersRoomError set_outsiders_room_error OutsidersRoomErrorDetail;
         UserInfoError set_user_info_error UserInfoErrorDetail;
         EncryptionError set_encryption_error EncryptionErrorDetail;
         EncryptionAuthError set_encryption_auth_error EncryptionAuthErrorDetail;
@@ -1394,6 +1435,7 @@ macro_rules! slint_enums {
             removal_kinds RemovalKind RemovalKind;
             invite_answers PendingAnswer InviteAnswer;
             pending_moderations PendingModeration Moderation;
+            pending_decisions PendingDecision Decision;
             identity_trusts IdentityTrust IdentityTrust;
             verify_offers VerifyOffer VerifyOffer;
             device_trusts DeviceTrust DeviceTrust;
@@ -1698,6 +1740,8 @@ macro_rules! user_message_kinds {
         KickFailed                KickFailed              "kick-failed";
         BanFailed                 BanFailed               "ban-failed";
         UnbanFailed               UnbanFailed             "unban-failed";
+        AcceptRequestFailed       AcceptRequestFailed     "accept-request-failed";
+        DeclineRequestFailed      DeclineRequestFailed    "decline-request-failed";
         IdentityAcceptFailed      IdentityAcceptFailed    "identity-accept-failed";
         VerificationWithdrawFailed VerificationWithdrawFailed "verification-withdraw-failed";
         IdentityResetAcknowledgeFailed IdentityResetAcknowledgeFailed "identity-reset-acknowledge-failed";
@@ -2423,6 +2467,16 @@ macro_rules! pending_moderations {
 }
 pub(crate) use pending_moderations;
 
+macro_rules! pending_decisions {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        None    None    "none";
+        Accept  Accept  "accept";
+        Decline Decline "decline";
+        Unban   Unban   "unban";
+    } };
+}
+pub(crate) use pending_decisions;
+
 macro_rules! member_row_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
         Member         Member         "member";
@@ -2889,6 +2943,8 @@ macro_rules! room_edit_pages {
         Encryption Encryption "encryption";
         Roles      Roles      "roles";
         Permissions Permissions "permissions";
+        Requests   Requests   "requests";
+        Banned     Banned     "banned";
     } };
 }
 pub(crate) use room_edit_pages;
@@ -3381,6 +3437,23 @@ macro_rules! room_address_fields {
     } };
 }
 pub(crate) use room_address_fields;
+
+macro_rules! outsider_fields {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        user_id set_user_id "user-id" text;
+        name set_name "name" text;
+        initial set_initial "initial" text;
+        color_index set_color_index "color-index" int;
+        reason set_reason "reason" text;
+        by set_by "by" text;
+        first set_first "first" enumk(PendingDecision);
+        second set_second "second" enumk(PendingDecision);
+        pending set_pending "pending" enumk(PendingDecision);
+        has_avatar set_has_avatar "has-avatar" flag;
+        avatar set_avatar "avatar" image;
+    } };
+}
+pub(crate) use outsider_fields;
 
 macro_rules! permission_fields {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

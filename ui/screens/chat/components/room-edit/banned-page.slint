@@ -1,0 +1,98 @@
+import { Spinner } from "std-widgets.slint";
+
+import { Announcer, Interaction } from "../../../../components/a11y.slint";
+import { RetryNotice } from "../../../../components/retry-notice.slint";
+import { SearchField } from "../../../../components/search-field.slint";
+import { OutsiderList } from "../outsiders.slint";
+import { GroupNote } from "../settings/group.slint";
+import { RosterStatus } from "../../../../enums.slint";
+import { RoomEditDraft } from "../../../../local.slint";
+import { OutsidersView, RoomEditView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { Metrics, Space } from "../../../../theme.slint";
+import { PagedEditPage } from "./page.slint";
+
+export component BannedPage inherits PagedEditPage {
+    property <bool> ready: OutsidersView.banned-status == RosterStatus.ready;
+
+    title: @tr("Banned people");
+    side-padding: 0px;
+    rows-bottom: banned.y + banned.height;
+    have-more: OutsidersView.banned-have-more;
+    landed: OutsidersView.banned-landed;
+    page-asked => {
+        Actions.page-banned-people();
+    }
+
+    init => {
+        Actions.filter-banned-people(RoomEditDraft.member-query);
+    }
+
+    VerticalLayout {
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+        spacing: Space.lg;
+
+        VerticalLayout {
+            search := SearchField {
+                placeholder: @tr("Search banned people");
+                shows-icon: false;
+                above-modal: root.above-modal;
+                enabled: Interaction.actionable(true, root.above-modal);
+                query <=> RoomEditDraft.member-query;
+                edited(text) => {
+                    root.scroll-to-top();
+                    banned.forget-decision();
+                    Actions.filter-banned-people(text);
+                }
+            }
+
+            news := Announcer { }
+        }
+
+        if root.ready && OutsidersView.banned-count > 0 && !OutsidersView.may-unban: GroupNote {
+            text: @tr("You do not have permission to unban people");
+        }
+    }
+
+    if OutsidersView.banned-status == RosterStatus.loading: HorizontalLayout {
+        alignment: center;
+        padding: Space.xl;
+
+        Spinner {
+            indeterminate: true;
+        }
+    }
+
+    if OutsidersView.banned-status == RosterStatus.failed: RetryNotice {
+        text: @tr("Could not load the banned people.");
+        failed: true;
+        above-modal: root.above-modal;
+        region: root.region;
+        retry => {
+            root.focus-back();
+            Actions.retry-banned-people();
+        }
+    }
+
+    if root.ready && OutsidersView.banned.length == 0: RetryNotice {
+        text: OutsidersView.banned-count == 0 ? @tr("No banned people") : @tr("No banned person matches your search.");
+    }
+
+    banned := OutsiderList {
+        people: OutsidersView.banned;
+        landed: root.landed;
+        room-id: RoomEditView.room-id;
+        banned: true;
+        label: root.title;
+        above-modal: root.above-modal;
+        region: root.region;
+        page-rows: max(1, floor(root.visible-height / Metrics.room-info-row));
+        emptied => {
+            root.focus-back();
+        }
+        told(words) => {
+            news.say(words);
+        }
+    }
+}

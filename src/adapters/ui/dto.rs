@@ -1,6 +1,7 @@
 mod body;
 mod call_rows;
 mod message;
+mod outsiders;
 mod packs;
 mod people;
 mod permissions;
@@ -25,6 +26,7 @@ pub(super) use self::message::{
     REVEALABLE, RowMarks, SpoilerState, ThumbUpdate, audio_row_update, decode_failure_kind,
     enrich_to_update, failure_kind, message_to_dto, quoted_message,
 };
+pub(super) use self::outsiders::{OutsiderDto, outsider_to_dto, request_outsider_avatar};
 pub(super) use self::packs::{
     PackArt, PackBrowse, PackCellDto, PackGrid, PackRowDto, PackSurface, PackTabDto, cell_pack,
     pack_art, pack_grid, pack_surface_named,

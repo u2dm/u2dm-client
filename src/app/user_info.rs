@@ -17,6 +17,7 @@ use crate::commands::view::{
     CardStatus, DirectChat, PendingModeration, PictureRole, ShownRoles, UserCard, UserInfoView,
     VerifyOffer, ViewedPicture,
 };
+use crate::domain::outsiders::{Outsider, OutsiderKind};
 use crate::domain::room::{Room, RoomId};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::user_info::{
@@ -64,6 +65,7 @@ pub(super) struct SheetRoom {
     pub(super) id: RoomId,
     pub(super) kind: RoomKind,
     pub(super) roles: Option<ShownRoles>,
+    pub(super) outsider: Option<(OutsiderKind, Arc<Outsider>)>,
 }
 
 #[derive(Clone, Copy)]
@@ -373,8 +375,11 @@ impl UserInfo {
         };
         let mut profile = *profile;
         settle_accepted_ignore(&mut self.accepted_ignores, &mut profile);
-        if let Some(room_id) = open.room_id() {
-            settle_accepted_membership(&mut self.accepted_moderation, room_id, &mut profile);
+        if let Some(room) = &open.room {
+            if let Some((kind, outsider)) = &room.outsider {
+                outsider.complete(*kind, &mut profile);
+            }
+            settle_accepted_membership(&mut self.accepted_moderation, &room.id, &mut profile);
         }
         let avatar = profile.avatar_mxc.clone();
         let banner = profile.banner().cloned();

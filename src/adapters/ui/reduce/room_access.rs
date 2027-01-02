@@ -17,6 +17,7 @@ pub(super) fn show_access<B: UiBackend>(
         policy,
         busy,
         spaces,
+        others_ask,
     } = &form.access;
     w.set_bool(
         BoolProp::RoomEditMayChangeAccess,
@@ -26,6 +27,16 @@ pub(super) fn show_access<B: UiBackend>(
         BoolProp::RoomEditAdmitsSpaces,
         form.settings.version.admits_spaces,
     );
+    w.set_bool(
+        BoolProp::RoomEditAdmitsRequests,
+        form.settings.version.admits_requests,
+    );
+    w.set_bool(
+        BoolProp::RoomEditAdmitsRequestsBesideSpaces,
+        form.settings.version.admits_requests_beside_spaces,
+    );
+    w.set_bool(BoolProp::RoomEditOffersRequests, others_ask.is_some());
+    w.set_bool(BoolProp::RoomEditOthersAsk, others_ask.unwrap_or_default());
     w.set_text(StringProp::RoomEditVersion, &form.settings.version.id);
     w.set_room_edit_access(*policy);
     w.set_bool(BoolProp::RoomEditAccessBusy, *busy);

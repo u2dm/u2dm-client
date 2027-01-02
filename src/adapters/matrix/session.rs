@@ -19,7 +19,7 @@ use super::opened_client::OpenedClient;
 use super::profile::GlobalProfileCache;
 use super::profiles::MatrixProfiles;
 use super::rooms::{
-    MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixPresence, MatrixPush,
+    MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixOutsiders, MatrixPresence, MatrixPush,
     MatrixRoomAddresses, MatrixRoomBanners, MatrixRoomCreation, MatrixRoomEdit, MatrixRoomInfo,
     MatrixRoomPreviews, MatrixServerRules, MatrixSpaceIndex, MatrixSpaceOrder, MatrixSync,
     MatrixTyping, MatrixUpgrades,
@@ -234,6 +234,7 @@ pub(super) async fn authenticate(
         room_banners: Arc::new(MatrixRoomBanners::new(Arc::clone(&matrix))),
         room_edit: Arc::new(MatrixRoomEdit::new(Arc::clone(&matrix))),
         room_addresses: Arc::new(MatrixRoomAddresses::new(Arc::clone(&matrix))),
+        outsiders: Arc::new(MatrixOutsiders::new(Arc::clone(&matrix))),
         user_info: Arc::new(MatrixUserInfo::new(Arc::clone(&matrix), profiles)),
         image_packs: Arc::new(MatrixImagePacks::new(Arc::clone(&matrix))),
         account: Arc::new(MatrixAccount::new(Arc::clone(&matrix))),

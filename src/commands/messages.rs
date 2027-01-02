@@ -166,6 +166,8 @@ pub enum UserMessageKind {
     KickFailed,
     BanFailed,
     UnbanFailed,
+    AcceptRequestFailed,
+    DeclineRequestFailed,
     IdentityAcceptFailed,
     VerificationWithdrawFailed,
     IdentityResetAcknowledgeFailed,

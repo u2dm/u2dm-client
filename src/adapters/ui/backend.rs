@@ -26,17 +26,18 @@ use super::decode::{
 use super::dto::{
     AdmittedSpaceDto, BodyLineDto, CallConnectionDto, CallDeviceDto, CallPersonDto, CallTileDto,
     IgnoredPersonDto, InviteeDto, KeywordDto, LogLineDto, MediaFailureKind, MediaState,
-    MemberRowDto, MessageDto, MessageLinkDto, PackBrowse, PackRowDto, PackSurface, PackTabDto,
-    PermissionDto, REVEALABLE, RoomAddressDto, RoomDto, RowBody, SavedProfileDto, SpaceChildDto,
-    SpaceDto, ThumbUpdate, UserDeviceDto, decode_failure_kind, enrich_to_update, message_links,
+    MemberRowDto, MessageDto, MessageLinkDto, OutsiderDto, PackBrowse, PackRowDto, PackSurface,
+    PackTabDto, PermissionDto, REVEALABLE, RoomAddressDto, RoomDto, RowBody, SavedProfileDto,
+    SpaceChildDto, SpaceDto, ThumbUpdate, UserDeviceDto, decode_failure_kind, enrich_to_update,
+    message_links,
 };
 use super::fields::{
     AdmittedSpaceFields, BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields,
     CallPersonFields, CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields,
-    LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, PackCellFields,
-    PackRowFields, PackTabFields, PermissionFields, PollAnswerFields, ProfileTriggerFields,
-    ReactionFields, ReactorFields, RoomAddressFields, RoomFields, SavedProfileFields,
-    SpaceChildFields, SpaceFields, UserDeviceFields,
+    LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, OutsiderFields,
+    PackCellFields, PackRowFields, PackTabFields, PermissionFields, PollAnswerFields,
+    ProfileTriggerFields, ReactionFields, ReactorFields, RoomAddressFields, RoomFields,
+    SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
 };
 use super::handoff::follow_handoffs;
 use super::keyring_notice::install_notifier;
@@ -95,6 +96,7 @@ pub trait UiBackend: Sized + 'static {
         + 'static;
     type RoomAddress: RoomAddressFields<Self> + Clone + PartialEq + From<RoomAddressDto> + 'static;
     type Permission: PermissionFields<Self> + Clone + PartialEq + From<PermissionDto> + 'static;
+    type Outsider: OutsiderFields<Self> + Clone + PartialEq + From<OutsiderDto> + 'static;
     type IgnoredPerson: IgnoredPersonFields<Self>
         + Clone
         + PartialEq

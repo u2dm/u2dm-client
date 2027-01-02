@@ -28,6 +28,7 @@ pub mod callback {
     pub const POLL_ANSWER_TEXTS: &str = "poll-answer-texts";
     pub const SETTINGS_MATCHES: &str = "settings-matches";
     pub const ROOM_ROW_OF: &str = "room-row-of";
+    pub const OUTSIDER_ROW_OF: &str = "outsider-row-of";
     pub const SPACE_CHILD_ROW_OF: &str = "space-child-row-of";
     pub const ROOM_ROW_STARTING_WITH: &str = "room-row-starting-with";
     pub const ROOM_BESIDE: &str = "room-beside";
@@ -130,6 +131,11 @@ pub mod room_edit_view {
 pub mod room_info_view {
     pub const NAME: &str = "RoomInfoView";
     pub const TOPIC_STYLED: &str = "topic-styled";
+}
+
+pub mod outsiders_view {
+    pub const NAME: &str = "OutsidersView";
+    pub const ASKING: &str = "asking";
 }
 
 pub mod settings_view {

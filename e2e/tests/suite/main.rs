@@ -19,6 +19,7 @@ mod message_menu;
 mod message_profiles;
 mod message_types;
 mod notifications;
+mod outsiders;
 mod pinned;
 mod polls;
 mod presence;

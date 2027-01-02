@@ -12,6 +12,7 @@ import {
     RoomEditPageRequest,
     RoomAccessRequest,
     AdmitSpaceRequest,
+    LetOthersAskRequest,
     AddAddressRequest,
     RoomAddressRequest,
     ListRoomRequest,
@@ -28,6 +29,7 @@ import {
     ComposerDraft,
     ModerationRequest,
     MemberRequest,
+    OutsiderEntry,
     RoleRequest,
     PermissionRequest,
     LeaveSpaceRequest,
@@ -203,6 +205,7 @@ export global Actions {
     callback show-room-edit-page(RoomEditPageRequest);
     callback choose-room-access(RoomAccessRequest);
     callback admit-space(AdmitSpaceRequest);
+    callback let-others-ask(LetOthersAskRequest);
     callback add-room-address(AddAddressRequest);
     callback publish-room-address(RoomAddressRequest);
     callback make-main-address(RoomAddressRequest);
@@ -215,6 +218,14 @@ export global Actions {
     callback retry-edited-members();
     callback filter-edited-members(string);
     callback require-role(PermissionRequest);
+    callback accept-join-request(MemberRequest);
+    callback decline-join-request(MemberRequest);
+    callback unban-person(MemberRequest);
+    callback show-more-requests();
+    callback page-space-requests();
+    callback page-banned-people();
+    callback filter-banned-people(string);
+    callback retry-banned-people();
     callback open-role-menu(MemberRequest);
     callback close-role-menu();
     callback give-role(RoleRequest);
@@ -275,6 +286,7 @@ export global Actions {
     pure callback sending-as(string, string, int) -> int;
     pure callback room-row-of(string, [RoomEntry]) -> int;
     pure callback space-child-row-of(string, [SpaceChildEntry]) -> int;
+    pure callback outsider-row-of(string, [OutsiderEntry]) -> int;
     pure callback room-row-starting-with(string, [RoomEntry], int) -> int;
     pure callback room-beside(string, [RoomEntry], bool, bool) -> int;
     callback cancel-attachment();

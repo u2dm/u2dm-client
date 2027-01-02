@@ -17,13 +17,13 @@ use super::targets::{
     setting_change, settings_page, shortcut_change, target,
 };
 use crate::adapters::demo::invites::Cue;
-use crate::adapters::demo::{attachments, keyring};
+use crate::adapters::demo::{attachments, keyring, outsiders};
 use crate::adapters::ui::dump::Poke;
 use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, MessageDraft,
-    ProfileCommand, ReplyDraft, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand,
-    UiCommand,
+    OutsiderCommand, ProfileCommand, ReplyDraft, RoleCommand, RoomEditCommand, RuleCommand,
+    SettingsCommand, UiCommand,
 };
 use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
@@ -60,6 +60,7 @@ pub enum Driven {
     },
     HandOff(Handoff),
     Invite(Cue),
+    Outsider(outsiders::Cue),
     Keyring(keyring::Cue),
     TokenRefresh,
     Publication,
@@ -102,6 +103,14 @@ impl fmt::Display for Driven {
             Self::TrayClick { action, .. } => write!(f, "ClickTray({action:?})"),
             Self::Invite(Cue::Arrival(room_id)) => write!(f, "InviteArrived({room_id})"),
             Self::Invite(Cue::Withdrawal(room_id)) => write!(f, "InviteWithdrawn({room_id})"),
+            Self::Outsider(outsiders::Cue::Asks {
+                room_id, user_id, ..
+            }) => {
+                write!(f, "PersonAsks({room_id}, {user_id})")
+            }
+            Self::Outsider(outsiders::Cue::Withdraws { room_id, user_id }) => {
+                write!(f, "PersonWithdraws({room_id}, {user_id})")
+            }
             Self::Keyring(keyring::Cue::SwitchTo(state)) => write!(f, "SetKeyring({state:?})"),
             Self::Keyring(keyring::Cue::AnswerPrompt { accept }) => {
                 write!(f, "AnswerKeyringPrompt({accept})")
@@ -322,6 +331,15 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::ChooseRoomAccess { room_id, policy } => {
             return room_access(room_id, &policy, selected);
         }
+        ProbeCommand::LetOthersAsk {
+            room_id,
+            others_ask,
+        } => {
+            return in_room(room_id, selected, |room_id| RoomEditCommand::LetOthersAsk {
+                room_id,
+                others_ask,
+            });
+        }
         ProbeCommand::AdmitSpace {
             room_id,
             space_id,
@@ -408,6 +426,46 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             user_id,
             role,
         } => return give_role(room_id, user_id, &role, selected),
+        ProbeCommand::AcceptJoinRequest { room_id, user_id } => {
+            return in_room(room_id, selected, |room_id| OutsiderCommand::Accept {
+                room_id,
+                user_id: UserId::new(user_id),
+            });
+        }
+        ProbeCommand::DeclineJoinRequest { room_id, user_id } => {
+            return in_room(room_id, selected, |room_id| OutsiderCommand::Decline {
+                room_id,
+                user_id: UserId::new(user_id),
+            });
+        }
+        ProbeCommand::UnbanPerson { room_id, user_id } => {
+            return in_room(room_id, selected, |room_id| OutsiderCommand::Unban {
+                room_id,
+                user_id: UserId::new(user_id),
+            });
+        }
+        ProbeCommand::ShowMoreRequests => OutsiderCommand::PageRoomRequests.into(),
+        ProbeCommand::PageSpaceRequests => OutsiderCommand::PageSpaceRequests.into(),
+        ProbeCommand::PageBannedPeople => OutsiderCommand::PageBanned.into(),
+        ProbeCommand::FilterBannedPeople { query } => OutsiderCommand::FilterBanned(query).into(),
+        ProbeCommand::RetryBannedPeople => OutsiderCommand::RetryBanned.into(),
+        ProbeCommand::PersonAsks {
+            room_id,
+            user_id,
+            reason,
+        } => {
+            return Ok(Driven::Outsider(outsiders::Cue::Asks {
+                room_id: RoomId::new(room_id),
+                user_id: UserId::new(user_id),
+                reason,
+            }));
+        }
+        ProbeCommand::PersonWithdraws { room_id, user_id } => {
+            return Ok(Driven::Outsider(outsiders::Cue::Withdraws {
+                room_id: RoomId::new(room_id),
+                user_id: UserId::new(user_id),
+            }));
+        }
         ProbeCommand::RequireRole {
             room_id,
             permission,

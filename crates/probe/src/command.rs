@@ -221,6 +221,11 @@ pub enum ProbeCommand {
         room_id: Option<String>,
         policy: String,
     },
+    LetOthersAsk {
+        #[serde(default)]
+        room_id: Option<String>,
+        others_ask: bool,
+    },
     AdmitSpace {
         #[serde(default)]
         room_id: Option<String>,
@@ -299,6 +304,38 @@ pub enum ProbeCommand {
         room_id: Option<String>,
         user_id: String,
         role: String,
+    },
+    AcceptJoinRequest {
+        #[serde(default)]
+        room_id: Option<String>,
+        user_id: String,
+    },
+    DeclineJoinRequest {
+        #[serde(default)]
+        room_id: Option<String>,
+        user_id: String,
+    },
+    UnbanPerson {
+        #[serde(default)]
+        room_id: Option<String>,
+        user_id: String,
+    },
+    ShowMoreRequests,
+    PageSpaceRequests,
+    PageBannedPeople,
+    FilterBannedPeople {
+        query: String,
+    },
+    RetryBannedPeople,
+    PersonAsks {
+        room_id: String,
+        user_id: String,
+        #[serde(default)]
+        reason: Option<String>,
+    },
+    PersonWithdraws {
+        room_id: String,
+        user_id: String,
     },
     RequireRole {
         #[serde(default)]

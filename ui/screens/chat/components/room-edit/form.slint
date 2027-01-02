@@ -11,16 +11,18 @@ import { SectionLabel } from "../../../../components/text-roles.slint";
 import { SettingsGroup } from "../settings/group.slint";
 import { AccessPage } from "./access-page.slint";
 import { AddressesPage } from "./addresses-page.slint";
+import { BannedPage } from "./banned-page.slint";
 import { EncryptionPage } from "./encryption-page.slint";
 import { HistoryPage } from "./history-page.slint";
 import { PageRow } from "./page-row.slint";
 import { PermissionsPage } from "./permissions-page.slint";
 import { PictureRow, PictureShortcut } from "./picture-row.slint";
+import { RequestsPage } from "./requests-page.slint";
 import { RolesPage } from "./roles-page.slint";
-import { RoomEditPage, RoomEncryption, RoomPicture } from "../../../../enums.slint";
+import { RoomEditPage, RoomEncryption, RoomPicture, RosterStatus } from "../../../../enums.slint";
 import { AppStyle, Fonts, Glyph, Metrics, Size, Space, Weight } from "../../../../theme.slint";
 import { FocusHome, FocusRegion, PermissionMenu, RoomEditDraft, SheetReturn } from "../../../../local.slint";
-import { RoomEditView } from "../../../../views.slint";
+import { OutsidersView, RoomEditView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { RoomAccessWords, RoomHistoryWords } from "../../../../messages.slint";
 
@@ -65,6 +67,8 @@ export component RoomEditForm inherits Rectangle {
     property <RoomEditPage> page: RoomEditView.page;
     property <bool> on-form: root.page == RoomEditPage.form;
     property <string> page-row: "edit-access";
+    property <bool> lists-requests: root.is-space && OutsidersView.space-request-count > 0;
+    property <bool> on-requests-row;
     property <string> asked-row;
     property <int> row-asks;
     property <bool> wants-focus: RoomEditDraft.wants-focus;
@@ -95,8 +99,12 @@ export component RoomEditForm inherits Rectangle {
             root.page-row = "edit-roles";
         } else if root.page == RoomEditPage.permissions {
             root.page-row = "edit-permissions";
+        } else if root.page == RoomEditPage.requests {
+            root.page-row = "edit-requests";
+        } else if root.page == RoomEditPage.banned {
+            root.page-row = "edit-banned";
         }
-        if root.page != RoomEditPage.roles {
+        if root.page != RoomEditPage.roles && root.page != RoomEditPage.banned {
             RoomEditDraft.member-query = "";
         }
     }
@@ -133,7 +141,7 @@ export component RoomEditForm inherits Rectangle {
         } else if place == "edit-topic" {
             topic-field.focus-input();
             root.entered(place);
-        } else if place == "edit-access" {
+        } else if place == "edit-access" || (place == "edit-requests" && !root.lists-requests) {
             access-row.take-focus();
         } else if place == "edit-addresses" {
             addresses-row.take-focus();
@@ -141,7 +149,9 @@ export component RoomEditForm inherits Rectangle {
             roles-row.take-focus();
         } else if place == "edit-permissions" {
             permissions-row.take-focus();
-        } else if place == "edit-history" || place == "edit-encryption" {
+        } else if place == "edit-banned" {
+            banned-row.take-focus();
+        } else if place == "edit-history" || place == "edit-encryption" || place == "edit-requests" {
             root.asked-row = place;
             root.row-asks += 1;
         }
@@ -196,6 +206,13 @@ export component RoomEditForm inherits Rectangle {
 
     changed wants-focus => {
         root.answer-focus();
+    }
+
+    changed lists-requests => {
+        if !root.lists-requests && root.on-requests-row {
+            root.on-requests-row = false;
+            root.focus-place("edit-access");
+        }
     }
 
     changed focus-asks => {
@@ -458,6 +475,23 @@ export component RoomEditForm inherits Rectangle {
                 }
 
                 SettingsGroup {
+                    if root.lists-requests: AskedPageRow {
+                        text: @tr("Join requests");
+                        value: OutsidersView.space-request-count;
+                        enabled: !root.saving;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        place: "edit-requests";
+                        asked-place: root.asked-row;
+                        asks: root.row-asks;
+                        clicked => {
+                            Actions.show-room-edit-page({ page: RoomEditPage.requests });
+                        }
+                        changed has-focus => {
+                            root.on-requests-row = self.has-focus;
+                        }
+                    }
+
                     access-row := PageRow {
                         text: @tr("Who can join");
                         value: RoomAccessWords.summary(
@@ -533,6 +567,20 @@ export component RoomEditForm inherits Rectangle {
                             Actions.show-room-edit-page({ page: RoomEditPage.permissions });
                         }
                     }
+
+                    banned-row := PageRow {
+                        text: @tr("Banned people");
+                        value: OutsidersView.banned-status != RosterStatus.ready ? ""
+                            : OutsidersView.banned-count == 0 ? @tr("None")
+                            : OutsidersView.banned-count;
+                        enabled: !root.saving;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        place: "edit-banned";
+                        clicked => {
+                            Actions.show-room-edit-page({ page: RoomEditPage.banned });
+                        }
+                    }
                 }
             }
         }
@@ -574,6 +622,20 @@ export component RoomEditForm inherits Rectangle {
     }
 
     if root.page == RoomEditPage.permissions: PermissionsPage {
+        width: 100%;
+        height: 100%;
+        above-modal: root.above-modal;
+        region: root.region;
+    }
+
+    if root.page == RoomEditPage.requests: RequestsPage {
+        width: 100%;
+        height: 100%;
+        above-modal: root.above-modal;
+        region: root.region;
+    }
+
+    if root.page == RoomEditPage.banned: BannedPage {
         width: 100%;
         height: 100%;
         above-modal: root.above-modal;

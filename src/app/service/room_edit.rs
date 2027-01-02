@@ -32,6 +32,12 @@ impl AppService {
             } => self.with_settings(|edit, port| {
                 edit.admit_space(port, &room_id, &space_id, admitted);
             }),
+            RoomEditCommand::LetOthersAsk {
+                room_id,
+                others_ask,
+            } => self.with_settings(|edit, port| {
+                edit.let_others_ask(port, &room_id, others_ask);
+            }),
             RoomEditCommand::ShowPage(page) => self.show_room_edit_page(page),
             RoomEditCommand::RetryAddresses => {
                 self.with_addresses(RoomEdit::load_addresses);

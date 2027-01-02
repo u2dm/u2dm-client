@@ -1,4 +1,4 @@
-import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, HistoryReaders, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, Permission, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoleStanding, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
+import { AddressStanding, AudioKind, CallDeviceKind, CallDeviceStatus, CallLayout, CallLinkState, CallTileState, ChildAccess, ClockChoice, Decision, DecryptionFailure, Delivery, DeviceTrust, DraftOutcome, EmojiArt, HistoryReaders, InviteKind, InviteeState, JoinPolicy, LinkKind, LogLevel, MediaFailure, MediaState, MemberRole, MemberRowKind, MessageKind, MotionChoice, PackOrigin, Permission, PictureSubject, PollPhase, PreviewKind, ProfileAvatarChoice, ReactionSend, ReceiptVisibility, RemovalKind, RoleStanding, RoomAccess, RoomCallMark, RoomClass, RoomDefault, RoomEditPage, RoomKind, RoomPicture, RoomRowKind, SendKey, SendState, ServiceKind, SettingFlag, SettingKey, SettingsLayout, SettingsPage, Shield, ShieldReason, Shortcut, ShortcutEdit, ShortcutRefusal, SpoilerState, ThemeChoice, UserMessageKind } from "./enums.slint";
 
 export struct RoomEntry {
     id: string,
@@ -701,6 +701,11 @@ export struct RoomHistoryRequest {
     readers: HistoryReaders,
 }
 
+export struct LetOthersAskRequest {
+    room-id: string,
+    others-ask: bool,
+}
+
 export struct AdmitSpaceRequest {
     room-id: string,
     space-id: string,
@@ -732,6 +737,20 @@ export struct RoomAddressEntry {
     alias: string,
     standing: AddressStanding,
     busy: bool,
+}
+
+export struct OutsiderEntry {
+    user-id: string,
+    name: string,
+    initial: string,
+    color-index: int,
+    reason: string,
+    by: string,
+    first: Decision,
+    second: Decision,
+    pending: Decision,
+    has-avatar: bool,
+    avatar: image,
 }
 
 export struct PermissionEntry {

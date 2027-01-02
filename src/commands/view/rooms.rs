@@ -624,6 +624,8 @@ pub enum RoomEditPage {
     Encryption,
     Roles,
     Permissions,
+    Requests,
+    Banned,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -638,6 +640,7 @@ pub struct AccessForm {
     pub policy: JoinPolicy,
     pub busy: bool,
     pub spaces: Vec<AdmittedSpace>,
+    pub others_ask: Option<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

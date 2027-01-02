@@ -93,7 +93,7 @@ pub fn ignored_person_to_dto(person: &IgnoredPerson) -> IgnoredPersonDto {
     }
 }
 
-fn bare_name(name: &MemberName) -> SharedString {
+pub(super) fn bare_name(name: &MemberName) -> SharedString {
     name.set()
         .map(|name| SharedString::from(isolated(name)))
         .unwrap_or_default()

@@ -6,6 +6,7 @@ mod keyring;
 mod links;
 mod messages;
 mod navigation;
+mod outsiders;
 mod people;
 mod roles;
 mod room_edit;
@@ -40,6 +41,7 @@ use super::media::MediaActions;
 use super::mentions::MentionSuggestions;
 use super::message_actions::MessageActions;
 use super::notifications::DesktopNotifications;
+use super::outsiders::Outsiders;
 use super::packs::Packs;
 use super::pinned::{PinDirection, PinnedMessages};
 use super::presence::Presence;
@@ -199,6 +201,7 @@ pub struct AppService {
     room_banners: RoomBanners,
     room_edit: RoomEdit,
     role_changes: RoleChanges,
+    outsiders: Outsiders,
     user_info: UserInfo,
     message_actions: MessageActions,
     event_source: EventSourceViewer,
@@ -302,6 +305,7 @@ impl AppService {
             room_banners: RoomBanners::new(Arc::clone(&output), events.clone()),
             room_edit: RoomEdit::new(Arc::clone(&output), events.clone(), files()),
             role_changes: RoleChanges::new(Arc::clone(&output), events.clone()),
+            outsiders: Outsiders::new(Arc::clone(&output), events.clone()),
             user_info: UserInfo::new(Arc::clone(&output), events.clone(), files()),
             message_actions: MessageActions::new(Arc::clone(&output), events.clone()),
             event_source: EventSourceViewer::new(Arc::clone(&output)),
@@ -408,6 +412,7 @@ impl AppService {
             self.follow_roles();
             self.follow_edited_room();
             self.follow_banners();
+            self.follow_outsiders();
             self.follow_admitted_spaces();
             self.standby.follow(self.lifecycle.phase());
         }
@@ -583,6 +588,7 @@ impl AppService {
                 self.leave_room(&room_id);
             }
             UiCommand::RoomEdit(command) => self.handle_room_edit_command(command),
+            UiCommand::Outsider(command) => self.handle_outsider_command(command),
             UiCommand::Role(command) => self.handle_role_command(command),
             UiCommand::OpenRoomMenu(room_id) => {
                 self.room_info.open_menu(
@@ -946,6 +952,7 @@ impl AppService {
             AppEvent::RoomInfo(event) => self.handle_room_info(event),
             AppEvent::RoomBanner(event) => self.handle_room_banner(event),
             AppEvent::RoomEdit(event) => self.handle_room_edit(event),
+            AppEvent::Outsider(event) => self.handle_outsider_event(event),
             AppEvent::Role(event) => self.handle_role_event(event),
             AppEvent::RoomAction(event) => self.handle_room_action(event),
             AppEvent::MessageAction(event) => self.handle_message_action(event),

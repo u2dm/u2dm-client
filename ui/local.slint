@@ -872,6 +872,21 @@ export global SpaceOrder {
     }
 }
 
+export global RequestsSought {
+    out property <bool> sought;
+    out property <bool> by-keys;
+
+    public function seek(by-keys: bool) {
+        root.by-keys = by-keys;
+        root.sought = true;
+    }
+
+    public function forget() {
+        root.sought = false;
+        root.by-keys = false;
+    }
+}
+
 export global RoomEditDraft {
     out property <int> form: -1;
     in-out property <string> name;
@@ -1325,6 +1340,7 @@ export global LocalState {
         RoleMenu.close();
         PermissionMenu.close();
         RoomEditDraft.forget();
+        RequestsSought.forget();
         ReplySwipe.clear();
         MetaTip.clear();
         Tips.clear();
@@ -1339,6 +1355,7 @@ export global LocalState {
         MessageMenu.close();
         RoleMenu.close();
         PermissionMenu.close();
+        RequestsSought.forget();
         ReplySwipe.clear();
         MetaTip.clear();
         Polls.clear();

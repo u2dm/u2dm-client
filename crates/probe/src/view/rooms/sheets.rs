@@ -243,6 +243,37 @@ pub struct PermissionRowDto {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct OutsidersDto {
+    pub room: OutsiderListDto,
+    pub asking: Vec<String>,
+    pub room_error: MessageDto,
+    pub space: OutsiderListDto,
+    pub banned: OutsiderListDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct OutsiderListDto {
+    pub status: String,
+    pub total: usize,
+    pub has_more: bool,
+    pub pages_landed: i32,
+    pub avatars_ready: usize,
+    pub may_decide: bool,
+    pub rows: Vec<OutsiderDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct OutsiderDto {
+    pub user_id: String,
+    pub name: String,
+    pub reason: Option<String>,
+    pub by: String,
+    pub by_you: bool,
+    pub offers: Vec<String>,
+    pub pending: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct RoleMenuDto {
     pub room_id: String,
     pub is_space: bool,
@@ -259,10 +290,14 @@ pub struct HistoryFormDto {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct AccessFormDto {
     pub policy: String,
     pub version: String,
     pub admits_spaces: bool,
+    pub admits_requests: bool,
+    pub admits_requests_beside_spaces: bool,
+    pub others_ask: Option<bool>,
     pub busy: bool,
     pub spaces: Vec<AdmittedSpaceDto>,
 }

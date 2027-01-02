@@ -47,6 +47,39 @@ fn counts_for_ambiguity(membership: &MembershipState) -> bool {
     )
 }
 
+pub(super) async fn member_names(
+    room: &Room,
+    users: &[(&UserId, Option<&str>)],
+) -> Vec<MemberName> {
+    let named: Vec<DisplayName> = users
+        .iter()
+        .filter_map(|(_, name)| name.map(DisplayName::new))
+        .collect();
+    let client = room.client();
+    let holders = client
+        .state_store()
+        .get_users_with_display_names(room.room_id(), &named)
+        .await
+        .inspect_err(|error| {
+            tracing::debug!(%error, "could not read who else uses the display names");
+        })
+        .ok();
+    let shared = |user: &UserId, name: &str| {
+        let name = DisplayName::new(name);
+        name.is_inherently_ambiguous()
+            || named.iter().filter(|other| **other == name).count() > 1
+            || holders.as_ref().is_none_or(|holders| {
+                holders
+                    .get(&name)
+                    .is_some_and(|holders| holders.iter().any(|holder| holder != user))
+            })
+    };
+    users
+        .iter()
+        .map(|(user, name)| MemberName::new(*name, name.is_some_and(|name| shared(user, name))))
+        .collect()
+}
+
 async fn used_by_another_member(room: &Room, user_id: &UserId, name: &str) -> bool {
     let name = DisplayName::new(name);
     if name.is_inherently_ambiguous() {

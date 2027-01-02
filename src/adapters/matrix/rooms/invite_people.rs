@@ -103,32 +103,34 @@ impl InvitePeoplePort for MatrixInvitePeople {
             .await
             .map_err(|_| InviteFailure::Failed)?;
         let user = parse_user(user_id).map_err(|_| InviteFailure::Failed)?;
-        if !may_invite(&room).await {
-            tracing::warn!(%room_id, "the power levels do not let you invite");
-            return Err(InviteFailure::Refused);
-        }
-        let mut recipient = InviteUserId::new(user);
-        recipient.reason = reason.map(str::to_owned);
-        let request = InviteRequest::new(
-            room.room_id().to_owned(),
-            InvitationRecipient::UserId(recipient),
-        );
-        room.client()
-            .send(request)
-            .with_request_config(RequestConfig::short_retry())
-            .await
-            .map_err(|e| {
-                tracing::warn!(%room_id, %user_id, "the invite failed: {e}");
-                invite_failure(&e)
-            })?;
-        room.mark_members_missing();
-        tracing::info!(%room_id, %user_id, "invited someone");
-        Ok(())
+        invite(&room, user, reason).await
     }
 
     async fn fetch_avatars(&self, mxcs: &[String]) -> usize {
         self.matrix.fetch_avatars(mxcs).await
     }
+}
+
+pub(super) async fn invite(room: &Room, user: OwnedUserId, reason: Option<&str>) -> InviteResult {
+    let room_id = room.room_id();
+    if !may_invite(room).await {
+        tracing::warn!(%room_id, "the power levels do not let you invite");
+        return Err(InviteFailure::Refused);
+    }
+    let mut recipient = InviteUserId::new(user.clone());
+    recipient.reason = reason.map(str::to_owned);
+    let request = InviteRequest::new(room_id.to_owned(), InvitationRecipient::UserId(recipient));
+    room.client()
+        .send(request)
+        .with_request_config(RequestConfig::short_retry())
+        .await
+        .map_err(|e| {
+            tracing::warn!(%room_id, %user, "the invite failed: {e}");
+            invite_failure(&e)
+        })?;
+    room.mark_members_missing();
+    tracing::info!(%room_id, %user, "invited someone");
+    Ok(())
 }
 
 async fn search_directory(
@@ -188,7 +190,7 @@ fn search_failure(error: &HttpError) -> PeopleSearchFailure {
     }
 }
 
-fn invite_failure(error: &HttpError) -> InviteFailure {
+pub(super) fn invite_failure(error: &HttpError) -> InviteFailure {
     match error.client_api_error_kind() {
         Some(ErrorKind::InviteBlocked) => InviteFailure::Blocked,
         Some(ErrorKind::Forbidden) => InviteFailure::Refused,

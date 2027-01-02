@@ -92,7 +92,12 @@ impl AppService {
         }
     }
 
-    fn tell_on_page(&mut self, room_id: &RoomId, page: RoomEditPage, message: UserMessage) {
+    pub(super) fn tell_on_page(
+        &mut self,
+        room_id: &RoomId,
+        page: RoomEditPage,
+        message: UserMessage,
+    ) {
         if self.room_edit.shows_page_of(room_id, page) {
             self.room_edit.tell_on_page(message);
         } else if message != UserMessage::default() {

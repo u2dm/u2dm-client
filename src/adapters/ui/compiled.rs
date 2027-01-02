@@ -16,15 +16,15 @@ use u2dm_ui::{
     IdentityAlertView, IgnoredPersonEntry, InvitePeopleView, InviteView, InviteeEntry, KeyChord,
     KeyringReminderText, KeyringView, KeywordEntry, LeaveSpaceView, LogLineEntry, LoginView,
     LogoutView, MemberEntry, MentionWord, MentionsView, MessageEntry, MessageLink, Motion,
-    NotificationText, PackCell, PackRow, PackTabEntry, PackView, PermissionEntry, PollAnswerEntry,
-    PresenceView, ProfileSaveRequest, ProfileTriggerEntry, ReactionEntry, ReactorAvatar,
-    ReadersView, RemovalView, ReplySwipe, RoleMenuView, RoomAddressEntry, RoomEditView, RoomEntry,
-    RoomInfoView, RoomLogView, RoomMenuView, RoomPreviewView, RoomView, SavedProfileEntry,
-    SendAsView, SessionView, SettingsView, ShortcutBinding, ShortcutVerdict as UiShortcutVerdict,
-    Shortcuts, SourceView, SpaceChildEntry, SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice,
-    TouchpadView, TrayText, TypingView, UnsentView, UpgradeView, UserDeviceEntry, UserInfoView,
-    UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, ViewerView,
-    WindowTitle, WindowView,
+    NotificationText, OutsiderEntry, OutsidersView, PackCell, PackRow, PackTabEntry, PackView,
+    PermissionEntry, PollAnswerEntry, PresenceView, ProfileSaveRequest, ProfileTriggerEntry,
+    ReactionEntry, ReactorAvatar, ReadersView, RemovalView, ReplySwipe, RoleMenuView,
+    RoomAddressEntry, RoomEditView, RoomEntry, RoomInfoView, RoomLogView, RoomMenuView,
+    RoomPreviewView, RoomView, SavedProfileEntry, SendAsView, SessionView, SettingsView,
+    ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry,
+    SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView,
+    UnsentView, UpgradeView, UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage,
+    VerificationEmoji, VerificationView, VideoView, ViewerView, WindowTitle, WindowView,
 };
 #[cfg(feature = "demo")]
 use u2dm_ui::{Probe, RoomMenu};
@@ -43,20 +43,21 @@ use super::dto::{
     AdmittedSpaceDto, BodyLineDto, BodyPieceDto, CallConnectionDto, CallDeviceDto, CallNoticeMark,
     CallOfferMark, CallPersonDto, CallScreenMark, CallTileDto, CallTileMark, EmojiArt,
     IgnoredPersonDto, InviteeDto, KeywordDto, LinkKind, LogLineDto, MediaFailureKind, MediaState,
-    MemberRowDto, MemberRowKind, MessageDto, MessageLinkDto, PackCellDto, PackRowDto, PackSurface,
-    PackTabDto, PermissionDto, PollAnswerDto, ProfileTriggerDto, ReactionDto, ReactorAvatarDto,
-    RoomAddressDto, RoomCallMark, RoomDto, RoomRowKind, SavedProfileDto, SheetPreviewMark,
-    SpaceChildDto, SpaceDto, SpoilerState, TestPhaseMark, UserDeviceDto, pack_surface_named,
+    MemberRowDto, MemberRowKind, MessageDto, MessageLinkDto, OutsiderDto, PackCellDto, PackRowDto,
+    PackSurface, PackTabDto, PermissionDto, PollAnswerDto, ProfileTriggerDto, ReactionDto,
+    ReactorAvatarDto, RoomAddressDto, RoomCallMark, RoomDto, RoomRowKind, SavedProfileDto,
+    SheetPreviewMark, SpaceChildDto, SpaceDto, SpoilerState, TestPhaseMark, UserDeviceDto,
+    pack_surface_named,
 };
 #[cfg(feature = "demo")]
 use super::dump;
 use super::fields::{
     AdmittedSpaceFields, BodyLineFields, BodyPieceFields, CallConnectionFields, CallDeviceFields,
     CallPersonFields, CallTileFields, IgnoredPersonFields, InviteeFields, KeywordFields,
-    LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, PackCellFields,
-    PackRowFields, PackTabFields, PermissionFields, PollAnswerFields, ProfileTriggerFields,
-    ReactionFields, ReactorFields, RoomAddressFields, RoomFields, SavedProfileFields,
-    SpaceChildFields, SpaceFields, UserDeviceFields,
+    LogLineFields, MemberRowFields, MessageFields, MessageLinkFields, OutsiderFields,
+    PackCellFields, PackRowFields, PackTabFields, PermissionFields, PollAnswerFields,
+    ProfileTriggerFields, ReactionFields, ReactorFields, RoomAddressFields, RoomFields,
+    SavedProfileFields, SpaceChildFields, SpaceFields, UserDeviceFields,
 };
 use super::notices::{self, NoticeWords};
 use super::present::{
@@ -74,11 +75,11 @@ use super::schema::{
     admitted_space_fields, body_line_fields, body_piece_fields, bool_props, call_connection_fields,
     call_device_fields, call_person_fields, call_tile_fields, enum_props, ignored_person_fields,
     image_props, int_props, invitee_fields, keyword_fields, log_line_fields, member_row_fields,
-    message_fields, message_link_fields, model_props, pack_cell_fields, pack_row_fields,
-    pack_tab_fields, permission_fields, poll_answer_fields, profile_trigger_fields,
-    reaction_fields, reactor_fields, room_address_fields, room_fields, saved_profile_fields,
-    shortcut_props, simple_callbacks, slint_enums, space_child_fields, space_fields, string_props,
-    user_device_fields,
+    message_fields, message_link_fields, model_props, outsider_fields, pack_cell_fields,
+    pack_row_fields, pack_tab_fields, permission_fields, poll_answer_fields,
+    profile_trigger_fields, reaction_fields, reactor_fields, room_address_fields, room_fields,
+    saved_profile_fields, shortcut_props, simple_callbacks, slint_enums, space_child_fields,
+    space_fields, string_props, user_device_fields,
 };
 use super::session::active_models;
 use super::standby::{self, Opening};
@@ -97,10 +98,10 @@ use crate::commands::view::{
     AttachmentKind, AuthStage, CallPhase, CameraView, ChildAccess, CreateRoomStatus, DeviceStatus,
     DeviceTrouble, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionStep, HandView,
     InviteeState, JoinRefusal, KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView,
-    PendingAnswer, PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble,
-    ReactionView, ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption, RoomInfoPlacement,
-    RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState,
-    SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    PendingAnswer, PendingDecision, PendingModeration, PeopleSearchStatus, PictureSubject,
+    PreviewTrouble, ReactionView, ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption,
+    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage,
+    SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -480,6 +481,12 @@ impl UiProps for AppWindow {
             .set_quick_reactions(string_model(keys));
     }
 
+    fn apply_asking(&self, requests: &[String]) {
+        let requests = requests.iter().map(SharedString::from).collect();
+        self.global::<OutsidersView>()
+            .set_asking(string_model(requests));
+    }
+
     fn apply_shortcuts(&self, table: &ShortcutTable) {
         call_window::mirror(table, |window, table| {
             write_shortcut_bindings(&window.global::<Shortcuts>(), &table);
@@ -652,6 +659,7 @@ keyword_fields!(impl_entry KeywordDto KeywordFields KeywordEntry;);
 admitted_space_fields!(impl_entry AdmittedSpaceDto AdmittedSpaceFields AdmittedSpaceEntry;);
 room_address_fields!(impl_entry RoomAddressDto RoomAddressFields RoomAddressEntry;);
 permission_fields!(impl_entry PermissionDto PermissionFields PermissionEntry;);
+outsider_fields!(impl_entry OutsiderDto OutsiderFields OutsiderEntry;);
 ignored_person_fields!(impl_entry IgnoredPersonDto IgnoredPersonFields IgnoredPersonEntry;);
 saved_profile_fields!(impl_entry SavedProfileDto SavedProfileFields SavedProfileEntry;);
 profile_trigger_fields!(impl_entry ProfileTriggerDto ProfileTriggerFields ProfileTriggerEntry;);
@@ -705,6 +713,7 @@ impl UiBackend for CompiledBackend {
     type AdmittedSpace = AdmittedSpaceEntry;
     type RoomAddress = RoomAddressEntry;
     type Permission = PermissionEntry;
+    type Outsider = OutsiderEntry;
     type IgnoredPerson = IgnoredPersonEntry;
     type SavedProfile = SavedProfileEntry;
     type ProfileTrigger = ProfileTriggerEntry;
@@ -872,6 +881,10 @@ impl SlintUiAdapter {
 
         actions(win).on_space_child_row_of(|id, rows| {
             list_keys::row_with_id(rows.iter().map(|row| row.id), &id)
+        });
+
+        actions(win).on_outsider_row_of(|id, rows| {
+            list_keys::row_with_id(rows.iter().map(|row| row.user_id), &id)
         });
 
         actions(win).on_room_row_starting_with(|prefix, rows, after| {

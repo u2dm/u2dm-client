@@ -3,8 +3,9 @@ use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{Demo, ROOM_EDIT};
 use u2dm_e2e::failure::{Failure, Outcome};
 use u2dm_e2e::fixture::{
-    DESIGN, DEVOPS, FRONTEND, LINUX, MATRIX_HQ, MUSIC, RUST, SPACE_MATRIX, SPACE_RUST,
-    SPACE_RUST_WEB, SPACE_RUST_WEB_A11Y, SQUARE, demo_data_admitting, word_longer_than_a_line,
+    CATS, DESIGN, DEVOPS, FRONTEND, LINUX, MATRIX_HQ, MUSIC, RUST, SPACE_MATRIX, SPACE_RUST,
+    SPACE_RUST_WEB, SPACE_RUST_WEB_A11Y, SPACE_SOCIAL, SQUARE, demo_data_admitting,
+    word_longer_than_a_line,
 };
 use u2dm_e2e::key::{DOWN, ENTER, ESCAPE, SHIFT, SPACE, TAB, UP};
 use u2dm_e2e::room_form::{
@@ -12,8 +13,8 @@ use u2dm_e2e::room_form::{
     EDIT_ROOM, FORM, LISTING_CHANGED, NAME, NAME_CHANGED, PANE, PUBLISHED_CHANGED, RADIO_BUTTON,
     SAVE, SHEET_WINDOW, SWITCH, WIDE_ENOUGH_FOR_THE_PANE, back, changes_sent, choose, control,
     controls, edit, field, fill, form_where, launch, open_form, open_space_form,
-    past_a_harmless_command, press, refused, show_pane, shown_buttons, typed, until_button,
-    until_closed, until_page, until_typed,
+    past_a_harmless_command, press, refused, show_pane, shown_buttons, take_the_pointer_away,
+    typed, until_button, until_checked, until_closed, until_page, until_typed,
 };
 use u2dm_e2e::viewer::ringed;
 use u2dm_probe::command::ProbeCommand as Op;
@@ -28,7 +29,11 @@ const NEW_NAME: &str = "Rust & friends";
 const OPEN_TO_ANYONE: &str = "Who can join: Anyone";
 const OPEN_TO_THE_INVITED: &str = "Who can join: Invited people";
 const OPEN_TO_RUST: &str = "Who can join: Members of Rust";
+const OPEN_TO_REQUESTS: &str = "Who can join: Ask to join";
 const INVITED: &str = "Only people you invite";
+const ASK_TO_JOIN: &str = "Ask to join";
+const OTHERS_CAN_ASK: &str = "Others can ask to join";
+const MEMBERS_OF_SOCIAL: &str = "Members of Social";
 const ANYONE: &str = "Anyone";
 const MEMBERS_OF_RUST: &str = "Members of Rust";
 const MEMBERS_OF_MATRIX: &str = "Members of Matrix";
@@ -210,11 +215,14 @@ fn an_old_room_version_says_why_it_cannot_admit_the_members_of_a_space() -> Outc
     let app = launch(SHEET_WINDOW, "")?;
     let page = open_access(&app, MATRIX_HQ, OPEN_TO_ANYONE)?;
     assert!(!page.access.admits_spaces);
+    assert!(!page.access.admits_requests);
+    for refused in [ASK_TO_JOIN, MEMBERS_OF_MATRIX] {
+        assert_eq!(
+            control(&app, RADIO_BUTTON, refused)?.description.as_deref(),
+            Some("Room version 6 does not support this")
+        );
+    }
     let option = control(&app, RADIO_BUTTON, MEMBERS_OF_MATRIX)?;
-    assert_eq!(
-        option.description.as_deref(),
-        Some("Room version 6 does not support this")
-    );
     app.golden_of("version", CARD)?;
     app.click_element(&option)?;
     app.key(TAB)?;
@@ -240,26 +248,106 @@ fn an_old_room_version_says_why_it_cannot_admit_the_members_of_a_space() -> Outc
 #[test]
 fn a_rule_not_offered_is_named_until_you_choose_another() -> Outcome {
     let app = launch(SHEET_WINDOW, "")?;
-    for (room, row, rule, gone) in [
-        (MUSIC, "Who can join: Ask to join", "asking", "Ask to join"),
-        (LINUX, "Who can join: Custom", "other", "Custom"),
-    ] {
-        let page = open_access(&app, room, row)?;
-        assert_eq!(page.access.policy, rule);
-        control(&app, RADIO_BUTTON, gone)?;
-        choose(&app, ANYONE)?;
-        form_where(&app, "the room open to anyone", |form| {
-            form.access.policy == "anyone" && !form.access.busy
-        })?;
-        assert_eq!(controls(&app, RADIO_BUTTON, &[gone])?, 0);
-        back(&app)?;
-        press(&app, CANCEL)?;
-        until_closed(&app)?;
-        app.op(Op::CloseRoomInfo)?;
-        app.until("the room info closed", |view| {
-            (!view.room_info.open).then_some(())
-        })?;
-    }
+    let page = open_access(&app, LINUX, "Who can join: Custom")?;
+    assert_eq!(page.access.policy, "other");
+    control(&app, RADIO_BUTTON, "Custom")?;
+    choose(&app, ANYONE)?;
+    form_where(&app, "the room open to anyone", |form| {
+        form.access.policy == "anyone" && !form.access.busy
+    })?;
+    assert_eq!(controls(&app, RADIO_BUTTON, &["Custom"])?, 0);
+    Ok(())
+}
+
+#[test]
+fn people_can_be_let_ask_to_join() -> Outcome {
+    let app = launch(SHEET_WINDOW, "")?;
+    let page = open_access(&app, MUSIC, OPEN_TO_REQUESTS)?;
+    assert_eq!(page.access.policy, "asking");
+    assert_eq!(page.access.others_ask, None);
+    until_checked(&app, ASK_TO_JOIN)?;
+    choose(&app, INVITED)?;
+    form_where(&app, "an invite needed", |form| {
+        form.access.policy == "invited" && !form.access.busy
+    })?;
+    choose(&app, ASK_TO_JOIN)?;
+    form_where(&app, "people let ask again", |form| {
+        form.access.policy == "asking" && !form.access.busy
+    })?;
+    back(&app)?;
+    until_button(&app, OPEN_TO_REQUESTS)?;
+    assert_eq!(app.logged_times(ACCESS_CHANGED), 2);
+    Ok(())
+}
+
+#[test]
+fn others_can_ask_where_the_members_of_a_space_just_join() -> Outcome {
+    let app = launch(SHEET_WINDOW, "")?;
+    open_access(&app, CATS, OPEN_TO_THE_INVITED)?;
+    assert_eq!(controls(&app, SWITCH, &[OTHERS_CAN_ASK])?, 0);
+    choose(&app, MEMBERS_OF_SOCIAL)?;
+    let members = admits(&app, &[SPACE_SOCIAL])?;
+    assert_eq!(members.access.others_ask, Some(false));
+    flip(&app, OTHERS_CAN_ASK)?;
+    let wider = form_where(&app, "others let ask", |form| {
+        form.access.others_ask == Some(true) && !form.access.busy
+    })?;
+    assert_eq!(wider.access.policy, "spaces");
+    assert_eq!(admitted(&wider), [SPACE_SOCIAL]);
+    app.golden_of("others", CARD)?;
+    back(&app)?;
+    until_button(&app, "Who can join: Members of Social")?;
+    press(&app, "Who can join: Members of Social")?;
+    flip(&app, OTHERS_CAN_ASK)?;
+    form_where(&app, "only the members again", |form| {
+        form.access.others_ask == Some(false) && !form.access.busy
+    })?;
+    assert_eq!(app.logged_times(ACCESS_CHANGED), 3);
+    Ok(())
+}
+
+#[test]
+fn a_version_that_knows_requests_but_not_beside_spaces_says_so() -> Outcome {
+    let access = json!({
+        "join_rule": "restricted",
+        "allowed": [SPACE_SOCIAL],
+        "version": "9",
+    });
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .fixture(demo_data_admitting(CATS, &access)?)
+            .window(width, height),
+    )?;
+    let page = open_access(&app, CATS, "Who can join: Members of Social")?;
+    assert!(page.access.admits_requests && !page.access.admits_requests_beside_spaces);
+    assert!(control(&app, RADIO_BUTTON, ASK_TO_JOIN)?.enabled);
+    let others = control(&app, SWITCH, OTHERS_CAN_ASK)?;
+    assert!(!others.enabled);
+    app.click_element(&others)?;
+    app.op(Op::LetOthersAsk {
+        room_id: None,
+        others_ask: true,
+    })?;
+    past_a_harmless_command(&app)?;
+    assert!(changes_sent(&app).is_empty());
+    app.golden_of("version-nine", CARD)
+}
+
+#[test]
+fn letting_others_ask_that_is_refused_goes_back() -> Outcome {
+    let access = json!({ "join_rule": "restricted", "allowed": [SPACE_SOCIAL] });
+    let (width, height) = SHEET_WINDOW;
+    let app = App::launch(
+        Demo::new()
+            .with(ROOM_EDIT, "access-fails")
+            .fixture(demo_data_admitting(CATS, &access)?)
+            .window(width, height),
+    )?;
+    open_access(&app, CATS, "Who can join: Members of Social")?;
+    flip(&app, OTHERS_CAN_ASK)?;
+    let after = refused(&app, "room-access-change-failed")?;
+    assert_eq!(after.access.others_ask, Some(false));
     Ok(())
 }
 
@@ -317,6 +405,7 @@ fn a_refused_change_goes_back_and_the_page_says_so() -> Outcome {
     assert_eq!(after.page_error.detail, RUST_NAME);
     assert_eq!(after.access.policy, "anyone");
     app.until_labelled("Could not change who can join Rust Programming")?;
+    take_the_pointer_away(&app)?;
     app.golden_of("refused", CARD)?;
 
     back(&app)?;
@@ -744,6 +833,8 @@ fn by_keyboard_a_space_keeps_the_focus_as_it_becomes_the_only_one() -> Outcome {
     open_access(&app, FRONTEND, OPEN_TO_THE_INVITED)?;
     app.key(TAB)?;
     ringed(&app, INVITED)?;
+    app.key(DOWN)?;
+    ringed(&app, ASK_TO_JOIN)?;
     app.key(DOWN)?;
     ringed(&app, MEMBERS_OF_A_SPACE)?;
     app.key(ENTER)?;

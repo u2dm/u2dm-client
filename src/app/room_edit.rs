@@ -365,7 +365,9 @@ impl RoomEdit {
             | RoomEditPage::Access
             | RoomEditPage::History
             | RoomEditPage::Encryption
-            | RoomEditPage::Permissions => {}
+            | RoomEditPage::Permissions
+            | RoomEditPage::Requests
+            | RoomEditPage::Banned => {}
         }
         self.publish();
     }

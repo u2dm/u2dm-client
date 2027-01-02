@@ -5,8 +5,8 @@ use super::{DemoAuthed, current_lists, unavailable, unavailable_if};
 use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::uploads::{UploadedAs, upload};
 use crate::adapters::demo::{
-    attachments, data, invite_people, media, message_menu, profile_banners, room_edit, room_info,
-    typing, user_info,
+    attachments, data, invite_people, media, message_menu, outsiders, profile_banners, room_edit,
+    room_info, typing, user_info,
 };
 use crate::domain::banner::Banner;
 use crate::domain::invite_people::{
@@ -16,6 +16,7 @@ use crate::domain::invite_people::{
 use crate::domain::media::PickedAttachment;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::mention::is_user_tag;
+use crate::domain::outsiders::OutsiderKind;
 use crate::domain::presence::{Availability, BeaconResult, LookupResult};
 use crate::domain::room::{NotifyMode, RoomId};
 use crate::domain::room_info::{
@@ -81,10 +82,13 @@ impl DemoAuthed {
     }
 
     fn membership_override(&self, room_id: &RoomId, user_id: &str) -> Option<RoomMembership> {
-        let memberships = self.memberships.lock().ok()?;
-        memberships
-            .get(&(room_id.clone(), user_id.to_owned()))
-            .copied()
+        let decided = {
+            let memberships = self.memberships.lock().ok()?;
+            memberships
+                .get(&(room_id.clone(), user_id.to_owned()))
+                .copied()
+        };
+        decided.or_else(|| outsiders::membership(room_id, user_id))
     }
 
     pub(super) fn chat_with(&self, user_id: &str) -> Option<RoomId> {
@@ -499,6 +503,18 @@ impl UserInfoPort for DemoAuthed {
         if let Ok(mut memberships) = self.memberships.lock() {
             memberships.insert((room_id.clone(), user_id.to_string()), action.leaves());
         }
+        let (room_id, user_id) = (room_id.clone(), user_id.clone());
+        let reason = reason.map(str::to_owned);
+        tokio::spawn(async move {
+            sleep(room_info::ECHO_LAG).await;
+            match action {
+                Moderation::Ban => outsiders::ban(&room_id, &user_id, reason),
+                Moderation::Unban => {
+                    outsiders::strike_off(&room_id, &user_id, OutsiderKind::Banned);
+                }
+                Moderation::Kick => {}
+            }
+        });
         Ok(())
     }
 

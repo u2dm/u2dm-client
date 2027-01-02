@@ -1,9 +1,10 @@
 use u2dm_probe::view::rooms::sheets::{
     AccessFormDto, AddressFormDto, AddressRowDto, AdmittedSpaceDto, BannerDto, CreateRoomDto,
     EditedPictureDto, HistoryFormDto, InvitePeopleDto, InviteSheetDto, InviteeDto, LeaveSpaceDto,
-    ListingDto, MemberRowDto, PermissionRowDto, PermissionsFormDto, PreviewedRoomDto,
-    RemovalSheetDto, RoleMenuDto, RoleRowDto, RolesFormDto, RoomEditDto, RoomInfoDto, RoomLogDto,
-    RoomMenuDto, RoomPreviewDto, SpaceChildDto, SpaceIndexDto, UpgradeDto,
+    ListingDto, MemberRowDto, OutsiderDto, OutsiderListDto, OutsidersDto, PermissionRowDto,
+    PermissionsFormDto, PreviewedRoomDto, RemovalSheetDto, RoleMenuDto, RoleRowDto, RolesFormDto,
+    RoomEditDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceChildDto,
+    SpaceIndexDto, UpgradeDto,
 };
 
 use super::{invite, removal};
@@ -12,10 +13,10 @@ use crate::adapters::demo::probe::names;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{
     BannerShown, BannerView, CreateRoomView, EditedAvatar, EditedBanner, InvitePeopleView,
-    InviteView, InviteeRow, LeaveSpaceView, OnlyAdminCheck, PermissionRow, RemovalView,
-    RoleMenuTarget, RolesForm, RoomBannersView, RoomForm, RoomInfoView, RoomLogView,
-    RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RosterRow, ShownRoles, SpaceIndexRow,
-    SpaceIndexView, UpgradeView,
+    InviteView, InviteeRow, LeaveSpaceView, OnlyAdminCheck, OutsiderListView, OutsiderRow,
+    OutsidersView, PendingDecision, PermissionRow, RemovalView, RoleMenuTarget, RolesForm,
+    RoomBannersView, RoomForm, RoomInfoView, RoomLogView, RoomMenuTarget, RoomPreviewSheet,
+    RoomPreviewView, RosterRow, ShownRoles, SpaceIndexRow, SpaceIndexView, UpgradeView,
 };
 use crate::domain::departure::AdminStanding;
 use crate::domain::room_access::JoinRule;
@@ -415,12 +416,54 @@ pub(in crate::adapters::demo::probe::dto) fn role_menu(source: &RoleMenuTarget) 
     }
 }
 
+pub(in crate::adapters::demo::probe::dto) fn outsiders(source: &OutsidersView) -> OutsidersDto {
+    OutsidersDto {
+        room: outsider_list(&source.room),
+        asking: source.asking.to_vec(),
+        room_error: message(&source.room_error),
+        space: outsider_list(&source.space),
+        banned: outsider_list(&source.banned),
+    }
+}
+
+fn outsider_list(source: &OutsiderListView) -> OutsiderListDto {
+    OutsiderListDto {
+        status: names::roster_status(source.status).to_owned(),
+        total: source.total,
+        has_more: source.has_more,
+        pages_landed: source.pages_landed,
+        avatars_ready: source.avatars_ready,
+        may_decide: source.may_decide,
+        rows: source.rows.iter().map(outsider).collect(),
+    }
+}
+
+fn outsider(source: &OutsiderRow) -> OutsiderDto {
+    let person = &source.person;
+    OutsiderDto {
+        user_id: person.user_id.to_string(),
+        name: person.shown(),
+        reason: person.reason.clone(),
+        by: person.by.shown(),
+        by_you: source.by_you,
+        offers: source
+            .offers
+            .iter()
+            .map(|decision| names::pending_decision(PendingDecision::from(*decision)).to_owned())
+            .collect(),
+        pending: names::pending_decision(source.pending).to_owned(),
+    }
+}
+
 fn access_form(source: &RoomForm) -> AccessFormDto {
     let version = &source.settings.version;
     AccessFormDto {
         policy: names::join_policy(source.access.policy).to_owned(),
         version: version.id.clone(),
         admits_spaces: version.admits_spaces,
+        admits_requests: version.admits_requests,
+        admits_requests_beside_spaces: version.admits_requests_beside_spaces,
+        others_ask: source.access.others_ask,
         busy: source.access.busy,
         spaces: source
             .access

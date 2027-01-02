@@ -204,6 +204,8 @@ export enum UserMessageKind {
     kick-failed,
     ban-failed,
     unban-failed,
+    accept-request-failed,
+    decline-request-failed,
     identity-accept-failed,
     verification-withdraw-failed,
     identity-reset-acknowledge-failed,
@@ -1138,6 +1140,15 @@ export enum RoomEditPage {
     encryption,
     roles,
     permissions,
+    requests,
+    banned,
+}
+
+export enum Decision {
+    none,
+    accept,
+    decline,
+    unban,
 }
 
 export enum JoinPolicy {

@@ -2,6 +2,7 @@ mod banner_port;
 mod call_ports;
 mod crypto_ports;
 mod media_ports;
+mod outsider_port;
 mod people_ports;
 mod profile_port;
 mod room_address_port;
@@ -256,6 +257,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
     let room_banners = Arc::clone(&authed);
     let room_edit = Arc::clone(&authed);
     let room_addresses = Arc::clone(&authed);
+    let outsiders = Arc::clone(&authed);
     let user_info = Arc::clone(&authed);
     let image_packs = Arc::clone(&authed);
     let account = Arc::clone(&authed);
@@ -287,6 +289,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
         room_banners,
         room_edit,
         room_addresses,
+        outsiders,
         user_info,
         image_packs,
         account,

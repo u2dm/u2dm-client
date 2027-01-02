@@ -2,7 +2,7 @@ import { Palette, ScrollView, Spinner } from "std-widgets.slint";
 import { IconDisplay, IconSet, Icon } from "@lucide";
 
 import { Avatar } from "../../../components/avatar.slint";
-import { ClickArea, FocusReveal, FocusRing, FocusTrail, Interaction, ListItemArea, RovingList } from "../../../components/a11y.slint";
+import { Announcer, ClickArea, FocusReveal, FocusRing, FocusTrail, Interaction, ListItemArea, RovingList } from "../../../components/a11y.slint";
 import { CopyFeedback } from "../../../components/copier.slint";
 import { DialogCard, ModalHost, PickerCard, Placement } from "../../../components/overlay.slint";
 import { ErrorBanner } from "../../../components/banner.slint";
@@ -17,10 +17,11 @@ import { AvatarOpener, BannerOpener } from "./viewer/picture-opener.slint";
 import { MemberRow, MembersHeading } from "./member-row.slint";
 import { SearchField } from "../../../components/search-field.slint";
 import { NotifyModes } from "./notify-modes.slint";
+import { JoinRequestsSection } from "./outsiders.slint";
 import { AppStyle, Fonts, IconSize, Metrics, Motion, Radius, Size, Space, Weight } from "../../../theme.slint";
 import { PictureSubject, RosterStatus, UserMessageKind } from "../../../enums.slint";
 import { RoomEditView, RoomInfoView, WindowView } from "../../../views.slint";
-import { FocusHome, FocusRegion, Overlays, RoomEditDraft, SheetReturn, Shell } from "../../../local.slint";
+import { FocusHome, FocusRegion, Overlays, RequestsSought, RoomEditDraft, SheetReturn, Shell } from "../../../local.slint";
 import { Actions } from "../../../actions.slint";
 
 component NotifyRow inherits ListItemArea {
@@ -560,6 +561,10 @@ component MemberSection inherits VerticalLayout {
         search.query = "";
     }
 
+    public function focus-search() {
+        search.seek();
+    }
+
     search-row := HorizontalLayout {
         padding-left: Space.xl;
         padding-right: Space.xl;
@@ -688,7 +693,9 @@ component RoomInfoSheet inherits Rectangle {
     property <bool> topic-expanded: false;
     property <bool> topic-selecting: false;
 
-    property <length> rows-bottom: members.y + members.list-top + RoomInfoView.rows.length * Metrics.room-info-row;
+    property <length> members-y: people.y + members.y;
+    property <length> rows-bottom: root.members-y + members.list-top
+        + RoomInfoView.rows.length * Metrics.room-info-row;
     property <int> asked-after: -1;
     property <bool> wants-page: RoomInfoView.has-more
         && root.asked-after != RoomInfoView.pages-landed
@@ -810,13 +817,33 @@ component RoomInfoSheet inherits Rectangle {
     }
 
     function scroll-search-into-view() {
-        let top = members.y + members.search-top;
+        let top = root.members-y + members.search-top;
         if -scroll.content-y > top {
             scroll.content-y = -top;
         }
     }
 
+    function show-requests() {
+        let found = requests.has-requests && !root.editing;
+        if found {
+            scroll.content-y = min(0px, max(
+                close-chip.clear-below - people.y, scroll.visible-height - scroll.content-height));
+        }
+        if found && (!root.docked || RequestsSought.by-keys) {
+            requests.focus-first();
+        }
+        RequestsSought.forget();
+    }
+
     link-copy := CopyFeedback { }
+
+    seek-requests := Timer {
+        interval: 1ms;
+        running: RequestsSought.sought;
+        triggered => {
+            root.show-requests();
+        }
+    }
 
     keys := FocusScope {
         focus-on-click: false;
@@ -973,16 +1000,35 @@ component RoomInfoSheet inherits Rectangle {
                     }
                 }
 
-                members := MemberSection {
-                    above-modal: root.above-modal;
-                    docked: root.docked;
-                    page-rows: max(1, floor(scroll.visible-height / Metrics.room-info-row));
-                    search-edited(text) => {
-                        root.scroll-search-into-view();
-                        Actions.filter-room-members(text);
+                people := VerticalLayout {
+                    requests := JoinRequestsSection {
+                        room-id: RoomInfoView.room-id;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        emptied => {
+                            members.focus-search();
+                        }
+                        told(words) => {
+                            news.say(words);
+                        }
+                    }
+
+                    members := MemberSection {
+                        above-modal: root.above-modal;
+                        docked: root.docked;
+                        page-rows: max(1, floor(scroll.visible-height / Metrics.room-info-row));
+                        search-edited(text) => {
+                            root.scroll-search-into-view();
+                            Actions.filter-room-members(text);
+                        }
                     }
                 }
             }
+        }
+
+        news := Announcer {
+            x: Space.md;
+            y: Space.md;
         }
 
         edit-chip := SheetChip {

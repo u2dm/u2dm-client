@@ -377,6 +377,12 @@ export global UserMessages {
         if kind == UserMessageKind.unban-failed {
             return @tr("Could not unban {}", detail);
         }
+        if kind == UserMessageKind.accept-request-failed {
+            return @tr("Could not accept the request of {}", detail);
+        }
+        if kind == UserMessageKind.decline-request-failed {
+            return @tr("Could not decline the request of {}", detail);
+        }
         if kind == UserMessageKind.identity-accept-failed {
             return @tr("Could not accept the new identity of {}", detail);
         }
