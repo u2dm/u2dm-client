@@ -315,6 +315,7 @@ pub(super) fn command_allowed(phase: AppPhase, cmd: &UiCommand) -> bool {
         | UiCommand::AcceptInvite(_)
         | UiCommand::DeclineInvite(_)
         | UiCommand::Departure(_)
+        | UiCommand::Thread(_)
         | UiCommand::Upgrade(_)
         | UiCommand::OpenRoomLink(_)
         | UiCommand::OpenRoomFinder

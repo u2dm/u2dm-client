@@ -16,6 +16,7 @@ mod session_end;
 mod settings;
 mod sign_in;
 mod syncing;
+mod threads;
 mod upgrades;
 mod viewer;
 
@@ -66,6 +67,7 @@ use super::space_leave::SpaceLeave;
 use super::standby::Standby;
 use super::submissions::Submissions;
 use super::task_group::TaskGroup;
+use super::threads::Threads;
 use super::typing::Typing;
 use super::unseen_mentions::UnseenMentions;
 use super::upgrade_invites::UpgradeInvites;
@@ -102,6 +104,7 @@ use crate::ports::storage::StoragePort;
 struct EmittedRoom {
     id: RoomId,
     meta: RoomMeta,
+    thread: Option<String>,
     generation: i32,
     live: bool,
 }
@@ -174,6 +177,7 @@ pub struct AppService {
     room_directory: RoomDirectory,
     active_timeline: ActiveTimeline,
     pinned: PinnedMessages,
+    threads: Threads,
     unseen_mentions: UnseenMentions,
     verification: VerificationController,
     identity_alerts: IdentityAlerts,
@@ -274,6 +278,7 @@ impl AppService {
             room_directory: RoomDirectory::new(Arc::clone(&output)),
             active_timeline: ActiveTimeline::new(events.clone(), Arc::clone(&output)),
             pinned: PinnedMessages::new(Arc::clone(&output), events.clone()),
+            threads: Threads::new(Arc::clone(&output), events.clone()),
             unseen_mentions: UnseenMentions::new(Arc::clone(&output)),
             verification: VerificationController::new(Arc::clone(&output), events.clone()),
             identity_alerts: IdentityAlerts::new(Arc::clone(&output), events.clone()),
@@ -493,7 +498,8 @@ impl AppService {
             | UiCommand::OpenNotification(_)
             | UiCommand::OpenRoomLink(_)
             | UiCommand::OpenExternalLink(_)
-            | UiCommand::FindRoom(_)) => {
+            | UiCommand::FindRoom(_)
+            | UiCommand::Thread(_)) => {
                 self.open_room_from(opening).await;
             }
             UiCommand::FilterRooms(query) => {
@@ -673,8 +679,11 @@ impl AppService {
             UiCommand::RetryTimeline => {
                 self.retry_timeline().await;
             }
-            UiCommand::SendMessage { room_id, draft } => {
-                self.send_message(room_id, draft).await;
+            UiCommand::SendMessage {
+                conversation,
+                draft,
+            } => {
+                self.send_message(conversation, draft).await;
             }
             UiCommand::ReplyFromNotification { room_id, body } => {
                 self.reply_from_notification(room_id, body);
@@ -682,8 +691,8 @@ impl AppService {
             UiCommand::SendAs { room_id, default } => {
                 self.sending_profiles.set_default(room_id, default);
             }
-            UiCommand::EditMessage { room_id, edit } => {
-                self.edit_message(room_id, edit);
+            UiCommand::EditMessage { conversation, edit } => {
+                self.edit_message(&conversation, edit);
             }
             UiCommand::SuggestMentions {
                 room_id,
@@ -697,33 +706,37 @@ impl AppService {
             }
             UiCommand::DismissUnsent { submission } => {
                 self.submissions
-                    .dismiss(submission, self.selection.room.as_ref());
+                    .dismiss(submission, self.selection.conversation.as_ref());
             }
-            UiCommand::PickAttachment { room_id, pick } => {
-                self.pick_attachment(room_id, pick);
+            UiCommand::PickAttachment { conversation, pick } => {
+                self.pick_attachment(conversation, pick);
             }
             UiCommand::SendAttachment {
-                room_id,
+                conversation,
                 caption,
                 as_document,
                 reply_to,
             } => {
-                self.send_attachment(room_id, caption, as_document, reply_to)
+                self.send_attachment(conversation, caption, as_document, reply_to)
                     .await;
             }
             UiCommand::CancelAttachment => {
                 self.attachments.cancel();
             }
             UiCommand::SendSticker {
-                room_id,
+                conversation,
                 pack,
                 shortcode,
                 reply_to,
             } => {
-                self.send_sticker(room_id, pack, shortcode, reply_to).await;
+                self.send_sticker(conversation, pack, shortcode, reply_to)
+                    .await;
             }
-            UiCommand::SendPoll { room_id, draft } => {
-                self.send_poll(room_id, draft).await;
+            UiCommand::SendPoll {
+                conversation,
+                draft,
+            } => {
+                self.send_poll(conversation, draft).await;
             }
             UiCommand::PaginateBackwards {
                 room_id,
@@ -898,7 +911,7 @@ impl AppService {
             }
             AppEvent::AttachmentPicked(picked) => {
                 self.attachments
-                    .adopt(*picked, self.selection.room.as_ref());
+                    .adopt(*picked, self.selection.conversation.as_ref());
             }
             AppEvent::AttachmentSettled {
                 submission,
@@ -919,11 +932,14 @@ impl AppService {
                 submission,
                 enqueue,
             } => self.settle_submission(submission, enqueue),
-            AppEvent::EditUnsaved { room_id, edit } => {
-                self.hold_unsaved_edit(&room_id, edit);
+            AppEvent::EditUnsaved { conversation, edit } => {
+                self.hold_unsaved_edit(&conversation, edit);
             }
             AppEvent::PinnedChanged { watch, messages } => {
                 self.pinned.changed(watch, messages);
+            }
+            AppEvent::ThreadsChanged { watch, summaries } => {
+                self.threads.changed(watch, summaries);
             }
             AppEvent::TypistsChanged { watch, typists } => {
                 self.typing.typists_changed(watch, typists);

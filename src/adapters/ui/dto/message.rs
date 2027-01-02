@@ -33,6 +33,7 @@ use crate::domain::message::{
     TimelineMessage,
 };
 use crate::domain::poll::{Poll, PollAnswer};
+use crate::domain::thread::ThreadSummary;
 use crate::domain::timeline::EnrichmentDelta;
 use crate::ports::media::MediaCache;
 use crate::util::{format_bytes, saturating_i32};
@@ -134,6 +135,13 @@ pub struct MessageDto {
     pub reply_profile: SharedString,
     pub reply_kind: MessagePreviewKind,
     pub reply_body: SharedString,
+    pub thread_root: SharedString,
+    pub thread_replies: i32,
+    pub thread_sender: SharedString,
+    pub thread_profile: SharedString,
+    pub thread_is_own: bool,
+    pub thread_kind: MessagePreviewKind,
+    pub thread_body: SharedString,
     pub service_kind: ServiceKind,
     pub service_target: SharedString,
     pub service_reason: SharedString,
@@ -395,17 +403,61 @@ fn shared(strings: Vec<String>) -> Vec<SharedString> {
     strings.into_iter().map(SharedString::from).collect()
 }
 
-#[derive(Clone, Copy)]
 pub struct RowMarks {
     pub pinned: bool,
     pub unseen_mention: bool,
+    pub thread: Option<ThreadMark>,
 }
 
-pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCache) -> MessageDto {
+impl RowMarks {
+    fn thread_of(&mut self, message: &TimelineMessage) -> ThreadMark {
+        self.thread
+            .take()
+            .unwrap_or_else(|| thread_mark(message.thread.as_ref()))
+    }
+}
+
+pub struct ThreadMark {
+    pub replies: i32,
+    pub sender: SharedString,
+    pub profile: SharedString,
+    pub is_own: bool,
+    pub kind: MessagePreviewKind,
+    pub body: SharedString,
+}
+
+pub fn thread_mark(summary: Option<&ThreadSummary>) -> ThreadMark {
+    let latest = summary.and_then(|summary| summary.latest.as_ref());
+    ThreadMark {
+        replies: summary.map_or(0, |summary| {
+            i32::try_from(summary.replies).unwrap_or(i32::MAX)
+        }),
+        sender: latest
+            .map(|latest| SharedString::from(latest.sender.shown()))
+            .unwrap_or_default(),
+        profile: latest
+            .and_then(|latest| latest.profile.as_deref())
+            .map(isolated)
+            .map(SharedString::from)
+            .unwrap_or_default(),
+        is_own: latest.is_some_and(|latest| latest.is_own),
+        kind: latest.map_or(MessagePreviewKind::None, |latest| latest.kind),
+        body: latest
+            .map(|latest| preview_line(&latest.body))
+            .unwrap_or_default(),
+    }
+}
+
+pub fn message_to_dto(
+    m: &TimelineMessage,
+    mut marks: RowMarks,
+    media: &dyn MediaCache,
+) -> MessageDto {
     let item = TimelineItemKey::current(&m.unique_id);
     let (reactions, all_reactions) = reaction_dtos(&item, &m.reactions, media);
     let (readers, hidden_readers) = reader_labels(&m.read_by);
     let reply = m.reply.as_ref();
+    let thread = marks.thread_of(m);
     let (body, preview_body) = row_body_and_preview(&item, m, media);
     let mut dto = MessageDto {
         unique_id: SharedString::from(&m.unique_id),
@@ -463,6 +515,13 @@ pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCac
         reply_profile: SharedString::from(reply.map(reply_profile_name).unwrap_or_default()),
         reply_kind: reply.map_or(MessagePreviewKind::None, |r| r.kind),
         reply_body: reply.map(|r| preview_line(&r.body)).unwrap_or_default(),
+        thread_root: SharedString::from(m.thread_root.as_deref().unwrap_or_default()),
+        thread_replies: thread.replies,
+        thread_sender: thread.sender,
+        thread_profile: thread.profile,
+        thread_is_own: thread.is_own,
+        thread_kind: thread.kind,
+        thread_body: thread.body,
         service_kind: m.body.service().map_or(ServiceKind::None, service_kind),
         service_target: SharedString::from(
             m.body.service().map(service_target).unwrap_or_default(),
@@ -493,8 +552,18 @@ pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCac
         poll_answers: Vec::new(),
     };
 
-    let thumbnail_path = apply_media(&mut dto, m, &item, media);
-    let avatar_path = apply_sender_avatar(&mut dto, m, media);
+    apply_row_media(&mut dto, m, &item, media);
+    dto
+}
+
+fn apply_row_media(
+    dto: &mut MessageDto,
+    m: &TimelineMessage,
+    item: &TimelineItemKey,
+    media: &dyn MediaCache,
+) {
+    let thumbnail_path = apply_media(dto, m, item, media);
+    let avatar_path = apply_sender_avatar(dto, m, media);
 
     let thumbnail_undecoded = thumbnail_path.as_deref().is_some_and(|path| {
         dto.media_state == MediaState::Idle
@@ -502,8 +571,7 @@ pub fn message_to_dto(m: &TimelineMessage, marks: RowMarks, media: &dyn MediaCac
     });
     let avatar_undecoded = avatar_path.is_some() && !dto.has_avatar;
     dto.needs_media = thumbnail_undecoded || avatar_undecoded;
-    record_media_need(&item, thumbnail_path.as_deref(), avatar_path.as_deref());
-    dto
+    record_media_need(item, thumbnail_path.as_deref(), avatar_path.as_deref());
 }
 
 fn service_reason(body: &MessageBody) -> SharedString {

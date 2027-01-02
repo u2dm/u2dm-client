@@ -296,11 +296,12 @@ fn late_message() -> TimelineMessage {
 fn spawn_late_append(active: SharedActiveRoom, timeline_tx: mpsc::Sender<TimelineUpdate>) {
     tokio::spawn(async move {
         sleep(timeline::LATE_MESSAGE_DELAY).await;
-        let message = late_message();
+        let mut message = late_message();
         let above_pending = active.lock().ok().and_then(|mut guard| {
             let room = guard
                 .as_mut()
                 .filter(|room| room.timeline_tx.same_channel(&timeline_tx))?;
+            message.thread_root.clone_from(&room.conversation.thread);
             land_above_pending_sends(room, &message)
         });
         let arrivals = Arrivals::of([&message]);

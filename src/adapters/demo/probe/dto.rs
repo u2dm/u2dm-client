@@ -18,7 +18,7 @@ use self::rooms::{
 use self::settings::{sending_profiles, settings, standby};
 use self::timeline::{
     attachment, audio, event_source, image_copy, image_packs, link, notifications, pagination,
-    pinned, unseen_mentions, unsent, viewer,
+    pinned, threads, unseen_mentions, unsent, viewer,
 };
 use super::names;
 use crate::commands::messages::UserMessage;
@@ -45,6 +45,7 @@ pub fn view(source: &AppViewState) -> ViewDto {
         role_menu: source.role_menu.as_ref().map(role_menu),
         pagination: pagination(source.pagination),
         pinned: pinned(&source.pinned),
+        threads: threads(&source.threads),
         unseen_mentions: unseen_mentions(&source.unseen_mentions),
         image_packs: image_packs(&source.image_packs),
         attachment: attachment(&source.attachment),

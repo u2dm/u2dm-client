@@ -10,6 +10,7 @@ mod room_edit_port;
 mod room_ports;
 mod rule_ports;
 mod sync_ports;
+mod thread_port;
 mod timeline_port;
 mod timeline_tasks;
 mod upgrade_port;
@@ -46,6 +47,7 @@ use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::RoomSettings;
 use crate::domain::settings::RowFilter;
 use crate::domain::sync::SyncEvent;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::TimelineUpdate;
 use crate::domain::user_info::RoomMembership;
 use crate::domain::verification::VerificationEvent;
@@ -235,6 +237,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
     let sync = Arc::clone(&authed);
     let timeline = Arc::clone(&authed);
     let pinned = Arc::clone(&authed);
+    let threads = Arc::clone(&authed);
     let media = Arc::clone(&authed);
     let server_rules = Arc::clone(&authed);
     let profiles = Arc::clone(&authed);
@@ -267,6 +270,7 @@ fn authenticated(session: Session) -> AuthenticatedSession {
         sync,
         timeline,
         pinned,
+        threads,
         media,
         server_rules,
         profiles,
@@ -299,13 +303,25 @@ fn authenticated(session: Session) -> AuthenticatedSession {
 }
 
 struct ActiveRoom {
-    room_id: RoomId,
+    conversation: Conversation,
     live: bool,
     rows: RowFilter,
     timeline_tx: mpsc::Sender<TimelineUpdate>,
     messages: Vec<TimelineMessage>,
     prepended: usize,
     receipts: Vec<receipts::Receipt>,
+}
+
+impl ActiveRoom {
+    fn room_id(&self) -> &RoomId {
+        &self.conversation.room_id
+    }
+
+    fn goes_on_with(&self, message: &TimelineMessage) -> bool {
+        self.live
+            && (self.conversation.thread.is_none()
+                || self.conversation.thread == message.thread_root)
+    }
 }
 
 type SharedActiveRoom = Arc<Mutex<Option<ActiveRoom>>>;
@@ -403,6 +419,7 @@ struct DemoAuthed {
     settings_boards: Mutex<HashMap<RoomId, watch::Sender<RoomSettings>>>,
     server_addresses: Mutex<HashMap<RoomId, ServerAddresses>>,
     deleted: Arc<Mutex<HashSet<String>>>,
+    thread_news: watch::Sender<u64>,
     ignored: user_info::IgnoreList,
     memberships: Mutex<HashMap<(RoomId, String), RoomMembership>>,
     creations: AtomicU64,
@@ -462,10 +479,16 @@ impl DemoAuthed {
             .any(|room| room.id == *room_id && room.is_encrypted)
     }
 
-    fn with_room_facts<T>(&self, room_id: &RoomId, measure: impl FnOnce(&RoomFacts<'_>) -> T) -> T {
+    fn with_room_facts<T>(
+        &self,
+        conversation: &Conversation,
+        measure: impl FnOnce(&RoomFacts<'_>) -> T,
+    ) -> T {
+        let Conversation { room_id, thread } = conversation;
         let session = data::session();
         measure(&RoomFacts {
             room_id: room_id.as_ref(),
+            thread: thread.as_deref(),
             sender: &session.user_id,
             device_id: &session.device_id,
             encryption: Encryption::when(self.room_is_encrypted(room_id)),

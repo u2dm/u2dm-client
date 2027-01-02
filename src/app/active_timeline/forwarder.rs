@@ -12,9 +12,10 @@ use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::Toast;
 use crate::domain::message::MessageEdit;
 use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::{
-    Arrivals, JumpTarget, TimelineAdvance, TimelineFocus, TimelinePatch, TimelineStatus,
-    TimelineUpdate,
+    Arrivals, Freshness, JumpTarget, RoomPlace, TimelineAdvance, TimelineFocus, TimelinePatch,
+    TimelineStatus, TimelineUpdate,
 };
 use crate::error::{AppError, Result};
 use crate::ports::output::AppOutputPort;
@@ -85,6 +86,7 @@ impl Forwarder {
             TimelineUpdate::Patch { .. }
             | TimelineUpdate::ResolvingUnread
             | TimelineUpdate::UnreadUnresolved
+            | TimelineUpdate::Freshness(_)
             | TimelineUpdate::Pagination { .. }
             | TimelineUpdate::JumpOutcome { .. }
             | TimelineUpdate::AudioLocated { .. }
@@ -97,7 +99,10 @@ impl Forwarder {
 
     fn offer_unsaved_edit(&self, edit: MessageEdit) -> bool {
         let unsaved = AppEvent::EditUnsaved {
-            room_id: self.room_id.clone(),
+            conversation: Conversation {
+                room_id: self.room_id.clone(),
+                thread: self.focus.thread_root().map(str::to_owned),
+            },
             edit,
         };
         self.events.send(unsaved).is_ok()
@@ -111,6 +116,9 @@ impl Forwarder {
             }
             TimelineUpdate::UnreadUnresolved => {
                 self.send_advance(TimelineAdvance::UnreadUnresolved);
+            }
+            TimelineUpdate::Freshness(freshness) => {
+                self.emit_status(status_of(freshness)).await;
             }
             TimelineUpdate::JumpOutcome { event_id, target } => {
                 self.forward_jump(event_id, target).await;
@@ -310,6 +318,13 @@ impl Forwarder {
     }
 }
 
+const fn status_of(freshness: Freshness) -> TimelineStatus {
+    match freshness {
+        Freshness::UpToDate => TimelineStatus::Ready,
+        Freshness::Outdated => TimelineStatus::Outdated,
+    }
+}
+
 fn read_position_advance(
     patch: &TimelinePatch,
     arrivals: Arrivals,
@@ -318,9 +333,16 @@ fn read_position_advance(
     if let Some(focus) = opening
         && let Some(anchor) = patch.unread_anchor()
     {
-        let holds_every_unread = !matches!(focus, TimelineFocus::FirstUnread(_));
+        let holds_a_part_of_them = matches!(
+            focus,
+            TimelineFocus::FirstUnread(_) | TimelineFocus::Place(RoomPlace { live: false, .. })
+        );
         return Some(TimelineAdvance::Anchored {
-            count: if holds_every_unread { anchor.count } else { 0 },
+            count: if holds_a_part_of_them {
+                0
+            } else {
+                anchor.count
+            },
             highlights: patch.unread_highlights(),
         });
     }

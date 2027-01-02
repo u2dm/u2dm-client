@@ -43,11 +43,12 @@ use self::sheets::{
 };
 use self::timeline::{
     apply_copied_links, apply_pin_marks, apply_pinned, apply_readers, apply_room_people,
-    apply_source, apply_timeline, apply_timeline_status, apply_unseen_mentions, is_active,
-    show_unseen_mention_count, sync_timeline_chrome,
+    apply_source, apply_threads, apply_timeline, apply_timeline_status, apply_unseen_mentions,
+    is_active, show_unseen_mention_count, sync_timeline_chrome,
 };
 use super::backend::{UiBackend, UiEventContext};
 use super::call::apply_call;
+use super::conversation::key_of;
 use super::decode::{AvatarSlot, load_avatar_async};
 use super::dto::PackBrowse;
 use super::notices::apply_notifications;
@@ -55,14 +56,15 @@ use super::present::{avatar_color_index, avatar_initials};
 use super::props::{BoolProp, ImageProp, IntProp, StringProp, UiProps};
 use super::reconcile::RoomListing;
 use super::rows::{NO_ROW, row_index};
-use super::session::{begin_session, from_snapshot, with_session};
+use super::session::{active_generation, begin_session, from_snapshot, with_session};
 use super::standby::apply_standby;
-use super::{call_window, emote, sending, viewer};
+use super::{call_window, emote, place, sending, viewer};
 use crate::commands::effects::Effect;
 use crate::commands::messages::UserMessageKind;
 use crate::commands::view::{AppViewState, CallView, DirectoryView, NotificationsView, Toast};
 use crate::domain::message::MessagePermissions;
 use crate::domain::poll::PollPermissions;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::TimelineStatus;
 use crate::ports::media::MediaCache;
 use crate::util::saturating_i32;
@@ -110,8 +112,8 @@ fn adopt_selected_generation(generation: i32) -> bool {
     })
 }
 
-fn is_new_generation(generation: i32) -> bool {
-    with_session(|session| session.room.adopted_generation != generation)
+pub(super) fn is_adopted(generation: i32) -> bool {
+    with_session(|session| session.room.adopted_generation == generation)
 }
 
 pub(super) fn is_latest_adoption(generation: i32, seen_timeline_token: i32) -> bool {
@@ -171,6 +173,25 @@ fn publish_room_cursor(w: &impl UiProps) {
     w.set_text(StringProp::FocusEventId, focus.unwrap_or_default());
 }
 
+fn enter_conversation(
+    w: &impl UiProps,
+    conversation: &Conversation,
+    back_at: Option<&str>,
+    generation: i32,
+) {
+    if active_generation() != generation {
+        place::leave_for(w, conversation, back_at);
+    }
+    if adopt_selected_generation(generation) {
+        set_focus(w, None);
+    }
+    w.set_text(StringProp::Conversation, key_of(conversation));
+    w.set_text(
+        StringProp::ThreadRoot,
+        conversation.thread.as_deref().unwrap_or_default(),
+    );
+}
+
 pub(super) fn latest_directory() -> Option<DirectoryView> {
     from_snapshot(|view| view.directory.clone())
 }
@@ -208,14 +229,18 @@ pub fn dispatch_effect<B: UiBackend>(w: &B::Window, event: Effect, ctx: &UiEvent
             readable_by_anyone,
             polls,
             messages,
+            thread,
+            place,
             generation,
             live,
         } => {
+            let conversation = Conversation {
+                room_id: id.clone(),
+                thread,
+            };
+            enter_conversation(w, &conversation, place.as_deref(), generation);
             emote::follow_room(id.as_ref());
-            sending::follow_room(&id, encrypted, event_ids, messages);
-            if adopt_selected_generation(generation) {
-                set_focus(w, None);
-            }
+            sending::follow_conversation(conversation, encrypted, event_ids, messages);
             w.set_bool(BoolProp::TimelineDetached, !live);
             w.set_int(IntProp::SelectedGeneration, generation);
             w.set_text(StringProp::SelectedRoomId, id.as_ref());
@@ -260,6 +285,7 @@ pub fn dispatch_effect<B: UiBackend>(w: &B::Window, event: Effect, ctx: &UiEvent
                 let anchor = i32::try_from(row).unwrap_or(NO_ROW);
                 tracing::debug!(anchor, generation, event_id, %room_id, "publishing the focus anchor");
                 set_focus(w, Some(&event_id));
+                w.set_int(IntProp::AnchorOffset, 0);
                 w.set_int(IntProp::AnchorIndex, anchor);
                 readopt_timeline(w, generation);
             }
@@ -320,6 +346,7 @@ fn apply_snapshot<B: UiBackend>(
         user_info,
         pagination,
         pinned,
+        threads,
         unseen_mentions,
         image_packs: stickers,
         attachment,
@@ -384,6 +411,7 @@ fn apply_snapshot<B: UiBackend>(
     if last_pinned_ids.as_ref() != Some(&pinned.pinned_ids) {
         apply_pin_marks::<B>(last_pinned_ids.as_deref(), &pinned.pinned_ids, ctx);
     }
+    apply_threads::<B>(last.map(|l| &l.threads), threads, ctx);
     if last.is_none_or(|l| l.unseen_mentions != *unseen_mentions) {
         apply_unseen_mentions::<B>(w, last.map(|l| &l.unseen_mentions), unseen_mentions, ctx);
     }

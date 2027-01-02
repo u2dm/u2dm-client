@@ -11,12 +11,12 @@ use crate::adapters::draft_size;
 use crate::domain::event_size::EventSize;
 use crate::domain::message::TimelineMessage;
 use crate::domain::poll::{PollAction, PollDraft};
-use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::{TimelinePatch, TimelineUpdate};
 
 impl DemoAuthed {
-    pub(super) async fn append_own_poll(&self, room_id: &RoomId, draft: &PollDraft) {
-        let Some((timeline_tx, _, message)) = self.append_own(room_id, |_| {
+    pub(super) async fn append_own_poll(&self, conversation: &Conversation, draft: &PollDraft) {
+        let Some((timeline_tx, _, message)) = self.append_own(conversation, None, |_| {
             data::own_poll(
                 self.sent.fetch_add(1, Ordering::Relaxed),
                 draft,
@@ -127,8 +127,8 @@ impl DemoAuthed {
             report_held(timeline_tx).await;
             return;
         }
-        let measured = self.active_room_id().map(|room_id| {
-            self.with_room_facts(&room_id, |facts| {
+        let measured = self.active_conversation().map(|conversation| {
+            self.with_room_facts(&conversation, |facts| {
                 draft_size::poll_edit(draft, event_id, facts)
             })
         });
@@ -163,8 +163,8 @@ impl DemoAuthed {
 
 impl DemoAuthed {
     fn holds_active_room(&self) -> bool {
-        self.active_room_id()
-            .is_some_and(|room_id| self.refuse_held(&room_id).is_err())
+        self.active_conversation()
+            .is_some_and(|conversation| self.refuse_held(&conversation.room_id).is_err())
     }
 }
 

@@ -16,14 +16,14 @@ struct ReceiptTarget {
 }
 
 pub(in crate::adapters::matrix) struct ReceiptLane {
-    timeline: watch::Sender<Arc<Timeline>>,
+    timeline: watch::Sender<Option<Arc<Timeline>>>,
     latest_target: watch::Sender<Option<ReceiptTarget>>,
     task: AbortOnDropHandle<()>,
 }
 
 impl ReceiptLane {
-    pub(super) fn spawn(timeline: &Arc<Timeline>) -> Self {
-        let (timeline, current) = watch::channel(Arc::clone(timeline));
+    pub(super) fn spawn(timeline: Option<Arc<Timeline>>) -> Self {
+        let (timeline, current) = watch::channel(timeline);
         let (latest_target, targets) = watch::channel(None);
         let task = tokio::spawn(send_in_order(current, targets).in_current_span());
         Self {
@@ -34,7 +34,7 @@ impl ReceiptLane {
     }
 
     pub(super) fn follow(&self, timeline: &Arc<Timeline>) {
-        self.timeline.send_replace(Arc::clone(timeline));
+        self.timeline.send_replace(Some(Arc::clone(timeline)));
     }
 
     pub(super) async fn mark_read(&self, timeline: &Timeline, visibility: ReceiptVisibility) {
@@ -63,13 +63,13 @@ pub(in crate::adapters::matrix) fn read_up_to(
 }
 
 async fn send_in_order(
-    timeline: watch::Receiver<Arc<Timeline>>,
+    timeline: watch::Receiver<Option<Arc<Timeline>>>,
     mut targets: watch::Receiver<Option<ReceiptTarget>>,
 ) {
     while targets.changed().await.is_ok() {
         let target = targets.borrow_and_update().clone();
-        if let Some(target) = target {
-            let timeline = Arc::clone(&timeline.borrow());
+        let timeline = timeline.borrow().clone();
+        if let (Some(target), Some(timeline)) = (target, timeline) {
             send_receipts(&timeline, target).await;
         }
     }

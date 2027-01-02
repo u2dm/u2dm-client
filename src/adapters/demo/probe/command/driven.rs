@@ -11,10 +11,10 @@ use u2dm_probe::command::{
 use super::Rejected;
 use super::drafts::{emote_of, message_edit, poll_draft, room_draft};
 use super::targets::{
-    Selection, ban, give_role, in_room, in_space, keyword_rule, kick, leave_space, moderation,
-    one_click_reaction, open_settings, person, profile_save, quick_reaction, require_role, room,
-    room_access, room_default, room_edit_page, room_history, room_notify, room_picture, send_as,
-    setting_change, settings_page, shortcut_change, target,
+    Selection, ban, conversation, give_role, in_room, in_space, keyword_rule, kick, leave_space,
+    moderation, one_click_reaction, open_settings, person, profile_save, quick_reaction,
+    require_role, room, room_access, room_default, room_edit_page, room_history, room_notify,
+    room_picture, send_as, setting_change, settings_page, shortcut_change, target,
 };
 use crate::adapters::demo::invites::Cue;
 use crate::adapters::demo::{attachments, keyring, outsiders};
@@ -23,7 +23,7 @@ use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, MessageDraft,
     OutsiderCommand, ProfileCommand, ReplyDraft, RoleCommand, RoomEditCommand, RuleCommand,
-    SettingsCommand, UiCommand, UpgradeCommand,
+    SettingsCommand, ThreadCommand, UiCommand, UpgradeCommand,
 };
 use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
@@ -617,15 +617,29 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::CancelAuth => AuthCommand::CancelAuth.into(),
         ProbeCommand::ConfirmLogout => UiCommand::ConfirmLogout,
         ProbeCommand::CancelLogout => UiCommand::CancelLogout,
+        ProbeCommand::OpenThread { root, event_id } => {
+            return in_room(None, selected, |room_id| ThreadCommand::Open {
+                room_id,
+                root,
+                at: event_id,
+            });
+        }
+        ProbeCommand::CloseThread => {
+            return in_room(None, selected, |room_id| ThreadCommand::Close {
+                room_id,
+                place: None,
+            });
+        }
         ProbeCommand::SendMessage(SendMessage {
             room_id,
+            thread,
             body,
             emotes,
             reply_to,
             reply_sender,
             reply_preview,
         }) => UiCommand::SendMessage {
-            room_id: room(room_id, selected)?,
+            conversation: conversation(room_id, thread, selected)?,
             draft: MessageDraft {
                 body,
                 reply: reply_to.map(|event_id| ReplyDraft {
@@ -645,7 +659,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
             original,
             emotes,
         }) => UiCommand::EditMessage {
-            room_id: room(room_id, selected)?,
+            conversation: conversation(room_id, None, selected)?,
             edit: message_edit(
                 EditTarget::of(event_id, local_id),
                 caption,
@@ -657,12 +671,13 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::DismissUnsent { submission } => UiCommand::DismissUnsent { submission },
         ProbeCommand::SendPoll(SendPoll {
             room_id,
+            thread,
             question,
             answers,
             multiple,
             hide_results,
         }) => UiCommand::SendPoll {
-            room_id: room(room_id, selected)?,
+            conversation: conversation(room_id, thread, selected)?,
             draft: poll_draft(question, answers, multiple, hide_results)?,
         },
         ProbeCommand::EditPoll(EditPoll {
@@ -677,16 +692,21 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         },
         ProbeCommand::SendSticker(SendSticker {
             room_id,
+            thread,
             pack,
             shortcode,
             reply_to,
         }) => UiCommand::SendSticker {
-            room_id: room(room_id, selected)?,
+            conversation: conversation(room_id, thread, selected)?,
             pack: PackId::new(pack),
             shortcode,
             reply_to,
         },
-        ProbeCommand::PickAttachment(PickAttachment { room_id, document }) => {
+        ProbeCommand::PickAttachment(PickAttachment {
+            room_id,
+            thread,
+            document,
+        }) => {
             if attachments::scenario().preset_pick.is_none() {
                 return Err(Rejected(
                     "PickAttachment opens a native file chooser, which cannot be driven and \
@@ -695,7 +715,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
                 ));
             }
             UiCommand::PickAttachment {
-                room_id: room(room_id, selected)?,
+                conversation: conversation(room_id, thread, selected)?,
                 pick: if document {
                     AttachmentPick::Document
                 } else {
@@ -705,12 +725,13 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         }
         ProbeCommand::SendAttachment(SendAttachment {
             room_id,
+            thread,
             caption,
             caption_emotes,
             as_document,
             reply_to,
         }) => UiCommand::SendAttachment {
-            room_id: room(room_id, selected)?,
+            conversation: conversation(room_id, thread, selected)?,
             caption: ComposerText {
                 text: caption,
                 emotes: caption_emotes.into_iter().map(emote_of).collect(),

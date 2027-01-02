@@ -52,6 +52,7 @@ mod space_edit;
 mod space_index;
 mod stickers;
 mod sync;
+mod threads;
 mod timeline_focus;
 mod timeline_row;
 mod typing;

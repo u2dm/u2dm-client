@@ -88,6 +88,8 @@ impl DemoAuthed {
         sent.body_emoji = revised.body_emoji.clone();
         sent.mentions_room = revised.mentions_room;
         sent.edited = revised.edited;
+        drop(own_sends);
+        self.tell_thread_news();
     }
 
     pub(super) fn edited_profile(

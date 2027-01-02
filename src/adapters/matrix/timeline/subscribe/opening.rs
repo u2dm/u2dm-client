@@ -6,7 +6,9 @@ use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use matrix_sdk::Room;
 use matrix_sdk::deserialized_responses::TimelineEvent;
-use matrix_sdk::event_cache::{EventCacheError, EventFocusThreadMode};
+use matrix_sdk::event_cache::{
+    EventCacheDropHandles, EventCacheError, EventFocusThreadMode, EventFocusedCache,
+};
 use matrix_sdk::paginators::PaginatorError;
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::{EventId, OwnedEventId};
@@ -18,13 +20,16 @@ use matrix_sdk_ui::timeline::{
 use tokio::sync::mpsc;
 
 use super::far_unread::first_far_unread;
-use super::lookback::{Goal, Lookback, Reach};
+use super::lookback::{Goal, Lookback, Reach, Survey};
 use super::lookups::{
     UnreadBoundary, row_after_last_of, row_after_read_marker, row_of_event, row_of_first,
 };
+use super::thread::{OpenedThread, ShownThread, open_thread};
 use crate::adapters::matrix::timeline::event_filter::timeline_builder;
 use crate::adapters::matrix::timeline::filter::remote_event_id;
-use crate::domain::timeline::{PaginationOutcome, TimelineFocus, TimelineUpdate};
+use crate::domain::timeline::{
+    PaginationOutcome, RoomPlace, ThreadEntry, TimelineFocus, TimelineUpdate,
+};
 use crate::error::{AppError, Result};
 
 const FIRST_VIEW_ITEMS: usize = 70;
@@ -41,14 +46,30 @@ pub(super) struct OpenedTimeline {
     pub(super) older: PaginationOutcome,
 }
 
+pub(super) struct Opened {
+    pub(super) timeline: OpenedTimeline,
+    pub(super) unread: UnreadBoundary,
+    pub(super) thread: Option<ShownThread>,
+}
+
+impl Opened {
+    fn in_room((timeline, unread): (OpenedTimeline, UnreadBoundary)) -> Self {
+        Self {
+            timeline,
+            unread,
+            thread: None,
+        }
+    }
+}
+
 pub(super) async fn open_timeline(
     room: &Room,
     focus: &TimelineFocus,
     timeline_tx: &mpsc::Sender<TimelineUpdate>,
-) -> Result<(OpenedTimeline, UnreadBoundary)> {
-    match focus {
-        TimelineFocus::ReadPosition => open_at_read_position(room, timeline_tx).await,
-        TimelineFocus::Latest => Ok((open_at_newest(room).await?, UnreadBoundary::CaughtUp)),
+) -> Result<Opened> {
+    let opened = match focus {
+        TimelineFocus::ReadPosition => open_at_read_position(room, timeline_tx).await?,
+        TimelineFocus::Latest => (open_at_newest(room).await?, UnreadBoundary::CaughtUp),
         TimelineFocus::FirstUnread(event_id) => {
             let first_unread: OwnedEventId =
                 event_id.as_str().try_into().map_err(AppError::other)?;
@@ -56,17 +77,94 @@ pub(super) async fn open_timeline(
                 .await
                 .map_err(AppError::other)?;
             let unread = row_of_event(&opened.items, &first_unread).into();
-            Ok((opened, unread))
+            (opened, unread)
         }
-        TimelineFocus::Event(event_id) => {
-            let target: OwnedEventId = event_id.as_str().try_into().map_err(AppError::other)?;
-            let opened = open_around(room, &target, None)
-                .await
-                .map_err(|e| focus_failure(&e))?;
-            let unread = row_after_read_marker(&opened.items)
-                .map_or(UnreadBoundary::CaughtUp, UnreadBoundary::UnreadFrom);
-            Ok((opened, unread))
+        TimelineFocus::Event(event_id) => open_window(room, event_id).await?,
+        TimelineFocus::Place(place) => open_at_place(room, place).await?,
+        TimelineFocus::Thread { root, at } => {
+            let OpenedThread { opened, shown } = open_thread(room, root, at).await?;
+            return Ok(Opened {
+                timeline: opened,
+                unread: UnreadBoundary::CaughtUp,
+                thread: Some(shown),
+            });
         }
+    };
+    Ok(Opened::in_room(opened))
+}
+
+async fn open_window(room: &Room, event_id: &str) -> Result<(OpenedTimeline, UnreadBoundary)> {
+    let target: OwnedEventId = event_id.try_into().map_err(AppError::other)?;
+    let (window, _cache_kept) = window_around(room, &target)
+        .await
+        .map_err(|e| focus_failure(&e))?;
+    if let Some(root) = window.thread_root().await.map_err(AppError::other)? {
+        return Err(AppError::ReopenTimeline(TimelineFocus::Thread {
+            root: root.to_string(),
+            at: ThreadEntry::Message(event_id.to_owned()),
+        }));
+    }
+    let opened = open_around(room, &target, None)
+        .await
+        .map_err(|e| focus_failure(&e))?;
+    let unread = row_after_read_marker(&opened.items)
+        .map_or(UnreadBoundary::CaughtUp, UnreadBoundary::UnreadFrom);
+    Ok((opened, unread))
+}
+
+async fn open_at_place(room: &Room, place: &RoomPlace) -> Result<(OpenedTimeline, UnreadBoundary)> {
+    if !place.live {
+        return open_window(room, &place.event_id).await.map_err(|e| {
+            tracing::debug!("the room opens at its read position, its place is gone: {e}");
+            AppError::ReopenTimeline(TimelineFocus::ReadPosition)
+        });
+    }
+    let row: OwnedEventId = place
+        .event_id
+        .as_str()
+        .try_into()
+        .map_err(AppError::other)?;
+    open_live_at(&row, room).await?.ok_or_else(|| {
+        AppError::ReopenTimeline(TimelineFocus::Place(RoomPlace {
+            live: false,
+            ..place.clone()
+        }))
+    })
+}
+
+async fn open_live_at(
+    row: &EventId,
+    room: &Room,
+) -> Result<Option<(OpenedTimeline, UnreadBoundary)>> {
+    let that_row = Goal::Rows(HashSet::from([row.to_owned()]));
+    let mut lookback = Lookback::through(room, None).await?;
+    for _ in 0..OPENING_TRIES {
+        let (_, mut survey) = lookback.search(&that_row).await?;
+        if survey.reached.is_empty() {
+            return Ok(None);
+        }
+        if survey.read.is_empty() {
+            (_, survey) = lookback.search_briefly(&Goal::ReadPosition).await?;
+        }
+        let timeline = live_timeline(room, &mut lookback, None).await?;
+        let opened = show_live(timeline, &lookback, |items| {
+            let place = row_of_event(items, row).unwrap_or(0);
+            unread_view(items, &survey.read).min(place)
+        })
+        .await?;
+        if row_of_event(&opened.items, row).is_some() {
+            let unread = unread_after(&survey, &opened.items);
+            return Ok(Some((opened, unread)));
+        }
+    }
+    Ok(None)
+}
+
+fn unread_after(survey: &Survey, items: &[Arc<TimelineItem>]) -> UnreadBoundary {
+    if survey.never_read() {
+        UnreadBoundary::CaughtUp
+    } else {
+        first_unread_row(items, &survey.read).into()
     }
 }
 
@@ -74,11 +172,10 @@ async fn open_at_read_position(
     room: &Room,
     timeline_tx: &mpsc::Sender<TimelineUpdate>,
 ) -> Result<(OpenedTimeline, UnreadBoundary)> {
-    let mut lookback =
-        Lookback::towards(Goal::ReadPosition, room, Some(timeline_tx.clone())).await?;
+    let mut lookback = Lookback::through(room, Some(timeline_tx.clone())).await?;
     let mut tries = OPENING_TRIES;
     loop {
-        let (reach, survey) = lookback.search().await?;
+        let (reach, survey) = lookback.search(&Goal::ReadPosition).await?;
         if reach == Reach::Spent
             && survey.reached.is_empty()
             && let Some(first_unread) = first_far_unread(room, &survey.marks).await
@@ -88,23 +185,16 @@ async fn open_at_read_position(
         }
         let timeline = live_timeline(room, &mut lookback, None).await?;
         let opened = show_live(timeline, &lookback, |items| {
-            let newest = newest_view(items);
-            first_unread_row(items, &survey.reached).map_or(newest, |first_unread| {
-                newest.min(first_unread.saturating_sub(READ_ITEMS_ABOVE))
-            })
+            unread_view(items, &survey.read)
         })
         .await?;
-        let first_unread = first_unread_row(&opened.items, &survey.reached);
+        let first_unread = first_unread_row(&opened.items, &survey.read);
         tries -= 1;
         let read_rows_dropped_meanwhile = survey.reached_row && first_unread == Some(0);
         if read_rows_dropped_meanwhile && tries > 0 {
             continue;
         }
-        let unread = if survey.never_read() {
-            UnreadBoundary::CaughtUp
-        } else {
-            first_unread.into()
-        };
+        let unread = unread_after(&survey, &opened.items);
         return Ok((opened, unread));
     }
 }
@@ -114,14 +204,21 @@ fn first_unread_row(items: &[Arc<TimelineItem>], read: &HashSet<OwnedEventId>) -
 }
 
 async fn open_at_newest(room: &Room) -> Result<OpenedTimeline> {
-    let mut lookback = Lookback::towards(Goal::Newest, room, None).await?;
-    lookback.search().await?;
+    let mut lookback = Lookback::through(room, None).await?;
+    lookback.search(&Goal::Newest).await?;
     let timeline = live_timeline(room, &mut lookback, None).await?;
     show_live(timeline, &lookback, newest_view).await
 }
 
 fn newest_view(items: &[Arc<TimelineItem>]) -> usize {
     items.len().saturating_sub(FIRST_VIEW_ITEMS)
+}
+
+fn unread_view(items: &[Arc<TimelineItem>], read: &HashSet<OwnedEventId>) -> usize {
+    let newest = newest_view(items);
+    first_unread_row(items, read).map_or(newest, |first_unread| {
+        newest.min(first_unread.saturating_sub(READ_ITEMS_ABOVE))
+    })
 }
 
 pub(super) async fn open_again_with(
@@ -146,9 +243,10 @@ async fn open_live_with(
     room: &Room,
     row_id_prefix: &str,
 ) -> Result<Option<OpenedTimeline>> {
-    let mut lookback = Lookback::towards(Goal::Rows(rows), room, None).await?;
+    let those_rows = Goal::Rows(rows);
+    let mut lookback = Lookback::through(room, None).await?;
     for _ in 0..OPENING_TRIES {
-        let (_, survey) = lookback.search().await?;
+        let (_, survey) = lookback.search(&those_rows).await?;
         if survey.reached.is_empty() {
             return Ok(None);
         }
@@ -188,7 +286,7 @@ async fn build_live(room: &Room, row_id_prefix: Option<&str>) -> Result<Timeline
         .map_err(AppError::other)
 }
 
-async fn prefixed_builder(room: &Room, row_id_prefix: Option<&str>) -> TimelineBuilder {
+pub(super) async fn prefixed_builder(room: &Room, row_id_prefix: Option<&str>) -> TimelineBuilder {
     let builder = timeline_builder(room).await;
     match row_id_prefix {
         Some(prefix) => builder.with_internal_id_prefix(prefix.to_owned()),
@@ -232,14 +330,13 @@ async fn show_live(
     })
 }
 
-async fn open_around(
+async fn window_around(
     room: &Room,
     center: &EventId,
-    row_id_prefix: Option<&str>,
-) -> result::Result<OpenedTimeline, TimelineError> {
+) -> result::Result<(EventFocusedCache, Arc<EventCacheDropHandles>), TimelineError> {
     let client = room.client();
     client.event_cache().subscribe()?;
-    let (window, _cache_kept) = client
+    let window = client
         .event_cache()
         .event_focused(
             room.room_id(),
@@ -248,6 +345,15 @@ async fn open_around(
             FOCUS_CONTEXT_EVENTS,
         )
         .await?;
+    Ok(window)
+}
+
+async fn open_around(
+    room: &Room,
+    center: &EventId,
+    row_id_prefix: Option<&str>,
+) -> result::Result<OpenedTimeline, TimelineError> {
+    let (window, _cache_kept) = window_around(room, center).await?;
     let mut tries = OPENING_TRIES;
     loop {
         let timeline = prefixed_builder(room, row_id_prefix)

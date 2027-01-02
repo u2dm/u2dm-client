@@ -2,7 +2,7 @@ import { Palette } from "std-widgets.slint";
 import { Icon, IconDisplay, IconSet } from "@lucide";
 
 import { AttachmentKind, UserMessageKind } from "../../../../enums.slint";
-import { AttachmentView, DirectoryView, SendAsView } from "../../../../views.slint";
+import { AttachmentView, DirectoryView, RoomView, SendAsView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { Composer, Overlays, Reactions, Shell } from "../../../../local.slint";
 import { ReplyDraft, SavedProfileEntry } from "../../../../types.slint";
@@ -220,7 +220,7 @@ export component AttachmentDialog inherits ModalHost {
         if !AttachmentView.sending {
             root.hold-reply();
             Actions.send-attachment({
-                room-id: DirectoryView.selected-room-id,
+                conversation: RoomView.conversation,
                 caption: root.caption,
                 as-document: root.as-document,
                 reply-to: root.held-reply.event-id,

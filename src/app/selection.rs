@@ -2,6 +2,7 @@ use std::iter;
 
 use crate::commands::view::RoomScope;
 use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SpacePath {
@@ -70,11 +71,21 @@ pub(super) enum RoomFilter {
 #[derive(Default)]
 pub(super) struct Selection {
     pub(super) filter: RoomFilter,
-    pub(super) room: Option<RoomId>,
+    pub(super) conversation: Option<Conversation>,
     pub(super) generation: i32,
 }
 
 impl Selection {
+    pub(super) fn room(&self) -> Option<&RoomId> {
+        self.conversation
+            .as_ref()
+            .map(|conversation| &conversation.room_id)
+    }
+
+    pub(super) fn thread(&self) -> Option<&str> {
+        self.conversation.as_ref()?.thread.as_deref()
+    }
+
     pub(super) fn next_generation(&mut self) -> i32 {
         self.generation = self.generation.wrapping_add(1);
         self.generation

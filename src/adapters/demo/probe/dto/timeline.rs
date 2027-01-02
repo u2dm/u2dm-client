@@ -1,6 +1,7 @@
 use u2dm_probe::view::timeline::{
-    AttachmentDto, ImageCopyDto, LinkDto, NotificationDto, NowPlayingDto, PackDto, PacksDto,
-    PaginationDto, PinnedDto, PinnedMessageDto, SourceDto, UnseenMentionsDto, UnsentDto, ViewerDto,
+    AttachmentDto, ImageCopyDto, LatestReplyDto, LinkDto, NotificationDto, NowPlayingDto, PackDto,
+    PacksDto, PaginationDto, PinnedDto, PinnedMessageDto, SourceDto, ThreadDto, ThreadsDto,
+    UnseenMentionsDto, UnsentDto, ViewerDto,
 };
 
 use crate::adapters::demo::probe::names;
@@ -8,8 +9,8 @@ use crate::adapters::ui::ViewedMark;
 use crate::commands::ui::Draft;
 use crate::commands::view::{
     AttachmentView, AudioView, CopiedLink, ImageCopyView, NotificationsView, PackView,
-    PaginationView, PinnedView, SourceState, TrackFile, UnseenMentionsView, UnsentMessage,
-    ViewedItem, ViewerFile, ViewerView,
+    PaginationView, PinnedView, SourceState, ThreadsView, TrackFile, UnseenMentionsView,
+    UnsentMessage, ViewedItem, ViewerFile, ViewerView,
 };
 use crate::domain::event_size::Oversize;
 use crate::domain::image_pack::{ImagePack, ImageUsage, PackOrigin, PackTitle};
@@ -17,6 +18,7 @@ use crate::domain::media::MediaFailure;
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{EditKind, PinnedMessage};
 use crate::domain::push::{NoticeButton, NoticeContent};
+use crate::domain::thread::{LatestReply, ThreadSummary};
 use crate::domain::timeline::{MediaPlace, OlderHistory, SourceEncryption};
 
 pub(super) fn notifications(source: &NotificationsView) -> Vec<NotificationDto> {
@@ -139,6 +141,35 @@ pub(super) fn pinned(source: &PinnedView) -> PinnedDto {
         shown: source.shown,
         messages: source.messages.iter().map(pinned_message).collect(),
         pinned_ids: source.pinned_ids.iter().cloned().collect(),
+    }
+}
+
+fn latest_reply(source: &LatestReply) -> LatestReplyDto {
+    LatestReplyDto {
+        event_id: source.event_id.clone(),
+        sender: source.sender.shown(),
+        is_own: source.is_own,
+        kind: names::preview_kind(source.kind).to_owned(),
+        body: source.body.plain.clone(),
+    }
+}
+
+fn thread(root: &str, source: &ThreadSummary) -> ThreadDto {
+    ThreadDto {
+        root: root.to_owned(),
+        replies: source.replies,
+        latest: source.latest.as_ref().map(latest_reply),
+    }
+}
+
+pub(super) fn threads(source: &ThreadsView) -> ThreadsDto {
+    ThreadsDto {
+        room_id: source.room_id.as_ref().map(ToString::to_string),
+        threads: source
+            .summaries
+            .iter()
+            .map(|(root, summary)| thread(root, summary))
+            .collect(),
     }
 }
 
@@ -273,7 +304,8 @@ pub(super) fn unsent(source: &UnsentMessage) -> UnsentDto {
     };
     UnsentDto {
         submission: source.submission,
-        room_id: source.room_id.to_string(),
+        room_id: source.conversation.room_id.to_string(),
+        thread: source.conversation.thread.clone(),
         body: source.draft.body().to_owned(),
         reply_to,
         edits,

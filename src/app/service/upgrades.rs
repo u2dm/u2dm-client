@@ -55,15 +55,13 @@ impl AppService {
         let membership = self.room_directory.membership();
         let arrival = self
             .upgrades
-            .settled(joined, &membership, self.selection.room.as_ref());
+            .settled(joined, &membership, self.selection.room());
         self.open_upgraded(arrival).await;
     }
 
     pub(super) async fn follow_upgrades(&mut self) {
         let membership = self.room_directory.membership();
-        let arrival = self
-            .upgrades
-            .follow(&membership, self.selection.room.as_ref());
+        let arrival = self.upgrades.follow(&membership, self.selection.room());
         self.open_upgraded(arrival).await;
     }
 
@@ -77,12 +75,11 @@ impl AppService {
     pub(super) fn refresh_upgrades(&mut self) {
         let selected = self
             .selection
-            .room
-            .as_ref()
+            .room()
             .and_then(|room_id| self.room_directory.room(room_id));
         let membership = self.room_directory.membership();
         self.upgrades.refresh(selected, &membership);
-        self.upgrade_invites.show(self.selection.room.as_ref());
+        self.upgrade_invites.show(self.selection.room());
     }
 
     pub(super) fn upgrade_room(&mut self, room_id: &RoomId, invites_members: bool) {
@@ -148,7 +145,7 @@ impl AppService {
         if let Some(port) = self.port(|a| &a.upgrades) {
             self.upgrade_invites.begin(port, &to, people);
         }
-        if self.selection.room.as_ref() == Some(&from) {
+        if self.selection.room() == Some(&from) {
             self.open_linked_room(to, TimelineFocus::ReadPosition).await;
         }
     }

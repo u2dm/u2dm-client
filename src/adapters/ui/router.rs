@@ -21,17 +21,18 @@ pub(super) use self::settings::{
 pub(super) use self::watches::{
     composer_changed, scroll_position, timeline_visibility, user_activity, window_focus,
 };
+use super::conversation::conversation_of;
 use super::props::send_command;
 use super::schema::{
     history_readers, join_policies, member_roles, notify_modes, permissions, picture_subjects,
     room_accesses, room_edit_pages, room_kinds, room_pictures, simple_callbacks, variant_named,
 };
-use super::{clipboard, permalink};
+use super::{clipboard, permalink, place};
 use crate::app::input::CommandSender;
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, OutsiderCommand,
-    ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
-    UpgradeCommand,
+    ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, ThreadCommand,
+    UiCommand, UpgradeCommand,
 };
 use crate::commands::view::{PictureSubject, RoomEditPage};
 use crate::domain::auth::LoginCredentials;
@@ -336,18 +337,20 @@ pub fn set_room_notify(tx: &Tx, room_id: String, mode: &str) {
 
 pub fn send_sticker(
     tx: &Tx,
-    room_id: String,
+    conversation: String,
     pack_id: String,
     shortcode: String,
     reply_to: String,
 ) {
-    if room_id.is_empty() || pack_id.is_empty() || shortcode.is_empty() {
+    let Some(conversation) =
+        conversation_of(conversation).filter(|_| !pack_id.is_empty() && !shortcode.is_empty())
+    else {
         return;
-    }
+    };
     send_command(
         tx,
         UiCommand::SendSticker {
-            room_id: RoomId::new(room_id),
+            conversation,
             pack: PackId::new(pack_id),
             shortcode,
             reply_to: (!reply_to.is_empty()).then_some(reply_to),
@@ -355,36 +358,45 @@ pub fn send_sticker(
     );
 }
 
-pub fn pick_photo(tx: &Tx, room_id: String) {
-    pick_attachment(tx, room_id, AttachmentPick::Media);
+pub fn open_thread(tx: &Tx, room_id: String, root: String, event_id: String) {
+    let Some(room_id) = optional_room(room_id).filter(|_| !root.is_empty()) else {
+        return;
+    };
+    let at = (!event_id.is_empty() && event_id != root).then_some(event_id);
+    send_command(tx, ThreadCommand::Open { room_id, root, at });
 }
 
-pub fn pick_document(tx: &Tx, room_id: String) {
-    pick_attachment(tx, room_id, AttachmentPick::Document);
+pub fn close_thread(tx: &Tx, room_id: String) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    let place = place::left_in(&room_id);
+    send_command(tx, ThreadCommand::Close { room_id, place });
 }
 
-pub fn paste_attachment(tx: &Tx, room_id: String) -> bool {
-    if room_id.is_empty() {
+pub fn pick_photo(tx: &Tx, conversation: String) {
+    pick_attachment(tx, conversation, AttachmentPick::Media);
+}
+
+pub fn pick_document(tx: &Tx, conversation: String) {
+    pick_attachment(tx, conversation, AttachmentPick::Document);
+}
+
+pub fn paste_attachment(tx: &Tx, conversation: String) -> bool {
+    if conversation.is_empty() {
         return false;
     }
     let Some(media) = clipboard::pasted_media() else {
         return false;
     };
-    pick_attachment(tx, room_id, AttachmentPick::Pasted(media));
+    pick_attachment(tx, conversation, AttachmentPick::Pasted(media));
     true
 }
 
-fn pick_attachment(tx: &Tx, room_id: String, pick: AttachmentPick) {
-    if room_id.is_empty() {
-        return;
+fn pick_attachment(tx: &Tx, conversation: String, pick: AttachmentPick) {
+    if let Some(conversation) = conversation_of(conversation) {
+        send_command(tx, UiCommand::PickAttachment { conversation, pick });
     }
-    send_command(
-        tx,
-        UiCommand::PickAttachment {
-            room_id: RoomId::new(room_id),
-            pick,
-        },
-    );
 }
 
 room_kinds!(variant_named room_kind_named RoomKind;);

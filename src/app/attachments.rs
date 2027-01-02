@@ -12,7 +12,7 @@ use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{AttachmentKind, AttachmentView, Toast};
 use crate::domain::emote::ComposerText;
 use crate::domain::media::{AttachmentPick, OutgoingAttachment, PickedAttachment};
-use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::error::AppError;
 use crate::ports::matrix::{AttachmentHandoff, TimelinePort};
 use crate::ports::media::MediaFilePort;
@@ -20,7 +20,7 @@ use crate::ports::output::AppOutputPort;
 use crate::util::format_bytes;
 
 pub(super) struct AttachmentSend {
-    pub(super) room_id: RoomId,
+    pub(super) conversation: Conversation,
     pub(super) caption: ComposerText,
     pub(super) as_document: bool,
     pub(super) reply_to: Option<String>,
@@ -33,7 +33,7 @@ struct InFlight {
 
 struct Draft {
     pick: u64,
-    room_id: RoomId,
+    conversation: Conversation,
     attachment: PickedAttachment,
     send: Option<InFlight>,
 }
@@ -43,8 +43,8 @@ impl Draft {
         self.send.is_some()
     }
 
-    fn accepts_send(&self, room_id: &RoomId) -> bool {
-        !self.is_sending() && &self.room_id == room_id
+    fn accepts_send(&self, conversation: &Conversation) -> bool {
+        !self.is_sending() && &self.conversation == conversation
     }
 
     fn awaits(&self, submission: u64) -> bool {
@@ -92,7 +92,12 @@ impl Attachments {
         }
     }
 
-    pub(super) fn pick(&mut self, group: &mut TaskGroup, room_id: RoomId, source: AttachmentPick) {
+    pub(super) fn pick(
+        &mut self,
+        group: &mut TaskGroup,
+        conversation: Conversation,
+        source: AttachmentPick,
+    ) {
         self.clear();
         self.picks = self.picks.saturating_add(1);
         let pick = self.picks;
@@ -110,7 +115,7 @@ impl Attachments {
             if events
                 .send(AppEvent::AttachmentPicked(Box::new(AttachmentPicked {
                     pick,
-                    room_id,
+                    conversation,
                     outcome,
                 })))
                 .is_err()
@@ -120,14 +125,16 @@ impl Attachments {
         });
     }
 
-    pub(super) fn adopt(&mut self, picked: AttachmentPicked, selected: Option<&RoomId>) {
+    pub(super) fn adopt(&mut self, picked: AttachmentPicked, selected: Option<&Conversation>) {
         if picked.pick != self.picks {
             tracing::debug!("dropping an attachment picked for a draft that was replaced");
             self.release_unadopted(picked.outcome);
             return;
         }
-        if selected != Some(&picked.room_id) {
-            tracing::debug!("dropping an attachment picked for a room that is no longer selected");
+        if selected != Some(&picked.conversation) {
+            tracing::debug!(
+                "dropping an attachment picked for a conversation that is no longer open"
+            );
             self.release_unadopted(picked.outcome);
             return;
         }
@@ -135,7 +142,7 @@ impl Attachments {
             Ok(attachment) => {
                 let draft = Draft {
                     pick: picked.pick,
-                    room_id: picked.room_id,
+                    conversation: picked.conversation,
                     attachment,
                     send: None,
                 };
@@ -154,7 +161,7 @@ impl Attachments {
         profiles: ProfileSource,
     ) -> bool {
         let AttachmentSend {
-            room_id,
+            conversation,
             caption,
             as_document,
             reply_to,
@@ -164,7 +171,7 @@ impl Attachments {
         let Some(draft) = self
             .draft
             .as_mut()
-            .filter(|draft| draft.accepts_send(&room_id))
+            .filter(|draft| draft.accepts_send(&conversation))
         else {
             return false;
         };
@@ -178,8 +185,8 @@ impl Attachments {
         self.publish(sending);
 
         let events = self.events.clone();
-        lanes.spawn(room_id.clone(), async move {
-            let chosen = profiles.chosen(&room_id, &caption.text).await;
+        lanes.spawn(conversation.room_id.clone(), async move {
+            let chosen = profiles.chosen(&conversation.room_id, &caption.text).await;
             let attachment = OutgoingAttachment {
                 picked,
                 caption: (!chosen.text.is_empty()).then_some(chosen.text),
@@ -189,7 +196,7 @@ impl Attachments {
                 profile: chosen.profile,
             };
             let outcome = timeline
-                .send_attachment(&room_id, &attachment, abandon)
+                .send_attachment(&conversation, &attachment, abandon)
                 .await;
             let failure = match outcome {
                 Ok(AttachmentHandoff::Queued) => None,
@@ -230,11 +237,11 @@ impl Attachments {
         }
     }
 
-    pub(super) fn follow(&mut self, selected: Option<&RoomId>) {
+    pub(super) fn follow(&mut self, selected: Option<&Conversation>) {
         if self
             .draft
             .as_ref()
-            .is_some_and(|draft| Some(&draft.room_id) != selected)
+            .is_some_and(|draft| Some(&draft.conversation) != selected)
         {
             self.clear();
         }

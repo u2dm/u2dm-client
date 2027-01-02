@@ -83,6 +83,13 @@ pub(super) fn timeline_row<B: UiBackend>(row: usize, entry: &B::Message) -> Time
         reply_sender: entry.reply_sender().to_owned(),
         reply_profile: entry.reply_profile().to_owned(),
         reply_body: entry.reply_body().to_owned(),
+        thread_root: entry.thread_root().to_owned(),
+        thread_replies: entry.thread_replies(),
+        thread_sender: entry.thread_sender().to_owned(),
+        thread_profile: entry.thread_profile().to_owned(),
+        thread_is_own: entry.thread_is_own(),
+        thread_kind: entry.thread_kind().to_owned(),
+        thread_body: entry.thread_body().to_owned(),
         reactions: entry
             .reactions()
             .iter()

@@ -17,6 +17,7 @@ use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault};
 use crate::domain::settings::SettingChange;
 use crate::domain::settings::quick_reactions::QuickReactionChange;
 use crate::domain::shortcut::ShortcutChange;
+use crate::domain::timeline::RoomPlace;
 use crate::domain::uia::AccountPassword;
 use crate::domain::user_info::UserId;
 
@@ -47,6 +48,29 @@ impl DepartureCommand {
                 space_id: room_id, ..
             } => Some(room_id),
             Self::CloseRemoval | Self::CloseLeaveSpace => None,
+        }
+    }
+}
+
+#[derive(StrumDisplay)]
+pub enum ThreadCommand {
+    #[strum(to_string = "OpenThread({root})")]
+    Open {
+        room_id: RoomId,
+        root: String,
+        at: Option<String>,
+    },
+    #[strum(to_string = "CloseThread({room_id})")]
+    Close {
+        room_id: RoomId,
+        place: Option<RoomPlace>,
+    },
+}
+
+impl ThreadCommand {
+    pub const fn room_id(&self) -> &RoomId {
+        match self {
+            Self::Open { room_id, .. } | Self::Close { room_id, .. } => room_id,
         }
     }
 }
@@ -471,6 +495,7 @@ macro_rules! command_groups {
 
 command_groups! {
     Departure(DepartureCommand),
+    Thread(ThreadCommand),
     Upgrade(UpgradeCommand),
     RoomEdit(RoomEditCommand),
     Role(RoleCommand),

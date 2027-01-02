@@ -3,9 +3,9 @@ import { Icon, IconDisplay, IconSet } from "@lucide";
 
 import { StatusPill } from "../../../../components/status-pill.slint";
 import { TimelineScroller } from "./timeline-scroller.slint";
-import { Composer, FocusHome, FocusRegion, Probe, TextSelection, TimelineCursor } from "../../../../local.slint";
+import { Composer, FocusHome, FocusRegion, Probe, TextSelection, Threads, TimelineCursor, TimelinePlace } from "../../../../local.slint";
 import { ClickArea, Interaction, RovingList } from "../../../../components/a11y.slint";
-import { DirectoryView, RoomView, WindowView } from "../../../../views.slint";
+import { RoomView, WindowView } from "../../../../views.slint";
 import { MessageKind } from "../../../../enums.slint";
 import { Shortcuts } from "../../../../shortcuts.slint";
 import { Actions } from "../../../../actions.slint";
@@ -107,10 +107,13 @@ export component TimelineContent inherits Rectangle {
     property <int> exits: TimelineCursor.exits;
     property <int> landings: scroller.landings;
     property <string> jumped-to: RoomView.focus-event-id;
-    property <string> room: DirectoryView.selected-room-id;
+    property <string> conversation: RoomView.conversation;
+    property <bool> back-from-thread: Threads.returns-to-opener(scroller.seen-timeline-token)
+        && !scroller.anchor-held && RoomView.timeline.length > 0;
     property <bool> keyboard-here: FocusHome.region == FocusRegion.timeline;
     property <bool> offers-latest: !scroller.following && RoomView.timeline.length > 0;
-    property <bool> mention-to-offer: RoomView.unseen-mentions > 0 && RoomView.timeline.length > 0
+    property <bool> mention-to-offer: RoomView.unseen-mentions > 0 && !RoomView.in-thread
+        && RoomView.timeline.length > 0
         && (!scroller.anchor-held || root.jumped-to != "");
     property <bool> mention-settled;
     property <bool> offers-mention: self.mention-to-offer && self.mention-settled;
@@ -118,7 +121,9 @@ export component TimelineContent inherits Rectangle {
 
     clip: true;
     accessible-role: main;
-    accessible-label: @tr("Messages in {}", RoomView.selected-room-name);
+    accessible-label: RoomView.in-thread
+        ? @tr("Thread in {}", RoomView.selected-room-name)
+        : @tr("Messages in {}", RoomView.selected-room-name);
 
     public function focus-cursor() {
         if RoomView.timeline.length == 0 {
@@ -157,6 +162,22 @@ export component TimelineContent inherits Rectangle {
         return EventResult.accept;
     }
 
+    function open-thread(row: int) -> EventResult {
+        if row < 0 || row >= RoomView.timeline.length || Threads.root-of(RoomView.timeline[row]) == "" {
+            return EventResult.reject;
+        }
+        Threads.open(RoomView.timeline[row]);
+        return EventResult.accept;
+    }
+
+    changed back-from-thread => {
+        if self.back-from-thread {
+            timeline-keys.cursor-key = Threads.opener;
+            Threads.forget();
+            timeline-keys.focus-cursor();
+        }
+    }
+
     changed focus-asks => {
         if FocusHome.asked != FocusRegion.timeline || TextSelection.holds(FocusHome.asked-place) {
             return;
@@ -191,7 +212,7 @@ export component TimelineContent inherits Rectangle {
         }
     }
 
-    changed room => {
+    changed conversation => {
         timeline-keys.cursor-key = "";
     }
 
@@ -244,6 +265,9 @@ export component TimelineContent inherits Rectangle {
                 if Shortcuts.matches(event, Shortcuts.edit) {
                     return root.edit(root.cursor-row());
                 }
+                if Shortcuts.matches(event, Shortcuts.open-thread) {
+                    return root.open-thread(root.cursor-row());
+                }
                 if Shortcuts.matches(event, Shortcuts.first-unread) {
                     let unread = Actions.first-unread-row();
                     if unread >= 0 {
@@ -270,6 +294,7 @@ export component TimelineContent inherits Rectangle {
                 height: parent.height;
                 available-width: root.available-width;
                 anchor-index: RoomView.anchor-index;
+                anchor-offset: RoomView.anchor-offset / TimelinePlace.steps-per-pixel * 1px;
                 timeline-token: RoomView.timeline-token;
                 prepend-token: RoomView.prepend-token;
                 rows-put-above: RoomView.rows-put-above;

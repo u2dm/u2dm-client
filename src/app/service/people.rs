@@ -60,7 +60,7 @@ impl AppService {
     }
 
     pub(super) fn open_user_info(&mut self, user_id: UserId) {
-        let room = self.selection.room.clone().map(|id| SheetRoom {
+        let room = self.selection.room().cloned().map(|id| SheetRoom {
             roles: self.shown_roles(&id),
             kind: RoomKind::Room,
             outsider: self.outsiders.listed_person(&id, &user_id),
@@ -267,7 +267,7 @@ impl AppService {
     }
 
     pub(super) fn follow_presence(&mut self) {
-        let partner = self.selection.room.as_ref().and_then(|room_id| {
+        let partner = self.selection.room().and_then(|room_id| {
             let partner = self.room_directory.room(room_id)?.direct_partner.clone()?;
             Some((room_id.clone(), partner))
         });

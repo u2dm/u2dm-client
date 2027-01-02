@@ -11,7 +11,8 @@ pub(crate) use self::activity::{
 pub(crate) use self::drafts::{Draft, MessageDraft, ReplyDraft};
 pub(crate) use self::groups::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, OutsiderCommand,
-    ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, UpgradeCommand,
+    ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, ThreadCommand,
+    UpgradeCommand,
 };
 use crate::commands::view::PictureSubject;
 use crate::domain::auth::LoginCredentials;
@@ -26,6 +27,7 @@ use crate::domain::poll::PollDraft;
 use crate::domain::profile_book::DefaultProfile;
 use crate::domain::room::{NotifyMode, RoomId};
 use crate::domain::room_creation::RoomDraft;
+use crate::domain::thread::Conversation;
 use crate::domain::user_info::UserId;
 
 #[derive(StrumDisplay)]
@@ -83,6 +85,8 @@ pub enum UiCommand {
     DeclineInvite(RoomId),
     #[strum(transparent)]
     Departure(DepartureCommand),
+    #[strum(transparent)]
+    Thread(ThreadCommand),
     #[strum(transparent)]
     Upgrade(UpgradeCommand),
     #[strum(to_string = "OpenRoomLink")]
@@ -199,9 +203,9 @@ pub enum UiCommand {
     Settings(SettingsCommand),
     #[strum(transparent)]
     Auth(AuthCommand),
-    #[strum(to_string = "SendMessage({room_id})")]
+    #[strum(to_string = "SendMessage({conversation})")]
     SendMessage {
-        room_id: RoomId,
+        conversation: Conversation,
         draft: MessageDraft,
     },
     #[strum(to_string = "ReplyFromNotification({room_id})")]
@@ -214,9 +218,9 @@ pub enum UiCommand {
         room_id: RoomId,
         default: DefaultProfile,
     },
-    #[strum(to_string = "EditMessage({room_id})")]
+    #[strum(to_string = "EditMessage({conversation})")]
     EditMessage {
-        room_id: RoomId,
+        conversation: Conversation,
         edit: MessageEdit,
     },
     #[strum(to_string = "SuggestMentions")]
@@ -230,27 +234,27 @@ pub enum UiCommand {
     DismissUnsent {
         submission: i32,
     },
-    #[strum(to_string = "PickAttachment({room_id})")]
+    #[strum(to_string = "PickAttachment({conversation})")]
     PickAttachment {
-        room_id: RoomId,
+        conversation: Conversation,
         pick: AttachmentPick,
     },
-    #[strum(to_string = "SendAttachment({room_id})")]
+    #[strum(to_string = "SendAttachment({conversation})")]
     SendAttachment {
-        room_id: RoomId,
+        conversation: Conversation,
         caption: ComposerText,
         as_document: bool,
         reply_to: Option<String>,
     },
     CancelAttachment,
-    #[strum(to_string = "SendPoll({room_id})")]
+    #[strum(to_string = "SendPoll({conversation})")]
     SendPoll {
-        room_id: RoomId,
+        conversation: Conversation,
         draft: PollDraft,
     },
-    #[strum(to_string = "SendSticker({room_id},{shortcode})")]
+    #[strum(to_string = "SendSticker({conversation},{shortcode})")]
     SendSticker {
-        room_id: RoomId,
+        conversation: Conversation,
         pack: PackId,
         shortcode: String,
         reply_to: Option<String>,
@@ -444,18 +448,19 @@ impl UiCommand {
             | Self::OpenRoomLog(room_id)
             | Self::OpenMemberInfo { room_id, .. }
             | Self::SetRoomNotify { room_id, .. }
-            | Self::SendMessage { room_id, .. }
             | Self::ReplyFromNotification { room_id, .. }
             | Self::SendAs { room_id, .. }
-            | Self::EditMessage { room_id, .. }
-            | Self::PickAttachment { room_id, .. }
-            | Self::SendAttachment { room_id, .. }
-            | Self::SendPoll { room_id, .. }
-            | Self::SendSticker { room_id, .. }
             | Self::PaginateBackwards { room_id, .. }
             | Self::PaginateForwards { room_id, .. }
             | Self::JumpToLatest { room_id, .. } => Some(room_id),
+            Self::SendMessage { conversation, .. }
+            | Self::EditMessage { conversation, .. }
+            | Self::PickAttachment { conversation, .. }
+            | Self::SendAttachment { conversation, .. }
+            | Self::SendPoll { conversation, .. }
+            | Self::SendSticker { conversation, .. } => Some(&conversation.room_id),
             Self::Departure(command) => command.room_id(),
+            Self::Thread(command) => Some(command.room_id()),
             Self::Upgrade(command) => Some(command.room_id()),
             Self::RoomEdit(command) => command.room_id(),
             Self::Outsider(command) => command.room_id(),

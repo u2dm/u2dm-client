@@ -37,6 +37,7 @@ pub struct MessageDto {
     audio: Option<AudioDto>,
     poll: Option<PollDto>,
     reply: Option<ReplyDto>,
+    thread: Option<String>,
     service: Option<ServiceDto>,
     #[serde(default)]
     reactions: Vec<ReactionDto>,
@@ -486,6 +487,8 @@ impl MessageDto {
                 kind: reply.kind.to_kind(),
                 body: RichText::plain(reply.body.clone()),
             }),
+            thread_root: self.thread.clone(),
+            thread: None,
             edited: self.edited,
             editable: self.sender == own_user,
             is_first_unread: false,

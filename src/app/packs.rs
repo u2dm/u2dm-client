@@ -11,6 +11,7 @@ use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::{PackView, Toast};
 use crate::domain::image_pack::{PackId, PackOrigin};
 use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::error::AppError;
 use crate::ports::matrix::{ImagePackPort, PackCatalog};
 use crate::ports::output::AppOutputPort;
@@ -18,7 +19,7 @@ use crate::ports::output::AppOutputPort;
 const PREFETCH_BATCH: usize = 12;
 
 pub(super) struct StickerSend {
-    pub(super) room_id: RoomId,
+    pub(super) conversation: Conversation,
     pub(super) pack: PackId,
     pub(super) shortcode: String,
     pub(super) reply_to: Option<String>,
@@ -112,17 +113,17 @@ impl Packs {
         profiles: ProfileSource,
     ) {
         let StickerSend {
-            room_id,
+            conversation,
             pack,
             shortcode,
             reply_to,
         } = sticker;
         let output = Arc::clone(&self.output);
-        lanes.spawn(room_id.clone(), async move {
-            let chosen = profiles.chosen(&room_id, "").await;
+        lanes.spawn(conversation.room_id.clone(), async move {
+            let chosen = profiles.chosen(&conversation.room_id, "").await;
             let result = port
                 .send_sticker(
-                    &room_id,
+                    &conversation,
                     &pack,
                     &shortcode,
                     reply_to.as_deref(),

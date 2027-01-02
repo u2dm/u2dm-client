@@ -5,7 +5,7 @@ use super::show_toast;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::commands::view::Toast;
 use crate::domain::poll::PollDraft;
-use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::error::AppError;
 use crate::ports::matrix::TimelinePort;
 use crate::ports::output::AppOutputPort;
@@ -14,11 +14,11 @@ pub(super) fn send(
     lanes: &mut SendLanes,
     output: Arc<dyn AppOutputPort>,
     timeline: Arc<dyn TimelinePort>,
-    room_id: RoomId,
+    conversation: Conversation,
     draft: PollDraft,
 ) {
-    lanes.spawn(room_id.clone(), async move {
-        if let Err(e) = timeline.send_poll(&room_id, &draft).await {
+    lanes.spawn(conversation.room_id.clone(), async move {
+        if let Err(e) = timeline.send_poll(&conversation, &draft).await {
             tracing::warn!("failed to queue a poll: {e}");
             let message = match e {
                 AppError::EventTooLarge(oversize) => {

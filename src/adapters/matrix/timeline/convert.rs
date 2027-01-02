@@ -8,12 +8,13 @@ use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk::ruma::events::room::message::MessageType;
 use matrix_sdk::ruma::events::rtc::notification::CallIntent;
 use matrix_sdk::ruma::{EventId, OwnedEventId};
+use matrix_sdk::serde_helpers::{extract_bundled_thread, extract_thread_root};
 use matrix_sdk_base::crypto::types::events::UtdCause;
 use matrix_sdk_ui::timeline::{
     EmbeddedEvent, EncryptedMessage, EventSendState, EventTimelineItem, MemberProfileChange,
     MembershipChange, Message, PollState, Profile, ReactionInfo, RoomMembershipChange, Sticker,
-    TimelineDetails, TimelineEventShieldState, TimelineEventShieldStateCode, TimelineItem,
-    TimelineItemContent,
+    TimelineDetails, TimelineEventItemId, TimelineEventShieldState, TimelineEventShieldStateCode,
+    TimelineItem, TimelineItemContent,
 };
 
 use self::bodies::{
@@ -37,6 +38,7 @@ use crate::domain::message::{
 };
 use crate::domain::message_profile::MessageProfile;
 use crate::domain::settings::RowFilter;
+use crate::domain::thread::{LatestReply, ThreadSummary};
 
 fn reported_name(profile: &TimelineDetails<Profile>) -> MemberName {
     match profile {
@@ -276,6 +278,8 @@ fn base_message(
         timestamp: ts,
         is_own,
         reply: None,
+        thread_root: thread_root_of(event).map(|root| root.to_string()),
+        thread: bundled_summary(event, ctx),
         edited: false,
         editable: event.is_editable(),
         is_first_unread,
@@ -284,6 +288,51 @@ fn base_message(
         reactions: extract_reactions(event.content(), ctx),
         read_by: ReadBy::default(),
     }
+}
+
+pub(super) fn thread_root_of(event: &EventTimelineItem) -> Option<OwnedEventId> {
+    event
+        .content()
+        .thread_root()
+        .or_else(|| extract_thread_root(event.original_json()?))
+}
+
+fn bundled_summary(event: &EventTimelineItem, ctx: &TimelineContext<'_>) -> Option<ThreadSummary> {
+    let counted_here = event.content().thread_summary();
+    let counted_by_homeserver = event
+        .original_json()
+        .and_then(extract_bundled_thread)
+        .and_then(|bundled| u32::try_from(bundled.count).ok())
+        .unwrap_or_default();
+    let replies = counted_here
+        .as_ref()
+        .map_or(0, |summary| summary.num_replies)
+        .max(counted_by_homeserver);
+    let latest = match counted_here.map(|summary| summary.latest_event) {
+        Some(TimelineDetails::Ready(latest)) => latest_reply(&latest, ctx),
+        _ => None,
+    };
+    (replies > 0).then_some(ThreadSummary { replies, latest })
+}
+
+fn latest_reply(latest: &EmbeddedEvent, ctx: &TimelineContext<'_>) -> Option<LatestReply> {
+    let TimelineEventItemId::EventId(event_id) = &latest.identifier else {
+        return None;
+    };
+    let user_id = latest.sender.as_str();
+    let name = ctx
+        .members
+        .names
+        .confirm(user_id, reported_name(&latest.sender_profile));
+    let (kind, body) = content_preview(&latest.content, None);
+    Some(LatestReply {
+        event_id: event_id.to_string(),
+        sender: NamedUser::new(user_id, name),
+        profile: None,
+        is_own: ctx.own_user_id == Some(user_id),
+        kind,
+        body,
+    })
 }
 
 fn membership_to_service(change: &RoomMembershipChange) -> Option<ServiceEvent> {

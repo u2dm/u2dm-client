@@ -7,6 +7,7 @@ use super::backend::{Models, UiBackend};
 use super::decode::MediaSession;
 use super::dto::PackBrowse;
 use super::emote::EmoteBindings;
+use super::place::RoomPlaces;
 use super::props::{StringProp, UiProps};
 use super::reconcile::{PackIndex, TimelineIndex};
 use super::reduce::{RoomCursor, SheetAvatar};
@@ -25,6 +26,7 @@ pub struct UiSession<B: UiBackend> {
     pub timeline_index: TimelineIndex,
     pub pack_index: PackIndex,
     pub room: RoomCursor,
+    pub places: RoomPlaces,
     pub invite_avatar: SheetAvatar,
     pub removal_avatar: SheetAvatar,
     pub room_preview_avatar: SheetAvatar,
@@ -51,6 +53,7 @@ impl<B: UiBackend> Default for UiSession<B> {
             timeline_index: TimelineIndex::default(),
             pack_index: PackIndex::default(),
             room: RoomCursor::default(),
+            places: RoomPlaces::default(),
             invite_avatar: SheetAvatar::default(),
             removal_avatar: SheetAvatar::default(),
             room_preview_avatar: SheetAvatar::default(),

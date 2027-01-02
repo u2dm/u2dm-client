@@ -9,7 +9,7 @@ import { ClickArea, Interaction, RovingKeys } from "../../../../components/a11y.
 import { ConfirmChoice, Confirmations, MenuCard, MenuConfirmation, MenuScroll } from "../../../../components/menu.slint";
 import { MenuRow } from "../../../../components/menu-row.slint";
 import { ModalHost, PickerCard, Placement } from "../../../../components/overlay.slint";
-import { Composer, FocusHome, FocusRegion, LocalState, MessageMenu, Overlays, Polls, ReactionPopup, Reactions, RoomMenu, TextSelection } from "../../../../local.slint";
+import { Composer, FocusHome, FocusRegion, LocalState, MessageMenu, Overlays, Polls, ReactionPopup, Reactions, RoomMenu, TextSelection, Threads } from "../../../../local.slint";
 import { Actions } from "../../../../actions.slint";
 import { RoomView } from "../../../../views.slint";
 import { LinkKind, MessageKind, SendState, SpoilerState } from "../../../../enums.slint";
@@ -17,6 +17,7 @@ import { AppStyle, Glyph, IconSize, Metrics, Size, Space } from "../../../../the
 
 enum MenuAction {
     reply,
+    open-thread,
     edit,
     spoilers,
     copy-text,
@@ -161,6 +162,9 @@ component MessageMenuCard inherits MenuCard {
         if action == MenuAction.reply {
             return root.is-remote-message && !Composer.editing && RoomView.may-send-messages;
         }
+        if action == MenuAction.open-thread {
+            return Threads.root-of(root.msg) != "";
+        }
         if action == MenuAction.edit {
             return (root.msg.text-editable && RoomView.may-send-messages)
                 || (root.msg.poll-editable && RoomView.may-start-polls);
@@ -202,6 +206,9 @@ component MessageMenuCard inherits MenuCard {
         root.tail = [];
         if root.available(MenuAction.reply) {
             root.head.push(MenuAction.reply);
+        }
+        if root.available(MenuAction.open-thread) {
+            root.head.push(MenuAction.open-thread);
         }
         if root.available(MenuAction.edit) {
             root.head.push(MenuAction.edit);
@@ -249,6 +256,9 @@ component MessageMenuCard inherits MenuCard {
     pure function label-of(action: MenuAction) -> string {
         if action == MenuAction.reply {
             return @tr("Reply");
+        }
+        if action == MenuAction.open-thread {
+            return Threads.exists(root.msg) ? @tr("Open thread") : @tr("Reply in thread");
         }
         if action == MenuAction.edit {
             if root.is-poll {
@@ -305,6 +315,9 @@ component MessageMenuCard inherits MenuCard {
     pure function icon-of(action: MenuAction) -> Icon {
         if action == MenuAction.reply {
             return IconSet.Reply;
+        }
+        if action == MenuAction.open-thread {
+            return IconSet.MessagesSquare;
         }
         if action == MenuAction.edit {
             return IconSet.Pencil;
@@ -613,6 +626,9 @@ export component MessageMenuOverlay inherits Rectangle {
         if action == MenuAction.reply {
             FocusHome.entered(FocusRegion.composer, "");
             Composer.reply-to(msg);
+        } else if action == MenuAction.open-thread {
+            FocusHome.entered(FocusRegion.composer, "");
+            Threads.open(msg);
         } else if action == MenuAction.edit {
             FocusHome.entered(FocusRegion.composer, "");
             Composer.request-edit(msg);

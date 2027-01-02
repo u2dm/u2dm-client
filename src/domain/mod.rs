@@ -110,6 +110,7 @@ pub mod settings;
 pub mod shortcut;
 pub mod space_index;
 pub mod sync;
+pub mod thread;
 pub mod timeline;
 pub mod typing;
 pub mod uia;

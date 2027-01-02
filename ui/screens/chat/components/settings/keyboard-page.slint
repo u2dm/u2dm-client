@@ -469,6 +469,11 @@ export component KeyboardPage inherits VerticalLayout {
         }
 
         ShortcutRow {
+            key: SettingKey.shortcut-open-thread;
+            binding: Shortcuts.open-thread;
+        }
+
+        ShortcutRow {
             key: SettingKey.shortcut-first-unread;
             binding: Shortcuts.first-unread;
         }

@@ -12,6 +12,7 @@ import { UtdMessage } from "./messages/utd-message.slint";
 import { UnsupportedMessage } from "./messages/unsupported-message.slint";
 import { PollMessage } from "./messages/poll-message.slint";
 import { MediaState, MessageKind } from "../../../../enums.slint";
+import { Threads } from "../../../../local.slint";
 
 export global MessageShape {
     public pure function is-plain-text(msg: MessageEntry) -> bool {
@@ -29,6 +30,7 @@ export global MessageShape {
         return earlier.message-type != MessageKind.service
             && later.message-type != MessageKind.service
             && !later.first-unread
+            && !Threads.is-first-message(earlier)
             && earlier.sender-id != ""
             && earlier.sender-id == later.sender-id
             && earlier.profile-id == later.profile-id;

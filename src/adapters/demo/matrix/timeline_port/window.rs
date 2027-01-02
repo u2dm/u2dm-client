@@ -7,19 +7,21 @@ use super::deletions::stamp_deleted_reply;
 use super::sends::send_patch;
 use crate::adapters::demo::matrix::{ActiveRoom, DemoAuthed, unavailable};
 use crate::adapters::demo::pace::sleep;
-use crate::adapters::demo::{data, polls, reactions, receipts, room_info, timeline};
+use crate::adapters::demo::{data, polls, reactions, receipts, room_info, threads, timeline};
 use crate::domain::message::{SendState, TimelineMessage};
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::{
-    JumpTarget, PaginationDirection, PaginationOutcome, TimelineFocus, TimelinePatch,
-    TimelineUpdate,
+    Freshness, JumpTarget, PaginationDirection, PaginationOutcome, ThreadEntry, TimelineFocus,
+    TimelinePatch, TimelineUpdate,
 };
 use crate::error::{AppError, Result};
 
 pub(super) struct OpenedWindow {
     pub(super) all: Vec<TimelineMessage>,
     pub(super) newer: usize,
+    pub(super) older_replies: Vec<TimelineMessage>,
     pub(super) messages: Vec<TimelineMessage>,
     pub(super) reset_messages: Vec<TimelineMessage>,
 }
@@ -30,6 +32,7 @@ pub(super) struct Paging {
     pub(super) messages: Vec<TimelineMessage>,
     pub(super) all: Vec<TimelineMessage>,
     pub(super) newer: usize,
+    pub(super) older_replies: Vec<TimelineMessage>,
 }
 
 impl DemoAuthed {
@@ -38,6 +41,7 @@ impl DemoAuthed {
         room_id: &RoomId,
     ) -> Vec<TimelineMessage> {
         let mut history = data::messages(room_id);
+        let at_first = history.len();
         if let Ok(arrived) = self.arrived.lock()
             && let Some(messages) = arrived.get(room_id)
         {
@@ -47,6 +51,9 @@ impl DemoAuthed {
             && let Some(sent) = own_sends.get(room_id)
         {
             history.extend(sent.iter().cloned());
+        }
+        if let Some(since) = history.get_mut(at_first..) {
+            since.sort_by_key(|message| (message.local_id.is_some(), message.timestamp));
         }
         if let Ok(deleted) = self.deleted.lock()
             && !deleted.is_empty()
@@ -80,7 +87,7 @@ impl DemoAuthed {
     fn refiltered_window(&self) -> Option<(mpsc::Sender<TimelineUpdate>, Vec<TimelineMessage>)> {
         let mut guard = self.active.lock().ok()?;
         let active = guard.as_mut().filter(|active| active.live)?;
-        active.messages = shown_rows(self.room_history(&active.room_id), active.rows);
+        active.messages = shown_rows(self.history_of(&active.conversation), active.rows);
         active.prepended = 0;
         Some((active.timeline_tx.clone(), active.messages.clone()))
     }
@@ -102,12 +109,15 @@ impl DemoAuthed {
         &self,
         rows: RowFilter,
     ) -> Option<(mpsc::Sender<TimelineUpdate>, Vec<TimelinePatch>)> {
-        let room_id = self.active.lock().ok()?.as_ref()?.room_id.clone();
-        let history = self.room_history(&room_id);
+        let conversation = self.active_conversation()?;
+        let history = self.history_of(&conversation);
         let mut guard = self.active.lock().ok()?;
-        let active = guard.as_mut().filter(|active| active.room_id == room_id)?;
+        let active = guard
+            .as_mut()
+            .filter(|active| active.conversation == conversation)?;
         active.rows = rows;
-        let span = if active.live && !timeline::scenario().window_is_short {
+        let shows_everything = active.live && conversation.thread.is_none();
+        let span = if shows_everything && !timeline::scenario().window_is_short {
             0..history.len()
         } else {
             span_of(&history, &active.messages)
@@ -125,8 +135,8 @@ impl DemoAuthed {
         &self,
         room_id: &RoomId,
         focus: &TimelineFocus,
+        freshness: Freshness,
         rows: RowFilter,
-        scenario: timeline::Scenario,
         timeline_tx: &mpsc::Sender<TimelineUpdate>,
         close: &CancellationToken,
     ) -> Result<Option<OpenedWindow>> {
@@ -140,15 +150,27 @@ impl DemoAuthed {
             tracing::debug!(%room_id, "demo: a closed timeline opens no window");
             return Ok(None);
         }
-        let all = shown_rows(self.room_history(room_id), rows);
+        let conversation = Conversation {
+            room_id: room_id.clone(),
+            thread: focus.thread_root().map(str::to_owned),
+        };
+        let mut all = shown_rows(self.history_of(&conversation), rows);
+        if freshness == Freshness::Outdated {
+            all.pop();
+        }
+        let scenario = timeline::scenario();
         let window = opening_window(&all, focus, scenario)?;
         let newer = window.end;
+        let older_replies = match focus {
+            TimelineFocus::Thread { .. } => all.get(..window.start).unwrap_or_default().to_vec(),
+            _ => Vec::new(),
+        };
         let messages = window_messages(&all, window, focus);
         let reset_messages = reset_messages(&messages);
         let reset = opening_patch(scenario, reset_messages.clone());
         reset_slot.send(TimelineUpdate::patch(reset));
         *active = Some(ActiveRoom {
-            room_id: room_id.clone(),
+            conversation,
             live: focus.is_live(),
             rows,
             timeline_tx: timeline_tx.clone(),
@@ -159,6 +181,7 @@ impl DemoAuthed {
         Ok(Some(OpenedWindow {
             all,
             newer,
+            older_replies,
             messages,
             reset_messages,
         }))
@@ -191,6 +214,23 @@ impl DemoAuthed {
         }
     }
 
+    pub(super) fn reopen_in_its_thread(
+        &self,
+        room_id: &RoomId,
+        focus: &TimelineFocus,
+    ) -> Result<()> {
+        let TimelineFocus::Event(event_id) = focus else {
+            return Ok(());
+        };
+        match self.thread_holding(room_id, event_id) {
+            Some(root) => Err(AppError::ReopenTimeline(TimelineFocus::Thread {
+                root,
+                at: ThreadEntry::Message(event_id.clone()),
+            })),
+            None => Ok(()),
+        }
+    }
+
     pub(super) fn loaded_row_of(&self, event_id: &str) -> JumpTarget {
         let row = self.active.lock().ok().and_then(|guard| {
             let active = guard.as_ref()?;
@@ -201,6 +241,23 @@ impl DemoAuthed {
             Some(active.prepended.saturating_add(index_in_window))
         });
         row.map_or(JumpTarget::NotLoaded, JumpTarget::Row)
+    }
+
+    async fn prepend_replies(
+        &self,
+        page: Vec<TimelineMessage>,
+        timeline_tx: &mpsc::Sender<TimelineUpdate>,
+    ) {
+        if page.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.active.lock()
+            && let Some(active) = guard.as_mut()
+        {
+            active.messages.splice(0..0, page.iter().cloned());
+        }
+        let page = page.into_iter().rev().map(TimelinePatch::PushFront);
+        send_patch(timeline_tx, TimelinePatch::Batch(page.collect())).await;
     }
 
     async fn append_newer(
@@ -222,14 +279,13 @@ impl DemoAuthed {
     pub(super) async fn announce_opening(
         &self,
         focus: &TimelineFocus,
-        scenario: timeline::Scenario,
+        freshness: Freshness,
+        hit_end: bool,
         timeline_tx: &mpsc::Sender<TimelineUpdate>,
     ) {
         let opening_page = TimelineUpdate::Pagination {
             direction: PaginationDirection::Backwards,
-            outcome: PaginationOutcome::Completed {
-                hit_end: !scenario.pagination_returns_history,
-            },
+            outcome: PaginationOutcome::Completed { hit_end },
         };
         drop(timeline_tx.send(opening_page).await);
 
@@ -243,6 +299,9 @@ impl DemoAuthed {
                     })
                     .await,
             );
+        }
+        if freshness == Freshness::Outdated {
+            drop(timeline_tx.send(TimelineUpdate::Freshness(freshness)).await);
         }
     }
 
@@ -265,7 +324,15 @@ impl DemoAuthed {
                 send_patch(timeline_tx, TimelinePatch::Batch(page)).await;
                 paging.history > 2
             }
-            PaginationDirection::Backwards => true,
+            PaginationDirection::Backwards => {
+                let from = paging
+                    .older_replies
+                    .len()
+                    .saturating_sub(timeline::HISTORY_PAGE);
+                let page = paging.older_replies.split_off(from);
+                self.prepend_replies(page, timeline_tx).await;
+                paging.older_replies.is_empty()
+            }
             PaginationDirection::Forwards => {
                 let page = newer_page(&paging.all, &mut paging.newer);
                 let hit_end = page.is_empty();
@@ -370,10 +437,21 @@ fn opening_window(
     focus: &TimelineFocus,
     scenario: timeline::Scenario,
 ) -> Result<Range<usize>> {
-    match focus.center() {
-        Some(center) => focused_window(all, center),
-        None if scenario.window_is_short => Ok(newest(all, timeline::SHORT_WINDOW)),
-        None => Ok(0..all.len()),
+    match focus {
+        TimelineFocus::Thread { at, .. } => {
+            let wanted = match at {
+                ThreadEntry::Newest => None,
+                ThreadEntry::Message(event_id) => Some(event_id.as_str()),
+            };
+            Ok(newest_from(all, threads::NEWEST_REPLIES, wanted))
+        }
+        _ => match focus.center() {
+            Some(center) => focused_window(all, center),
+            None if scenario.window_is_short => {
+                Ok(newest_from(all, timeline::SHORT_WINDOW, focus.place()))
+            }
+            None => Ok(0..all.len()),
+        },
     }
 }
 
@@ -395,8 +473,17 @@ fn clear_unread_divider(messages: &mut [TimelineMessage]) {
     }
 }
 
-fn newest(messages: &[TimelineMessage], count: usize) -> Range<usize> {
-    messages.len().saturating_sub(count)..messages.len()
+fn newest_from(
+    messages: &[TimelineMessage],
+    at_least: usize,
+    wanted: Option<&str>,
+) -> Range<usize> {
+    let newest = messages.len().saturating_sub(at_least);
+    let back_to = messages
+        .iter()
+        .position(|message| wanted.is_some() && message.event_id.as_deref() == wanted)
+        .unwrap_or(newest);
+    newest.min(back_to)..messages.len()
 }
 
 fn focused_window(messages: &[TimelineMessage], center: &str) -> Result<Range<usize>> {

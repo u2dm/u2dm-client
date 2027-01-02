@@ -110,8 +110,7 @@ impl AppService {
         let targets = Targets {
             room_requests: self
                 .selection
-                .room
-                .as_ref()
+                .room()
                 .and_then(|room_id| self.room_target(room_id))
                 .filter(|target| target.roles.may_answer_requests()),
             space_requests: edited

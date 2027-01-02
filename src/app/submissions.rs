@@ -9,6 +9,7 @@ use crate::commands::ui::{Draft, MessageDraft};
 use crate::commands::view::UnsentMessage;
 use crate::domain::message::MessageEdit;
 use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::TimelinePort;
 use crate::ports::output::AppOutputPort;
@@ -26,7 +27,7 @@ pub(super) enum Origin {
 }
 
 pub(super) struct Submitted {
-    pub(super) room_id: RoomId,
+    pub(super) conversation: Conversation,
     pub(super) draft: MessageDraft,
     pub(super) origin: Origin,
 }
@@ -73,69 +74,85 @@ impl Submissions {
         profiles: ProfileSource,
     ) {
         let Submitted {
-            room_id,
+            conversation,
             draft,
             origin,
         } = message;
         let body = draft.body.clone();
         let emotes = draft.emotes.clone();
         let reply_to = draft.reply.as_ref().map(|reply| reply.event_id.clone());
-        let submission = self.hold(&room_id, Draft::Message(draft), Stage::Enqueueing, origin);
-        let lane_room = room_id.clone();
-        self.settle_on_lane(lanes, room_id, submission, async move {
-            let chosen = profiles.chosen(&lane_room, &body).await;
-            let profile = chosen.profile.as_ref();
-            match reply_to {
-                Some(event_id) => {
-                    timeline
-                        .send_reply(&lane_room, &chosen.text, &emotes, &event_id, profile)
-                        .await
-                }
-                None => {
-                    timeline
-                        .send_text(&lane_room, &chosen.text, &emotes, profile)
-                        .await
-                }
-            }
-        });
+        let submission = self.hold(
+            &conversation,
+            Draft::Message(draft),
+            Stage::Enqueueing,
+            origin,
+        );
+        self.settle_on_lane(
+            lanes,
+            conversation.room_id.clone(),
+            submission,
+            async move {
+                let chosen = profiles.chosen(&conversation.room_id, &body).await;
+                timeline
+                    .send_text(
+                        &conversation,
+                        &chosen.text,
+                        &emotes,
+                        reply_to.as_deref(),
+                        chosen.profile.as_ref(),
+                    )
+                    .await
+            },
+        );
     }
 
     pub(super) fn edit(
         &mut self,
         lanes: &mut SendLanes,
         timeline: Arc<dyn TimelinePort>,
-        room_id: RoomId,
+        conversation: &Conversation,
         edit: MessageEdit,
     ) {
         let queued = edit.clone();
         let submission = self.hold(
-            &room_id,
+            conversation,
             Draft::Edit(edit),
             Stage::Enqueueing,
             Origin::Composer,
         );
-        let lane_room = room_id.clone();
-        self.settle_on_lane(lanes, room_id, submission, async move {
-            timeline.edit_message(&lane_room, &queued).await
+        let room_id = conversation.room_id.clone();
+        self.settle_on_lane(lanes, room_id.clone(), submission, async move {
+            timeline.edit_message(&room_id, &queued).await
         });
     }
 
     pub(super) fn unsaved(
         &mut self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         edit: MessageEdit,
-        selected: Option<&RoomId>,
+        selected: Option<&Conversation>,
     ) {
-        self.hold(room_id, Draft::Edit(edit), Stage::Refused, Origin::Composer);
+        self.hold(
+            conversation,
+            Draft::Edit(edit),
+            Stage::Refused,
+            Origin::Composer,
+        );
         self.offer(selected);
     }
 
-    fn hold(&mut self, room_id: &RoomId, draft: Draft, stage: Stage, origin: Origin) -> i32 {
+    fn hold(
+        &mut self,
+        conversation: &Conversation,
+        draft: Draft,
+        stage: Stage,
+        origin: Origin,
+    ) -> i32 {
         self.issued = self.issued.wrapping_add(1);
         self.held.push(Submission {
             message: UnsentMessage {
                 submission: self.issued,
-                room_id: room_id.clone(),
+                conversation: conversation.clone(),
                 draft,
                 oversize: None,
             },
@@ -184,7 +201,7 @@ impl Submissions {
         &mut self,
         submission: i32,
         enqueue: Enqueue,
-        selected: Option<&RoomId>,
+        selected: Option<&Conversation>,
     ) -> Option<NotifiedReply> {
         let Some(held) = self
             .held
@@ -195,7 +212,7 @@ impl Submissions {
             return None;
         };
         let origin = held.origin;
-        let room_id = held.message.room_id.clone();
+        let room_id = held.message.conversation.room_id.clone();
         let outcome = match enqueue {
             Enqueue::Accepted => {
                 self.held
@@ -217,17 +234,19 @@ impl Submissions {
         (origin == Origin::Notification).then_some(outcome)
     }
 
-    pub(super) fn dismiss(&mut self, submission: i32, selected: Option<&RoomId>) {
+    pub(super) fn dismiss(&mut self, submission: i32, selected: Option<&Conversation>) {
         self.held
             .retain(|held| !held.is(submission, Stage::Refused));
         self.offer(selected);
     }
 
-    pub(super) fn offer(&self, selected: Option<&RoomId>) {
+    pub(super) fn offer(&self, selected: Option<&Conversation>) {
         let unsent = self
             .held
             .iter()
-            .find(|held| held.stage == Stage::Refused && Some(&held.message.room_id) == selected)
+            .find(|held| {
+                held.stage == Stage::Refused && Some(&held.message.conversation) == selected
+            })
             .map(|held| held.message.clone());
         self.output
             .publish(Box::new(move |state| state.unsent = unsent));

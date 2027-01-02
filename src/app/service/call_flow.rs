@@ -19,7 +19,7 @@ impl AppService {
 
     pub(super) fn follow_calls(&mut self) {
         self.calls
-            .selected(self.selection.room.as_ref(), &self.room_directory);
+            .selected(self.selection.room(), &self.room_directory);
     }
 
     pub(super) fn handle_call(&mut self, event: CallEvent) {

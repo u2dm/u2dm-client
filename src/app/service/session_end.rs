@@ -31,6 +31,7 @@ macro_rules! wind_controllers {
             $first,
             $service.active_timeline.shutdown(),
             $service.pinned.$wind(),
+            $service.threads.$wind(),
             $service.identity_alerts.$wind(),
             $service.encryption.$wind(),
             $service.account.$wind(),

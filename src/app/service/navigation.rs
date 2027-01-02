@@ -10,6 +10,7 @@ use crate::commands::view::Toast;
 use crate::domain::push::PushNotice;
 use crate::domain::room::RoomId;
 use crate::domain::room_search::TitleQuery;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::TimelineFocus;
 
 impl AppService {
@@ -38,7 +39,7 @@ impl AppService {
         }
     }
 
-    async fn emit_selected_room(&mut self, room: EmittedRoom) {
+    async fn emit_selected_room(&mut self, room: EmittedRoom, place: Option<String>) {
         let effect = Effect::SelectedRoom {
             id: room.id.clone(),
             name: room.meta.name.clone(),
@@ -49,6 +50,8 @@ impl AppService {
             readable_by_anyone: room.meta.readable_by_anyone,
             polls: room.meta.polls,
             messages: room.meta.messages,
+            thread: room.thread.clone(),
+            place,
             generation: room.generation,
             live: room.live,
         };
@@ -169,6 +172,7 @@ impl AppService {
         self.sync_selected_room(Some(&room_id));
         self.unseen_mentions.show(Some(&room_id));
         self.follow_pinned(room_id.clone());
+        self.follow_threads(room_id.clone());
         self.follow_identity_alerts(room_id.clone());
         self.follow_typing(room_id.clone());
         self.sending_profiles.follow(room_id.clone());
@@ -187,6 +191,7 @@ impl AppService {
             UiCommand::OpenRoomLink(link) => self.route_room_link(link).await,
             UiCommand::OpenExternalLink(link) => self.open_external_link(link).await,
             UiCommand::FindRoom(entry) => self.find_room(entry).await,
+            UiCommand::Thread(command) => self.handle_thread_command(command).await,
             other => tracing::warn!(command = %other, "this command opens no room"),
         }
     }
@@ -203,7 +208,7 @@ impl AppService {
             self.invites.open(self.room_directory.invite(&room_id));
             return;
         }
-        if self.selection.room.as_ref() == Some(&room_id) {
+        if self.selection.conversation == Some(Conversation::of_room(room_id.clone())) {
             return;
         }
         self.reveal_room(room_id).await;
@@ -285,23 +290,30 @@ impl AppService {
         }
     }
 
-    async fn open_room(&mut self, room_id: RoomId, focus: TimelineFocus) {
+    pub(super) async fn open_room(&mut self, room_id: RoomId, focus: TimelineFocus) {
         self.audio.abandon_lookup();
-        self.selection.room = Some(room_id.clone());
-        self.attachments.follow(self.selection.room.as_ref());
-        self.submissions.offer(self.selection.room.as_ref());
+        let thread = focus.thread_root().map(str::to_owned);
+        let conversation = Conversation {
+            room_id: room_id.clone(),
+            thread: thread.clone(),
+        };
+        self.attachments.follow(Some(&conversation));
+        self.submissions.offer(Some(&conversation));
+        self.selection.conversation = Some(conversation);
         let generation = self.selection.next_generation();
         let meta = self
             .room_directory
             .selected_room_meta(&self.selection)
             .unwrap_or_default();
-        self.emit_selected_room(EmittedRoom {
+        let room = EmittedRoom {
             id: room_id.clone(),
             meta,
+            thread,
             generation,
             live: focus.is_live(),
-        })
-        .await;
+        };
+        self.emit_selected_room(room, focus.place().map(str::to_owned))
+            .await;
         self.refresh_upgrades();
         if let Some(stickers) = self.port(|a| &a.image_packs) {
             self.packs
@@ -318,14 +330,20 @@ impl AppService {
     }
 
     pub(super) async fn retry_timeline(&mut self) {
-        let Some(room_id) = self.selection.room.clone() else {
+        let Some(Conversation { room_id, thread }) = self.selection.conversation.clone() else {
             return;
         };
-        self.select_room(room_id).await;
+        match thread {
+            Some(root) => {
+                self.open_room(room_id, TimelineFocus::newest_reply_in(root))
+                    .await;
+            }
+            None => self.select_room(room_id).await,
+        }
     }
 
     pub(super) async fn refresh_selected_room(&mut self) {
-        let Some(room_id) = self.selection.room.clone() else {
+        let Some(room_id) = self.selection.room().cloned() else {
             return;
         };
         let Some(meta) = self.room_directory.selected_room_meta(&self.selection) else {
@@ -336,6 +354,7 @@ impl AppService {
         let next = EmittedRoom {
             id: room_id,
             meta,
+            thread: self.selection.thread().map(str::to_owned),
             generation: self.selection.generation,
             live: self.active_timeline.is_live(),
         };
@@ -351,7 +370,7 @@ impl AppService {
             self.follow_identity_alerts(next.id.clone());
             self.packs.note_encrypted();
         }
-        self.emit_selected_room(next).await;
+        self.emit_selected_room(next, None).await;
     }
 
     async fn drop_selected_room(&mut self) {
@@ -362,20 +381,22 @@ impl AppService {
         self.readers.close();
         self.mentions.reset();
         self.audio.abandon_lookup();
-        self.selection.room = None;
+        self.selection.conversation = None;
         self.submissions.offer(None);
         let generation = self.selection.next_generation();
-        self.emit_selected_room(EmittedRoom {
+        let no_room = EmittedRoom {
             id: RoomId::new(String::new()),
             meta: RoomMeta::default(),
+            thread: None,
             generation,
             live: true,
-        })
-        .await;
+        };
+        self.emit_selected_room(no_room, None).await;
         self.packs.clear_room();
         self.sync_selected_room(None);
         self.unseen_mentions.show(None);
         self.pinned.clear();
+        self.threads.clear();
         self.identity_alerts.clear();
         self.typing.clear();
         self.sending_profiles.clear();

@@ -91,7 +91,7 @@ impl AppService {
     pub(super) fn composer_changed(&mut self, activity: &ComposerActivity) {
         let port = self.port(|a| &a.typing);
         self.typing
-            .composer_changed(port, self.selection.room.as_ref(), activity);
+            .composer_changed(port, self.selection.room(), activity);
     }
 
     pub(super) async fn start_syncing(&mut self, session: u64, start: SessionStart) {

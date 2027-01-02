@@ -7,6 +7,8 @@ use ruma::events::poll::unstable_start::{
     NewUnstablePollStartEventContent, UnstablePollAnswer, UnstablePollAnswers,
     UnstablePollStartContentBlock,
 };
+use ruma::events::relation::Thread;
+use ruma::events::room::message::RelationWithoutReplacement;
 
 use crate::domain::poll::{PollChoice, PollDisclosure, PollDraft};
 use crate::error::{AppError, Result};
@@ -14,7 +16,10 @@ use crate::util::random_hex;
 
 pub const ANSWER_ID_BYTES: usize = 8;
 
-pub fn start_content(draft: &PollDraft) -> Result<AnyMessageLikeEventContent> {
+pub fn start_content(
+    draft: &PollDraft,
+    thread: Option<Thread>,
+) -> Result<AnyMessageLikeEventContent> {
     let answers = draft
         .answers()
         .iter()
@@ -27,7 +32,8 @@ pub fn start_content(draft: &PollDraft) -> Result<AnyMessageLikeEventContent> {
         draft.disclosure(),
     )?;
     let fallback = fallback_text(draft.question(), draft.answers().iter().map(String::as_str));
-    let content = NewUnstablePollStartEventContent::plain_text(fallback, block);
+    let mut content = NewUnstablePollStartEventContent::plain_text(fallback, block);
+    content.relates_to = thread.map(RelationWithoutReplacement::Thread);
     Ok(AnyMessageLikeEventContent::UnstablePollStart(
         content.into(),
     ))

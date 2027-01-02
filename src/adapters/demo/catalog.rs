@@ -9,8 +9,8 @@ use super::{
     frames, identity, invite_people, invites, keyring, links, login, logout, message_menu, motion,
     msgtypes, names, notifications, outsiders, pace, pinned, polls, powers, presence,
     profile_banners, profiles, reactions, receipts, richtext, room_banners, room_edit, room_info,
-    settings, shields, space_index, stickers, sync, timeline, tray, typing, upgrades, user_info,
-    verification, videos, viewer,
+    settings, shields, space_index, stickers, sync, threads, timeline, tray, typing, upgrades,
+    user_info, verification, videos, viewer,
 };
 
 pub struct Flag {
@@ -30,6 +30,7 @@ pub struct Scenarios {
 pub fn all() -> &'static [&'static Scenarios] {
     &[
         &timeline::CATALOG,
+        &threads::CATALOG,
         &pinned::CATALOG,
         &reactions::CATALOG,
         &polls::CATALOG,

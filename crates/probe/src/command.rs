@@ -528,6 +528,12 @@ pub enum ProbeCommand {
     JumpToEvent {
         event_id: String,
     },
+    OpenThread {
+        root: String,
+        #[serde(default)]
+        event_id: Option<String>,
+    },
+    CloseThread,
     OpenNextMention,
     MentionSeen {
         event_id: String,
@@ -825,6 +831,8 @@ pub struct SendAs {
 pub struct SendMessage {
     #[serde(default)]
     pub room_id: Option<String>,
+    #[serde(default)]
+    pub thread: Option<String>,
     pub body: String,
     #[serde(default)]
     pub emotes: Vec<EmoteDto>,
@@ -859,6 +867,8 @@ pub struct EditMessage {
 pub struct SendPoll {
     #[serde(default)]
     pub room_id: Option<String>,
+    #[serde(default)]
+    pub thread: Option<String>,
     pub question: String,
     #[serde(default)]
     pub answers: Vec<String>,
@@ -886,6 +896,8 @@ pub struct EditPoll {
 pub struct SendSticker {
     #[serde(default)]
     pub room_id: Option<String>,
+    #[serde(default)]
+    pub thread: Option<String>,
     pub pack: String,
     pub shortcode: String,
     #[serde(default)]
@@ -898,6 +910,8 @@ pub struct PickAttachment {
     #[serde(default)]
     pub room_id: Option<String>,
     #[serde(default)]
+    pub thread: Option<String>,
+    #[serde(default)]
     pub document: bool,
 }
 
@@ -906,6 +920,8 @@ pub struct PickAttachment {
 pub struct SendAttachment {
     #[serde(default)]
     pub room_id: Option<String>,
+    #[serde(default)]
+    pub thread: Option<String>,
     #[serde(default)]
     pub caption: String,
     #[serde(default)]

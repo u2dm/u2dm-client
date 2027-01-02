@@ -3,7 +3,7 @@ import { IconDisplay, IconSet } from "@lucide";
 
 import { MessageEntry } from "../../../../types.slint";
 
-import { AuthorWords, MessagePreview, ServiceLabel } from "../../../../messages.slint";
+import { AuthorWords, MessagePreview, ServiceLabel, ThreadWords } from "../../../../messages.slint";
 import { ReplyQuote } from "./reply-quote.slint";
 import { ServiceMessage } from "./messages/service-message.slint";
 import { UnreadDivider } from "./unread-divider.slint";
@@ -14,6 +14,8 @@ import { RowActions } from "./row-actions.slint";
 import { SendFailedRow } from "./send-failed-row.slint";
 import { SenderLine } from "./sender-line.slint";
 import { MessageMeta } from "./message-meta.slint";
+import { RepliesDivider } from "./replies-divider.slint";
+import { ThreadSummary, ThreadSummaryShape } from "./thread-summary.slint";
 import { ContextPress } from "../context-press.slint";
 import { Avatar } from "../../../../components/avatar.slint";
 import { ClickArea, FocusRing, ListItemArea } from "../../../../components/a11y.slint";
@@ -29,6 +31,7 @@ import {
     ReplySwipe,
     Shell,
     TextSelection,
+    Threads,
     TimelineCursor,
 } from "../../../../local.slint";
 import { Actions } from "../../../../actions.slint";
@@ -51,13 +54,18 @@ global RowWords {
         let reacted = msg.reactions.length == 0
             ? linked
             : @tr("{}, {}", linked, @tr("{n} reaction" | "{n} reactions" % msg.reactions.length));
+        let answered = Threads.is-first-message(msg)
+            ? @tr("{}, {}", reacted, ThreadWords.in-thread(RoomView.timeline.length - 1))
+            : RoomView.in-thread || msg.thread-replies == 0
+            ? reacted
+            : @tr("{}, {}", reacted, ThreadWords.replies(msg.thread-replies));
         if msg.send-state == SendState.failed {
-            return @tr("{}, not sent", reacted);
+            return @tr("{}, not sent", answered);
         }
         if msg.send-state != SendState.sent {
-            return @tr("{}, sending", reacted);
+            return @tr("{}, sending", answered);
         }
-        return reacted;
+        return answered;
     }
 }
 
@@ -313,6 +321,9 @@ export component MessageBubble inherits VerticalLayout {
     property <bool> has-reactions: root.msg.reactions.length > 0;
     property <bool> send-failed: root.msg.send-state == SendState.failed;
     property <bool> chips-outside: root.is-photo-only && root.has-reactions;
+    property <bool> has-thread: root.msg.thread-replies > 0 && !RoomView.in-thread;
+    property <bool> thread-outside: root.has-thread && (root.is-photo-only || root.is-sticker);
+    property <length> thread-inset: Space.sm;
     property <length> outside-chips-gap: Space.sm;
     property <bool> being-edited: Composer.is-being-edited(root.msg.event-id, root.msg.local-id);
     property <bool> outlined: (root.is-focused && root.focus-lit)
@@ -409,6 +420,11 @@ export component MessageBubble inherits VerticalLayout {
         property <length> outside-chips-height: root.chips-outside
             ? Metrics.reaction-chip + root.outside-chips-gap
             : 0;
+        property <length> outside-thread-height: root.thread-outside
+            ? ThreadSummaryShape.height(root.msg)
+            : 0;
+        property <length> bubble-bottom: self.bubble-top + bubble.height
+            + (root.thread-outside ? bubble-column.spacing + self.outside-thread-height : 0px);
 
         height: row.preferred-height
             + self.outside-chips-height
@@ -603,9 +619,27 @@ export component MessageBubble inherits VerticalLayout {
                                             return bubble.anchor();
                                         }
                                     }
+
+                                    if root.has-thread && !root.thread-outside: VerticalLayout {
+                                        padding-left: root.thread-inset;
+                                        padding-right: root.thread-inset;
+                                        padding-top: root.thread-inset;
+
+                                        ThreadSummary {
+                                            msg: root.msg;
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    if root.thread-outside: ThreadSummary {
+                        cross-axis-self-alignment: root.on-right ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+                        max-width: bubble-max-width;
+                        border-radius: Radius.md;
+                        surface: root.bubble-color;
+                        msg: root.msg;
                     }
                 }
             }
@@ -632,7 +666,7 @@ export component MessageBubble inherits VerticalLayout {
 
         if root.chips-outside: BubbleReactions {
             x: message-row.bubble-x;
-            y: message-row.bubble-top + bubble.height + root.outside-chips-gap;
+            y: message-row.bubble-bottom + root.outside-chips-gap;
             width: bubble.width;
             flex-wrap: FlexboxLayoutWrap.no-wrap;
             reactions: root.msg.reactions;
@@ -648,7 +682,7 @@ export component MessageBubble inherits VerticalLayout {
             property <length> span: max(bubble.width, self.preferred-width);
 
             x: root.on-right ? message-row.bubble-x + bubble.width - self.span : message-row.bubble-x;
-            y: message-row.bubble-top + bubble.height + root.outside-chips-gap + parent.outside-chips-height;
+            y: message-row.bubble-bottom + root.outside-chips-gap + parent.outside-chips-height;
             width: self.span;
             height: Metrics.reaction-chip;
             alignment: root.on-right ? end : start;
@@ -680,5 +714,9 @@ export component MessageBubble inherits VerticalLayout {
             radius: Radius.md + Metrics.ring-outset;
             region: FocusRegion.timeline;
         }
+    }
+
+    if Threads.is-first-message(root.msg): RepliesDivider {
+        replies: RoomView.timeline.length - 1;
     }
 }

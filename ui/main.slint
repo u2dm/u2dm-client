@@ -63,7 +63,7 @@ import { Actions } from "./actions.slint";
 import { Shortcuts } from "./shortcuts.slint";
 import { EmojiStore } from "./emoji-store.slint";
 import { KeyringWords, NotificationText, SpoilerCover, TrayText } from "./messages.slint";
-import { CallPanel, FocusHome, FocusKeeper, FocusRegion, Overlays, PermissionMenu, Polls, Probe, ReplySwipe, RoleMenu, RoomMenu, RoomSearch, Shell } from "./local.slint";
+import { CallPanel, FocusHome, FocusKeeper, FocusRegion, Overlays, PermissionMenu, Polls, Probe, ReplySwipe, RoleMenu, RoomMenu, RoomSearch, Shell, TimelinePlace } from "./local.slint";
 import { Metrics, Motion, Space } from "./theme.slint";
 import { LoadingScreen } from "./screens/login/loading.slint";
 import { AwaitingKeyringScreen } from "./screens/login/awaiting-keyring.slint";
@@ -111,7 +111,7 @@ export { LoginView, KeyringView, SessionView, DirectoryView, SpaceIndexView, Roo
 export { AttachmentView, VideoView, ViewerView, AudioView, UnsentView, IdentityAlertView, UpgradeView, UpgradeInvitesView, TouchpadView, TypingView, SendAsView, PresenceView, CallView, EncryptionView, AccountView, AboutView, AppearanceView, SettingsView, LogoutView, WindowView, RoomInfoView, RoomEditView, OutsidersView, SourceView, RoomMenuView, RoleMenuView, RoomLogView, UserInfoView, InviteView, RemovalView, LeaveSpaceView, RoomPreviewView, CreateRoomView, InvitePeopleView, ReadersView, MentionsView }
 export { Actions }
 export { Shortcuts }
-export { FocusKeeper, Probe, ReplySwipe, RoomMenu }
+export { FocusKeeper, Probe, ReplySwipe, RoomMenu, TimelinePlace }
 export { Motion }
 export { NotificationText, SpoilerCover, TrayText }
 export { CallWindow }
@@ -238,7 +238,7 @@ export component AppWindow inherits Window {
     }
     if Shell.poll-open && LoginView.step == LoginPhase.logged-in: PollDialog {
         layer: Overlays.poll;
-        room-id: DirectoryView.selected-room-id;
+        conversation: RoomView.conversation;
         source: Polls.edit-source;
         closed => {
             Shell.poll-open = false;

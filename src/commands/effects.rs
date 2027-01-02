@@ -21,6 +21,8 @@ pub enum Effect {
         readable_by_anyone: bool,
         polls: PollPermissions,
         messages: MessagePermissions,
+        thread: Option<String>,
+        place: Option<String>,
         generation: i32,
         live: bool,
     },

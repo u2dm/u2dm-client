@@ -56,18 +56,22 @@ impl Rejoins {
         }
     }
 
+    pub(super) fn next_prefix(&mut self) -> String {
+        self.made += 1;
+        format!("{}-", self.made)
+    }
+
     pub(super) async fn load_rows_again(
         &mut self,
         timeline: &Timeline,
         items: &TimelineItems,
     ) -> Result<OpenedTimeline> {
-        self.made += 1;
         let rows = items.remote_events();
         tracing::info!(
             rows = rows.len(),
             "the open room's rows were dropped, loading them again"
         );
-        let row_id_prefix = format!("{}-", self.made);
+        let row_id_prefix = self.next_prefix();
         open_again_with(rows, timeline.room(), &self.focus, &row_id_prefix)
             .await
             .unwrap_or_else(|e| {

@@ -8,25 +8,25 @@ use crate::commands::view::SendingProfilesView;
 use crate::domain::event_size::{Encryption, EventIds};
 use crate::domain::message::MessagePermissions;
 use crate::domain::profile_book::{Choice, ProfileShelf};
-use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::util::saturating_i32;
 
 pub struct SendingRoom {
-    room_id: String,
+    conversation: Conversation,
     encryption: Encryption,
     event_ids: EventIds,
     room_mentions: RoomMentions,
 }
 
-pub fn follow_room(
-    room_id: &RoomId,
+pub fn follow_conversation(
+    conversation: Conversation,
     encrypted: bool,
     event_ids: EventIds,
     messages: MessagePermissions,
 ) {
     with_session(|session| {
         session.sending = Some(SendingRoom {
-            room_id: room_id.to_string(),
+            conversation,
             encryption: Encryption::when(encrypted),
             event_ids,
             room_mentions: RoomMentions::when(messages.notify_room),
@@ -35,7 +35,7 @@ pub fn follow_room(
 }
 
 pub struct SendingContext {
-    room_id: String,
+    conversation: Option<Conversation>,
     sender: String,
     device_id: String,
     encryption: Encryption,
@@ -46,15 +46,15 @@ pub struct SendingContext {
 }
 
 impl SendingContext {
-    pub fn of(room_id: &str) -> Self {
-        Self::matching(Some(room_id))
+    pub fn of(conversation: &Conversation) -> Self {
+        Self::matching(Some(conversation))
     }
 
     pub fn selected() -> Self {
         Self::matching(None)
     }
 
-    fn matching(room_id: Option<&str>) -> Self {
+    fn matching(conversation: Option<&Conversation>) -> Self {
         with_session(|session| {
             let lifecycle = session.snapshot.as_ref().map(|view| &view.lifecycle);
             let alert_raised = session
@@ -64,18 +64,19 @@ impl SendingContext {
             let room = session
                 .sending
                 .as_ref()
-                .filter(|room| room_id.is_none_or(|id| id == room.room_id));
+                .filter(|room| conversation.is_none_or(|sought| *sought == room.conversation));
             let shelf = session
                 .snapshot
                 .as_ref()
                 .map(|view| &view.sending_profiles)
-                .filter(|sending| room_id.is_none_or(|id| shelves_room(sending, id)))
+                .filter(|sending| {
+                    conversation.is_none_or(|sought| shelves_room(sending, &sought.room_id))
+                })
                 .and_then(|sending| sending.shelf.clone());
             Self {
-                room_id: room_id
-                    .map(str::to_owned)
-                    .or_else(|| room.map(|room| room.room_id.clone()))
-                    .unwrap_or_default(),
+                conversation: conversation
+                    .or_else(|| room.map(|room| &room.conversation))
+                    .cloned(),
                 sender: lifecycle
                     .map(|view| view.user_id.clone())
                     .unwrap_or_default(),
@@ -106,8 +107,10 @@ impl SendingContext {
     }
 
     pub fn facts(&self) -> RoomFacts<'_> {
+        let conversation = self.conversation.as_ref();
         RoomFacts {
-            room_id: &self.room_id,
+            room_id: conversation.map_or("", |conversation| conversation.room_id.as_ref()),
+            thread: conversation.and_then(|conversation| conversation.thread.as_deref()),
             sender: &self.sender,
             device_id: &self.device_id,
             encryption: self.encryption,

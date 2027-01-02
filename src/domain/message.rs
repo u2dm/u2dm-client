@@ -19,6 +19,7 @@ use crate::domain::media::{
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message_profile::{MessageProfile, ProfileAvatar};
 use crate::domain::poll::Poll;
+use crate::domain::thread::ThreadSummary;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MessagePreviewKind {
@@ -363,6 +364,8 @@ pub struct TimelineMessage {
     pub timestamp: u64,
     pub is_own: bool,
     pub reply: Option<ReplyInfo>,
+    pub thread_root: Option<String>,
+    pub thread: Option<ThreadSummary>,
     pub edited: bool,
     pub editable: bool,
     pub is_first_unread: bool,

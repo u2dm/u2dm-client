@@ -301,6 +301,7 @@ const APPLY_ARMS: (&str, &str) = ("fn apply(scenario: &mut Scenario, flag: &str)
 
 const SCENARIO_SOURCES: &[(&str, &[&str])] = &[
     ("src/adapters/demo/timeline.rs", &[]),
+    ("src/adapters/demo/threads.rs", &[]),
     ("src/adapters/demo/pinned.rs", &[]),
     ("src/adapters/demo/reactions.rs", &[]),
     ("src/adapters/demo/polls.rs", &[]),

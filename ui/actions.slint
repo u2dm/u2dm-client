@@ -5,6 +5,7 @@ import {
     DraftVerdict,
     ShortcutEditRequest,
     ShortcutVerdict,
+    OpenThreadRequest,
     SendStickerRequest,
     CreateRoomRequest,
     RoomEditRequest,
@@ -371,6 +372,8 @@ export global Actions {
     callback paginate-forwards(int);
     callback jump-to-latest();
     callback jump-to-event(string);
+    callback open-thread(OpenThreadRequest);
+    callback close-thread(string);
     callback open-next-mention();
     callback mention-seen(string);
     callback open-pinned(string);

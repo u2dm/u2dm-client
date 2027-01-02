@@ -51,6 +51,13 @@ pub struct PinnedDump {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PlaceDump {
+    pub event_id: String,
+    pub offset: i32,
+    pub at_end: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct PollPermissionsDump {
     pub vote: bool,
     pub end: bool,
@@ -110,10 +117,15 @@ pub struct TimelineDump {
     pub selected_room_readable_by_anyone: bool,
     pub poll_permissions: PollPermissionsDump,
     pub message_permissions: MessagePermissionsDump,
+    pub conversation: String,
+    pub thread_root: String,
+    pub status: String,
     pub generation: i32,
     pub timeline_token: i32,
     pub prepend_token: i32,
     pub anchor_index: i32,
+    pub anchor_offset: i32,
+    pub place: PlaceDump,
     pub focus_event_id: String,
     pub unseen_mentions: i32,
     pub pinned: PinnedDump,

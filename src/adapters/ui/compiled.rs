@@ -22,8 +22,8 @@ use u2dm_ui::{
     RoomAddressEntry, RoomEditView, RoomEntry, RoomInfoView, RoomLogView, RoomMenuView,
     RoomPreviewView, RoomView, SavedProfileEntry, SendAsView, SessionView, SettingsView,
     ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry,
-    SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView,
-    UnsentView, UpgradeInvitesView, UpgradeView, UserDeviceEntry, UserInfoView,
+    SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TimelinePlace, TouchpadView, TrayText,
+    TypingView, UnsentView, UpgradeInvitesView, UpgradeView, UserDeviceEntry, UserInfoView,
     UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, ViewerView,
     WindowTitle, WindowView,
 };
@@ -851,8 +851,9 @@ impl SlintUiAdapter {
         });
 
         let tx = cmd_tx.clone();
-        actions(win)
-            .on_paste_attachment(move |room_id| router::paste_attachment(&tx, room_id.to_string()));
+        actions(win).on_paste_attachment(move |conversation| {
+            router::paste_attachment(&tx, conversation.to_string())
+        });
 
         let tx = cmd_tx.clone();
         actions(win).on_add_keyword(move |text| router::add_keyword(&tx, &text));
@@ -967,7 +968,7 @@ impl SlintUiAdapter {
                     });
             draft_verdict(&router::edit_message(
                 &tx,
-                req.room_id.to_string(),
+                req.conversation.to_string(),
                 row,
                 EditedText {
                     caption: req.caption,
@@ -1027,8 +1028,8 @@ impl SlintUiAdapter {
     }
 
     fn bind_draft_callbacks(win: &AppWindow) {
-        actions(win).on_keep_draft(|draft| drafts::keep(draft.room_id.to_string(), draft));
-        actions(win).on_take_draft(|room_id| drafts::take(&room_id).unwrap_or_default());
+        actions(win).on_keep_draft(|draft| drafts::keep(draft.conversation.to_string(), draft));
+        actions(win).on_take_draft(|conversation| drafts::take(&conversation).unwrap_or_default());
     }
 
     fn bind_mention_callbacks(win: &AppWindow, cmd_tx: &CommandSender) {

@@ -50,6 +50,9 @@ macro_rules! string_props {
         SelectedRoomName RoomView "RoomView" "selected-room-name" set_selected_room_name get_selected_room_name;
         SelectedRoomInitial RoomView "RoomView" "selected-room-initial" set_selected_room_initial get_selected_room_initial;
         FocusEventId RoomView "RoomView" "focus-event-id" set_focus_event_id get_focus_event_id;
+        Conversation RoomView "RoomView" "conversation" set_conversation get_conversation;
+        ThreadRoot RoomView "RoomView" "thread-root" set_thread_root get_thread_root;
+        PlaceEventId TimelinePlace "TimelinePlace" "event-id" set_event_id get_event_id;
         PinnedEventId RoomView "RoomView" "pinned-event-id" set_pinned_event_id get_pinned_event_id;
         PinnedBody RoomView "RoomView" "pinned-body" set_pinned_body get_pinned_body;
         SelectedRoomId DirectoryView "DirectoryView" "selected-room-id" set_selected_room_id get_selected_room_id;
@@ -75,7 +78,7 @@ macro_rules! string_props {
         ViewerSentAt ViewerView "ViewerView" "sent-at" set_sent_at get_sent_at;
         ViewerCaption ViewerView "ViewerView" "caption" set_caption get_caption;
         AttachmentDuration AttachmentView "AttachmentView" "duration" set_duration get_duration;
-        UnsentRoomId UnsentView "UnsentView" "room-id" set_room_id get_room_id;
+        UnsentConversation UnsentView "UnsentView" "conversation" set_conversation get_conversation;
         UnsentBody UnsentView "UnsentView" "body" set_body get_body;
         UnsentReplyEventId UnsentView "UnsentView" "reply-event-id" set_reply_event_id get_reply_event_id;
         UnsentReplySender UnsentView "UnsentView" "reply-sender" set_reply_sender get_reply_sender;
@@ -574,17 +577,18 @@ macro_rules! simple_callbacks {
         on_paginate_forwards "paginate-forwards" paginate_forwards adopted_key PaginateForwards;
         on_jump_to_latest "jump-to-latest" jump_to_latest room_key JumpToLatest;
         on_send_message "send-message" send_message
-            verdict(room_id "room-id" text, body "body" text, reply_to "reply-to" text,
+            verdict(conversation "conversation" text, body "body" text, reply_to "reply-to" text,
                 reply_sender "reply-sender" text, reply_preview "reply-preview" text) SendMessage;
         on_send_sticker "send-sticker" send_sticker
-            request(room_id "room-id" text, pack_id "pack-id" text, shortcode "shortcode" text,
-                reply_to "reply-to" text) SendSticker;
+            request(conversation "conversation" text, pack_id "pack-id" text,
+                shortcode "shortcode" text, reply_to "reply-to" text) SendSticker;
         on_send_attachment "send-attachment" send_attachment
-            request(room_id "room-id" text, caption "caption" text, as_document "as-document" flag,
-                reply_to "reply-to" text) SendAttachment;
+            request(conversation "conversation" text, caption "caption" text,
+                as_document "as-document" flag, reply_to "reply-to" text) SendAttachment;
         on_send_poll "send-poll" send_poll
-            verdict(room_id "room-id" text, question "question" text, answers "answers" list,
-                multiple "multiple" flag, hide_results "hide-results" flag) SendPoll;
+            verdict(conversation "conversation" text, question "question" text,
+                answers "answers" list, multiple "multiple" flag, hide_results "hide-results" flag)
+            SendPoll;
         on_save_file "save-file" save_file
             request(event_id "event-id" text, filename "filename" text, mimetype "mimetype" text)
             SaveFile;
@@ -612,6 +616,10 @@ macro_rules! simple_callbacks {
         on_open_link "open-link" open_link manual_string OpenLink;
         on_open_external_link "open-external-link" open_external_link manual_string OpenExternalLink;
         on_jump_to_event "jump-to-event" jump_to_event event JumpToEvent;
+        on_open_thread "open-thread" open_thread
+            request(room_id "room-id" text, root_event_id "root-event-id" text,
+                event_id "event-id" text) ThreadCommand::Open;
+        on_close_thread "close-thread" close_thread manual_string ThreadCommand::Close;
         on_open_next_mention "open-next-mention" open_next_mention plain OpenNextMention;
         on_mention_seen "mention-seen" mention_seen event MentionSeen;
         on_open_pinned "open-pinned" open_pinned event OpenPinned;
@@ -748,6 +756,7 @@ macro_rules! bool_props {
         InvitePeopleSending InvitePeopleView "InvitePeopleView" "sending" set_sending get_sending;
         TimelineRetryable RoomView "RoomView" "timeline-retryable" set_timeline_retryable get_timeline_retryable;
         TimelineDetached RoomView "RoomView" "timeline-detached" set_timeline_detached get_timeline_detached;
+        PlaceAtEnd TimelinePlace "TimelinePlace" "at-end" set_at_end get_at_end;
         BackwardsLoading RoomView "RoomView" "backwards-loading" set_backwards_loading get_backwards_loading;
         OlderHistoryAvailable RoomView "RoomView" "older-history-available" set_older_history_available get_older_history_available;
         ForwardsLoading RoomView "RoomView" "forwards-loading" set_forwards_loading get_forwards_loading;
@@ -881,7 +890,10 @@ macro_rules! int_props {
         UnseenMentions RoomView "RoomView" "unseen-mentions" set_unseen_mentions get_unseen_mentions;
         AccountUnverifiedSessions AccountView "AccountView" "unverified-sessions" set_unverified_sessions get_unverified_sessions;
         AnchorIndex RoomView "RoomView" "anchor-index" set_anchor_index get_anchor_index;
+        AnchorOffset RoomView "RoomView" "anchor-offset" set_anchor_offset get_anchor_offset;
         TimelineToken RoomView "RoomView" "timeline-token" set_timeline_token get_timeline_token;
+        PlaceOffset TimelinePlace "TimelinePlace" "offset" set_offset get_offset;
+        PlaceTimelineToken TimelinePlace "TimelinePlace" "timeline-token" set_timeline_token get_timeline_token;
         PrependToken RoomView "RoomView" "prepend-token" set_prepend_token get_prepend_token;
         RowsPutAbove RoomView "RoomView" "rows-put-above" set_rows_put_above get_rows_put_above;
         SelectedRoomMembers RoomView "RoomView" "selected-room-members" set_selected_room_members get_selected_room_members;
@@ -1263,6 +1275,7 @@ macro_rules! shortcut_props {
         ToggleCamera       set_toggle_camera        get_toggle_camera        "toggle-camera";
         Reply              set_reply                get_reply                "reply";
         Edit               set_edit                 get_edit                 "edit";
+        OpenThread         set_open_thread          get_open_thread          "open-thread";
         FirstUnread        set_first_unread         get_first_unread         "first-unread";
         Quit               set_quit                 get_quit                 "quit";
     } };
@@ -1594,6 +1607,7 @@ macro_rules! timeline_states {
         LoadingUnread LoadingUnread "loading-unread";
         LoadingFocus LoadingFocus "loading-focus";
         Ready        Ready        "ready";
+        Outdated     Outdated     "outdated";
         Failed{..}   Failed       "failed";
         Disconnected Disconnected "disconnected";
     } };
@@ -2337,6 +2351,7 @@ macro_rules! shortcut_commands {
         ToggleCamera       ToggleCamera       "toggle-camera";
         Reply              Reply              "reply";
         Edit               Edit               "edit";
+        OpenThread         OpenThread         "open-thread";
         FirstUnread        FirstUnread        "first-unread";
         Quit               Quit               "quit";
     } };
@@ -3164,6 +3179,13 @@ macro_rules! message_fields {
         reply_profile set_reply_profile "reply-profile" text;
         reply_kind set_reply_kind "reply-kind" enumk(MessagePreviewKind);
         reply_body set_reply_body "reply-body" text;
+        thread_root set_thread_root "thread-root" text;
+        thread_replies set_thread_replies "thread-replies" int;
+        thread_sender set_thread_sender "thread-sender" text;
+        thread_profile set_thread_profile "thread-profile" text;
+        thread_is_own set_thread_is_own "thread-is-own" flag;
+        thread_kind set_thread_kind "thread-kind" enumk(MessagePreviewKind);
+        thread_body set_thread_body "thread-body" text;
         service_kind set_service_kind "service-kind" enumk(ServiceKind);
         service_target set_service_target "service-target" text;
         service_reason set_service_reason "service-reason" text;

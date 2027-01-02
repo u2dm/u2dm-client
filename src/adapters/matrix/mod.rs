@@ -2,6 +2,7 @@ mod account;
 mod attachment;
 mod auth;
 mod decrypt_wait;
+mod diff_values;
 mod encryption;
 mod identity;
 mod identity_alerts;

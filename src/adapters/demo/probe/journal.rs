@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use u2dm_probe::journal::{Page, Record};
 
 use crate::commands::effects::Effect;
+use crate::domain::thread::Conversation;
 use crate::util::unix_now_ms;
 
 const CAPACITY: usize = 2048;
@@ -96,13 +97,17 @@ fn summarize(effect: &Effect) -> Summary {
         Effect::SelectedRoom {
             id,
             name,
+            thread,
             generation,
             ..
         } => (
             "selected-room",
             Some(id.to_string()),
             Some(*generation),
-            Some(name.clone()),
+            Some(match thread {
+                Some(first_message) => format!("{name}, thread {first_message}"),
+                None => name.clone(),
+            }),
         ),
         Effect::Timeline {
             room_id,
@@ -140,8 +145,14 @@ fn summarize(effect: &Effect) -> Summary {
     }
 }
 
+#[derive(Clone)]
+pub struct OpenConversation {
+    pub conversation: Conversation,
+    pub generation: i32,
+}
+
 pub struct Selected {
-    inner: Mutex<Option<(String, i32)>>,
+    inner: Mutex<Option<OpenConversation>>,
 }
 
 impl Selected {
@@ -152,15 +163,27 @@ impl Selected {
     }
 
     pub fn observe(&self, effect: &Effect) {
-        let Effect::SelectedRoom { id, generation, .. } = effect else {
+        let Effect::SelectedRoom {
+            id,
+            thread,
+            generation,
+            ..
+        } = effect
+        else {
             return;
         };
         if let Ok(mut current) = self.inner.lock() {
-            *current = Some((id.to_string(), *generation));
+            *current = Some(OpenConversation {
+                conversation: Conversation {
+                    room_id: id.clone(),
+                    thread: thread.clone(),
+                },
+                generation: *generation,
+            });
         }
     }
 
-    pub fn get(&self) -> Option<(String, i32)> {
+    pub fn get(&self) -> Option<OpenConversation> {
         self.inner.lock().ok().and_then(|current| current.clone())
     }
 }

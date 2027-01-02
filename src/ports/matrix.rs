@@ -56,6 +56,7 @@ use crate::domain::sessions::{LogoutRisks, OwnSessions};
 use crate::domain::settings::{ReceiptVisibility, RowFilter};
 use crate::domain::space_index::HierarchyPage;
 use crate::domain::sync::{SyncEvent, SyncOutcome};
+use crate::domain::thread::{Conversation, ThreadSummaries};
 use crate::domain::timeline::{TimelineCommand, TimelineFocus, TimelineUpdate};
 use crate::domain::uia::{AccountPassword, AuthAnswer, Guarded};
 use crate::domain::user_info::{
@@ -176,6 +177,7 @@ pub struct AuthenticatedSession {
     pub sync: Arc<dyn SyncPort>,
     pub timeline: Arc<dyn TimelinePort>,
     pub pinned: Arc<dyn PinnedPort>,
+    pub threads: Arc<dyn ThreadsPort>,
     pub media: Arc<dyn MediaPort>,
     pub server_rules: Arc<dyn ServerRulesPort>,
     pub profiles: Arc<dyn ProfilePort>,
@@ -493,30 +495,32 @@ pub trait TimelinePort: Send + Sync {
     ) -> Result<()>;
     async fn send_text(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         body: &str,
         emotes: &[Emote],
-        profile: Option<&SavedProfile>,
-    ) -> Result<()>;
-    async fn send_reply(
-        &self,
-        room_id: &RoomId,
-        body: &str,
-        emotes: &[Emote],
-        in_reply_to: &str,
+        in_reply_to: Option<&str>,
         profile: Option<&SavedProfile>,
     ) -> Result<()>;
     async fn edit_message(&self, room_id: &RoomId, edit: &MessageEdit) -> Result<()>;
-    async fn send_poll(&self, room_id: &RoomId, draft: &PollDraft) -> Result<()>;
+    async fn send_poll(&self, conversation: &Conversation, draft: &PollDraft) -> Result<()>;
     async fn send_attachment(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         attachment: &OutgoingAttachment,
         abandon: CancellationToken,
     ) -> Result<AttachmentHandoff>;
     async fn resend(&self, room_id: &RoomId, local_id: &str) -> Result<()>;
     async fn discard_send(&self, room_id: &RoomId, local_id: &str) -> Result<()>;
     async fn delete_message(&self, room_id: &RoomId, event_id: &str) -> Result<()>;
+}
+
+#[async_trait]
+pub trait ThreadsPort: Send + Sync {
+    async fn follow_threads(
+        &self,
+        room_id: &RoomId,
+        threads_tx: mpsc::Sender<ThreadSummaries>,
+    ) -> Result<()>;
 }
 
 #[async_trait]
@@ -588,7 +592,7 @@ pub trait ImagePackPort: Send + Sync {
     async fn prefetch(&self, mxcs: &[String]) -> usize;
     async fn send_sticker(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         pack: &PackId,
         shortcode: &str,
         in_reply_to: Option<&str>,

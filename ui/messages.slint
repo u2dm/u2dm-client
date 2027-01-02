@@ -1,6 +1,6 @@
 import { CallCamera, CallDeviceKind, CallDeviceStatus, CallDeviceTrouble, CallHand, CallLayout, CallLinkState, CallMic, CallNotice, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, CallTileState, ClockChoice, Delivery, DownloadedMedia, EmojiArt, HistoryReaders, JoinPolicy, KeyringState, MediaFailure, MemberRole, MotionChoice, Permission, PresenceLine, PreviewKind, ProfileVerdict, ReceiptVisibility, RoomCallMark, RoomDefault, SendKey, ServiceKind, SettingKey, ShieldReason, Shortcut, ShortcutRefusal, ThemeChoice, UpgradeLink, UserMessageKind, ViewedKind } from "./enums.slint";
 import { CallStates } from "./call-states.slint";
-import { CallPersonEntry, CallTileEntry, KeyChord, ProfileTriggerEntry, ShortcutBinding, ShortcutVerdict } from "./types.slint";
+import { CallPersonEntry, CallTileEntry, KeyChord, MessageEntry, ProfileTriggerEntry, ShortcutBinding, ShortcutVerdict } from "./types.slint";
 import { Shortcuts } from "./shortcuts.slint";
 
 export global UserMessages {
@@ -894,6 +894,26 @@ export global AuthorWords {
 
     public pure function via(account: string) -> string {
         return @tr("via {}", account);
+    }
+}
+
+export global ThreadWords {
+    public pure function replies(count: int) -> string {
+        return @tr("{n} reply" | "{n} replies" % count);
+    }
+
+    public pure function in-thread(count: int) -> string {
+        return count > 0 ? root.replies(count) : @tr("No replies yet");
+    }
+
+    public pure function latest(msg: MessageEntry) -> string {
+        let who = msg.thread-is-own ? AuthorWords.own(msg.thread-profile)
+            : msg.thread-sender == "" ? ""
+            : AuthorWords.named(msg.thread-sender, msg.thread-profile);
+        if who == "" {
+            return "";
+        }
+        return @tr("{}: {}", who, MessagePreview.label(msg.thread-kind, msg.thread-body));
     }
 }
 
@@ -2425,6 +2445,9 @@ export global SettingsWords {
         if key == SettingKey.shortcut-edit {
             return ShortcutWords.label(Shortcut.edit);
         }
+        if key == SettingKey.shortcut-open-thread {
+            return ShortcutWords.label(Shortcut.open-thread);
+        }
         if key == SettingKey.shortcut-first-unread {
             return ShortcutWords.label(Shortcut.first-unread);
         }
@@ -2926,6 +2949,9 @@ export global ShortcutWords {
         }
         if command == Shortcut.edit {
             return @tr("Edit your message");
+        }
+        if command == Shortcut.open-thread {
+            return @tr("Open or start a thread");
         }
         if command == Shortcut.first-unread {
             return @tr("First unread message");

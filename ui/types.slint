@@ -537,6 +537,13 @@ export struct MessageEntry {
     reply-profile: string,
     reply-kind: PreviewKind,
     reply-body: string,
+    thread-root: string,
+    thread-replies: int,
+    thread-sender: string,
+    thread-profile: string,
+    thread-is-own: bool,
+    thread-kind: PreviewKind,
+    thread-body: string,
     service-kind: ServiceKind,
     service-target: string,
     service-reason: string,
@@ -585,7 +592,7 @@ export struct EditedMessage {
 
 export struct ComposerDraft {
     held: bool,
-    room-id: string,
+    conversation: string,
     text: string,
     caret: int,
     reply: ReplyDraft,
@@ -643,7 +650,7 @@ export struct LoginRequest {
 }
 
 export struct SendMessageRequest {
-    room-id: string,
+    conversation: string,
     body: string,
     reply-to: string,
     reply-sender: string,
@@ -651,7 +658,7 @@ export struct SendMessageRequest {
 }
 
 export struct EditMessageRequest {
-    room-id: string,
+    conversation: string,
     unique-id: string,
     timeline-token: int,
     event-id: string,
@@ -766,15 +773,21 @@ export struct PermissionEntry {
     standing: RoleStanding,
 }
 
-export struct SendStickerRequest {
+export struct OpenThreadRequest {
     room-id: string,
+    root-event-id: string,
+    event-id: string,
+}
+
+export struct SendStickerRequest {
+    conversation: string,
     pack-id: string,
     shortcode: string,
     reply-to: string,
 }
 
 export struct SendAttachmentRequest {
-    room-id: string,
+    conversation: string,
     caption: string,
     as-document: bool,
     reply-to: string,
@@ -796,7 +809,7 @@ export struct VotePollRequest {
 }
 
 export struct SendPollRequest {
-    room-id: string,
+    conversation: string,
     question: string,
     answers: [string],
     multiple: bool,

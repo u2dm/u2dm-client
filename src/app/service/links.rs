@@ -92,12 +92,16 @@ impl AppService {
     }
 
     pub(super) async fn open_linked_room(&mut self, room_id: RoomId, focus: TimelineFocus) {
-        if self.selection.room.as_ref() == Some(&room_id) {
+        if self.selection.room() == Some(&room_id) {
             self.room_previews.close();
             self.room_info.close_dialog();
             self.close_user_info();
-            if let TimelineFocus::Event(event_id) = focus {
-                self.active_timeline.jump_to_event(event_id);
+            match focus {
+                TimelineFocus::Event(event_id) => self.active_timeline.jump_to_event(event_id),
+                elsewhere if self.selection.thread().is_some() => {
+                    self.open_room(room_id, elsewhere).await;
+                }
+                _ => {}
             }
             return;
         }

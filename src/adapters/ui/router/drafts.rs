@@ -1,5 +1,6 @@
 use super::Tx;
 use crate::adapters::draft_size::{self, EditedProfile};
+use crate::adapters::ui::conversation::conversation_of;
 use crate::adapters::ui::emote;
 use crate::adapters::ui::props::send_command;
 use crate::adapters::ui::schema::{define_ui_enum, draft_outcomes};
@@ -62,16 +63,16 @@ fn sent_if_it_fits(size: EventSize, send: impl FnOnce()) -> DraftVerdict {
 
 pub fn send_message(
     tx: &Tx,
-    room_id: String,
+    conversation: String,
     body: String,
     reply_to: String,
     reply_sender: String,
     reply_preview: String,
 ) -> DraftVerdict {
-    if room_id.is_empty() || body.is_empty() {
+    let Some(conversation) = conversation_of(conversation).filter(|_| !body.is_empty()) else {
         return DraftVerdict::Incomplete;
-    }
-    let context = SendingContext::of(&room_id);
+    };
+    let context = SendingContext::of(&conversation);
     if held(&context) {
         return DraftVerdict::Held;
     }
@@ -97,7 +98,7 @@ pub fn send_message(
         send_command(
             tx,
             UiCommand::SendMessage {
-                room_id: RoomId::new(room_id),
+                conversation,
                 draft: MessageDraft {
                     body,
                     reply,
@@ -146,10 +147,15 @@ pub struct EditedText {
     pub body: String,
 }
 
-pub fn edit_message(tx: &Tx, room_id: String, row: EditedRow, text: EditedText) -> DraftVerdict {
-    if room_id.is_empty() {
+pub fn edit_message(
+    tx: &Tx,
+    conversation: String,
+    row: EditedRow,
+    text: EditedText,
+) -> DraftVerdict {
+    let Some(conversation) = conversation_of(conversation) else {
         return DraftVerdict::Incomplete;
-    }
+    };
     let Some(target) = EditTarget::of(row.event_id, row.local_id) else {
         return DraftVerdict::Incomplete;
     };
@@ -163,7 +169,7 @@ pub fn edit_message(tx: &Tx, room_id: String, row: EditedRow, text: EditedText) 
         TextRevision::Blank => DraftVerdict::Incomplete,
         TextRevision::Unchanged => DraftVerdict::Accepted,
         TextRevision::Changed(body) => {
-            let context = SendingContext::of(&room_id);
+            let context = SendingContext::of(&conversation);
             if held(&context) {
                 return DraftVerdict::Held;
             }
@@ -176,13 +182,7 @@ pub fn edit_message(tx: &Tx, room_id: String, row: EditedRow, text: EditedText) 
             };
             let size = draft_size::edit(&edit, row.profile.edited(), &context.facts());
             sent_if_it_fits(size, || {
-                send_command(
-                    tx,
-                    UiCommand::EditMessage {
-                        room_id: RoomId::new(room_id),
-                        edit,
-                    },
-                );
+                send_command(tx, UiCommand::EditMessage { conversation, edit });
             })
         }
     }
@@ -190,18 +190,18 @@ pub fn edit_message(tx: &Tx, room_id: String, row: EditedRow, text: EditedText) 
 
 pub fn send_attachment(
     tx: &Tx,
-    room_id: String,
+    conversation: String,
     caption: String,
     as_document: bool,
     reply_to: String,
 ) {
-    if room_id.is_empty() {
+    let Some(conversation) = conversation_of(conversation) else {
         return;
-    }
+    };
     send_command(
         tx,
         UiCommand::SendAttachment {
-            room_id: RoomId::new(room_id),
+            conversation,
             caption: ComposerText {
                 emotes: emote::bound_in(&caption),
                 text: caption,
@@ -230,19 +230,19 @@ fn poll_draft(
 
 pub fn send_poll(
     tx: &Tx,
-    room_id: String,
+    conversation: String,
     question: String,
     answers: Vec<String>,
     multiple: bool,
     hide_results: bool,
 ) -> DraftVerdict {
-    if room_id.is_empty() {
+    let Some(conversation) = conversation_of(conversation) else {
         return DraftVerdict::Incomplete;
-    }
+    };
     let Some(draft) = poll_draft(question, answers, multiple, hide_results) else {
         return DraftVerdict::Incomplete;
     };
-    let context = SendingContext::of(&room_id);
+    let context = SendingContext::of(&conversation);
     if held(&context) {
         return DraftVerdict::Held;
     }
@@ -251,7 +251,7 @@ pub fn send_poll(
         send_command(
             tx,
             UiCommand::SendPoll {
-                room_id: RoomId::new(room_id),
+                conversation,
                 draft,
             },
         );

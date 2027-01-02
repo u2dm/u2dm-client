@@ -236,7 +236,7 @@ impl SlintUiAdapter {
             .unwrap_or_else(|| EditedRow::by_ids(field(req, "event-id"), field(req, "local-id")));
             draft_verdict_value(&router::edit_message(
                 &tx,
-                field(req, "room-id"),
+                field(req, "conversation"),
                 row,
                 EditedText {
                     caption: flag(req, "caption"),
@@ -314,7 +314,7 @@ impl SlintUiAdapter {
     fn bind_draft_callbacks(&self) -> Result<()> {
         bind_void(&self.instance, callback::KEEP_DRAFT, |args| {
             if let (Some(fields), Some(draft)) = (struct_arg(args, 0), args.first()) {
-                drafts::keep(field(fields, composer_draft::ROOM_ID), draft.clone());
+                drafts::keep(field(fields, composer_draft::CONVERSATION), draft.clone());
             }
         })?;
 

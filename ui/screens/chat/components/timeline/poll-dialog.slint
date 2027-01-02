@@ -58,7 +58,7 @@ component AnswerField inherits HorizontalLayout {
 }
 
 export component PollDialog inherits ModalHost {
-    in property <string> room-id;
+    in property <string> conversation;
     in property <MessageEntry> source;
 
     callback closed();
@@ -116,7 +116,7 @@ export component PollDialog inherits ModalHost {
             });
         }
         return Actions.send-poll({
-            room-id: root.room-id,
+            conversation: root.conversation,
             question: root.question,
             answers: root.answers,
             multiple: root.multiple,

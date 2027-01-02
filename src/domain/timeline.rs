@@ -130,6 +130,12 @@ impl TimelinePatch {
         self.last_reset().is_some()
     }
 
+    pub fn row_of(&self, event_id: &str) -> Option<usize> {
+        self.last_reset()?
+            .iter()
+            .position(|message| message.event_id.as_deref() == Some(event_id))
+    }
+
     pub fn unread_anchor(&self) -> Option<UnreadAnchor> {
         let (row, run) = self.unread_run()?;
         let unread = run
@@ -470,38 +476,99 @@ pub enum TimelineFocus {
     Latest,
     FirstUnread(String),
     Event(String),
+    Place(RoomPlace),
+    Thread { root: String, at: ThreadEntry },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomPlace {
+    pub event_id: String,
+    pub live: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThreadEntry {
+    Newest,
+    Message(String),
 }
 
 impl TimelineFocus {
+    pub const fn newest_reply_in(root: String) -> Self {
+        Self::Thread {
+            root,
+            at: ThreadEntry::Newest,
+        }
+    }
+
     pub fn is_live(&self) -> bool {
         self.center().is_none()
     }
 
     pub fn center(&self) -> Option<&str> {
         match self {
-            Self::ReadPosition | Self::Latest => None,
-            Self::FirstUnread(event_id) | Self::Event(event_id) => Some(event_id),
+            Self::ReadPosition
+            | Self::Latest
+            | Self::Place(RoomPlace { live: true, .. })
+            | Self::Thread { .. } => None,
+            Self::FirstUnread(event_id)
+            | Self::Event(event_id)
+            | Self::Place(RoomPlace {
+                event_id,
+                live: false,
+            }) => Some(event_id),
         }
     }
 
     pub fn target(&self) -> Option<&str> {
         match self {
-            Self::ReadPosition | Self::Latest | Self::FirstUnread(_) => None,
-            Self::Event(event_id) => Some(event_id),
+            Self::Event(event_id)
+            | Self::Thread {
+                at: ThreadEntry::Message(event_id),
+                ..
+            } => Some(event_id),
+            Self::ReadPosition
+            | Self::Latest
+            | Self::FirstUnread(_)
+            | Self::Place(_)
+            | Self::Thread {
+                at: ThreadEntry::Newest,
+                ..
+            } => None,
+        }
+    }
+
+    pub fn place(&self) -> Option<&str> {
+        match self {
+            Self::Place(place) => Some(&place.event_id),
+            _ => None,
+        }
+    }
+
+    pub fn thread_root(&self) -> Option<&str> {
+        match self {
+            Self::Thread { root, .. } => Some(root),
+            _ => None,
         }
     }
 
     pub fn once_caught_up(&self) -> Self {
         match self {
             Self::Latest | Self::FirstUnread(_) => Self::Latest,
-            Self::ReadPosition | Self::Event(_) => Self::ReadPosition,
+            Self::ReadPosition | Self::Event(_) | Self::Place(_) | Self::Thread { .. } => {
+                Self::ReadPosition
+            }
         }
     }
 
     pub fn to_open_anew(&self) -> Self {
         match self {
-            Self::ReadPosition | Self::Latest => Self::ReadPosition,
-            Self::FirstUnread(_) | Self::Event(_) => self.clone(),
+            Self::ReadPosition | Self::Latest | Self::Place(RoomPlace { live: true, .. }) => {
+                Self::ReadPosition
+            }
+            Self::FirstUnread(_) | Self::Event(_) | Self::Place(RoomPlace { live: false, .. }) => {
+                self.clone()
+            }
+            Self::Thread { root, .. } => Self::newest_reply_in(root.clone()),
         }
     }
 }
@@ -539,6 +606,7 @@ pub enum TimelineStatus {
     LoadingUnread,
     LoadingFocus,
     Ready,
+    Outdated,
     Failed {
         retryable: bool,
     },
@@ -548,9 +616,19 @@ pub enum TimelineStatus {
 impl TimelineStatus {
     pub fn opening(focus: &TimelineFocus) -> Self {
         match focus {
-            TimelineFocus::ReadPosition | TimelineFocus::Latest => Self::Loading,
+            TimelineFocus::ReadPosition
+            | TimelineFocus::Latest
+            | TimelineFocus::Place(_)
+            | TimelineFocus::Thread {
+                at: ThreadEntry::Newest,
+                ..
+            } => Self::Loading,
             TimelineFocus::FirstUnread(_) => Self::LoadingUnread,
-            TimelineFocus::Event(_) => Self::LoadingFocus,
+            TimelineFocus::Event(_)
+            | TimelineFocus::Thread {
+                at: ThreadEntry::Message(_),
+                ..
+            } => Self::LoadingFocus,
         }
     }
 }
@@ -571,6 +649,12 @@ pub struct PaginationState {
     pub forwards_loading: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    UpToDate,
+    Outdated,
+}
+
 #[derive(Debug, Clone)]
 pub enum TimelineUpdate {
     Patch {
@@ -579,6 +663,7 @@ pub enum TimelineUpdate {
     },
     ResolvingUnread,
     UnreadUnresolved,
+    Freshness(Freshness),
     Pagination {
         direction: PaginationDirection,
         outcome: PaginationOutcome,
@@ -630,6 +715,7 @@ impl TimelineUpdate {
             Self::Patch { patch, .. } => patch.label(),
             Self::ResolvingUnread => "ResolvingUnread",
             Self::UnreadUnresolved => "UnreadUnresolved",
+            Self::Freshness(_) => "Freshness",
             Self::Pagination { .. } => "Pagination",
             Self::JumpOutcome { .. } => "JumpOutcome",
             Self::AudioLocated { .. } => "AudioLocated",

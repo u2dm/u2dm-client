@@ -99,6 +99,8 @@ pub fn posted(id: &str, sender: &str, at: u64, body: MessageBody) -> TimelineMes
         timestamp: at,
         is_own: false,
         reply: None,
+        thread_root: None,
+        thread: None,
         edited: false,
         editable: false,
         is_first_unread: false,

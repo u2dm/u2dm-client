@@ -1,18 +1,18 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use slint::Model;
 
-use super::{
-    count_rows_put_above, is_new_generation, next_prepend_token, readopt_timeline, set_focus,
-};
+use super::{count_rows_put_above, is_adopted, next_prepend_token, readopt_timeline, set_focus};
 use crate::adapters::ui::backend::{
     UiBackend, UiEventContext, enrich_message, keep_shown_enrichment,
 };
 use crate::adapters::ui::dto::{
-    QuotedMessage, RowMarks, message_to_dto, preview_line, quoted_message, reader_to_dto,
+    QuotedMessage, RowMarks, ThreadMark, message_to_dto, preview_line, quoted_message,
+    reader_to_dto, thread_mark,
 };
 use crate::adapters::ui::fields::{MemberRowFields, MessageFields};
+use crate::adapters::ui::place;
 use crate::adapters::ui::props::{BoolProp, IntProp, StringProp, UiProps};
 use crate::adapters::ui::reconcile::{apply_rows, apply_timeline_patch, rows_to_redo};
 use crate::adapters::ui::rows::{patch_rows_by_id, row_index};
@@ -20,12 +20,13 @@ use crate::adapters::ui::session::{active_generation, from_snapshot, with_sessio
 use crate::adapters::ui::splice_model::SpliceModel;
 use crate::commands::view::{
     AppViewState, CopiedLink, PaginationView, PinnedView, PresenceView, ReadersView, SourceState,
-    TypingView, UnseenMentionsView,
+    ThreadsView, TypingView, UnseenMentionsView,
 };
 use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessagePreviewKind, TimelineMessage};
 use crate::domain::presence::PresenceLine;
 use crate::domain::room::RoomId;
+use crate::domain::thread::ThreadSummary;
 use crate::domain::timeline::{OlderHistory, SourceEncryption, TimelinePatch, TimelineStatus};
 use crate::util::saturating_i32;
 
@@ -51,22 +52,24 @@ pub(super) fn apply_timeline<B: UiBackend>(
     }
 
     let opens_room = patch.opens_room();
-    let opens_new_timeline = opens_room && is_new_generation(generation);
+    let opens_new_timeline = opens_room && !is_adopted(generation);
     let replaces_loaded_window = opens_room && !opens_new_timeline;
 
     if opens_room {
         apply_timeline_status(w, TimelineStatus::Ready);
     }
     if opens_new_timeline {
-        let anchor = unread_anchor_row(&patch);
+        let (anchor, offset) = opening_anchor(&patch);
         tracing::debug!(
             anchor,
+            offset,
             generation,
             label = patch.label(),
             %room_id,
-            "publishing the unread anchor"
+            "publishing the anchor the timeline opens at"
         );
         set_focus(w, None);
+        w.set_int(IntProp::AnchorOffset, offset);
         w.set_int(IntProp::AnchorIndex, anchor);
         readopt_timeline(w, generation);
     }
@@ -79,16 +82,18 @@ pub(super) fn apply_timeline<B: UiBackend>(
     }
 
     let anchor_row_moved = patch.shifts_rows() || replaces_loaded_window;
-    let (pinned_ids, unseen_ids) = from_snapshot(|view| {
+    let (pinned_ids, unseen_ids, threads) = from_snapshot(|view| {
         (
             Arc::clone(&view.pinned.pinned_ids),
             Arc::clone(&view.unseen_mentions.event_ids),
+            view.threads.clone(),
         )
     })
     .unwrap_or_default();
     let marks = |m: &TimelineMessage| RowMarks {
         pinned: is_listed(&pinned_ids, m),
         unseen_mention: is_listed(&unseen_ids, m),
+        thread: known_thread(&threads, room_id, m),
     };
     apply_timeline_patch(
         &ctx.models.timeline,
@@ -101,6 +106,15 @@ pub(super) fn apply_timeline<B: UiBackend>(
     if anchor_row_moved {
         w.set_int(IntProp::AnchorIndex, anchor_row::<B>(&ctx.models.timeline));
     }
+}
+
+fn known_thread(
+    threads: &ThreadsView,
+    room_id: &RoomId,
+    message: &TimelineMessage,
+) -> Option<ThreadMark> {
+    let summary = threads.summary_in(room_id, message.event_id.as_deref()?)?;
+    Some(thread_mark(Some(summary)))
 }
 
 fn is_listed(event_ids: &BTreeSet<String>, message: &TimelineMessage) -> bool {
@@ -116,6 +130,63 @@ pub(super) fn apply_pin_marks<B: UiBackend>(
     ctx: &UiEventContext<'_, B>,
 ) {
     mark_rows::<B>(last, next, ctx, B::Message::set_pinned);
+}
+
+pub(super) fn apply_threads<B: UiBackend>(
+    last: Option<&ThreadsView>,
+    next: &ThreadsView,
+    ctx: &UiEventContext<'_, B>,
+) {
+    if last == Some(next) {
+        return;
+    }
+    let known = last
+        .filter(|last| last.room_id == next.room_id)
+        .map(|last| &*last.summaries);
+    let changed = changed_threads(known, &next.summaries);
+    if changed.is_empty() {
+        return;
+    }
+    patch_rows_by_id(
+        &*ctx.models.timeline,
+        &changed,
+        &B::Message::event_id,
+        |entry| {
+            let mark = thread_mark(next.summaries.get(entry.event_id()));
+            show_thread::<B>(entry, mark);
+        },
+    );
+}
+
+fn changed_threads<'a>(
+    last: Option<&'a BTreeMap<String, ThreadSummary>>,
+    next: &'a BTreeMap<String, ThreadSummary>,
+) -> HashSet<&'a str> {
+    let gone = last
+        .into_iter()
+        .flatten()
+        .filter(|(root, _)| !next.contains_key(*root));
+    let changed = next
+        .iter()
+        .filter(|(root, summary)| last.and_then(|last| last.get(*root)) != Some(*summary));
+    gone.chain(changed).map(|(root, _)| root.as_str()).collect()
+}
+
+fn show_thread<B: UiBackend>(entry: &mut B::Message, mark: ThreadMark) {
+    let ThreadMark {
+        replies,
+        sender,
+        profile,
+        is_own,
+        kind,
+        body,
+    } = mark;
+    entry.set_thread_replies(replies);
+    entry.set_thread_sender(sender);
+    entry.set_thread_profile(profile);
+    entry.set_thread_is_own(is_own);
+    entry.set_thread_kind(kind);
+    entry.set_thread_body(body);
 }
 
 pub(super) fn apply_unseen_mentions<B: UiBackend>(
@@ -395,7 +466,13 @@ fn apply_typing(w: &impl UiProps, last: Option<&TypingView>, view: &TypingView) 
 }
 
 fn anchor_row<B: UiBackend>(model: &SpliceModel<B::Message>) -> i32 {
-    let focus = with_session(|session| session.room.focus_event_id.clone());
+    let focus = with_session(|session| {
+        session
+            .room
+            .focus_event_id
+            .clone()
+            .or_else(|| session.places.back_at().map(ToOwned::to_owned))
+    });
     let is_anchor = |entry: &B::Message| match &focus {
         Some(event_id) => entry.event_id() == event_id,
         None => entry.first_unread(),
@@ -406,8 +483,11 @@ fn anchor_row<B: UiBackend>(model: &SpliceModel<B::Message>) -> i32 {
     )
 }
 
-fn unread_anchor_row(patch: &TimelinePatch) -> i32 {
-    row_index(patch.unread_anchor().map(|anchor| anchor.row))
+fn opening_anchor(patch: &TimelinePatch) -> (i32, i32) {
+    match place::row_back_at(patch) {
+        Some((row, offset)) => (row_index(Some(row)), offset),
+        None => (row_index(patch.unread_anchor().map(|anchor| anchor.row)), 0),
+    }
 }
 
 pub(super) fn is_active(w: &impl UiProps, room_id: &RoomId, generation: i32) -> bool {

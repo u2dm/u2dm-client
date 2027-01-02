@@ -5,12 +5,13 @@ import { FocusReveal } from "../../../../components/a11y.slint";
 import { RoomView, SettingsView, WindowView } from "../../../../views.slint";
 import { MediaState } from "../../../../enums.slint";
 import { Actions } from "../../../../actions.slint";
-import { FocusRegion } from "../../../../local.slint";
+import { FocusRegion, TimelinePlace } from "../../../../local.slint";
 import { Metrics, Motion, Space } from "../../../../theme.slint";
 
 export component TimelineScroller inherits Rectangle {
     in property <length> available-width;
     in property <int> anchor-index: -1;
+    in property <length> anchor-offset;
     in property <int> timeline-token;
     in property <int> prepend-token;
     in property <int> rows-put-above;
@@ -60,6 +61,8 @@ export component TimelineScroller inherits Rectangle {
     property <int> blink-phases-left: 0;
     property <bool> focus-lit: mod(root.blink-phases-left, 2) == 1;
     property <int> reveal-serial: FocusReveal.serial;
+    property <bool> reaches-end: flickable.at-bottom;
+    property <length> off-band: self.height + 1px;
 
     changed reveal-serial => {
         if FocusReveal.region == FocusRegion.timeline && !flickable.anchor-held {
@@ -69,6 +72,17 @@ export component TimelineScroller inherits Rectangle {
 
     changed prepend-token => {
         flickable.ask-pushed-row();
+    }
+
+    changed reaches-end => {
+        TimelinePlace.at-end = self.reaches-end;
+    }
+
+    function note-place(event-id: string, drift: length) {
+        TimelinePlace.event-id = event-id;
+        TimelinePlace.offset = round(drift / 1px * TimelinePlace.steps-per-pixel);
+        TimelinePlace.at-end = root.reaches-end;
+        TimelinePlace.timeline-token = flickable.seen-timeline-token;
     }
 
     changed list-y => {
@@ -669,6 +683,15 @@ export component TimelineScroller inherits Rectangle {
                     && self.absolute-position.y + self.height > self.band-top;
                 property <int> top-day: self.tops-band ? msg.day : 0;
                 property <int> top-asks: self.tops-band ? flickable.top-asks : -1;
+                property <length> band-drift: self.tops-band
+                    ? self.absolute-position.y - self.band-top
+                    : root.off-band;
+
+                changed band-drift => {
+                    if self.tops-band {
+                        root.note-place(msg.event-id, self.band-drift);
+                    }
+                }
 
                 changed top-day => {
                     if self.tops-band {
@@ -679,6 +702,7 @@ export component TimelineScroller inherits Rectangle {
                 changed top-asks => {
                     if self.tops-band {
                         flickable.top-day = msg.day;
+                        root.note-place(msg.event-id, self.band-drift);
                     }
                 }
                 property <bool> shows-unseen-mention: msg.unseen-mention && root.watched
@@ -727,7 +751,7 @@ export component TimelineScroller inherits Rectangle {
                 property <bool> holds-anchor: row == root.anchor-index && flickable.anchor-held;
                 property <int> anchor-asks: self.holds-anchor ? flickable.anchor-asks : -1;
                 property <length> anchor-drift: self.holds-anchor
-                    ? self.absolute-position.y - root.absolute-position.y - root.top-inset
+                    ? self.absolute-position.y - root.absolute-position.y - root.top-inset - root.anchor-offset
                     : 0px;
 
                 changed animates => {

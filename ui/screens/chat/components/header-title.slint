@@ -6,6 +6,7 @@ import { PresenceLabel } from "./presence-label.slint";
 
 export component HeaderTitle inherits VerticalLayout {
     in property <string> title;
+    in property <string> context;
     in property <int> members;
     in property <bool> encrypted;
     in property <bool> readable-by-anyone;
@@ -57,6 +58,14 @@ export component HeaderTitle inherits VerticalLayout {
             size: IconSize.sm;
             stroke: root.detail-ink;
         }
+    }
+
+    if root.context != "": Text {
+        text: root.context;
+        font-family: Fonts.emoji;
+        font-size: Fonts.body-small;
+        color: root.detail-ink;
+        overflow: elide;
     }
 
     if root.typing != "": Text {

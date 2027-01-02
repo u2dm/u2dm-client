@@ -17,6 +17,7 @@ mod polls;
 mod quotes;
 pub(in crate::adapters::matrix) mod receipts;
 mod refused;
+mod relations;
 mod row_ids;
 mod rowless_sends;
 mod send_gate;
@@ -33,13 +34,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use matrix_sdk::attachment::AttachmentConfig;
-use matrix_sdk::room::reply::{EnforceThread, Reply};
-use matrix_sdk::ruma::OwnedEventId;
 use matrix_sdk::ruma::events::room::message::{
-    AddMentions, MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
+    MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
 };
 use matrix_sdk::ruma::events::{
-    AnyMessageLikeEventContent, Mentions, MessageLikeEventContent, MessageLikeEventType,
+    AnyMessageLikeEventContent, MessageLikeEventContent, MessageLikeEventType,
 };
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::send_queue::{LocalEchoContent, SendHandle};
@@ -65,6 +64,8 @@ use self::poll_ends::EndingPolls;
 use self::quotes::Quotes;
 use self::receipts::ReceiptLane;
 use self::refused::RefusedMessages;
+pub(super) use self::relations::relation_in;
+use self::relations::{related, thread_of};
 use self::row_ids::RowIds;
 pub(super) use self::send_gate::refuse_unpermitted;
 pub(super) use self::size_limit::refuse_oversized;
@@ -77,7 +78,6 @@ use super::profile::GlobalProfileCache;
 use super::session::ClientHandle;
 use crate::adapters::draft_size::MediaDraft;
 use crate::adapters::markdown::{self, Composed, RoomMentions};
-use crate::adapters::matrix::requests::in_time;
 use crate::adapters::poll_content;
 use crate::adapters::sent_profile::SentProfile;
 use crate::domain::emote::Emote;
@@ -88,13 +88,13 @@ use crate::domain::poll::PollDraft;
 use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::{TimelineCommand, TimelineFocus, TimelineUpdate};
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{AttachmentHandoff, TimelinePort};
 
 const ENRICH_INFLIGHT: usize = 8;
 const PRE_QUEUE_LOOKUP_WAIT: Duration = Duration::from_secs(5);
-const RELATION_FIELD: &str = "m.relates_to";
 
 pub(super) struct TimelineContext<'a> {
     pub(super) matrix: &'a Arc<ClientHandle>,
@@ -289,51 +289,6 @@ async fn queue_raw(room: &Room, content: &Value, event_type: MessageLikeEventTyp
         .map_err(AppError::other)
 }
 
-fn reply_relation(in_reply_to: &str) -> Result<Reply> {
-    let event_id: OwnedEventId = in_reply_to.try_into().map_err(AppError::other)?;
-    Ok(Reply {
-        event_id,
-        enforce_thread: EnforceThread::MaybeThreaded,
-        add_mentions: AddMentions::Yes,
-    })
-}
-
-async fn reply_event(
-    room: &Room,
-    content: RoomMessageEventContentWithoutRelation,
-    in_reply_to: &str,
-) -> Result<RoomMessageEventContent> {
-    let reply = reply_relation(in_reply_to)?;
-    in_time(
-        PRE_QUEUE_LOOKUP_WAIT,
-        format!("the replied-to event {in_reply_to} did not arrive in time"),
-        room.make_reply_event(content, reply),
-    )
-    .await
-}
-
-struct ResolvedReply {
-    relation: Value,
-    mentions: Option<Mentions>,
-}
-
-async fn resolved_reply(
-    room: &Room,
-    in_reply_to: &str,
-    mentions: Option<Mentions>,
-) -> Result<ResolvedReply> {
-    let mut content = RoomMessageEventContentWithoutRelation::text_plain("");
-    content.mentions = mentions;
-    let reply = reply_event(room, content, in_reply_to).await?;
-    let relation = Raw::new(&reply)?
-        .get_field::<Value>(RELATION_FIELD)?
-        .ok_or_else(|| AppError::Other(format!("the reply to {in_reply_to} has no relation")))?;
-    Ok(ResolvedReply {
-        relation,
-        mentions: reply.mentions,
-    })
-}
-
 fn sent_msgtype(msgtype: MessageType, sent: Option<SentProfile<'_>>) -> MessageType {
     match sent {
         Some(sent) => sent.msgtype(msgtype),
@@ -395,6 +350,7 @@ pub(super) async fn upload_limit(client: &Client) -> Option<u64> {
 
 async fn queueable_attachment(
     room: &Room,
+    conversation: &Conversation,
     attachment: &OutgoingAttachment,
 ) -> Result<QueueableAttachment> {
     refuse_unpermitted(room, MessageLikeEventType::RoomMessage).await?;
@@ -403,6 +359,7 @@ async fn queueable_attachment(
     let content_type = attachment::content_type(picked, attachment.as_document);
     size_limit::refuse_oversized_media(
         room,
+        conversation,
         &MediaDraft {
             attachment,
             content_type: content_type.as_ref(),
@@ -416,7 +373,7 @@ async fn queueable_attachment(
         return Err(AppError::AttachmentTooLarge { limit });
     }
 
-    let config = attachment_config(room, attachment, &content_type).await?;
+    let config = attachment_config(room, conversation, attachment, &content_type).await?;
 
     let data = fs::read(&picked.path).await?;
     let thumbnail = match attachment::thumbnail_source(picked, &content_type) {
@@ -444,6 +401,7 @@ async fn queueable_attachment(
 
 async fn attachment_config(
     room: &Room,
+    conversation: &Conversation,
     attachment: &OutgoingAttachment,
     content_type: &Mime,
 ) -> Result<AttachmentConfig> {
@@ -461,11 +419,9 @@ async fn attachment_config(
         None => caption,
     };
     let mut extra = Map::new();
-    if let Some(in_reply_to) = attachment.reply_to.as_deref() {
-        let reply = resolved_reply(room, in_reply_to, mentions).await?;
-        extra.insert(RELATION_FIELD.to_owned(), reply.relation);
-        mentions = reply.mentions;
-    }
+    let related = relation_in(room, conversation, attachment.reply_to.as_deref(), mentions).await?;
+    let mentions = related.mentions.clone();
+    related.carried_into(&mut extra);
     if let Some(sent) = sent {
         sent.carried_into(&mut extra);
     }
@@ -478,13 +434,14 @@ async fn attachment_config(
 
 async fn queue_attachment(
     room: &Room,
+    conversation: &Conversation,
     attachment: &OutgoingAttachment,
     abandon: &CancellationToken,
 ) -> Result<AttachmentHandoff> {
     let queueable = tokio::select! {
         biased;
         () = abandon.cancelled() => return Ok(AttachmentHandoff::Abandoned),
-        queueable = queueable_attachment(room, attachment) => queueable?,
+        queueable = queueable_attachment(room, conversation, attachment) => queueable?,
     };
 
     tracing::info!(
@@ -543,29 +500,13 @@ impl TimelinePort for MatrixTimeline {
 
     async fn send_text(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         body: &str,
         emotes: &[Emote],
+        in_reply_to: Option<&str>,
         profile: Option<&SavedProfile>,
     ) -> Result<()> {
-        let room = self.matrix.room(room_id).await?;
-        let composed = composed(&room, body, emotes).await;
-        let sent = profile.map(SentProfile::with_fallback);
-        let content =
-            RoomMessageEventContent::new(sent_msgtype(MessageType::Text(composed.content()), sent))
-                .add_mentions(composed.mentions);
-        queue_message(&room, &content, sent).await
-    }
-
-    async fn send_reply(
-        &self,
-        room_id: &RoomId,
-        body: &str,
-        emotes: &[Emote],
-        in_reply_to: &str,
-        profile: Option<&SavedProfile>,
-    ) -> Result<()> {
-        let room = self.matrix.room(room_id).await?;
+        let room = self.matrix.room(&conversation.room_id).await?;
         let composed = composed(&room, body, emotes).await;
         let sent = profile.map(SentProfile::with_fallback);
         let content = RoomMessageEventContentWithoutRelation::new(sent_msgtype(
@@ -573,7 +514,7 @@ impl TimelinePort for MatrixTimeline {
             sent,
         ))
         .add_mentions(composed.mentions);
-        let content = reply_event(&room, content, in_reply_to).await?;
+        let content = related(&room, conversation, in_reply_to, content).await?;
         queue_message(&room, &content, sent).await
     }
 
@@ -583,24 +524,25 @@ impl TimelinePort for MatrixTimeline {
         edits::edit(&room, edit).await
     }
 
-    async fn send_poll(&self, room_id: &RoomId, draft: &PollDraft) -> Result<()> {
-        let room = self.matrix.room(room_id).await?;
+    async fn send_poll(&self, conversation: &Conversation, draft: &PollDraft) -> Result<()> {
+        let room = self.matrix.room(&conversation.room_id).await?;
         tracing::info!(
-            %room_id,
+            %conversation,
             answers = draft.answers().len(),
             "queueing a poll"
         );
-        queue(&room, poll_content::start_content(draft)?).await
+        let thread = thread_of(&room, conversation).await?;
+        queue(&room, poll_content::start_content(draft, thread)?).await
     }
 
     async fn send_attachment(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         attachment: &OutgoingAttachment,
         abandon: CancellationToken,
     ) -> Result<AttachmentHandoff> {
-        let room = self.matrix.room(room_id).await?;
-        queue_attachment(&room, attachment, &abandon).await
+        let room = self.matrix.room(&conversation.room_id).await?;
+        queue_attachment(&room, conversation, attachment, &abandon).await
     }
 
     async fn resend(&self, room_id: &RoomId, local_id: &str) -> Result<()> {

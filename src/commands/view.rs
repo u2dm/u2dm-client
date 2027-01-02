@@ -65,6 +65,7 @@ use crate::domain::room_info::{Reader, RosterMember};
 use crate::domain::room_log::RoomLog;
 use crate::domain::settings::Settings;
 use crate::domain::sync::{ConnectionStatus, ReauthReason};
+use crate::domain::thread::{Conversation, ThreadSummaries, ThreadSummary};
 use crate::domain::timeline::{EventSource, OlderHistory};
 use crate::domain::typing::Typists;
 use crate::domain::user_info::UserId;
@@ -91,6 +92,7 @@ pub struct AppViewState {
     pub user_info: UserInfoView,
     pub pagination: PaginationView,
     pub pinned: PinnedView,
+    pub threads: ThreadsView,
     pub unseen_mentions: UnseenMentionsView,
     pub image_packs: PackView,
     pub attachment: AttachmentView,
@@ -247,7 +249,7 @@ pub struct AttachmentView {
 #[derive(Clone, PartialEq, Eq)]
 pub struct UnsentMessage {
     pub submission: i32,
-    pub room_id: RoomId,
+    pub conversation: Conversation,
     pub draft: Draft,
     pub oversize: Option<Oversize>,
 }
@@ -420,6 +422,21 @@ impl PinnedView {
             return None;
         }
         self.messages.get(self.shown)
+    }
+}
+
+#[derive(Clone, Default, PartialEq)]
+pub struct ThreadsView {
+    pub room_id: Option<RoomId>,
+    pub summaries: Arc<ThreadSummaries>,
+}
+
+impl ThreadsView {
+    pub fn summary_in(&self, room_id: &str, root: &str) -> Option<&ThreadSummary> {
+        if self.room_id.as_deref() != Some(room_id) {
+            return None;
+        }
+        self.summaries.get(root)
     }
 }
 

@@ -89,7 +89,7 @@ impl AppService {
     }
 
     pub(super) fn open_room_info(&mut self, room_id: &RoomId) {
-        if self.selection.room.as_ref() != Some(room_id) {
+        if self.selection.room() != Some(room_id) {
             tracing::debug!(%room_id, "ignoring room info for a room that is not selected");
             return;
         }
@@ -104,8 +104,7 @@ impl AppService {
         };
         let selected = self
             .selection
-            .room
-            .as_ref()
+            .room()
             .and_then(|room_id| self.room_directory.room(room_id));
         self.room_info.show_pane(port, selected);
     }

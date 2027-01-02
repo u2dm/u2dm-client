@@ -59,6 +59,7 @@ const FILLER: char = 'a';
 #[derive(Debug, Clone, Copy)]
 pub struct RoomFacts<'a> {
     pub room_id: &'a str,
+    pub thread: Option<&'a str>,
     pub sender: &'a str,
     pub device_id: &'a str,
     pub encryption: Encryption,
@@ -104,10 +105,8 @@ pub fn message(
     let sent = profile.map(SentProfile::with_fallback);
     let fallback = sent.and_then(SentProfile::fallback);
     measured(
-        profiled(
-            RoomMessageEventContent::from(text_content(text, emotes, fallback, facts)),
-            sent,
-        ),
+        unanswering(text_content(text, emotes, fallback, facts), facts)
+            .and_then(|content| profiled(content, sent)),
         MESSAGE_TYPE,
         facts,
     )
@@ -217,11 +216,15 @@ fn revised(
 }
 
 pub fn poll_start(draft: &PollDraft, facts: &RoomFacts<'_>) -> EventSize {
-    measured(
-        poll_content::start_content(draft).ok(),
-        POLL_START_TYPE,
-        facts,
-    )
+    measured(started_poll(draft, facts), POLL_START_TYPE, facts)
+}
+
+fn started_poll(draft: &PollDraft, facts: &RoomFacts<'_>) -> Option<AnyMessageLikeEventContent> {
+    let thread = match facts.thread {
+        Some(root) => Some(plain_thread(root, facts)?),
+        None => None,
+    };
+    poll_content::start_content(draft, thread).ok()
 }
 
 pub fn poll_edit(draft: &PollDraft, target: &str, facts: &RoomFacts<'_>) -> EventSize {
@@ -238,7 +241,7 @@ fn poll_replacement(
     facts: &RoomFacts<'_>,
 ) -> Option<AnyMessageLikeEventContent> {
     let AnyMessageLikeEventContent::UnstablePollStart(UnstablePollStartEventContent::New(new)) =
-        poll_content::start_content(draft).ok()?
+        poll_content::start_content(draft, None).ok()?
     else {
         return None;
     };
@@ -287,7 +290,7 @@ fn media_content(draft: &MediaDraft<'_>, facts: &RoomFacts<'_>) -> Option<Value>
     content.mentions = caption.map(|composed| composed.mentions);
     let content = match attachment.reply_to.as_deref() {
         Some(replied_to) => replying(content, replied_to, facts)?,
-        None => content.into(),
+        None => unanswering(content, facts)?,
     };
     profiled(content, sent)
 }
@@ -483,6 +486,24 @@ fn text_content(
         None => msgtype,
     };
     RoomMessageEventContentWithoutRelation::new(msgtype).add_mentions(composed.mentions)
+}
+
+fn unanswering(
+    content: RoomMessageEventContentWithoutRelation,
+    facts: &RoomFacts<'_>,
+) -> Option<RoomMessageEventContent> {
+    let Some(root) = facts.thread else {
+        return Some(content.into());
+    };
+    let thread = plain_thread(root, facts)?;
+    Some(content.with_relation(Some(Relation::Thread(thread))))
+}
+
+fn plain_thread(root: &str, facts: &RoomFacts<'_>) -> Option<Thread> {
+    Some(Thread::plain(
+        event_id_or_longest(root, facts.event_ids)?,
+        longest_event_id(facts.event_ids)?,
+    ))
 }
 
 fn replying(

@@ -24,6 +24,7 @@ mod replacing;
 mod roles;
 mod send_queue;
 mod state_writes;
+mod threads;
 mod typing;
 mod upgrades;
 
@@ -66,6 +67,7 @@ pub(super) use self::preview::MatrixRoomPreviews;
 pub(super) use self::push::MatrixPush;
 pub(super) use self::push_rules::MatrixServerRules;
 use self::send_queue::SendQueueRecovery;
+pub(super) use self::threads::MatrixThreads;
 pub(super) use self::typing::MatrixTyping;
 pub(super) use self::upgrades::MatrixUpgrades;
 use super::auth;

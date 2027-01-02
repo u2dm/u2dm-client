@@ -22,7 +22,7 @@ use super::rooms::{
     MatrixInvitePeople, MatrixInvites, MatrixLeaves, MatrixOutsiders, MatrixPresence, MatrixPush,
     MatrixRoomAddresses, MatrixRoomBanners, MatrixRoomCreation, MatrixRoomEdit, MatrixRoomInfo,
     MatrixRoomPreviews, MatrixServerRules, MatrixSpaceIndex, MatrixSpaceOrder, MatrixSync,
-    MatrixTyping, MatrixUpgrades,
+    MatrixThreads, MatrixTyping, MatrixUpgrades,
 };
 use super::rtc::{MatrixCallSignals, MatrixRtcMembership};
 use super::store::StoreLayout;
@@ -211,6 +211,7 @@ pub(super) async fn authenticate(
             Arc::clone(&profiles),
         )),
         pinned: Arc::new(MatrixPinned::new(Arc::clone(&matrix))),
+        threads: Arc::new(MatrixThreads::new(Arc::clone(&matrix))),
         media: Arc::new(MatrixMedia::new(Arc::clone(&matrix))),
         server_rules: Arc::new(MatrixServerRules::new(Arc::clone(&matrix))),
         profiles: Arc::new(MatrixProfiles::new(Arc::clone(&matrix))),

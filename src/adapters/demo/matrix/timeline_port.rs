@@ -5,6 +5,7 @@ mod refusals;
 mod sends;
 mod window;
 
+use std::pin::pin;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -21,7 +22,8 @@ use super::timeline_tasks::{spawn_poll_activity, spawn_scenario_tasks, spawn_upl
 use super::{ActiveRoom, DemoAuthed, unavailable, unavailable_if};
 use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
-    attachments, data, media, message_menu, powers, reactions, receipts, settings, source, timeline,
+    attachments, data, media, message_menu, powers, reactions, receipts, settings, source, threads,
+    timeline,
 };
 use crate::adapters::draft_size::{self, EditedProfile, MediaDraft};
 use crate::domain::emote::Emote;
@@ -31,10 +33,11 @@ use crate::domain::poll::PollDraft;
 use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::{
-    AudioLookup, AudioTrack, EnrichmentDelta, EventSource, MediaLookup, MediaPlace, MessageReaders,
-    PaginationDirection, PaginationOutcome, TimelineCommand, TimelineFocus, TimelinePatch,
-    TimelineUpdate, locate_audio, locate_media,
+    AudioLookup, AudioTrack, EnrichmentDelta, EventSource, Freshness, MediaLookup, MediaPlace,
+    MessageReaders, PaginationDirection, PaginationOutcome, TimelineCommand, TimelineFocus,
+    TimelinePatch, TimelineUpdate, locate_audio, locate_media,
 };
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{AttachmentHandoff, TimelinePort};
@@ -49,7 +52,7 @@ impl DemoAuthed {
         let mut guard = self.active.lock().ok()?;
         guard
             .as_mut()
-            .filter(|active| &active.room_id == room_id)
+            .filter(|active| active.room_id() == room_id)
             .and_then(work)
     }
 
@@ -290,14 +293,14 @@ impl DemoAuthed {
             .messages
             .iter()
             .find(|message| message.event_id.as_deref() == Some(event_id))?;
-        source::event_source(&active.room_id, message)
+        source::event_source(active.room_id(), message)
     }
 
-    fn active_room_id(&self) -> Option<RoomId> {
+    fn active_conversation(&self) -> Option<Conversation> {
         self.active
             .lock()
             .ok()
-            .and_then(|guard| guard.as_ref().map(|active| active.room_id.clone()))
+            .and_then(|guard| guard.as_ref().map(|active| active.conversation.clone()))
     }
 
     fn locate_audio(&self, lookup: &AudioLookup) -> Option<AudioTrack> {
@@ -326,21 +329,27 @@ impl DemoAuthed {
             self.look_back(room_id, rows, scenario, &timeline_tx)
                 .await?;
         }
+        self.reopen_in_its_thread(room_id, &focus)?;
+        let freshness = thread_answer(&focus).await?;
         if scenario.reset_is_slow {
             sleep(timeline::SLOW_RESET_DELAY).await;
         }
         let Some(OpenedWindow {
             all,
             newer,
+            older_replies,
             messages,
             reset_messages,
         }) = self
-            .open_window(room_id, &focus, rows, scenario, &timeline_tx, close)
+            .open_window(room_id, &focus, freshness, rows, &timeline_tx, close)
             .await?
         else {
             return Ok(());
         };
-        self.announce_opening(&focus, scenario, &timeline_tx).await;
+        let returns_history = scenario.pagination_returns_history && focus.thread_root().is_none();
+        let hit_end = older_replies.is_empty() && !returns_history;
+        self.announce_opening(&focus, freshness, hit_end, &timeline_tx)
+            .await;
 
         spawn_scenario_tasks(
             &self.active,
@@ -355,13 +364,25 @@ impl DemoAuthed {
         self.spawn_power_change();
 
         let mut paging = Paging {
-            returns_history: scenario.pagination_returns_history,
+            returns_history,
             history: 0,
             messages,
             all,
             newer,
+            older_replies,
         };
-        while let Some(command) = cmd_rx.recv().await {
+        let mut arrival = pin!(threads::next_arrival());
+        let mut reply_arrived = false;
+        loop {
+            let command = tokio::select! {
+                command = cmd_rx.recv() => command,
+                () = &mut arrival, if !reply_arrived => {
+                    reply_arrived = true;
+                    self.let_a_reply_arrive().await;
+                    continue;
+                }
+            };
+            let Some(command) = command else { break };
             let Some(direction) = self.run_command(command, &timeline_tx).await else {
                 continue;
             };
@@ -377,6 +398,21 @@ impl DemoAuthed {
 
         Ok(())
     }
+}
+
+async fn thread_answer(focus: &TimelineFocus) -> Result<Freshness> {
+    let Some(first_message) = focus.thread_root() else {
+        return Ok(Freshness::UpToDate);
+    };
+    threads::pause().await;
+    let scenario = threads::scenario();
+    let first_time = threads::opens_for_the_first_time(first_message);
+    unavailable_if(first_time && scenario.first_opening_fails, "the thread")?;
+    Ok(if first_time && scenario.first_opening_is_outdated {
+        Freshness::Outdated
+    } else {
+        Freshness::UpToDate
+    })
 }
 
 fn thumbnail_content(message: &TimelineMessage) -> Option<ContentKey> {
@@ -414,54 +450,28 @@ impl TimelinePort for DemoAuthed {
 
     async fn send_text(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         body: &str,
         emotes: &[Emote],
+        in_reply_to: Option<&str>,
         profile: Option<&SavedProfile>,
     ) -> Result<()> {
         powers::refuse_unless(powers::messages().send_messages, "sending messages")?;
-        self.refuse_held(room_id)?;
+        self.refuse_held(&conversation.room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending messages")?;
-        self.with_room_facts(room_id, |facts| {
-            draft_size::message(body, emotes, profile, facts)
+        self.with_room_facts(conversation, |facts| match in_reply_to {
+            Some(answered) => draft_size::reply(body, emotes, answered, profile, facts),
+            None => draft_size::message(body, emotes, profile, facts),
         })
         .checked()?;
         self.append_own_message(
-            room_id,
+            conversation,
             OwnText {
                 body,
                 emotes,
                 profile,
             },
-            None,
-        )
-        .await;
-        Ok(())
-    }
-
-    async fn send_reply(
-        &self,
-        room_id: &RoomId,
-        body: &str,
-        emotes: &[Emote],
-        in_reply_to: &str,
-        profile: Option<&SavedProfile>,
-    ) -> Result<()> {
-        powers::refuse_unless(powers::messages().send_messages, "sending replies")?;
-        self.refuse_held(room_id)?;
-        unavailable_if(timeline::scenario().sends_are_refused, "sending replies")?;
-        self.with_room_facts(room_id, |facts| {
-            draft_size::reply(body, emotes, in_reply_to, profile, facts)
-        })
-        .checked()?;
-        self.append_own_message(
-            room_id,
-            OwnText {
-                body,
-                emotes,
-                profile,
-            },
-            Some(in_reply_to),
+            in_reply_to,
         )
         .await;
         Ok(())
@@ -476,8 +486,10 @@ impl TimelinePort for DemoAuthed {
             id: &profile.id,
             fallback: profile.fallback_name(),
         });
-        self.with_room_facts(room_id, |facts| draft_size::edit(edit, kept, facts))
-            .checked()?;
+        self.with_room_facts(&Conversation::of_room(room_id.clone()), |facts| {
+            draft_size::edit(edit, kept, facts)
+        })
+        .checked()?;
         let RevisedText {
             timeline_tx,
             row,
@@ -507,13 +519,13 @@ impl TimelinePort for DemoAuthed {
         Ok(())
     }
 
-    async fn send_poll(&self, room_id: &RoomId, draft: &PollDraft) -> Result<()> {
+    async fn send_poll(&self, conversation: &Conversation, draft: &PollDraft) -> Result<()> {
         powers::refuse_unless(powers::polls().start, "starting polls")?;
-        self.refuse_held(room_id)?;
+        self.refuse_held(&conversation.room_id)?;
         unavailable_if(timeline::scenario().sends_are_refused, "sending polls")?;
-        self.with_room_facts(room_id, |facts| draft_size::poll_start(draft, facts))
+        self.with_room_facts(conversation, |facts| draft_size::poll_start(draft, facts))
             .checked()?;
-        self.append_own_poll(room_id, draft).await;
+        self.append_own_poll(conversation, draft).await;
         Ok(())
     }
 
@@ -569,18 +581,19 @@ impl TimelinePort for DemoAuthed {
             spawn_deletion_refusal(Arc::clone(&self.active), removed);
         } else {
             self.change_board(room_id, |_| {});
+            self.tell_thread_news();
         }
         Ok(())
     }
 
     async fn send_attachment(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         attachment: &OutgoingAttachment,
         abandon: CancellationToken,
     ) -> Result<AttachmentHandoff> {
         powers::refuse_unless(powers::messages().send_messages, "sending attachments")?;
-        self.refuse_held(room_id)?;
+        self.refuse_held(&conversation.room_id)?;
         if attachments::scenario().refuses_size {
             return Err(AppError::AttachmentTooLarge {
                 limit: attachments::PRETEND_UPLOAD_LIMIT,
@@ -596,7 +609,7 @@ impl TimelinePort for DemoAuthed {
             content_type,
             thumbnail: false,
         };
-        self.with_room_facts(room_id, |facts| draft_size::media(&media, facts))
+        self.with_room_facts(conversation, |facts| draft_size::media(&media, facts))
             .checked()?;
         if attachments::scenario().send_fails {
             tokio::select! {
@@ -615,12 +628,12 @@ impl TimelinePort for DemoAuthed {
             SendState::Sent
         };
         let Some((index, settled)) = self
-            .append_own_attachment(room_id, attachment, opening)
+            .append_own_attachment(conversation, attachment, opening)
             .await
         else {
             return Ok(AttachmentHandoff::Queued);
         };
-        if uploads_slowly && let Some(timeline_tx) = self.timeline_sender(room_id) {
+        if uploads_slowly && let Some(timeline_tx) = self.timeline_sender(&conversation.room_id) {
             spawn_upload_progress(timeline_tx, index, settled, total);
         }
         Ok(AttachmentHandoff::Queued)

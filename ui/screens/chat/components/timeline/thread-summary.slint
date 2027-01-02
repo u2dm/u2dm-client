@@ -1,0 +1,81 @@
+import { Palette } from "std-widgets.slint";
+import { IconDisplay, IconSet } from "@lucide";
+
+import { MessageEntry } from "../../../../types.slint";
+import { ThreadWords } from "../../../../messages.slint";
+import { ClickArea } from "../../../../components/a11y.slint";
+import { StateLayer } from "../../../../components/state-layer.slint";
+import { FocusRegion, Threads } from "../../../../local.slint";
+import { AppStyle, Fonts, IconSize, Metrics, Radius, Space, Weight } from "../../../../theme.slint";
+
+export global ThreadSummaryShape {
+    public pure function height(msg: MessageEntry) -> length {
+        return ThreadWords.latest(msg) == "" ? Metrics.thread-summary-short : Metrics.thread-summary;
+    }
+}
+
+export component ThreadSummary inherits ClickArea {
+    in property <MessageEntry> msg;
+    in property <brush> surface: AppStyle.well;
+
+    property <string> latest: ThreadWords.latest(root.msg);
+    property <color> muted: root.msg.is-own ? AppStyle.overlay-foreground-muted-own : AppStyle.overlay-foreground-muted;
+
+    height: ThreadSummaryShape.height(root.msg);
+    border-radius: Radius.sm;
+    background: root.surface;
+    label: @tr("Open thread");
+    accessible-description: root.latest == ""
+        ? ThreadWords.replies(root.msg.thread-replies)
+        : @tr("{}. {}", ThreadWords.replies(root.msg.thread-replies), root.latest);
+    ring-radius: root.border-radius;
+    ring-color: root.msg.is-own ? AppStyle.ring-own : AppStyle.ring;
+    region: FocusRegion.timeline;
+    region-row: true;
+    place: root.msg.unique-id;
+    clicked => {
+        Threads.open(root.msg);
+    }
+
+    StateLayer {
+        border-radius: root.border-radius;
+        ink: Palette.background;
+        hovered: root.has-hover;
+        pressed: root.pressed;
+    }
+
+    HorizontalLayout {
+        padding-left: Space.md;
+        padding-right: Space.sm;
+        spacing: Space.md;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.xs;
+
+            Text {
+                text: ThreadWords.replies(root.msg.thread-replies);
+                font-size: Fonts.body-small;
+                font-weight: Weight.bold;
+                color: root.msg.is-own ? AppStyle.link-own : Palette.accent-background;
+                overflow: elide;
+            }
+
+            if root.latest != "": Text {
+                text: root.latest;
+                font-family: Fonts.emoji;
+                font-size: Fonts.body-small;
+                color: root.muted;
+                overflow: elide;
+            }
+        }
+
+        IconDisplay {
+            cross-axis-self-alignment: center;
+            icon: IconSet.ChevronRight;
+            size: IconSize.sm;
+            stroke: root.muted;
+        }
+    }
+}

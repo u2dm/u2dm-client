@@ -105,7 +105,7 @@ pub mod draft_verdict {
 
 pub mod composer_draft {
     pub const HELD: &str = "held";
-    pub const ROOM_ID: &str = "room-id";
+    pub const CONVERSATION: &str = "conversation";
 }
 
 pub mod mention_word {

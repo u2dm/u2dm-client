@@ -321,6 +321,7 @@ const fn stored_command_name(command: ShortcutCommand) -> &'static str {
         ShortcutCommand::ToggleCamera => "toggle-camera",
         ShortcutCommand::Reply => "reply",
         ShortcutCommand::Edit => "edit",
+        ShortcutCommand::OpenThread => "open-thread",
         ShortcutCommand::FirstUnread => "first-unread",
         ShortcutCommand::Quit => "quit",
     }

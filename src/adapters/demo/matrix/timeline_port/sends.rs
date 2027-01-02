@@ -12,6 +12,7 @@ use crate::domain::media::OutgoingAttachment;
 use crate::domain::message::{ReplyInfo, SendState, TimelineMessage};
 use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::{TimelinePatch, TimelineUpdate};
 use crate::error::{AppError, Result};
 
@@ -45,6 +46,7 @@ impl DemoAuthed {
                 .or_default()
                 .push(message.clone());
         }
+        self.tell_thread_news();
     }
 
     fn settle_own_send(&self, room_id: &RoomId, local_id: &str, settle: Settle) {
@@ -65,17 +67,25 @@ impl DemoAuthed {
             }
             Settle::Discard => sent.retain(|m| m.local_id.as_deref() != Some(local_id)),
         }
+        drop(own_sends);
+        self.tell_thread_news();
     }
 
     pub(super) fn append_own(
         &self,
-        room_id: &RoomId,
-        build: impl FnOnce(&ActiveRoom) -> TimelineMessage,
+        conversation: &Conversation,
+        in_reply_to: Option<&str>,
+        build: impl FnOnce(Option<ReplyInfo>) -> TimelineMessage,
     ) -> Option<(mpsc::Sender<TimelineUpdate>, usize, TimelineMessage)> {
-        self.with_active(room_id, |active| {
-            let message = build(active);
-            self.keep_own_send(room_id, &message);
-            if !active.live {
+        let thread_root = self.thread_written_in(conversation, in_reply_to);
+        self.with_active(&conversation.room_id, |active| {
+            let reply = in_reply_to.and_then(|event_id| self.reply_in_room(active, event_id));
+            let message = TimelineMessage {
+                thread_root,
+                ..build(reply)
+            };
+            self.keep_own_send(&conversation.room_id, &message);
+            if !active.goes_on_with(&message) {
                 return None;
             }
             active.messages.push(message.clone());
@@ -84,9 +94,20 @@ impl DemoAuthed {
         })
     }
 
+    fn thread_written_in(
+        &self,
+        conversation: &Conversation,
+        in_reply_to: Option<&str>,
+    ) -> Option<String> {
+        let Conversation { room_id, thread } = conversation;
+        thread
+            .clone()
+            .or_else(|| self.thread_holding(room_id, in_reply_to?))
+    }
+
     fn reply_in_room(&self, active: &ActiveRoom, event_id: &str) -> Option<ReplyInfo> {
         reply_info(&active.messages, event_id)
-            .or_else(|| reply_info(&self.room_history(&active.room_id), event_id))
+            .or_else(|| reply_info(&self.room_history(active.room_id()), event_id))
     }
 
     pub(super) async fn patch_queued_send(
@@ -102,7 +123,7 @@ impl DemoAuthed {
             let Some(active) = guard.as_mut() else {
                 return Err(unavailable("the demo timeline"));
             };
-            unavailable_if(&active.room_id != room_id, "the demo timeline")?;
+            unavailable_if(active.room_id() != room_id, "the demo timeline")?;
             let index = active
                 .messages
                 .iter()
@@ -134,27 +155,26 @@ impl DemoAuthed {
 
     pub(super) async fn append_own_message(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         text: OwnText<'_>,
         in_reply_to: Option<&str>,
     ) {
-        if self.timeline_sender(room_id).is_none() {
-            self.send_to_closed_room(room_id, &text);
+        if self.timeline_sender(&conversation.room_id).is_none() {
+            self.send_to_closed_room(conversation, &text);
             return;
         }
-        let Some((timeline_tx, _, message)) = self.append_own(room_id, |active| {
-            let reply = in_reply_to.and_then(|event_id| self.reply_in_room(active, event_id));
-            TimelineMessage {
-                profile: text.profile.map(profiles::sent_as),
-                ..data::own_message(
-                    self.sent.fetch_add(1, Ordering::Relaxed),
-                    text.body,
-                    text.emotes,
-                    reply,
-                    outgoing_send_state(),
-                )
-            }
-        }) else {
+        let own = |reply| TimelineMessage {
+            profile: text.profile.map(profiles::sent_as),
+            ..data::own_message(
+                self.sent.fetch_add(1, Ordering::Relaxed),
+                text.body,
+                text.emotes,
+                reply,
+                outgoing_send_state(),
+            )
+        };
+        let Some((timeline_tx, _, message)) = self.append_own(conversation, in_reply_to, own)
+        else {
             return;
         };
 
@@ -166,9 +186,11 @@ impl DemoAuthed {
         }
     }
 
-    fn send_to_closed_room(&self, room_id: &RoomId, text: &OwnText<'_>) {
+    fn send_to_closed_room(&self, conversation: &Conversation, text: &OwnText<'_>) {
+        let Conversation { room_id, thread } = conversation;
         let message = TimelineMessage {
             profile: text.profile.map(profiles::sent_as),
+            thread_root: thread.clone(),
             ..data::own_message(
                 self.sent.fetch_add(1, Ordering::Relaxed),
                 text.body,
@@ -195,18 +217,17 @@ impl DemoAuthed {
 
     pub(in crate::adapters::demo::matrix) async fn append_own_sticker(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         image: &PackImage,
         in_reply_to: Option<&str>,
         profile: Option<&SavedProfile>,
     ) {
-        let Some((timeline_tx, _, message)) = self.append_own(room_id, |active| {
-            let reply = in_reply_to.and_then(|event_id| self.reply_in_room(active, event_id));
-            TimelineMessage {
-                profile: profile.map(profiles::sent_as),
-                ..data::own_sticker(self.sent.fetch_add(1, Ordering::Relaxed), image, reply)
-            }
-        }) else {
+        let own = |reply| TimelineMessage {
+            profile: profile.map(profiles::sent_as),
+            ..data::own_sticker(self.sent.fetch_add(1, Ordering::Relaxed), image, reply)
+        };
+        let Some((timeline_tx, _, message)) = self.append_own(conversation, in_reply_to, own)
+        else {
             return;
         };
 
@@ -225,7 +246,7 @@ impl DemoAuthed {
             };
             let Some(active) = guard
                 .as_mut()
-                .filter(|active| &active.room_id == room_id && active.live)
+                .filter(|active| active.room_id() == room_id && active.goes_on_with(&message))
             else {
                 return;
             };
@@ -238,25 +259,26 @@ impl DemoAuthed {
     pub(super) fn timeline_sender(&self, room_id: &RoomId) -> Option<mpsc::Sender<TimelineUpdate>> {
         let guard = self.active.lock().ok()?;
         let active = guard.as_ref()?;
-        (&active.room_id == room_id).then(|| active.timeline_tx.clone())
+        (active.room_id() == room_id).then(|| active.timeline_tx.clone())
     }
 
     pub(super) async fn append_own_attachment(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         attachment: &OutgoingAttachment,
         opening: SendState,
     ) -> Option<(usize, TimelineMessage)> {
-        let (timeline_tx, index, settled) = self.append_own(room_id, |active| {
-            let reply = attachment
-                .reply_to
-                .as_deref()
-                .and_then(|event_id| self.reply_in_room(active, event_id));
-            let settled =
-                data::own_attachment(self.sent.fetch_add(1, Ordering::Relaxed), attachment, reply);
-            remember_sent_media(&settled, attachment);
-            settled
-        })?;
+        let in_reply_to = attachment.reply_to.as_deref();
+        let (timeline_tx, index, settled) =
+            self.append_own(conversation, in_reply_to, |reply| {
+                let settled = data::own_attachment(
+                    self.sent.fetch_add(1, Ordering::Relaxed),
+                    attachment,
+                    reply,
+                );
+                remember_sent_media(&settled, attachment);
+                settled
+            })?;
 
         let mut opening_echo = settled.clone();
         opening_echo.send_state = opening;

@@ -36,6 +36,7 @@ impl Flag {
 }
 
 pub const TIMELINE: Flag = Flag("U2DM_DEMO_TIMELINE");
+pub const THREADS: Flag = Flag("U2DM_DEMO_THREADS");
 pub const PINNED: Flag = Flag("U2DM_DEMO_PINNED");
 pub const REACTIONS: Flag = Flag("U2DM_DEMO_REACTIONS");
 pub const POLLS: Flag = Flag("U2DM_DEMO_POLLS");

@@ -54,6 +54,7 @@ mod space_index;
 mod stickers;
 mod storage;
 mod sync;
+mod threads;
 mod timeline;
 mod tokens;
 mod tray;

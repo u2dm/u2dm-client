@@ -16,6 +16,7 @@ use crate::domain::media::AttachmentPick;
 use crate::domain::message::{MessageEdit, PinChange};
 use crate::domain::poll::PollDraft;
 use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::domain::timeline::{AudioTrack, FailedSend, MessageReaders};
 use crate::domain::user_info::UserId;
 use crate::ports::matrix::AuthenticatedSession;
@@ -43,7 +44,7 @@ impl AppService {
     }
 
     pub(super) fn suggest_mentions(&mut self, room_id: RoomId, query: String, recent: &[UserId]) {
-        if self.selection.room.as_ref() != Some(&room_id) {
+        if self.selection.room() != Some(&room_id) {
             return;
         }
         let Some(port) = self.port(|a| &a.room_info) else {
@@ -200,16 +201,17 @@ impl AppService {
         }
     }
 
-    pub(super) async fn send_message(&mut self, room_id: RoomId, draft: MessageDraft) {
+    pub(super) async fn send_message(&mut self, conversation: Conversation, draft: MessageDraft) {
         let Some(timeline) = self.port(|a| &a.timeline) else {
             return;
         };
+        let room_id = conversation.room_id.clone();
         let profiles = self.sending_profiles.source_for(&room_id);
         self.submissions.send(
             &mut self.send_lanes,
             timeline,
             Submitted {
-                room_id: room_id.clone(),
+                conversation,
                 draft,
                 origin: Origin::Composer,
             },
@@ -234,7 +236,7 @@ impl AppService {
             &mut self.send_lanes,
             timeline,
             Submitted {
-                room_id,
+                conversation: Conversation::of_room(room_id),
                 draft,
                 origin: Origin::Notification,
             },
@@ -243,9 +245,9 @@ impl AppService {
     }
 
     pub(super) fn settle_submission(&mut self, submission: i32, enqueue: Enqueue) {
-        let settled = self
-            .submissions
-            .settled(submission, enqueue, self.selection.room.as_ref());
+        let settled =
+            self.submissions
+                .settled(submission, enqueue, self.selection.conversation.as_ref());
         match settled {
             Some(NotifiedReply::Queued(room_id)) => {
                 tracing::debug!(%room_id, "a reply from a notification is queued; marking the room as read");
@@ -260,21 +262,21 @@ impl AppService {
         }
     }
 
-    pub(super) fn edit_message(&mut self, room_id: RoomId, edit: MessageEdit) {
+    pub(super) fn edit_message(&mut self, conversation: &Conversation, edit: MessageEdit) {
         let Some(timeline) = self.port(|a| &a.timeline) else {
             return;
         };
         self.submissions
-            .edit(&mut self.send_lanes, timeline, room_id, edit);
+            .edit(&mut self.send_lanes, timeline, conversation, edit);
     }
 
-    pub(super) fn hold_unsaved_edit(&mut self, room_id: &RoomId, edit: MessageEdit) {
+    pub(super) fn hold_unsaved_edit(&mut self, conversation: &Conversation, edit: MessageEdit) {
         if self.held_session.running().is_none() {
-            tracing::debug!(%room_id, "dropping an unsaved edit from a session that ended");
+            tracing::debug!(%conversation, "dropping an unsaved edit from a session that ended");
             return;
         }
         self.submissions
-            .unsaved(room_id, edit, self.selection.room.as_ref());
+            .unsaved(conversation, edit, self.selection.conversation.as_ref());
     }
 
     pub(super) fn resolve_failed_send(&mut self, local_id: String, action: FailedSend) {
@@ -292,7 +294,7 @@ impl AppService {
 
     pub(super) async fn send_sticker(
         &mut self,
-        room_id: RoomId,
+        conversation: Conversation,
         pack: PackId,
         shortcode: String,
         reply_to: Option<String>,
@@ -300,12 +302,13 @@ impl AppService {
         let Some(stickers) = self.port(|a| &a.image_packs) else {
             return;
         };
+        let room_id = conversation.room_id.clone();
         let profiles = self.sending_profiles.source_for(&room_id);
         self.packs.send(
             &mut self.send_lanes,
             stickers,
             StickerSend {
-                room_id: room_id.clone(),
+                conversation,
                 pack,
                 shortcode,
                 reply_to,
@@ -315,27 +318,29 @@ impl AppService {
         self.return_to_live_for_send(room_id).await;
     }
 
-    pub(super) async fn send_poll(&mut self, room_id: RoomId, draft: PollDraft) {
+    pub(super) async fn send_poll(&mut self, conversation: Conversation, draft: PollDraft) {
         let Some(timeline) = self.port(|a| &a.timeline) else {
             return;
         };
+        let room_id = conversation.room_id.clone();
         polls::send(
             &mut self.send_lanes,
             Arc::clone(&self.output),
             timeline,
-            room_id.clone(),
+            conversation,
             draft,
         );
         self.return_to_live_for_send(room_id).await;
     }
 
-    pub(super) fn pick_attachment(&mut self, room_id: RoomId, pick: AttachmentPick) {
-        self.attachments.pick(&mut self.operations, room_id, pick);
+    pub(super) fn pick_attachment(&mut self, conversation: Conversation, pick: AttachmentPick) {
+        self.attachments
+            .pick(&mut self.operations, conversation, pick);
     }
 
     pub(super) async fn send_attachment(
         &mut self,
-        room_id: RoomId,
+        conversation: Conversation,
         caption: ComposerText,
         as_document: bool,
         reply_to: Option<String>,
@@ -343,12 +348,13 @@ impl AppService {
         let Some(timeline) = self.port(|a| &a.timeline) else {
             return;
         };
+        let room_id = conversation.room_id.clone();
         let profiles = self.sending_profiles.source_for(&room_id);
         let sent = self.attachments.send(
             &mut self.send_lanes,
             timeline,
             AttachmentSend {
-                room_id: room_id.clone(),
+                conversation,
                 caption,
                 as_document,
                 reply_to,

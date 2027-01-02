@@ -14,7 +14,7 @@ import { CopyNotifier } from "../../../../components/copier.slint";
 import { AudioView, CallView, DirectoryView, PresenceView, RoomView, TypingView, WindowView } from "../../../../views.slint";
 import { PresenceWords, TypingLine } from "../../../../messages.slint";
 import { Actions } from "../../../../actions.slint";
-import { CallDrag, CallMode, CallPanel, CallSize, CallSurface, FocusHome, FocusKeeper, FocusRegion, LocalState, ReplySwipe, RoomMenu, RoomMenuOrigin, RoomSearch, Shell } from "../../../../local.slint";
+import { CallDrag, CallMode, CallPanel, CallSize, CallSurface, FocusHome, FocusKeeper, FocusRegion, LocalState, ReplySwipe, RoomMenu, RoomMenuOrigin, RoomSearch, Shell, Threads } from "../../../../local.slint";
 import { StatusPill } from "../../../../components/status-pill.slint";
 import { NowPlayingBar } from "./now-playing-bar.slint";
 import { PinnedBar } from "./pinned-bar.slint";
@@ -51,11 +51,13 @@ export component TimelineView inherits Rectangle {
     in property <bool> watched;
 
     property <string> room-id: DirectoryView.selected-room-id;
+    property <string> conversation: RoomView.conversation;
+    property <bool> has-nav: root.compact || RoomView.in-thread;
     property <length> header-height: Metrics.header-row;
     property <length> header-avatar-size: Size.md;
     property <length> spacing: Metrics.timeline-gap;
     property <length> nav-slot: Space.lg + Size.lg + Space.md;
-    property <bool> has-pins: RoomView.pinned-count > 0;
+    property <bool> has-pins: RoomView.pinned-count > 0 && !RoomView.in-thread;
     property <length> pinned-height: root.has-pins ? Metrics.pinned-bar + Space.md : 0px;
     property <length> now-playing-height: AudioView.visible ? Metrics.now-playing-bar : 0px;
     out property <bool> call-split-fits: root.width >= Metrics.call-split-min;
@@ -85,7 +87,7 @@ export component TimelineView inherits Rectangle {
         && CallPanel.drag == CallDrag.none;
     property <int> composer-requests;
     property <bool> call-here: CallView.here-room-id == root.room-id && CallView.here-people > 0;
-    property <bool> offers-call-here: CallView.offer-room-id == root.room-id;
+    property <bool> offers-call-here: CallView.offer-room-id == root.room-id && !RoomView.in-thread;
     property <bool> offers-call-start: root.offers-call-here
         && (CallView.offer == CallOffer.start || (CallView.offer == CallOffer.refused && !root.call-here));
     property <bool> offers-call-join: root.offers-call-here
@@ -94,10 +96,15 @@ export component TimelineView inherits Rectangle {
     property <bool> is-loading: RoomView.timeline-status == TimelineState.loading
         || RoomView.timeline-status == TimelineState.loading-unread
         || RoomView.timeline-status == TimelineState.loading-focus;
-    property <bool> is-blocking-status: root.is-loading
+    property <bool> tells-status: root.is-loading
+        || RoomView.timeline-status == TimelineState.outdated
         || RoomView.timeline-status == TimelineState.failed
         || RoomView.timeline-status == TimelineState.disconnected;
+    property <length> outdated-pill-room: RoomView.timeline-status == TimelineState.outdated
+        ? Size.lg + Space.xl + Space.md
+        : 0px;
     property <bool> can-retry: (RoomView.timeline-status == TimelineState.failed && RoomView.timeline-retryable)
+        || RoomView.timeline-status == TimelineState.outdated
         || RoomView.timeline-status == TimelineState.disconnected;
     property <int> link-serial: RoomView.message-link-serial;
     property <string> copy-notice: notifier.notice != "" ? notifier.notice : image-copies.notice;
@@ -110,8 +117,12 @@ export component TimelineView inherits Rectangle {
         }
     }
 
-    changed room-id => {
+    changed conversation => {
         LocalState.forget-room();
+    }
+
+    changed room-id => {
+        Threads.forget();
         if !RoomSearch.opened(root.room-id) {
             RoomSearch.opened-room = "";
         }
@@ -129,6 +140,9 @@ export component TimelineView inherits Rectangle {
         }
         if status == TimelineState.loading-focus {
             return @tr("Going to the message...");
+        }
+        if status == TimelineState.outdated {
+            return @tr("Could not load the newest replies");
         }
         if status == TimelineState.disconnected {
             return @tr("Connection lost");
@@ -176,11 +190,11 @@ export component TimelineView inherits Rectangle {
     }
 
     nav-bar := RegionScope {
-        x: 0;
+        x: root.chat-x;
         y: 0;
-        width: root.compact ? root.nav-slot : 0;
+        width: root.has-nav ? root.nav-slot : 0;
         height: root.header-height;
-        visible: root.compact;
+        visible: root.has-nav;
         region: FocusRegion.header;
 
         Rectangle {
@@ -190,11 +204,15 @@ export component TimelineView inherits Rectangle {
         nav-button := RoomHeaderButton {
             x: Space.lg;
             y: (parent.height - self.height) / 2;
-            enabled: root.compact;
+            enabled: root.has-nav;
             icon: IconSet.ArrowLeft;
-            label: @tr("Back to the room list");
+            label: RoomView.in-thread ? @tr("Back to the room") : @tr("Back to the room list");
             clicked => {
-                Shell.nav-open = true;
+                if RoomView.in-thread {
+                    Threads.close();
+                } else {
+                    Shell.nav-open = true;
+                }
             }
         }
     }
@@ -205,7 +223,7 @@ export component TimelineView inherits Rectangle {
         property <length> action-slot: root.offers-call-start
             ? Size.lg + Space.md
             : root.offers-call-join ? join-button.width + Space.md : 0;
-        property <length> title-least: (root.compact ? 0 : Space.lg) + root.header-avatar-size + Space.md
+        property <length> title-least: (root.has-nav ? 0 : Space.lg) + root.header-avatar-size + Space.md
             + header-title.title-width + Space.sm;
         property <length> join-room: self.width - self.menu-slot - self.pane-slot - Space.md - self.title-least;
         property <int> focus-asks: FocusHome.asks;
@@ -216,7 +234,7 @@ export component TimelineView inherits Rectangle {
             : room-menu-button.has-focus ? "menu"
             : "";
 
-        x: max(root.chat-x, root.compact ? root.nav-slot : 0);
+        x: root.chat-x + (root.has-nav ? root.nav-slot : 0);
         y: 0;
         width: root.width - self.x;
         height: root.header-height;
@@ -257,13 +275,15 @@ export component TimelineView inherits Rectangle {
             width: parent.width - parent.menu-slot - parent.pane-slot - parent.action-slot;
             height: parent.height;
             enabled: !root.room-info-pane-shown;
-            label: @tr("{}, room info", RoomView.selected-room-name);
+            label: RoomView.in-thread
+                ? @tr("Thread in {}, room info", RoomView.selected-room-name)
+                : @tr("{}, room info", RoomView.selected-room-name);
             clicked => {
                 Actions.open-room-info(DirectoryView.selected-room-id);
             }
 
             HorizontalLayout {
-                x: root.compact ? 0 : Space.lg;
+                x: root.has-nav ? 0 : Space.lg;
                 width: parent.width - self.x - Space.sm;
                 height: parent.height;
                 spacing: Space.md;
@@ -281,14 +301,15 @@ export component TimelineView inherits Rectangle {
 
                 header-title := HeaderTitle {
                     horizontal-stretch: 1;
-                    title: RoomView.selected-room-name;
-                    members: RoomView.selected-room-members;
+                    title: RoomView.in-thread ? @tr("Thread") : RoomView.selected-room-name;
+                    context: RoomView.in-thread ? RoomView.selected-room-name : "";
+                    members: RoomView.in-thread ? 0 : RoomView.selected-room-members;
                     encrypted: RoomView.selected-room-encrypted;
                     readable-by-anyone: RoomView.selected-room-readable-by-anyone;
-                    typing: TypingView.room-id == root.room-id
+                    typing: TypingView.room-id == root.room-id && !RoomView.in-thread
                         ? TypingLine.text(TypingView.count, TypingView.first, TypingView.second)
                         : "";
-                    presence-line: PresenceView.room-id == root.room-id
+                    presence-line: PresenceView.room-id == root.room-id && !RoomView.in-thread
                         ? PresenceView.partner
                         : PresenceLine.hidden;
                     presence: PresenceWords.text(self.presence-line, PresenceView.partner-minutes);
@@ -468,7 +489,7 @@ export component TimelineView inherits Rectangle {
             content := TimelineContent {
                 available-width: stage.chat-width;
                 top-inset: root.pinned-height + root.now-playing-height;
-                bottom-inset: input.height + root.spacing + root.dock-height;
+                bottom-inset: input.height + root.spacing + root.dock-height + root.outdated-pill-room;
                 composer-top: stage.height - root.dock-height - input.height;
                 watched: root.watched;
                 leave(forward) => {
@@ -604,13 +625,13 @@ export component TimelineView inherits Rectangle {
             }
         }
 
-        if root.is-blocking-status: StatusPill {
+        if root.tells-status: StatusPill {
             x: stage.chat-x + Space.xl;
             y: parent.height - root.dock-height - input.height - root.spacing - self.height - Space.xl;
             text: root.status-message(RoomView.timeline-status);
             loading: root.is-loading;
             show-retry: root.can-retry;
-            retry-label: @tr("Retry loading messages");
+            retry-label: RoomView.in-thread ? @tr("Retry loading replies") : @tr("Retry loading messages");
             retry => {
                 Actions.retry-timeline();
             }

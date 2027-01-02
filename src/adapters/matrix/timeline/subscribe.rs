@@ -7,6 +7,8 @@ mod reactions;
 mod read_marks;
 mod rejoin;
 mod row_fetches;
+mod thread;
+mod thread_cache;
 
 use std::collections::HashSet;
 use std::ops::ControlFlow;
@@ -23,12 +25,13 @@ use tracing::Instrument;
 use self::enrichment::{REPLY_FETCH_INFLIGHT, spawn_quote_fetches};
 pub(super) use self::enrichment::{enrich_message, enrich_messages};
 use self::lookups::{report_audio, report_jump, report_media, report_readers, report_source};
-use self::opening::{ItemUpdates, OpenedTimeline, open_timeline};
+use self::opening::{ItemUpdates, Opened, OpenedTimeline, open_timeline};
 use self::reactions::toggle_reaction;
 use self::rejoin::{Rejoins, drops_every_row};
 use self::row_fetches::{
     Fetched, RowFetches, fetched_patch, load_row_media, recheck_media, reconvert_rows, send_patch,
 };
+use self::thread::{Missed, ShownThread, next_missed};
 use super::commands::Commands;
 use super::convert::{quotes_any_of, quotes_one_of};
 use super::diff::{apply_diff, stamp_editable_polls, stamp_read_marks};
@@ -51,8 +54,8 @@ use crate::adapters::matrix::session::{ClientHandle, known_room};
 use crate::domain::room::RoomId;
 use crate::domain::settings::RowFilter;
 use crate::domain::timeline::{
-    PaginationDirection, PaginationOutcome, TimelineCommand, TimelineFocus, TimelinePatch,
-    TimelineUpdate,
+    Freshness, PaginationDirection, PaginationOutcome, TimelineCommand, TimelineFocus,
+    TimelinePatch, TimelineUpdate,
 };
 use crate::domain::viewport::PAGINATION_BATCH_SIZE;
 use crate::error::{AppError, Result};
@@ -386,19 +389,24 @@ pub(crate) async fn subscribe_timeline(
         )
         .await;
         media.ensure_dirs().await;
-        let (opened, unread) = open_timeline(&room, focus, &timeline_tx).await?;
-        Ok::<_, AppError>((sends, opened, unread))
+        let opened = open_timeline(&room, focus, &timeline_tx).await?;
+        Ok::<_, AppError>((sends, opened))
     };
-    let (sends, opened, unread) = tokio::select! {
+    let (sends, opened) = tokio::select! {
         biased;
         () = commands.closed() => return Ok(()),
         opened = opening => opened?,
     };
-    let OpenedTimeline {
-        timeline,
-        items: initial_items,
-        updates,
-        older,
+    let Opened {
+        timeline:
+            OpenedTimeline {
+                timeline,
+                items: initial_items,
+                updates,
+                older,
+            },
+        unread,
+        thread,
     } = opened;
 
     tracing::debug!(
@@ -414,7 +422,7 @@ pub(crate) async fn subscribe_timeline(
     let own_user_id = client.user_id().map(ToString::to_string);
     let first_unread = unread.first_unread(&initial_items, client.user_id(), rows);
     let enrich = EnrichmentPool::new();
-    let receipts = ReceiptLane::spawn(&timeline);
+    let receipts = ReceiptLane::spawn(thread.is_none().then(|| Arc::clone(&timeline)));
     let members = Arc::new(Members::default());
     let emoji_files = EmojiFiles::default();
     let undecrypted = UndecryptedResponses::default();
@@ -450,14 +458,28 @@ pub(crate) async fn subscribe_timeline(
     if let Some(target) = focus.target() {
         report_jump(target.to_owned(), &items, &timeline_tx).await;
     }
+    if let Some(thread) = &thread {
+        report_freshness(Freshness::UpToDate, thread.freshness(), &timeline_tx).await;
+    }
 
     let shown = ShownTimeline {
         timeline,
         items,
         updates,
         rejoins: Rejoins::of(focus),
+        thread,
     };
-    run_timeline_loop(&ctx, shown, sends, commands).await
+    Box::pin(run_timeline_loop(&ctx, shown, sends, commands)).await
+}
+
+async fn report_freshness(
+    shown: Freshness,
+    now: Freshness,
+    timeline_tx: &mpsc::Sender<TimelineUpdate>,
+) {
+    if now != shown {
+        drop(timeline_tx.send(TimelineUpdate::Freshness(now)).await);
+    }
 }
 
 fn bundled(mut patches: Vec<TimelinePatch>) -> Option<TimelinePatch> {
@@ -473,11 +495,13 @@ struct ShownTimeline {
     items: TimelineItems,
     updates: ItemUpdates,
     rejoins: Rejoins,
+    thread: Option<ShownThread>,
 }
 
 enum Followed {
     SameTimeline,
     NewTimeline,
+    ThreadDropped,
 }
 
 impl ShownTimeline {
@@ -487,7 +511,12 @@ impl ShownTimeline {
         commands: &Commands,
         ctx: &TimelineContext<'_>,
     ) -> ControlFlow<Result<()>, Followed> {
-        if drops_every_row(self.items.items(), &diffs) {
+        let drops_rows = drops_every_row(self.items.items(), &diffs);
+        if let Some(thread) = &self.thread {
+            if drops_rows || thread.lets_others_in(&diffs) {
+                return ControlFlow::Continue(Followed::ThreadDropped);
+            }
+        } else if drops_rows {
             return self.rejoin(commands, ctx).await;
         }
         if let Some(update) = process_diffs(&mut self.items, diffs, ctx)
@@ -516,19 +545,77 @@ impl ShownTimeline {
         ctx.receipts.follow(&opened.timeline);
         self.timeline = opened.timeline;
         self.updates = opened.updates;
-        let earlier = self.items.items().to_vec();
-        let batch = self.items.replace(opened.items, ctx);
-        let rows = rows_changed(&mut self.items, &earlier, batch, ctx);
-        let older = TimelineUpdate::Pagination {
-            direction: PaginationDirection::Backwards,
-            outcome: opened.older,
-        };
-        for update in rows.into_iter().chain([older]) {
-            if ctx.timeline_tx.send(update).await.is_err() {
-                return ControlFlow::Break(Ok(()));
-            }
-        }
+        merge_rows(&mut self.items, opened.items, opened.older, ctx).await;
         ControlFlow::Continue(Followed::NewTimeline)
+    }
+
+    async fn load_thread_again(
+        self,
+        missed: Missed,
+        commands: &Commands,
+        ctx: &TimelineContext<'_>,
+    ) -> Result<Self> {
+        let Self {
+            timeline,
+            mut items,
+            updates,
+            mut rejoins,
+            thread,
+        } = self;
+        let Some(mut thread) = thread else {
+            return Err(AppError::Other("only a thread is loaded again".to_owned()));
+        };
+        let room = timeline.room().clone();
+        drop(timeline);
+        drop(updates);
+        let rows = items.remote_events();
+        let shown_freshness = thread.freshness();
+        tracing::info!(?missed, rows = rows.len(), "loading the open thread again");
+        let row_id_prefix = rejoins.next_prefix();
+        let opened = tokio::select! {
+            biased;
+            () = commands.closed() => None,
+            opened = thread.load_again(missed, &room, &rows, &row_id_prefix) => Some(opened?),
+        };
+        let OpenedTimeline {
+            timeline,
+            items: loaded,
+            updates,
+            older,
+        } = match opened {
+            Some(opened) => opened,
+            None => thread.show_kept(&room, &row_id_prefix).await?,
+        };
+        merge_rows(&mut items, loaded, older, ctx).await;
+        report_freshness(shown_freshness, thread.freshness(), ctx.timeline_tx).await;
+        Ok(Self {
+            timeline,
+            items,
+            updates,
+            rejoins,
+            thread: Some(thread),
+        })
+    }
+}
+
+async fn merge_rows(
+    items: &mut TimelineItems,
+    loaded: Vec<Arc<TimelineItem>>,
+    older: PaginationOutcome,
+    ctx: &TimelineContext<'_>,
+) {
+    let earlier = items.items().to_vec();
+    let batch = items.replace(loaded, ctx);
+    let rows = rows_changed(items, &earlier, batch, ctx);
+    let older = TimelineUpdate::Pagination {
+        direction: PaginationDirection::Backwards,
+        outcome: older,
+    };
+    for update in rows.into_iter().chain([older]) {
+        if ctx.timeline_tx.send(update).await.is_err() {
+            tracing::debug!("timeline update channel closed");
+            return;
+        }
     }
 }
 
@@ -585,11 +672,25 @@ async fn run_timeline_loop(
             from_backup = missing_keys.step(ctx.client, shown.items.items()) => {
                 from_backup.retry_decryption(&shown.timeline).await;
             }
+            missed = next_missed(shown.thread.as_mut()) => {
+                side_tasks.shutdown().await;
+                shown = shown.load_thread_again(missed, &commands, ctx).await?;
+                fetched_quotes.clear();
+                spawn_member_sync(&shown.timeline, &mut side_tasks);
+                spawn_quote_fetches(shown.items.items(), &shown.timeline, ctx.quotes, &mut fetched_quotes, &reply_limit, &mut side_tasks);
+                row_fetches.spawn(ctx, &shown.timeline, &mut side_tasks);
+            }
             diffs = shown.updates.next() => {
                 let Some(diffs) = diffs else { break Ok(()) };
                 match shown.follow(diffs, &commands, ctx).await {
                     ControlFlow::Continue(Followed::SameTimeline) => {}
                     ControlFlow::Continue(Followed::NewTimeline) => {
+                        fetched_quotes.clear();
+                        spawn_member_sync(&shown.timeline, &mut side_tasks);
+                    }
+                    ControlFlow::Continue(Followed::ThreadDropped) => {
+                        side_tasks.shutdown().await;
+                        shown = shown.load_thread_again(Missed::Replies, &commands, ctx).await?;
                         fetched_quotes.clear();
                         spawn_member_sync(&shown.timeline, &mut side_tasks);
                     }

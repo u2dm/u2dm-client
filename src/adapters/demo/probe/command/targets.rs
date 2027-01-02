@@ -2,6 +2,7 @@ use u2dm_probe::command::SaveProfile;
 
 use super::Rejected;
 use super::driven::Driven;
+use crate::adapters::demo::probe::journal::OpenConversation;
 use crate::adapters::demo::probe::names;
 use crate::commands::ui::{
     DepartureCommand, ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand,
@@ -16,9 +17,10 @@ use crate::domain::server_rules::Keyword;
 use crate::domain::settings::quick_reactions::{QuickReaction, QuickReactionChange, ReactionSlot};
 use crate::domain::settings::{SettingChange, SkinTone};
 use crate::domain::shortcut::{ShortcutChange, ShortcutCommand};
+use crate::domain::thread::Conversation;
 use crate::domain::user_info::UserId;
 
-pub type Selection<'a> = Option<&'a (String, i32)>;
+pub type Selection<'a> = Option<&'a OpenConversation>;
 
 pub(super) fn profile_save(op: SaveProfile) -> Result<Driven, Rejected> {
     let avatar = match op.avatar.as_deref() {
@@ -149,11 +151,11 @@ pub(super) fn target(
     selected: Selection<'_>,
 ) -> Result<Target, Rejected> {
     let room_id = explicit_room
-        .or_else(|| selected.map(|(id, _)| id.clone()))
         .map(RoomId::new)
+        .or_else(|| selected.map(|open| open.conversation.room_id.clone()))
         .ok_or_else(|| Rejected("no room_id was given and no room is selected".to_owned()))?;
     let generation = explicit_generation
-        .or_else(|| selected.map(|(_, current)| *current))
+        .or_else(|| selected.map(|open| open.generation))
         .unwrap_or_default();
     Ok(Target {
         room_id,
@@ -163,6 +165,20 @@ pub(super) fn target(
 
 pub(super) fn room(explicit: Option<String>, selected: Selection<'_>) -> Result<RoomId, Rejected> {
     Ok(target(explicit, None, selected)?.room_id)
+}
+
+pub(super) fn conversation(
+    explicit_room: Option<String>,
+    explicit_thread: Option<String>,
+    selected: Selection<'_>,
+) -> Result<Conversation, Rejected> {
+    if let (None, None, Some(open)) = (&explicit_room, &explicit_thread, selected) {
+        return Ok(open.conversation.clone());
+    }
+    Ok(Conversation {
+        room_id: room(explicit_room, selected)?,
+        thread: explicit_thread,
+    })
 }
 
 pub(super) fn in_room<C: Into<UiCommand>>(

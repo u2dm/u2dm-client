@@ -477,7 +477,11 @@ export global RoomView {
     in property <int> new-messages-count;
     in property <int> unseen-mentions;
     in property <int> anchor-index: -1;
+    in property <int> anchor-offset;
     in property <string> focus-event-id;
+    in property <string> conversation;
+    in property <string> thread-root;
+    out property <bool> in-thread: root.thread-root != "";
     in property <int> pinned-count;
     in property <int> pinned-index;
     in property <string> pinned-event-id;
@@ -569,7 +573,7 @@ export global UnsentView {
     in property <bool> visible;
     in property <int> submission;
     in property <int> shorten-by;
-    in property <string> room-id;
+    in property <string> conversation;
     in property <string> body;
     in property <string> reply-event-id;
     in property <string> reply-sender;

@@ -14,7 +14,7 @@ use tokio::time::timeout;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
 
-use super::RELATION_FIELD;
+use crate::adapters::draft_size::RELATION_FIELD;
 
 const QUEUED_RELATIONS_WAIT: Duration = Duration::from_secs(10);
 

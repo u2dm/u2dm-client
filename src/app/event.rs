@@ -29,6 +29,7 @@ use crate::domain::member_name::NamedUser;
 use crate::domain::message::{MessageEdit, PinnedMessage};
 use crate::domain::push::PushNotice;
 use crate::domain::room::RoomId;
+use crate::domain::thread::{Conversation, ThreadSummaries};
 use crate::domain::timeline::{
     AudioTrack, EventSource, MediaPlace, MessageReaders, PaginationDirection, PaginationOutcome,
     TimelineAdvance, TimelineFocus,
@@ -64,7 +65,7 @@ pub(super) enum EndReason {
 
 pub(super) struct AttachmentPicked {
     pub(super) pick: u64,
-    pub(super) room_id: RoomId,
+    pub(super) conversation: Conversation,
     pub(super) outcome: Result<PickedAttachment, UserMessage>,
 }
 
@@ -107,12 +108,16 @@ pub(super) enum AppEvent {
         enqueue: Enqueue,
     },
     EditUnsaved {
-        room_id: RoomId,
+        conversation: Conversation,
         edit: MessageEdit,
     },
     PinnedChanged {
         watch: u64,
         messages: Vec<PinnedMessage>,
+    },
+    ThreadsChanged {
+        watch: u64,
+        summaries: ThreadSummaries,
     },
     TypistsChanged {
         watch: u64,
@@ -182,6 +187,7 @@ impl AppEvent {
             Self::SubmissionSettled { .. } => "SubmissionSettled",
             Self::EditUnsaved { .. } => "EditUnsaved",
             Self::PinnedChanged { .. } => "PinnedChanged",
+            Self::ThreadsChanged { .. } => "ThreadsChanged",
             Self::TypistsChanged { .. } => "TypistsChanged",
             Self::Presence(event) => event.label(),
             Self::Call(event) => event.label(),

@@ -133,8 +133,9 @@ export component MessageInput inherits Rectangle {
         ? @tr("Emoji, emotes and stickers")
         : @tr("Emoji and emotes");
     property <bool> edits-caption: Composer.editing && Composer.edited.caption;
+    property <string> conversation: RoomView.conversation;
     property <string> placeholder: !Composer.editing
-        ? @tr("Send a message...")
+        ? (RoomView.in-thread ? @tr("Reply in thread...") : @tr("Send a message..."))
         : (root.edits-caption ? @tr("Add a caption...") : @tr("Edit the message..."));
     property <bool> is-replying: Composer.reply-event-id != "";
     property <string> replied-to: Composer.reply-event-id;
@@ -146,7 +147,7 @@ export component MessageInput inherits Rectangle {
         && UpgradeInvitesView.room-id == root.room-id;
     property <int> everyone-invited: UpgradeInvitesView.finished;
     property <bool> has-unsent: UnsentView.visible
-        && UnsentView.room-id == root.room-id
+        && UnsentView.conversation == root.conversation
         && UnsentView.submission != root.settled-submission
         && !Composer.editing;
     property <length> picker-headroom: root.overlay-height - root.height
@@ -164,7 +165,7 @@ export component MessageInput inherits Rectangle {
 
     property <string> stashed-text;
     property <ReplyDraft> stashed-reply;
-    property <string> drafted-room;
+    property <string> drafted-conversation;
     property <int> edit-requests: Composer.edit-requests;
 
     property <length> surface-inset: Metrics.timeline-inset;
@@ -199,7 +200,7 @@ export component MessageInput inherits Rectangle {
         root.restore-draft();
     }
 
-    changed room-id => {
+    changed conversation => {
         root.held = false;
         root.keep-draft();
         root.restore-draft();
@@ -258,13 +259,13 @@ export component MessageInput inherits Rectangle {
     }
 
     function report-activity() {
-        Actions.composer-changed(root.room-id, root.composing, root.edits);
+        Actions.composer-changed(root.room-id, root.composing && !RoomView.in-thread, root.edits);
     }
 
     function keep-draft() {
         Actions.keep-draft({
             held: true,
-            room-id: root.drafted-room,
+            conversation: root.drafted-conversation,
             text: root.message,
             caret: field.caret,
             reply: Composer.reply,
@@ -275,8 +276,8 @@ export component MessageInput inherits Rectangle {
     }
 
     function restore-draft() {
-        root.drafted-room = root.room-id;
-        let draft = Actions.take-draft(root.room-id);
+        root.drafted-conversation = root.conversation;
+        let draft = Actions.take-draft(root.conversation);
         if draft.held {
             root.apply-draft(draft);
         } else {
@@ -295,7 +296,7 @@ export component MessageInput inherits Rectangle {
 
     function submit() {
         let verdict = Actions.send-message({
-            room-id: root.room-id,
+            conversation: root.conversation,
             body: root.message,
             reply-to: Composer.reply-event-id,
             reply-sender: Composer.reply-sender,
@@ -341,7 +342,7 @@ export component MessageInput inherits Rectangle {
 
     function save-edit() {
         let verdict = Actions.edit-message({
-            room-id: root.room-id,
+            conversation: root.conversation,
             unique-id: Composer.edited.unique-id,
             timeline-token: Composer.edited.timeline-token,
             event-id: Composer.edited.event-id,
@@ -415,7 +416,7 @@ export component MessageInput inherits Rectangle {
 
     function send-sticker(pack-id: string, shortcode: string) {
         Actions.send-sticker({
-            room-id: root.room-id,
+            conversation: root.conversation,
             pack-id: pack-id,
             shortcode: shortcode,
             reply-to: Composer.reply-event-id,
@@ -448,9 +449,9 @@ export component MessageInput inherits Rectangle {
     function pick(document: bool) {
         root.close-attach();
         if document {
-            Actions.pick-document(root.room-id);
+            Actions.pick-document(root.conversation);
         } else {
-            Actions.pick-photo(root.room-id);
+            Actions.pick-photo(root.conversation);
         }
     }
 
@@ -656,7 +657,7 @@ export component MessageInput inherits Rectangle {
             if Composer.editing {
                 return EventResult.reject;
             }
-            return Actions.paste-attachment(root.room-id) ? EventResult.accept : EventResult.reject;
+            return Actions.paste-attachment(root.conversation) ? EventResult.accept : EventResult.reject;
         }
         key-captured(event) => {
             if mentions.key(event) == EventResult.accept {

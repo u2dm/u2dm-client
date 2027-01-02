@@ -23,8 +23,9 @@ pub(super) use self::call_rows::{
 };
 pub(super) use self::message::{
     EmojiArt, LinkKind, MediaFailureKind, MediaState, MessageDto, PollAnswerDto, QuotedMessage,
-    REVEALABLE, RowMarks, SpoilerState, ThumbUpdate, audio_row_update, decode_failure_kind,
-    enrich_to_update, failure_kind, message_to_dto, quoted_message,
+    REVEALABLE, RowMarks, SpoilerState, ThreadMark, ThumbUpdate, audio_row_update,
+    decode_failure_kind, enrich_to_update, failure_kind, message_to_dto, quoted_message,
+    thread_mark,
 };
 pub(super) use self::outsiders::{OutsiderDto, outsider_to_dto, request_outsider_avatar};
 pub(super) use self::packs::{

@@ -9,8 +9,8 @@ use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalSize, Model, Timer, TimerMode};
 use tokio::sync::oneshot;
 use u2dm_probe::timeline::{
-    AudioDump, MessagePermissionsDump, PinnedDump, PollPermissionsDump, RoomLogDump, RoomMenuDump,
-    TimelineDump, TrayDump, ViewerDump, WindowDump,
+    AudioDump, MessagePermissionsDump, PinnedDump, PlaceDump, PollPermissionsDump, RoomLogDump,
+    RoomMenuDump, TimelineDump, TrayDump, ViewerDump, WindowDump,
 };
 
 use self::call::call_view;
@@ -170,10 +170,19 @@ fn collect<B: UiBackend>(window: &B::Window) -> TimelineDump {
             delete_others: window.get_bool(BoolProp::MayDeleteOthers),
             pin: window.get_bool(BoolProp::MayPin),
         },
+        conversation: window.get_string(StringProp::Conversation).to_string(),
+        thread_root: window.get_string(StringProp::ThreadRoot).to_string(),
+        status: window.get_enum(EnumProp::TimelineState).to_string(),
         generation: window.get_int(IntProp::SelectedGeneration),
         timeline_token: window.get_int(IntProp::TimelineToken),
         prepend_token: window.get_int(IntProp::PrependToken),
         anchor_index: window.get_int(IntProp::AnchorIndex),
+        anchor_offset: window.get_int(IntProp::AnchorOffset),
+        place: PlaceDump {
+            event_id: window.get_string(StringProp::PlaceEventId).to_string(),
+            offset: window.get_int(IntProp::PlaceOffset),
+            at_end: window.get_bool(BoolProp::PlaceAtEnd),
+        },
         focus_event_id: window.get_string(StringProp::FocusEventId).to_string(),
         unseen_mentions: window.get_int(IntProp::UnseenMentions),
         pinned: pinned_view(window),

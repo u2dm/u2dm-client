@@ -7,6 +7,7 @@ use crate::adapters::markdown::RoomMentions;
 use crate::adapters::matrix::permissions::message_permissions;
 use crate::adapters::matrix::room_state::event_ids;
 use crate::domain::event_size::EventSize;
+use crate::domain::thread::Conversation;
 use crate::error::Result;
 
 pub(in crate::adapters::matrix) async fn refuse_oversized(
@@ -15,18 +16,24 @@ pub(in crate::adapters::matrix) async fn refuse_oversized(
     event_type: &str,
 ) -> Result<()> {
     let content = serde_json::to_value(content)?;
-    refuse_unless_it_fits(room, |facts| {
+    refuse_unless_it_fits(room, None, |facts| {
         draft_size::event_size(&content, event_type, facts)
     })
     .await
 }
 
-pub(super) async fn refuse_oversized_media(room: &Room, draft: &MediaDraft<'_>) -> Result<()> {
-    refuse_unless_it_fits(room, |facts| draft_size::media(draft, facts)).await
+pub(super) async fn refuse_oversized_media(
+    room: &Room,
+    conversation: &Conversation,
+    draft: &MediaDraft<'_>,
+) -> Result<()> {
+    let thread = conversation.thread.as_deref();
+    refuse_unless_it_fits(room, thread, |facts| draft_size::media(draft, facts)).await
 }
 
 async fn refuse_unless_it_fits(
     room: &Room,
+    thread: Option<&str>,
     measure: impl FnOnce(&RoomFacts<'_>) -> EventSize + Send,
 ) -> Result<()> {
     let encryption = latest_encryption(room).await;
@@ -34,6 +41,7 @@ async fn refuse_unless_it_fits(
     let client = room.client();
     let facts = RoomFacts {
         room_id: room.room_id().as_str(),
+        thread,
         sender: room.own_user_id().as_str(),
         device_id: client.device_id().map_or("", |device| device.as_str()),
         encryption,

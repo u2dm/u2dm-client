@@ -406,7 +406,7 @@ impl RoomDirectory {
     }
 
     pub(super) fn selected_room_meta(&self, sel: &Selection) -> Option<RoomMeta> {
-        let id = sel.room.as_ref()?;
+        let id = sel.room()?;
         let room = self.room(id)?;
         Some(RoomMeta {
             name: room.display_name.clone(),

@@ -23,7 +23,7 @@ use u2dm_probe::command::ProbeCommand;
 use u2dm_probe::reply::{Accepted, FixtureCounts, Health, Refusal, SelectedRoom, StateReply};
 
 use self::command::Driven;
-use self::journal::{Journal, Selected};
+use self::journal::{Journal, OpenConversation, Selected};
 use self::output::ProbeOutput;
 use super::{
     calls, catalog, data, handoff, invites, keyring, notifications, outsiders, tokens, tray,
@@ -154,13 +154,15 @@ async fn health(State(server): State<Server>) -> impl IntoResponse {
             spaces,
             timelines,
         },
-        selected: server
-            .selected
-            .get()
-            .map(|(room_id, generation)| SelectedRoom {
-                room_id,
+        selected: server.selected.get().map(
+            |OpenConversation {
+                 conversation,
+                 generation,
+             }| SelectedRoom {
+                room_id: conversation.room_id.to_string(),
                 generation,
-            }),
+            },
+        ),
     })
 }
 

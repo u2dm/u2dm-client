@@ -22,11 +22,12 @@ use self::scan::{ScanCache, canonical_spaces};
 use self::wire::{PackDefaults, PackDto};
 use super::media::count_fetched;
 use super::session::ClientHandle;
-use super::timeline::{refuse_held, refuse_oversized, refuse_unpermitted};
+use super::timeline::{refuse_held, refuse_oversized, refuse_unpermitted, relation_in};
 use crate::adapters::sent_profile::SentProfile;
 use crate::domain::image_pack::{ImagePack, PackId, PackOrigin, PackTitle};
 use crate::domain::profile_book::SavedProfile;
 use crate::domain::room::RoomId;
+use crate::domain::thread::Conversation;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{ImagePackPort, PackCatalog};
 
@@ -205,19 +206,22 @@ impl ImagePackPort for MatrixImagePacks {
 
     async fn send_sticker(
         &self,
-        room_id: &RoomId,
+        conversation: &Conversation,
         pack: &PackId,
         shortcode: &str,
         in_reply_to: Option<&str>,
         profile: Option<&SavedProfile>,
     ) -> Result<()> {
-        let mut content = self.sticker_event_content(pack, shortcode, in_reply_to)?;
-        if let (Some(profile), Some(fields)) = (profile, content.as_object_mut()) {
-            SentProfile::without_fallback(profile).carried_into(fields);
+        let mut content = self.sticker_event_content(pack, shortcode)?;
+        if let Some(profile) = profile {
+            SentProfile::without_fallback(profile).carried_into(&mut content);
         }
-        let room = self.matrix.room(room_id).await?;
+        let room = self.matrix.room(&conversation.room_id).await?;
         refuse_unpermitted(&room, MessageLikeEventType::Sticker).await?;
         refuse_held(&room).await?;
+        relation_in(&room, conversation, in_reply_to, None)
+            .await?
+            .carried_into(&mut content);
         refuse_oversized(&room, &content, STICKER_EVENT_TYPE).await?;
         let content = Raw::new(&content)
             .map_err(AppError::other)?
@@ -236,12 +240,7 @@ impl ImagePackPort for MatrixImagePacks {
 }
 
 impl MatrixImagePacks {
-    fn sticker_event_content(
-        &self,
-        pack: &PackId,
-        shortcode: &str,
-        in_reply_to: Option<&str>,
-    ) -> Result<Value> {
+    fn sticker_event_content(&self, pack: &PackId, shortcode: &str) -> Result<Map<String, Value>> {
         let cache = self
             .sources
             .lock()
@@ -258,12 +257,6 @@ impl MatrixImagePacks {
             "info".to_owned(),
             source.info.clone().map_or_else(|| json!({}), Value::Object),
         );
-        if let Some(event_id) = in_reply_to {
-            content.insert(
-                "m.relates_to".to_owned(),
-                json!({ "m.in_reply_to": { "event_id": event_id } }),
-            );
-        }
-        Ok(Value::Object(content))
+        Ok(content)
     }
 }

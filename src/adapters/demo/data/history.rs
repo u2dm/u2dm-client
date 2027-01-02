@@ -6,7 +6,7 @@ use super::spaces::COPY_SUFFIX;
 use super::{OWN_NAME_IN_TIMELINES, data, own_user};
 use crate::adapters::demo::timeline::{self, scenario};
 use crate::adapters::demo::{
-    departures, msgtypes, names, polls, profiles, reactions, receipts, richtext, shields,
+    departures, msgtypes, names, polls, profiles, reactions, receipts, richtext, shields, threads,
 };
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::message::{MessageBody, PinnedMessage, Reaction, TimelineMessage};
@@ -25,6 +25,7 @@ pub fn messages(room_id: &RoomId) -> Vec<TimelineMessage> {
     if scenario().history_is_long {
         messages = repeated_history(&messages);
     }
+    threads::apply_scenario(&mut messages);
     richtext::apply_scenario(&mut messages);
     msgtypes::apply_scenario(&mut messages);
     profiles::apply_scenario(&mut messages);
@@ -119,13 +120,13 @@ fn repeated_history(messages: &[TimelineMessage]) -> Vec<TimelineMessage> {
     let mut repeated = Vec::with_capacity(messages.len() * timeline::HISTORY_COPIES);
     for copy in 0..timeline::HISTORY_COPIES {
         for message in messages {
-            let mut message = message.clone();
-            message.unique_id = format!("{}{COPY_SUFFIX}{copy}", message.unique_id);
-            message.event_id = message
-                .event_id
-                .as_ref()
-                .map(|id| format!("{id}{COPY_SUFFIX}{copy}"));
-            repeated.push(message);
+            let in_copy = |id: &String| format!("{id}{COPY_SUFFIX}{copy}");
+            repeated.push(TimelineMessage {
+                unique_id: in_copy(&message.unique_id),
+                event_id: message.event_id.as_ref().map(in_copy),
+                thread_root: message.thread_root.as_ref().map(in_copy),
+                ..message.clone()
+            });
         }
     }
     repeated

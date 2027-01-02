@@ -1,6 +1,7 @@
 use slint::SharedString;
 
 use crate::adapters::ui::backend::{UiBackend, UiEventContext};
+use crate::adapters::ui::conversation::key_of;
 use crate::adapters::ui::decode::load_attachment_preview;
 use crate::adapters::ui::dto::{mention_to_dto, preview_line};
 use crate::adapters::ui::emote;
@@ -108,7 +109,7 @@ pub(super) fn apply_attachment(
 
 pub(super) fn apply_unsent(w: &impl UiProps, unsent: Option<&UnsentMessage>) {
     if let Some(unsent) = unsent {
-        emote::rebind(unsent.room_id.as_ref(), unsent.draft.emotes());
+        emote::rebind(unsent.conversation.room_id.as_ref(), unsent.draft.emotes());
     }
     let draft = unsent.map(|unsent| &unsent.draft);
     let reply = match draft {
@@ -131,8 +132,10 @@ pub(super) fn apply_unsent(w: &impl UiProps, unsent: Option<&UnsentMessage>) {
             .map_or(0, |oversize| i32::from(oversize.shorten_by())),
     );
     w.set_text(
-        StringProp::UnsentRoomId,
-        unsent.map_or("", |unsent| unsent.room_id.as_ref()),
+        StringProp::UnsentConversation,
+        unsent
+            .map(|unsent| key_of(&unsent.conversation))
+            .unwrap_or_default(),
     );
     w.set_text(StringProp::UnsentBody, draft.map_or("", Draft::body));
     w.set_text(

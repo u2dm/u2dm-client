@@ -357,6 +357,66 @@ export global CallPanel {
     }
 }
 
+export global TimelinePlace {
+    out property <float> steps-per-pixel: 64;
+    in-out property <string> event-id;
+    in-out property <int> offset;
+    in-out property <bool> at-end: true;
+    in-out property <int> timeline-token;
+}
+
+export global Threads {
+    out property <string> opener;
+    property <int> left-at: -1;
+
+    public pure function root-of(msg: MessageEntry) -> string {
+        if RoomView.in-thread || msg.event-id == "" || msg.message-type == MessageKind.service {
+            return "";
+        }
+        if msg.thread-root != "" {
+            return msg.thread-root;
+        }
+        return msg.thread-replies > 0 || RoomView.may-send-messages ? msg.event-id : "";
+    }
+
+    public pure function exists(msg: MessageEntry) -> bool {
+        return msg.thread-root != "" || msg.thread-replies > 0;
+    }
+
+    public pure function is-first-message(msg: MessageEntry) -> bool {
+        return RoomView.in-thread && msg.event-id == RoomView.thread-root;
+    }
+
+    public function open(msg: MessageEntry) {
+        Actions.open-thread({
+            room-id: DirectoryView.selected-room-id,
+            root-event-id: root.root-of(msg),
+            event-id: msg.event-id,
+        });
+        root.opener = WindowView.keyboard-in-use ? msg.event-id : "";
+        root.left-at = -1;
+        FocusHome.ask-anew(FocusRegion.composer);
+    }
+
+    public function close() {
+        if !WindowView.keyboard-in-use {
+            root.opener = "";
+        }
+        root.left-at = RoomView.timeline-token;
+        FocusHome.ask-anew(FocusRegion.composer);
+        Actions.close-thread(DirectoryView.selected-room-id);
+    }
+
+    public pure function returns-to-opener(timeline-token: int) -> bool {
+        return root.opener != "" && root.left-at >= 0 && !RoomView.in-thread && timeline-token != root.left-at;
+    }
+
+    public function forget() {
+        root.opener = "";
+        root.left-at = -1;
+    }
+}
+
 export global SettingsEntry {
     in-out property <bool> by-keys;
 }

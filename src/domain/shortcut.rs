@@ -19,12 +19,13 @@ pub enum ShortcutCommand {
     ToggleCamera,
     Reply,
     Edit,
+    OpenThread,
     FirstUnread,
     Quit,
 }
 
 impl ShortcutCommand {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::OpenSettings,
         Self::FindRoom,
         Self::ShowShortcuts,
@@ -40,6 +41,7 @@ impl ShortcutCommand {
         Self::ToggleCamera,
         Self::Reply,
         Self::Edit,
+        Self::OpenThread,
         Self::FirstUnread,
         Self::Quit,
     ];
@@ -69,6 +71,7 @@ impl ShortcutCommand {
             Self::ToggleCamera => KeyChord::of(Modifiers::CONTROL, ChordKey::Character('e')),
             Self::Reply => KeyChord::of(Modifiers::NONE, ChordKey::Character('r')),
             Self::Edit => KeyChord::of(Modifiers::NONE, ChordKey::Character('e')),
+            Self::OpenThread => KeyChord::of(Modifiers::NONE, ChordKey::Character('t')),
             Self::FirstUnread => KeyChord::of(Modifiers::SHIFT, ChordKey::Named(NamedKey::PageUp)),
             Self::Quit => KeyChord::of(Modifiers::CONTROL, ChordKey::Character('q')),
         }
@@ -76,7 +79,9 @@ impl ShortcutCommand {
 
     pub const fn scope(self) -> ShortcutScope {
         match self {
-            Self::Reply | Self::Edit | Self::FirstUnread => ShortcutScope::Message,
+            Self::Reply | Self::Edit | Self::OpenThread | Self::FirstUnread => {
+                ShortcutScope::Message
+            }
             Self::MoveSpaceUp | Self::MoveSpaceDown => ShortcutScope::SpaceTile,
             Self::OpenSettings
             | Self::FindRoom

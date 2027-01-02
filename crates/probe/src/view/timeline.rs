@@ -55,6 +55,28 @@ pub struct PinnedDto {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct LatestReplyDto {
+    pub event_id: String,
+    pub sender: String,
+    pub is_own: bool,
+    pub kind: String,
+    pub body: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ThreadDto {
+    pub root: String,
+    pub replies: u32,
+    pub latest: Option<LatestReplyDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ThreadsDto {
+    pub room_id: Option<String>,
+    pub threads: Vec<ThreadDto>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct UnseenMentionsDto {
     pub room_id: Option<String>,
     pub event_ids: Vec<String>,
@@ -117,6 +139,7 @@ pub struct ImageCopyDto {
 pub struct UnsentDto {
     pub submission: i32,
     pub room_id: String,
+    pub thread: Option<String>,
     pub body: String,
     pub reply_to: Option<String>,
     pub edits: Option<String>,

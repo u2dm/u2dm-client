@@ -50,6 +50,7 @@ pub(super) struct ActiveTimeline {
     at_bottom: bool,
     new_messages: u32,
     focus: TimelineFocus,
+    once_caught_up: TimelineFocus,
     visibility: TimelineVisibility,
     receipt_withheld: bool,
     read_boundary: ReadBoundary,
@@ -71,6 +72,7 @@ impl ActiveTimeline {
             at_bottom: true,
             new_messages: 0,
             focus: TimelineFocus::ReadPosition,
+            once_caught_up: TimelineFocus::ReadPosition,
             visibility: TimelineVisibility::default(),
             receipt_withheld: false,
             read_boundary: ReadBoundary::Resolved,
@@ -132,9 +134,10 @@ impl ActiveTimeline {
         self.tasks.cancel_and_detach();
 
         self.viewport = ViewportController::new(&focus);
+        self.once_caught_up = self.once_caught_up_in(&room_id, &focus);
         self.active_room_id = Some(room_id.clone());
         self.generation = generation;
-        self.at_bottom = true;
+        self.at_bottom = focus.place().is_none();
         self.new_messages = 0;
         self.focus = focus.clone();
         self.receipt_withheld = false;
@@ -309,7 +312,7 @@ impl ActiveTimeline {
 
         let caught_up_with_live = !self.is_live();
         if caught_up_with_live {
-            self.refocus(room_id, generation, self.focus.once_caught_up());
+            self.refocus(room_id, generation, self.once_caught_up.clone());
             return;
         }
 
@@ -339,7 +342,7 @@ impl ActiveTimeline {
             TimelineAdvance::Anchored { count, highlights } => {
                 self.at_bottom = false;
                 self.add_new_messages(generation, count);
-                if self.is_live() {
+                if self.reads_the_room() {
                     self.unread_reach = UnreadReach::Whole;
                 }
                 highlights
@@ -348,7 +351,7 @@ impl ActiveTimeline {
                 arrivals,
                 opens_room,
             } => {
-                if opens_room && self.opened_at_read_position() {
+                if opens_room && self.found_the_read_position() {
                     self.unread_reach = UnreadReach::Whole;
                 }
                 let watched = self.at_bottom && self.visibility == TimelineVisibility::Visible;
@@ -368,8 +371,30 @@ impl ActiveTimeline {
         }
     }
 
-    fn opened_at_read_position(&self) -> bool {
-        self.focus == TimelineFocus::ReadPosition && self.read_boundary == ReadBoundary::Resolved
+    fn reads_the_room(&self) -> bool {
+        self.is_live() && self.focus.thread_root().is_none()
+    }
+
+    fn found_the_read_position(&self) -> bool {
+        let looked_for_it = match &self.focus {
+            TimelineFocus::ReadPosition => true,
+            TimelineFocus::Place(place) => place.live,
+            _ => false,
+        };
+        looked_for_it && self.read_boundary == ReadBoundary::Resolved
+    }
+
+    fn once_caught_up_in(&self, room_id: &RoomId, focus: &TimelineFocus) -> TimelineFocus {
+        let goes_on_from_the_window_before = self.active_room_id.as_ref() == Some(room_id)
+            && matches!(
+                focus,
+                TimelineFocus::Thread { .. } | TimelineFocus::Place(_)
+            );
+        if goes_on_from_the_window_before {
+            self.once_caught_up.clone()
+        } else {
+            focus.once_caught_up()
+        }
     }
 
     fn add_new_messages(&mut self, generation: i32, count: u32) {
@@ -547,7 +572,7 @@ impl ActiveTimeline {
     }
 
     fn mark_read(&mut self) {
-        if !self.is_live() {
+        if !self.reads_the_room() {
             return;
         }
         if self.visibility == TimelineVisibility::Hidden {
@@ -575,6 +600,7 @@ impl ActiveTimeline {
         self.at_bottom = true;
         self.new_messages = 0;
         self.focus = TimelineFocus::ReadPosition;
+        self.once_caught_up = TimelineFocus::ReadPosition;
         self.receipt_withheld = false;
         self.read_boundary = ReadBoundary::Resolved;
         self.unread_reach = UnreadReach::Partial;
