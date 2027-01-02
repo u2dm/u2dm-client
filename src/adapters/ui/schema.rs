@@ -88,6 +88,8 @@ macro_rules! string_props {
         UpgradeRoomId UpgradeView "UpgradeView" "room-id" set_room_id get_room_id;
         UpgradeSuccessorId UpgradeView "UpgradeView" "successor-id" set_successor_id get_successor_id;
         UpgradePredecessorId UpgradeView "UpgradeView" "predecessor-id" set_predecessor_id get_predecessor_id;
+        UpgradeInvitesRoomId UpgradeInvitesView "UpgradeInvitesView" "room-id" set_room_id get_room_id;
+        UpgradeInvitesNames UpgradeInvitesView "UpgradeInvitesView" "names" set_names get_names;
         TypingRoomId TypingView "TypingView" "room-id" set_room_id get_room_id;
         SendAsRoomId SendAsView "SendAsView" "room-id" set_room_id get_room_id;
         TypingFirst TypingView "TypingView" "first" set_first get_first;
@@ -147,6 +149,7 @@ macro_rules! string_props {
         RoomEditTopic RoomEditView "RoomEditView" "topic" set_topic get_topic;
         RoomEditInitial RoomEditView "RoomEditView" "initial" set_initial get_initial;
         RoomEditVersion RoomEditView "RoomEditView" "version" set_version get_version;
+        RoomEditDefaultVersion RoomEditView "RoomEditView" "default-version" set_default_version get_default_version;
         RoomEditServer RoomEditView "RoomEditView" "server" set_server get_server;
         RoomEditAdmittedSpace RoomEditView "RoomEditView" "admitted-space" set_admitted_space get_admitted_space;
         RoomEditPageErrorDetail RoomEditView "RoomEditView" "page-error-detail" set_page_error_detail get_page_error_detail;
@@ -428,8 +431,12 @@ macro_rules! simple_callbacks {
         on_open_removal "open-removal" open_removal room DepartureCommand::OpenRemoval;
         on_close_removal "close-removal" close_removal plain DepartureCommand::CloseRemoval;
         on_forget_room "forget-room" forget_room room DepartureCommand::ForgetRoom;
-        on_join_successor "join-successor" join_successor room JoinSuccessor;
-        on_join_predecessor "join-predecessor" join_predecessor room JoinPredecessor;
+        on_join_successor "join-successor" join_successor room UpgradeCommand::JoinSuccessor;
+        on_join_predecessor "join-predecessor" join_predecessor room UpgradeCommand::JoinPredecessor;
+        on_retry_upgrade_invites "retry-upgrade-invites" retry_upgrade_invites room
+            UpgradeCommand::RetryInvites;
+        on_end_upgrade_invites "end-upgrade-invites" end_upgrade_invites room
+            UpgradeCommand::EndInvites;
         on_open_room_finder "open-room-finder" open_room_finder plain OpenRoomFinder;
         on_find_room "find-room" find_room manual_string FindRoom;
         on_join_previewed_room "join-previewed-room" join_previewed_room pass JoinPreviewedRoom;
@@ -494,6 +501,9 @@ macro_rules! simple_callbacks {
             RoomEditCommand::ShareHistory;
         on_turn_on_encryption "turn-on-encryption" turn_on_encryption room
             RoomEditCommand::TurnOnEncryption;
+        on_upgrade_room "upgrade-room" upgrade_room
+            request(room_id "room-id" text, invites_members "invites-members" flag)
+            RoomEditCommand::Upgrade;
         on_page_edited_members "page-edited-members" page_edited_members plain
             RoomEditCommand::PageMembers;
         on_retry_edited_members "retry-edited-members" retry_edited_members plain
@@ -805,6 +815,7 @@ macro_rules! bool_props {
         RoomEditPickingAvatar RoomEditView "RoomEditView" "picking-avatar" set_picking_avatar get_picking_avatar;
         RoomEditPickingBanner RoomEditView "RoomEditView" "picking-banner" set_picking_banner get_picking_banner;
         RoomEditSaving RoomEditView "RoomEditView" "saving" set_saving get_saving;
+        RoomEditUpgradeMakesYouTheOnlyOwner RoomEditView "RoomEditView" "upgrade-makes-you-the-only-owner" set_upgrade_makes_you_the_only_owner get_upgrade_makes_you_the_only_owner;
         RoomEditMayChangeAccess RoomEditView "RoomEditView" "may-change-access" set_may_change_access get_may_change_access;
         RoomEditMayChangeAddresses RoomEditView "RoomEditView" "may-change-addresses" set_may_change_addresses get_may_change_addresses;
         RoomEditAdmitsSpaces RoomEditView "RoomEditView" "admits-spaces" set_admits_spaces get_admits_spaces;
@@ -952,6 +963,11 @@ macro_rules! int_props {
         RoomInfoPagesLanded RoomInfoView "RoomInfoView" "pages-landed" set_pages_landed get_pages_landed;
         RoomInfoInvitedRow RoomInfoView "RoomInfoView" "invited-row" set_invited_row get_invited_row;
         RoomEditForm RoomEditView "RoomEditView" "form" set_form get_form;
+        UpgradeInvitesFinished UpgradeInvitesView "UpgradeInvitesView" "finished" set_finished get_finished;
+        UpgradeInvitesDone UpgradeInvitesView "UpgradeInvitesView" "done" set_done get_done;
+        UpgradeInvitesTotal UpgradeInvitesView "UpgradeInvitesView" "total" set_total get_total;
+        UpgradeInvitesUninvited UpgradeInvitesView "UpgradeInvitesView" "uninvited" set_uninvited get_uninvited;
+        UpgradeInvitesUnnamed UpgradeInvitesView "UpgradeInvitesView" "unnamed" set_unnamed get_unnamed;
         RoomEditColorIndex RoomEditView "RoomEditView" "color-index" set_color_index get_color_index;
         RoomEditAdmittedSpaces RoomEditView "RoomEditView" "admitted-spaces" set_admitted_spaces get_admitted_spaces;
         RoomEditAddressCount RoomEditView "RoomEditView" "address-count" set_address_count get_address_count;
@@ -1103,6 +1119,8 @@ macro_rules! enum_props {
             RoomEditView "RoomEditView" "history" set_history get_history;
         RoomEditEncryption set_room_edit_encryption(RoomEncryption)
             RoomEditView "RoomEditView" "encryption" set_encryption get_encryption;
+        RoomEditUpgrade set_room_edit_upgrade(&RoomUpgrade)
+            RoomEditView "RoomEditView" "upgrade" set_upgrade get_upgrade;
         RoomEditMembersStatus set_room_edit_members_status(RosterStatus)
             RoomEditView "RoomEditView" "members-status" set_members_status get_members_status;
         OutsidersRoomError set_outsiders_room_error(UserMessageKind)
@@ -1169,6 +1187,8 @@ macro_rules! enum_props {
             UpgradeView "UpgradeView" "successor" set_successor get_successor;
         UpgradePredecessor set_upgrade_predecessor(&UpgradeLink)
             UpgradeView "UpgradeView" "predecessor" set_predecessor get_predecessor;
+        UpgradeInvitesStage set_upgrade_invites_stage(UpgradeInvitesStage)
+            UpgradeInvitesView "UpgradeInvitesView" "stage" set_stage get_stage;
         SourceStatus set_source_status(&SourceState)
             SourceView "SourceView" "status" set_status get_status;
         SourceEncryption set_source_encryption(&SourceEncryption)
@@ -1431,6 +1451,7 @@ macro_rules! slint_enums {
             room_memberships RoomMembership RoomMembership;
             direct_chats DirectChat DirectChat;
             upgrade_links UpgradeLink UpgradeLink;
+            upgrade_invites_stages UpgradeInvitesStage UpgradeInvitesStage;
             invite_kinds InviteKind InviteKind;
             removal_kinds RemovalKind RemovalKind;
             invite_answers PendingAnswer InviteAnswer;
@@ -1479,6 +1500,7 @@ macro_rules! slint_enums {
             addresses_statuses AddressesStatus AddressesStatus;
             history_readers HistoryReaders HistoryReaders;
             room_encryptions RoomEncryption RoomEncryption;
+            room_upgrades RoomUpgrade RoomUpgrade;
             service_kinds ServiceKind ServiceKind;
             log_levels LogLevel LogLevel;
             pack_surfaces PackSurface PackSurface;
@@ -1724,6 +1746,10 @@ macro_rules! user_message_kinds {
         DirectoryListingFailed    DirectoryListingFailed  "directory-listing-failed";
         RoomHistoryChangeFailed   RoomHistoryChangeFailed "room-history-change-failed";
         RoomEncryptionFailed      RoomEncryptionFailed    "room-encryption-failed";
+        RoomUpgradeFailed         RoomUpgradeFailed       "room-upgrade-failed";
+        RoomUpgradeRefused        RoomUpgradeRefused      "room-upgrade-refused";
+        RoomUpgradeMembersUnknown RoomUpgradeMembersUnknown "room-upgrade-members-unknown";
+        UpgradedRoomNotAdded      UpgradedRoomNotAdded    "upgraded-room-not-added";
         RoleChangeFailed          RoleChangeFailed        "role-change-failed";
         OwnRoleChangeFailed       OwnRoleChangeFailed     "own-role-change-failed";
         PermissionChangeFailed    PermissionChangeFailed  "permission-change-failed";
@@ -2084,6 +2110,16 @@ macro_rules! upgrade_links {
     } };
 }
 pub(crate) use upgrade_links;
+
+macro_rules! upgrade_invites_stages {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        None     None     "none";
+        Inviting Inviting "inviting";
+        Limited  Limited  "limited";
+        Failed   Failed   "failed";
+    } };
+}
+pub(crate) use upgrade_invites_stages;
 
 macro_rules! invite_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
@@ -2945,6 +2981,7 @@ macro_rules! room_edit_pages {
         Permissions Permissions "permissions";
         Requests   Requests   "requests";
         Banned     Banned     "banned";
+        Version    Version    "version";
     } };
 }
 pub(crate) use room_edit_pages;
@@ -2997,6 +3034,18 @@ macro_rules! room_encryptions {
     } };
 }
 pub(crate) use room_encryptions;
+
+macro_rules! room_upgrades {
+    ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*
+        NoneNewer  NoneNewer "none-newer";
+        Unchecked  Unchecked "unchecked";
+        NotYours   NotYours  "not-yours";
+        Offered(_) Offered   "offered";
+        Upgrading  Upgrading "upgrading";
+        Replaced   Replaced  "replaced";
+    } };
+}
+pub(crate) use room_upgrades;
 
 macro_rules! service_kinds {
     ($cb:ident $($pre:tt)*) => { $cb! { $($pre)*

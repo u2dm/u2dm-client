@@ -13,6 +13,7 @@ import {
     RoomAccessRequest,
     AdmitSpaceRequest,
     LetOthersAskRequest,
+    UpgradeRoomRequest,
     AddAddressRequest,
     RoomAddressRequest,
     ListRoomRequest,
@@ -172,6 +173,8 @@ export global Actions {
     callback forget-room(string);
     callback join-successor(string);
     callback join-predecessor(string);
+    callback retry-upgrade-invites(string);
+    callback end-upgrade-invites(string);
     callback open-room-finder();
     callback find-room(string);
     callback join-previewed-room(string);
@@ -214,6 +217,7 @@ export global Actions {
     callback retry-room-addresses();
     callback share-room-history(RoomHistoryRequest);
     callback turn-on-encryption(string);
+    callback upgrade-room(UpgradeRoomRequest);
     callback page-edited-members();
     callback retry-edited-members();
     callback filter-edited-members(string);

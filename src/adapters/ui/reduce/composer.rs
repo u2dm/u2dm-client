@@ -10,12 +10,13 @@ use crate::adapters::ui::props::{BoolProp, ImageProp, IntProp, StringProp, UiPro
 use crate::adapters::ui::reconcile::{apply_rows, rows_to_redo};
 use crate::commands::ui::Draft;
 use crate::commands::view::{
-    AppViewState, AttachmentView, IdentityAlertView, MentionsView, UnsentMessage, UpgradeView,
+    AppViewState, AttachmentView, IdentityAlertView, MentionsView, UnsentMessage,
+    UpgradeInvitesView, UpgradeView,
 };
 use crate::domain::media::file_extension;
 use crate::domain::message::{EditKind, MessageEdit, RichText};
 use crate::domain::room::RoomId;
-use crate::util::format_bytes;
+use crate::util::{format_bytes, saturating_i32};
 
 pub(super) fn apply_mentions<B: UiBackend>(
     w: &B::Window,
@@ -154,12 +155,16 @@ pub(super) fn apply_composer_banners(
     last: Option<&AppViewState>,
     identity_alert: &IdentityAlertView,
     upgrade: &UpgradeView,
+    invites: &UpgradeInvitesView,
 ) {
     if last.is_none_or(|l| l.identity_alert != *identity_alert) {
         apply_identity_alert(w, identity_alert);
     }
     if last.is_none_or(|l| l.upgrade != *upgrade) {
         apply_upgrade(w, upgrade);
+    }
+    if last.is_none_or(|l| l.upgrade_invites != *invites) {
+        apply_upgrade_invites(w, invites);
     }
 }
 
@@ -180,6 +185,36 @@ fn apply_upgrade(w: &impl UiProps, view: &UpgradeView) {
     w.set_string(
         StringProp::UpgradePredecessorId,
         id(view.predecessor.room_id()),
+    );
+}
+
+fn apply_upgrade_invites(w: &impl UiProps, view: &UpgradeInvitesView) {
+    let UpgradeInvitesView {
+        room_id,
+        stage,
+        done,
+        total,
+        uninvited,
+        names,
+        finished,
+    } = view;
+    for (prop, people) in [
+        (IntProp::UpgradeInvitesDone, *done),
+        (IntProp::UpgradeInvitesTotal, *total),
+        (IntProp::UpgradeInvitesUninvited, *uninvited),
+        (
+            IntProp::UpgradeInvitesUnnamed,
+            uninvited.saturating_sub(names.len()),
+        ),
+    ] {
+        w.set_int(prop, saturating_i32(people));
+    }
+    w.set_int(IntProp::UpgradeInvitesFinished, *finished);
+    w.set_text(StringProp::UpgradeInvitesNames, names.join(", "));
+    w.set_upgrade_invites_stage(*stage);
+    w.set_text(
+        StringProp::UpgradeInvitesRoomId,
+        room_id.as_ref().map_or("", |id| id.as_ref()),
     );
 }
 

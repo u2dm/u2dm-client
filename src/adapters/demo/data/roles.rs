@@ -102,7 +102,14 @@ fn permissions_with(roles: &RoomRoles, required: &HashMap<Permission, MemberRole
 }
 
 pub fn roles_in(room_id: &str, overrides: &RoomOverrides) -> RoomRoles {
-    let mut roles = roles_at_first(room_id);
+    let replacement = overrides
+        .replacements
+        .iter()
+        .find(|new| new.room.id.as_ref() == room_id);
+    let mut roles = replacement.map_or_else(
+        || roles_at_first(room_id),
+        |new| RoomRoles::clone(&new.room.roles),
+    );
     if overrides
         .created
         .iter()

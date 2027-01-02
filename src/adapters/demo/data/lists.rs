@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::people::{person_name, room_members};
+use super::replacements::Replacement;
 use super::roles::{roles_at_first, roles_in};
 use super::sent::minutes_before;
 use super::spaces::{DEMO_VIA, room_link, was_joined};
@@ -35,6 +36,8 @@ pub struct RoomOverrides {
     pub arrivals: HashMap<String, Arrived>,
     pub created: Vec<Created>,
     pub created_children: HashMap<String, Vec<String>>,
+    pub replacements: Vec<Replacement>,
+    pub replaced_children: HashMap<String, HashMap<String, String>>,
     pub removed: HashMap<String, Removed>,
     pub forgotten: HashSet<String>,
     pub edited: HashMap<String, RoomSettings>,
@@ -162,6 +165,8 @@ pub fn rooms_with(joined: &[RoomId], overrides: &RoomOverrides) -> Vec<Arc<Room>
                 .filter(|created| !created.space)
                 .map(created_room),
         )
+        .map(|room| replaced_when_upgraded(room, &overrides.replacements))
+        .chain(overrides.replacements.iter().map(|new| new.room.clone()))
         .filter(|room| !overrides.left.contains(room.id.as_ref()))
         .map(|room| edited_when_saved(room, &overrides.edited))
         .map(|mut room| {
@@ -336,6 +341,15 @@ fn edited_when_saved(mut room: Room, edited: &HashMap<String, RoomSettings>) -> 
     room.canonical_alias = settings.addresses.main().map(str::to_owned);
     room.history_visibility = visible_to(settings.history);
     room.is_encrypted = settings.encrypted;
+    room
+}
+
+fn replaced_when_upgraded(mut room: Room, replacements: &[Replacement]) -> Room {
+    let successor = replacements.iter().find(|new| new.replaces(&room.id));
+    if let Some(successor) = successor {
+        room.successor = Some(successor.room.id.clone());
+        room.canonical_alias = None;
+    }
     room
 }
 

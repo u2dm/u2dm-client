@@ -2,7 +2,6 @@ use super::AppService;
 use crate::app::event::{ActionOutcome, CreationSettled};
 use crate::app::invites::{Answer, Arrival};
 use crate::app::room_creation::Created;
-use crate::app::upgrades::{Toward, UpgradeJoined};
 use crate::domain::room::RoomId;
 use crate::domain::room_creation::{RoomDraft, RoomKind};
 use crate::domain::timeline::TimelineFocus;
@@ -36,49 +35,6 @@ impl AppService {
             .invites
             .answered(room_id, name, answer, outcome, &membership);
         self.open_arrival(arrival).await;
-    }
-
-    pub(super) fn join_upgrade_link(&mut self, room_id: &RoomId, toward: Toward) {
-        let Some(port) = self.port(|a| &a.upgrades) else {
-            return;
-        };
-        let membership = self.room_directory.membership();
-        self.upgrades
-            .join(port, toward, self.room_directory.room(room_id), &membership);
-        self.refresh_upgrades();
-    }
-
-    pub(super) async fn settle_upgrade_join(&mut self, joined: UpgradeJoined) {
-        let membership = self.room_directory.membership();
-        let arrival = self
-            .upgrades
-            .settled(joined, &membership, self.selection.room.as_ref());
-        self.open_upgraded(arrival).await;
-    }
-
-    pub(super) async fn follow_upgrades(&mut self) {
-        let membership = self.room_directory.membership();
-        let arrival = self
-            .upgrades
-            .follow(&membership, self.selection.room.as_ref());
-        self.open_upgraded(arrival).await;
-    }
-
-    async fn open_upgraded(&mut self, arrival: Option<RoomId>) {
-        match arrival {
-            Some(room_id) => self.select_room(room_id).await,
-            None => self.refresh_upgrades(),
-        }
-    }
-
-    pub(super) fn refresh_upgrades(&mut self) {
-        let selected = self
-            .selection
-            .room
-            .as_ref()
-            .and_then(|room_id| self.room_directory.room(room_id));
-        let membership = self.room_directory.membership();
-        self.upgrades.refresh(selected, &membership);
     }
 
     async fn open_arrival(&mut self, arrival: Option<Arrival>) {

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::domain::member_name::MemberName;
 use crate::domain::user_info::{RoomMembership, UserId};
 
@@ -40,7 +42,7 @@ pub enum PeopleSearchFailure {
 pub enum InviteFailure {
     Blocked,
     Refused,
-    RateLimited,
+    RateLimited(Option<Duration>),
     Failed,
 }
 

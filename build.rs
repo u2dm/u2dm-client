@@ -68,6 +68,9 @@ const CREATE_ROOM_SLINT: &str = "ui/screens/chat/components/create-room.slint";
 const INVITE_PEOPLE_SLINT: &str = "ui/screens/chat/components/invite-people.slint";
 const ROOM_ADDRESSES_SLINT: &str = "ui/screens/chat/components/room-edit/addresses-page.slint";
 const ROOM_ENCRYPTION_SLINT: &str = "ui/screens/chat/components/room-edit/encryption-page.slint";
+const ROOM_VERSION_SLINT: &str = "ui/screens/chat/components/room-edit/version-page.slint";
+const UPGRADE_INVITES_SLINT: &str =
+    "ui/screens/chat/components/timeline/upgrade-invites-banner.slint";
 const ROLE_ROW_SLINT: &str = "ui/screens/chat/components/room-edit/role-row.slint";
 const OUTSIDERS_SLINT: &str = "ui/screens/chat/components/outsiders.slint";
 const SETTINGS_SLINT: &str = "ui/screens/chat/components/settings/settings.slint";
@@ -124,6 +127,11 @@ const ENUM_COVERAGE: &[EnumCoverage] = &[
     covers("RoomMembership", USER_INFO_SLINT, &["joined", "unknown"]),
     covers("DirectChat", USER_INFO_SLINT, &["hidden"]),
     covers("UpgradeLink", MESSAGES_SLINT, &["hidden"]),
+    covers(
+        "UpgradeInvitesStage",
+        UPGRADE_INVITES_SLINT,
+        &["none", "inviting"],
+    ),
     covers("IdentityTrust", USER_INFO_SLINT, &["unverified"]),
     covers("VerifyOffer", USER_INFO_SLINT, &["hidden"]),
     covers("DeviceTrust", USER_INFO_SLINT, &[]),
@@ -151,6 +159,7 @@ const ENUM_COVERAGE: &[EnumCoverage] = &[
     covers("AddressesStatus", ROOM_ADDRESSES_SLINT, &[]),
     covers("HistoryReaders", MESSAGES_SLINT, &[]),
     covers("RoomEncryption", ROOM_ENCRYPTION_SLINT, &[]),
+    covers("RoomUpgrade", ROOM_VERSION_SLINT, &["none-newer"]),
     covers("RoleStanding", ROLE_ROW_SLINT, &[]),
     covers("Permission", MESSAGES_SLINT, &["upgrade"]),
     covers("Decision", OUTSIDERS_SLINT, &["none"]),
@@ -184,10 +193,12 @@ const ENUM_TABLES: &[(&str, &str)] = &[
     ("AddressesStatus", "addresses_statuses"),
     ("HistoryReaders", "history_readers"),
     ("RoomEncryption", "room_encryptions"),
+    ("RoomUpgrade", "room_upgrades"),
     ("RoleStanding", "role_standings"),
     ("Permission", "permissions"),
     ("DirectChat", "direct_chats"),
     ("UpgradeLink", "upgrade_links"),
+    ("UpgradeInvitesStage", "upgrade_invites_stages"),
     ("InviteKind", "invite_kinds"),
     ("RemovalKind", "removal_kinds"),
     ("InviteAnswer", "invite_answers"),

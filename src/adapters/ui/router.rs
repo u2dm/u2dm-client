@@ -31,6 +31,7 @@ use crate::app::input::CommandSender;
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, OutsiderCommand,
     ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, UiCommand,
+    UpgradeCommand,
 };
 use crate::commands::view::{PictureSubject, RoomEditPage};
 use crate::domain::auth::LoginCredentials;
@@ -532,6 +533,19 @@ pub fn let_others_ask(tx: &Tx, room_id: String, others_ask: bool) {
         RoomEditCommand::LetOthersAsk {
             room_id,
             others_ask,
+        },
+    );
+}
+
+pub fn upgrade_room(tx: &Tx, room_id: String, invites_members: bool) {
+    let Some(room_id) = optional_room(room_id) else {
+        return;
+    };
+    send_command(
+        tx,
+        RoomEditCommand::Upgrade {
+            room_id,
+            invites_members,
         },
     );
 }

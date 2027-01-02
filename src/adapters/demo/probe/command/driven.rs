@@ -23,7 +23,7 @@ use crate::adapters::ui::{link_command, matrix_link, room_address_entry};
 use crate::commands::ui::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, MessageDraft,
     OutsiderCommand, ProfileCommand, ReplyDraft, RoleCommand, RoomEditCommand, RuleCommand,
-    SettingsCommand, UiCommand,
+    SettingsCommand, UiCommand, UpgradeCommand,
 };
 use crate::domain::call::devices::{DeviceKey, DeviceKind};
 use crate::domain::call::media::MediaChoice;
@@ -247,7 +247,13 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         ProbeCommand::ShowSharePreview { on } => CallCommand::ShowSharePreview(on).into(),
         ProbeCommand::FollowSpeaker { on } => CallCommand::FollowSpeaker(on).into(),
         ProbeCommand::JoinSuccessor { room_id } => {
-            return in_room(room_id, selected, UiCommand::JoinSuccessor);
+            return in_room(room_id, selected, UpgradeCommand::JoinSuccessor);
+        }
+        ProbeCommand::RetryUpgradeInvites { room_id } => {
+            return in_room(room_id, selected, UpgradeCommand::RetryInvites);
+        }
+        ProbeCommand::EndUpgradeInvites { room_id } => {
+            return in_room(room_id, selected, UpgradeCommand::EndInvites);
         }
         ProbeCommand::OpenRoomLink(OpenRoomLink {
             room_id,
@@ -291,7 +297,7 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         }
         ProbeCommand::SendInvites { reason } => UiCommand::SendInvites(reason),
         ProbeCommand::JoinPredecessor { room_id } => {
-            return in_room(room_id, selected, UiCommand::JoinPredecessor);
+            return in_room(room_id, selected, UpgradeCommand::JoinPredecessor);
         }
         ProbeCommand::OpenRoomInfo { room_id } => {
             return in_room(room_id, selected, UiCommand::OpenRoomInfo);
@@ -392,6 +398,15 @@ pub fn to_driven(command: ProbeCommand, selected: Selection<'_>) -> Result<Drive
         }
         ProbeCommand::TurnOnRoomEncryption { room_id } => {
             return in_room(room_id, selected, RoomEditCommand::TurnOnEncryption);
+        }
+        ProbeCommand::UpgradeRoom {
+            room_id,
+            invites_members,
+        } => {
+            return in_room(room_id, selected, |room_id| RoomEditCommand::Upgrade {
+                room_id,
+                invites_members,
+            });
         }
         ProbeCommand::OpenRoomMenu { room_id } => {
             return in_room(room_id, selected, UiCommand::OpenRoomMenu);

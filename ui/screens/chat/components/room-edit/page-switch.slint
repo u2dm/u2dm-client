@@ -1,0 +1,12 @@
+import { SwitchRow } from "../../../../components/switch-row.slint";
+import { FocusHome } from "../../../../local.slint";
+
+export component PageSwitch inherits SwitchRow {
+    property <int> focus-asks: FocusHome.asks;
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, root.place) {
+            root.take-focus();
+        }
+    }
+}

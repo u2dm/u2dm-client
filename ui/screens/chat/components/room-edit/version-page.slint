@@ -1,0 +1,133 @@
+import { JoinPolicy, RoomUpgrade } from "../../../../enums.slint";
+import { RoomEditDraft } from "../../../../local.slint";
+import { RoomEditView } from "../../../../views.slint";
+import { Actions } from "../../../../actions.slint";
+import { SettingsGroup } from "../settings/group.slint";
+import { EditPage } from "./page.slint";
+import { PageSwitch } from "./page-switch.slint";
+import { AskingLine, PageQuestion } from "./question.slint";
+
+export component VersionPage inherits EditPage {
+    property <RoomUpgrade> state: RoomEditView.upgrade;
+    property <bool> upgrading: root.state == RoomUpgrade.upgrading;
+    property <bool> offered: root.state == RoomUpgrade.offered;
+    property <bool> may-ask: root.offered && !RoomEditDraft.edited;
+    property <bool> asking: root.may-ask && RoomEditDraft.asking;
+    property <bool> confirming;
+    property <string> question: @tr("Upgrade to version {}?", RoomEditView.default-version);
+    property <string> lasting: @tr("A new room replaces this one, and its members have to join it. Earlier messages stay in this room, where members can no longer send new ones. An upgrade cannot be undone.");
+
+    pure function note() -> string {
+        if root.state == RoomUpgrade.replaced {
+            return @tr("This room has been replaced");
+        }
+        if root.state == RoomUpgrade.not-yours {
+            return @tr("You do not have permission to upgrade this room");
+        }
+        if root.state == RoomUpgrade.unchecked {
+            return @tr("Could not check the default version of your homeserver");
+        }
+        if root.offered && RoomEditDraft.edited {
+            return @tr("Save your other changes to this room before you upgrade it");
+        }
+        return root.offered && !root.asking ? @tr("An upgrade replaces this room with a new one") : "";
+    }
+
+    pure function state-words() -> string {
+        if root.upgrading {
+            return @tr("Upgrading...");
+        }
+        if RoomEditView.default-version == "" {
+            return "";
+        }
+        if RoomEditView.default-version == RoomEditView.version {
+            return @tr("The default version of your homeserver");
+        }
+        return @tr("The default version of your homeserver is {}", RoomEditView.default-version);
+    }
+
+    changed may-ask => {
+        RoomEditDraft.asking = false;
+    }
+
+    changed asking => {
+        if root.confirming {
+            root.confirming = false;
+            if root.may-ask || root.upgrading {
+                line.take-focus();
+            } else {
+                root.focus-back();
+            }
+        }
+    }
+
+    changed state => {
+        if !root.may-ask && !root.upgrading && line.has-focus {
+            root.focus-back();
+        }
+    }
+
+    title: @tr("Room version");
+
+    SettingsGroup {
+        note: root.note();
+
+        line := AskingLine {
+            text: @tr("Version {}", RoomEditView.version);
+            state: root.state-words();
+            action: @tr("Upgrade...");
+            action-label: root.upgrading ? @tr("Upgrading the room...") : @tr("Upgrade the room...");
+            offers-action: root.offered || root.upgrading || root.state == RoomUpgrade.not-yours;
+            enabled: root.may-ask;
+            busy: root.upgrading;
+            asking: root.asking;
+            question: root.question;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-upgrade";
+            clicked => {
+                RoomEditDraft.invites-members = RoomEditView.access != JoinPolicy.anyone;
+                RoomEditDraft.asking = !root.asking;
+            }
+        }
+
+        if root.asking: PageQuestion {
+            question: root.question;
+            consequences: RoomEditView.upgrade-makes-you-the-only-owner
+                ? [root.lasting, @tr("You become the only owner of the new room. Admins stay admins.")]
+                : [root.lasting];
+            confirm: @tr("Upgrade room");
+            above-modal: root.above-modal;
+            region: root.region;
+            place: "edit-confirm-upgrade";
+            confirmed => {
+                if self.has-focus {
+                    line.take-focus();
+                }
+                RoomEditDraft.asking = false;
+                Actions.upgrade-room({
+                    room-id: RoomEditView.room-id,
+                    invites-members: RoomEditDraft.invites-members,
+                });
+            }
+            changed has-focus => {
+                root.confirming = self.has-focus;
+            }
+
+            PageSwitch {
+                text: @tr("Invite members");
+                detail: RoomEditView.access == JoinPolicy.anyone
+                    ? @tr("Anyone can also join the new room without an invite")
+                    : @tr("Everyone in this room gets an invite to the new one");
+                background: transparent;
+                on: RoomEditDraft.invites-members;
+                above-modal: root.above-modal;
+                region: root.region;
+                place: "edit-invite-members";
+                toggled(on) => {
+                    RoomEditDraft.invites-members = on;
+                }
+            }
+        }
+    }
+}

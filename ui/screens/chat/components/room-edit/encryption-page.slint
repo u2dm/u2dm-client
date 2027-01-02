@@ -1,170 +1,20 @@
 import { Announcer } from "../../../../components/a11y.slint";
-import { AppButton } from "../../../../components/button.slint";
 import { JoinPolicy, RoomEncryption } from "../../../../enums.slint";
-import { FocusHome, FocusRegion, RoomEditDraft } from "../../../../local.slint";
+import { RoomEditDraft } from "../../../../local.slint";
 import { RoomEditView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
-import { AppStyle, Fonts, Metrics, Size, Space, Weight } from "../../../../theme.slint";
 import { SettingsGroup } from "../settings/group.slint";
 import { EditPage } from "./page.slint";
-
-component EncryptionLine inherits Rectangle {
-    in property <bool> asking;
-    in property <string> question;
-    in property <bool> above-modal;
-    in property <FocusRegion> region: FocusRegion.none;
-    out property <bool> has-focus: button.has-focus;
-
-    callback clicked();
-
-    property <RoomEncryption> state: RoomEditView.encryption;
-    property <bool> turning-on: root.state == RoomEncryption.turning-on;
-    property <bool> may-turn-on: RoomEditView.may-turn-on-encryption
-        && (root.state == RoomEncryption.off || root.turning-on);
-    property <int> focus-asks: FocusHome.asks;
-
-    public function take-focus() {
-        button.take-focus();
-    }
-
-    pure function state-words() -> string {
-        if root.state == RoomEncryption.on {
-            return @tr("On");
-        }
-        if root.state == RoomEncryption.turning-on {
-            return @tr("Turning on...");
-        }
-        return @tr("Off");
-    }
-
-    height: max(Metrics.settings-row, line.preferred-height + Space.md);
-    background: AppStyle.control;
-
-    changed focus-asks => {
-        if FocusHome.asks-for(root.region, button.place) {
-            root.take-focus();
-        }
-    }
-
-    changed state => {
-        if root.state == RoomEncryption.on {
-            news.say(@tr("Encryption is on"));
-        }
-    }
-
-    news := Announcer { }
-
-    line := HorizontalLayout {
-        padding-left: Space.lg;
-        padding-right: Space.sm;
-        spacing: Space.md;
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: Space.xs;
-
-            Text {
-                text: @tr("End-to-end encryption");
-                font-size: Fonts.label;
-                font-weight: Weight.semibold;
-                wrap: word-wrap;
-                min-width: 0;
-            }
-
-            Text {
-                text: root.state-words();
-                font-size: Fonts.body-small;
-                color: AppStyle.overlay-foreground-muted;
-            }
-        }
-
-        button := AppButton {
-            cross-axis-self-alignment: center;
-            horizontal-stretch: 0;
-            visible: root.state != RoomEncryption.on;
-            height: Size.lg;
-            text: root.asking ? @tr("Cancel") : @tr("Turn on...");
-            label: root.asking ? @tr("Cancel")
-                : root.turning-on ? @tr("Turning on encryption...")
-                : @tr("Turn on encryption...");
-            description: root.asking ? root.question : "";
-            filled: false;
-            enabled: root.may-turn-on;
-            busy: root.turning-on;
-            above-modal: root.above-modal;
-            region: root.region;
-            place: "edit-turn-on-encryption";
-            clicked => {
-                root.clicked();
-            }
-        }
-    }
-}
-
-component EncryptionQuestion inherits Rectangle {
-    in property <string> question;
-    in property <bool> above-modal;
-    in property <FocusRegion> region: FocusRegion.none;
-    out property <bool> has-focus: confirm-button.has-focus;
-
-    callback confirmed();
-
-    property <int> focus-asks: FocusHome.asks;
-
-    height: body.preferred-height;
-    background: AppStyle.control;
-
-    changed focus-asks => {
-        if FocusHome.asks-for(root.region, confirm-button.place) {
-            confirm-button.take-focus();
-        }
-    }
-
-    body := VerticalLayout {
-        padding: Space.lg;
-        spacing: Space.md;
-
-        Text {
-            text: root.question;
-            font-size: Fonts.label;
-            font-weight: Weight.semibold;
-            wrap: word-wrap;
-            accessible-live-region: AccessibleLiveness.assertive;
-        }
-
-        Text {
-            text: @tr("Only messages sent from then on are encrypted. Encryption cannot be turned off later, and bots and bridges may stop working in this room.");
-            font-size: Fonts.label;
-            wrap: word-wrap;
-            accessible-live-region: AccessibleLiveness.assertive;
-        }
-
-        if RoomEditView.access == JoinPolicy.anyone: Text {
-            text: @tr("Anyone can join this room and read new messages, even encrypted ones.");
-            font-size: Fonts.label;
-            wrap: word-wrap;
-            accessible-live-region: AccessibleLiveness.assertive;
-        }
-
-        confirm-button := AppButton {
-            text: @tr("Turn on encryption");
-            above-modal: root.above-modal;
-            region: root.region;
-            place: "edit-confirm-encryption";
-            clicked => {
-                root.confirmed();
-            }
-        }
-    }
-}
+import { AskingLine, PageQuestion } from "./question.slint";
 
 export component EncryptionPage inherits EditPage {
     property <RoomEncryption> state: RoomEditView.encryption;
+    property <bool> turning-on: root.state == RoomEncryption.turning-on;
     property <bool> may-ask: RoomEditView.may-turn-on-encryption && root.state == RoomEncryption.off;
     property <bool> asking: root.may-ask && RoomEditDraft.asking;
     property <bool> confirming;
     property <string> question: @tr("Turn on encryption?");
+    property <string> lasting: @tr("Only messages sent from then on are encrypted. Encryption cannot be turned off later, and bots and bridges may stop working in this room.");
 
     pure function note() -> string {
         if root.state == RoomEncryption.on {
@@ -177,6 +27,13 @@ export component EncryptionPage inherits EditPage {
             return @tr("Encryption cannot be turned on during a call");
         }
         return root.asking ? "" : @tr("Encryption cannot be turned off later");
+    }
+
+    pure function state-words() -> string {
+        if root.state == RoomEncryption.on {
+            return @tr("On");
+        }
+        return root.turning-on ? @tr("Turning on...") : @tr("Off");
     }
 
     changed may-ask => {
@@ -195,8 +52,11 @@ export component EncryptionPage inherits EditPage {
     }
 
     changed state => {
-        if root.state == RoomEncryption.on && line.has-focus {
-            root.focus-back();
+        if root.state == RoomEncryption.on {
+            news.say(@tr("Encryption is on"));
+            if line.has-focus {
+                root.focus-back();
+            }
         }
     }
 
@@ -205,20 +65,35 @@ export component EncryptionPage inherits EditPage {
     SettingsGroup {
         note: root.note();
 
-        line := EncryptionLine {
+        line := AskingLine {
+            text: @tr("End-to-end encryption");
+            state: root.state-words();
+            action: @tr("Turn on...");
+            action-label: root.turning-on ? @tr("Turning on encryption...") : @tr("Turn on encryption...");
+            offers-action: root.state != RoomEncryption.on;
+            enabled: root.may-ask;
+            busy: root.turning-on;
             asking: root.asking;
             question: root.question;
             above-modal: root.above-modal;
             region: root.region;
+            place: "edit-turn-on-encryption";
             clicked => {
                 RoomEditDraft.asking = !root.asking;
             }
+
+            news := Announcer { }
         }
 
-        if root.asking: EncryptionQuestion {
+        if root.asking: PageQuestion {
             question: root.question;
+            consequences: RoomEditView.access == JoinPolicy.anyone
+                ? [root.lasting, @tr("Anyone can join this room and read new messages, even encrypted ones.")]
+                : [root.lasting];
+            confirm: @tr("Turn on encryption");
             above-modal: root.above-modal;
             region: root.region;
+            place: "edit-confirm-encryption";
             confirmed => {
                 if self.has-focus {
                     line.take-focus();

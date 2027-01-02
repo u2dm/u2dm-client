@@ -7,6 +7,7 @@ mod room_access;
 mod room_edit;
 mod room_privacy;
 mod room_roles;
+mod room_version;
 mod security;
 mod send_as;
 mod settings;
@@ -328,6 +329,7 @@ fn apply_snapshot<B: UiBackend>(
         unsent,
         identity_alert,
         upgrade,
+        upgrade_invites,
         typing,
         sending_profiles,
         presence,
@@ -411,7 +413,7 @@ fn apply_snapshot<B: UiBackend>(
     if last.is_none_or(|l| l.unsent != *unsent) {
         apply_unsent(w, unsent.as_ref());
     }
-    apply_composer_banners(w, last, identity_alert, upgrade);
+    apply_composer_banners(w, last, identity_alert, upgrade, upgrade_invites);
     apply_room_people(w, last, typing, presence);
     apply_notices::<B>(w, last, notifications, call, ctx);
     apply_encryption(w, last.map(|l| &l.encryption), encryption);

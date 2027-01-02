@@ -23,7 +23,7 @@ import {
     RoomAddressEntry,
     PermissionEntry,
 } from "./types.slint";
-import { AccountActivity, AccountRule, AccountStep, AddressesStatus, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, HistoryReaders, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, JoinPolicy, KeyringState, LoginActivity, LoginMethodKind, LoginPhase, MediaFailure, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoleStanding, RoomDefault, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPeer, VerificationPhase, VerifyOffer, ViewedKind } from "./enums.slint";
+import { AccountActivity, AccountRule, AccountStep, AddressesStatus, AttachmentKind, AudioKind, AuthStage, CallCamera, CallDeviceKind, CallDeviceTrouble, CallHand, CallLayout, CallMic, CallNotice, CallOffer, CallPhase, CallPreviewTrouble, CallReaction, CallRefusal, CallScreen, CallScreenRefusal, CallSheetPreview, CallTestPhase, ChildAccess, ClockChoice, ConnectionState, CreateRoomStatus, DirectChat, DownloadedMedia, EncryptionActivity, EncryptionAttention, EncryptionStanding, EncryptionStep, HistoryReaders, IdentityAlertKind, IdentityTrust, InviteAnswer, InviteKind, JoinPolicy, KeyringState, LoginActivity, LoginMethodKind, LoginPhase, MediaFailure, MemberRole, Moderation, MotionChoice, NotifyMode, PackSurface, PeopleSearchStatus, PresenceLine, PreviewKind, ReadersStatus, ReceiptVisibility, RecoveryStatus, RemovalKind, RoleStanding, RoomDefault, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomKind, RoomMembership, RoomPreviewStatus, RoomScope, RoomUpgrade, RosterStatus, SendKey, ServiceKind, SettingsPage, SourceEncryption, SourceStatus, SpaceIndexStatus, ThemeChoice, TimelineState, UpgradeInvitesStage, UpgradeLink, UserMessageKind, VerificationActivity, VerificationPeer, VerificationPhase, VerifyOffer, ViewedKind } from "./enums.slint";
 import { Metrics } from "./theme.slint";
 
 export global LoginView {
@@ -218,6 +218,9 @@ export global RoomEditView {
     in property <UserMessageKind> page-error: UserMessageKind.none;
     in property <string> page-error-detail;
     in property <string> version;
+    in property <string> default-version;
+    in property <RoomUpgrade> upgrade: RoomUpgrade.none-newer;
+    in property <bool> upgrade-makes-you-the-only-owner;
     in property <bool> may-change-access;
     in property <bool> admits-spaces;
     in property <bool> admits-requests;
@@ -591,6 +594,17 @@ export global UpgradeView {
     in property <string> successor-id;
     in property <UpgradeLink> predecessor: UpgradeLink.hidden;
     in property <string> predecessor-id;
+}
+
+export global UpgradeInvitesView {
+    in property <string> room-id;
+    in property <UpgradeInvitesStage> stage: UpgradeInvitesStage.none;
+    in property <int> done;
+    in property <int> total;
+    in property <int> uninvited;
+    in property <int> unnamed;
+    in property <string> names;
+    in property <int> finished;
 }
 
 export global TouchpadView {

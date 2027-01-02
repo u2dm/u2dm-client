@@ -7,7 +7,7 @@ use super::{DemoAuthed, current_lists, unavailable, unavailable_if};
 use crate::adapters::demo::pace::sleep;
 use crate::adapters::demo::{
     account, create_room, data, departures, invites, links, media, notifications, room_info,
-    space_index, upgrades,
+    space_index,
 };
 use crate::domain::departure::AdminStanding;
 use crate::domain::matrix_link::RoomAddress;
@@ -23,7 +23,7 @@ use crate::domain::user_info::server_part;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::{
     InvitePort, LeavePort, PushPort, RoomCreationPort, RoomPreviewPort, SpaceIndexPort,
-    SpaceOrderPort, UpgradePort,
+    SpaceOrderPort,
 };
 use crate::util::unix_now_ms;
 
@@ -146,37 +146,6 @@ impl InvitePort for DemoAuthed {
         self.change_lists(|lists| {
             lists.overrides.declined.insert(room_id.to_string());
         });
-        self.echo_join();
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl UpgradePort for DemoAuthed {
-    async fn join_successor(&self, room_id: &RoomId) -> Result<()> {
-        self.join_linked(room_id, data::successor_of(room_id)).await
-    }
-
-    async fn join_predecessor(&self, room_id: &RoomId) -> Result<()> {
-        self.join_linked(room_id, data::predecessor_of(room_id))
-            .await
-    }
-}
-
-impl DemoAuthed {
-    async fn join_linked(&self, room_id: &RoomId, linked: Option<RoomId>) -> Result<()> {
-        upgrades::pause().await;
-        if upgrades::scenario().join_fails {
-            return Err(unavailable("joining across a room upgrade"));
-        }
-        let Some(linked) = linked else {
-            return Err(AppError::Other(format!("no upgrade links {room_id}")));
-        };
-        tracing::debug!(%room_id, %linked, "demo: joining the other end of a room upgrade");
-        if upgrades::scenario().echo_lost {
-            return Ok(());
-        }
-        self.remember_join(&linked);
         self.echo_join();
         Ok(())
     }

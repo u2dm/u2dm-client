@@ -19,6 +19,7 @@ import { PermissionsPage } from "./permissions-page.slint";
 import { PictureRow, PictureShortcut } from "./picture-row.slint";
 import { RequestsPage } from "./requests-page.slint";
 import { RolesPage } from "./roles-page.slint";
+import { VersionPage } from "./version-page.slint";
 import { RoomEditPage, RoomEncryption, RoomPicture, RosterStatus } from "../../../../enums.slint";
 import { AppStyle, Fonts, Glyph, Metrics, Size, Space, Weight } from "../../../../theme.slint";
 import { FocusHome, FocusRegion, PermissionMenu, RoomEditDraft, SheetReturn } from "../../../../local.slint";
@@ -50,12 +51,8 @@ export component RoomEditForm inherits Rectangle {
 
     property <bool> is-space: RoomEditView.is-space;
     property <bool> saving: RoomEditView.saving;
-    property <bool> edited: RoomEditDraft.name != RoomEditView.name
-        || RoomEditDraft.topic != RoomEditView.topic
-        || RoomEditView.avatar-edited
-        || RoomEditView.banner-edited;
     property <bool> nameless: RoomEditDraft.name == "" && RoomEditView.may-change-name;
-    property <bool> may-save: root.edited && !(root.is-space && root.nameless);
+    property <bool> may-save: RoomEditDraft.edited && !(root.is-space && root.nameless);
     property <length> band-height: scroll.visible-width * Metrics.room-info-banner-ratio-height
         / Metrics.room-info-banner-ratio-width;
     property <length> face-height: Metrics.room-info-avatar + 2 * Metrics.banner-avatar-ring;
@@ -103,6 +100,8 @@ export component RoomEditForm inherits Rectangle {
             root.page-row = "edit-requests";
         } else if root.page == RoomEditPage.banned {
             root.page-row = "edit-banned";
+        } else if root.page == RoomEditPage.version {
+            root.page-row = "edit-version";
         }
         if root.page != RoomEditPage.roles && root.page != RoomEditPage.banned {
             RoomEditDraft.member-query = "";
@@ -151,7 +150,8 @@ export component RoomEditForm inherits Rectangle {
             permissions-row.take-focus();
         } else if place == "edit-banned" {
             banned-row.take-focus();
-        } else if place == "edit-history" || place == "edit-encryption" || place == "edit-requests" {
+        } else if place == "edit-history" || place == "edit-encryption" || place == "edit-requests"
+            || place == "edit-version" {
             root.asked-row = place;
             root.row-asks += 1;
         }
@@ -581,6 +581,20 @@ export component RoomEditForm inherits Rectangle {
                             Actions.show-room-edit-page({ page: RoomEditPage.banned });
                         }
                     }
+
+                    if !root.is-space: AskedPageRow {
+                        text: @tr("Room version");
+                        value: RoomEditView.version;
+                        enabled: !root.saving;
+                        above-modal: root.above-modal;
+                        region: root.region;
+                        place: "edit-version";
+                        asked-place: root.asked-row;
+                        asks: root.row-asks;
+                        clicked => {
+                            Actions.show-room-edit-page({ page: RoomEditPage.version });
+                        }
+                    }
                 }
             }
         }
@@ -636,6 +650,13 @@ export component RoomEditForm inherits Rectangle {
     }
 
     if root.page == RoomEditPage.banned: BannedPage {
+        width: 100%;
+        height: 100%;
+        above-modal: root.above-modal;
+        region: root.region;
+    }
+
+    if root.page == RoomEditPage.version: VersionPage {
         width: 100%;
         height: 100%;
         above-modal: root.above-modal;

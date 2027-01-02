@@ -48,8 +48,8 @@ use crate::commands::view::{
     JoinRefusal, KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView, PendingAnswer,
     PendingDecision, PendingModeration, PeopleSearchStatus, PictureSubject, PreviewTrouble,
     ReactionView, ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption, RoomInfoPlacement,
-    RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState,
-    SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    RoomPreviewSheet, RoomScope, RoomUpgrade, RosterStatus, SettingsLayout, SettingsPage,
+    SourceState, SpaceIndexStatus, UpgradeInvitesStage, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

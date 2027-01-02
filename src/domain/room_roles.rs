@@ -146,6 +146,10 @@ impl RoomRoles {
         self.you_have(Permission::Invite) || self.you_have(Permission::Remove)
     }
 
+    pub fn may_upgrade(&self) -> bool {
+        self.you_have(Permission::Upgrade)
+    }
+
     pub fn may_unban(&self) -> bool {
         self.you_have(Permission::Remove) && self.you_have(Permission::Ban)
     }

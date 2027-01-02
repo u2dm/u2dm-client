@@ -16,6 +16,7 @@ mod session_end;
 mod settings;
 mod sign_in;
 mod syncing;
+mod upgrades;
 mod viewer;
 
 use std::sync::Arc;
@@ -67,7 +68,8 @@ use super::submissions::Submissions;
 use super::task_group::TaskGroup;
 use super::typing::Typing;
 use super::unseen_mentions::UnseenMentions;
-use super::upgrades::{RoomUpgrades, Toward};
+use super::upgrade_invites::UpgradeInvites;
+use super::upgrades::RoomUpgrades;
 use super::user_info::UserInfo;
 use super::verification::{VerificationAction, VerificationController};
 use super::viewer::{Step, ViewerController};
@@ -189,6 +191,7 @@ pub struct AppService {
     removals: Removals,
     space_leave: SpaceLeave,
     upgrades: RoomUpgrades,
+    upgrade_invites: UpgradeInvites,
     room_previews: RoomPreviews,
     room_creation: RoomCreation,
     invite_people: InvitePeople,
@@ -288,6 +291,7 @@ impl AppService {
             removals: Removals::new(Arc::clone(&output), events.clone()),
             space_leave: SpaceLeave::new(Arc::clone(&output), events.clone()),
             upgrades: RoomUpgrades::new(Arc::clone(&output), events.clone()),
+            upgrade_invites: UpgradeInvites::new(Arc::clone(&output), events.clone()),
             room_previews: RoomPreviews::new(Arc::clone(&output), events.clone()),
             room_creation: RoomCreation::new(Arc::clone(&output), events.clone()),
             invite_people: InvitePeople::new(Arc::clone(&output), events.clone()),
@@ -538,12 +542,7 @@ impl AppService {
                 self.answer_invite(&room_id, Answer::Decline);
             }
             UiCommand::Departure(command) => self.handle_departure_command(command),
-            UiCommand::JoinSuccessor(room_id) => {
-                self.join_upgrade_link(&room_id, Toward::Successor);
-            }
-            UiCommand::JoinPredecessor(room_id) => {
-                self.join_upgrade_link(&room_id, Toward::Predecessor);
-            }
+            UiCommand::Upgrade(command) => self.handle_upgrade_command(&command),
             UiCommand::OpenRoomFinder => self.room_previews.open_entry(),
             UiCommand::JoinPreviewedRoom(address) => self.join_previewed_room(&address),
             UiCommand::RetryRoomPreview => self.retry_room_preview(),
@@ -943,9 +942,7 @@ impl AppService {
                     .await;
             }
             AppEvent::Departure(event) => self.handle_departure_event(event),
-            AppEvent::UpgradeJoinSettled(joined) => {
-                self.settle_upgrade_join(joined).await;
-            }
+            AppEvent::Upgrade(event) => self.handle_upgrade(event).await,
             AppEvent::Preview(event) => self.handle_preview(event).await,
             AppEvent::RoomCreation(settled) => self.settle_room_creation(settled).await,
             AppEvent::InvitePeople(event) => self.handle_invite_people(event),

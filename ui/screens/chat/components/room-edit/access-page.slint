@@ -1,22 +1,11 @@
 import { Choice, ChoiceGroup } from "../../../../components/choice-group.slint";
-import { SwitchRow } from "../../../../components/switch-row.slint";
 import { JoinPolicy, RoomEncryption } from "../../../../enums.slint";
-import { FocusHome } from "../../../../local.slint";
 import { RoomEditView } from "../../../../views.slint";
 import { Actions } from "../../../../actions.slint";
 import { RoomAccessWords } from "../../../../messages.slint";
 import { SettingsGroup } from "../settings/group.slint";
 import { EditPage } from "./page.slint";
-
-component PageSwitch inherits SwitchRow {
-    property <int> focus-asks: FocusHome.asks;
-
-    changed focus-asks => {
-        if FocusHome.asks-for(root.region, root.place) {
-            root.take-focus();
-        }
-    }
-}
+import { PageSwitch } from "./page-switch.slint";
 
 export component AccessPage inherits EditPage {
     property <JoinPolicy> policy: RoomEditView.access;

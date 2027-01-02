@@ -894,7 +894,13 @@ export global RoomEditDraft {
     in-out property <string> address;
     in-out property <string> member-query;
     in-out property <bool> asking;
+    in-out property <bool> invites-members;
     out property <bool> wants-focus;
+
+    out property <bool> edited: root.name != RoomEditView.name
+        || root.topic != RoomEditView.topic
+        || RoomEditView.avatar-edited
+        || RoomEditView.banner-edited;
 
     property <string> seed-name;
     property <string> seed-topic;

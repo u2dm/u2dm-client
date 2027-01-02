@@ -1,7 +1,11 @@
+mod replacing;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::event::{ActionOutcome, AppEvent};
+use self::replacing::Replacing;
+pub(super) use self::replacing::{Order, Replaced, Replacement};
+use super::event::{ActionOutcome, AppEvent, UpgradeEvent};
 use super::input::EventSender;
 use super::room_directory::Membership;
 use super::show_toast;
@@ -73,6 +77,7 @@ pub(super) struct RoomUpgrades {
     events: EventSender,
     joins: TaskGroup,
     pending: HashMap<RoomId, PendingJoin>,
+    replacing: HashMap<RoomId, Replacing>,
     shown: UpgradeView,
 }
 
@@ -83,6 +88,7 @@ impl RoomUpgrades {
             events,
             joins: TaskGroup::new("upgrade-joins"),
             pending: HashMap::new(),
+            replacing: HashMap::new(),
             shown: UpgradeView::default(),
         }
     }
@@ -149,13 +155,13 @@ impl RoomUpgrades {
                     "failed to join the other end of a room upgrade: {e}"
                 );
             });
-            AppEvent::UpgradeJoinSettled(UpgradeJoined {
+            AppEvent::Upgrade(UpgradeEvent::JoinSettled(UpgradeJoined {
                 from,
                 target,
                 toward,
                 name,
                 outcome,
-            })
+            }))
         });
     }
 
@@ -236,7 +242,7 @@ impl RoomUpgrades {
     pub(super) fn refresh(&mut self, selected: Option<&Room>, membership: &Membership<'_>) {
         let view = selected.map_or_else(UpgradeView::default, |room| UpgradeView {
             room_id: Some(room.id.clone()),
-            successor: self.link(room.successor.as_ref(), membership),
+            successor: self.link_forward(room, membership),
             predecessor: self.link(room.predecessor.as_ref(), membership),
         });
         if view == self.shown {
@@ -245,6 +251,15 @@ impl RoomUpgrades {
         self.shown = view.clone();
         self.output
             .publish(Box::new(move |state| state.upgrade = view));
+    }
+
+    fn link_forward(&self, room: &Room, membership: &Membership<'_>) -> UpgradeLink {
+        match &room.successor {
+            Some(successor) if self.is_replacing(&room.id) => {
+                UpgradeLink::Joining(successor.clone())
+            }
+            successor => self.link(successor.as_ref(), membership),
+        }
     }
 
     fn link(&self, target: Option<&RoomId>, membership: &Membership<'_>) -> UpgradeLink {
@@ -263,6 +278,7 @@ impl RoomUpgrades {
     pub(super) async fn restart(&mut self) {
         self.joins.restart().await;
         self.pending.clear();
+        self.replacing.clear();
         self.shown = UpgradeView::default();
     }
 

@@ -46,6 +46,7 @@ macro_rules! wind_controllers {
             $service.removals.$wind(),
             $service.space_leave.$wind(),
             $service.upgrades.$wind(),
+            $service.upgrade_invites.$wind(),
             $service.room_previews.$wind(),
             $service.room_creation.$wind(),
             $service.invite_people.$wind(),

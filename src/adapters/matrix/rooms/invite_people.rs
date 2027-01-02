@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 use matrix_sdk::config::RequestConfig;
@@ -6,7 +7,7 @@ use matrix_sdk::ruma::api::client::membership::invite_user::v3::{
     InvitationRecipient, InviteUserId, Request as InviteRequest,
 };
 use matrix_sdk::ruma::api::client::user_directory::search_users;
-use matrix_sdk::ruma::api::error::ErrorKind;
+use matrix_sdk::ruma::api::error::{ErrorKind, RetryAfter};
 use matrix_sdk::ruma::profile::{AvatarUrl, DisplayName};
 use matrix_sdk::ruma::{OwnedMxcUri, OwnedUserId, UInt};
 use matrix_sdk::{Client, HttpError, Room};
@@ -103,7 +104,7 @@ impl InvitePeoplePort for MatrixInvitePeople {
             .await
             .map_err(|_| InviteFailure::Failed)?;
         let user = parse_user(user_id).map_err(|_| InviteFailure::Failed)?;
-        invite(&room, user, reason).await
+        invite(&room, user, reason, RequestConfig::short_retry()).await
     }
 
     async fn fetch_avatars(&self, mxcs: &[String]) -> usize {
@@ -111,7 +112,12 @@ impl InvitePeoplePort for MatrixInvitePeople {
     }
 }
 
-pub(super) async fn invite(room: &Room, user: OwnedUserId, reason: Option<&str>) -> InviteResult {
+pub(super) async fn invite(
+    room: &Room,
+    user: OwnedUserId,
+    reason: Option<&str>,
+    config: RequestConfig,
+) -> InviteResult {
     let room_id = room.room_id();
     if !may_invite(room).await {
         tracing::warn!(%room_id, "the power levels do not let you invite");
@@ -122,7 +128,7 @@ pub(super) async fn invite(room: &Room, user: OwnedUserId, reason: Option<&str>)
     let request = InviteRequest::new(room_id.to_owned(), InvitationRecipient::UserId(recipient));
     room.client()
         .send(request)
-        .with_request_config(RequestConfig::short_retry())
+        .with_request_config(config)
         .await
         .map_err(|e| {
             tracing::warn!(%room_id, %user, "the invite failed: {e}");
@@ -190,11 +196,20 @@ fn search_failure(error: &HttpError) -> PeopleSearchFailure {
     }
 }
 
+fn wait_asked_for(retry_after: &RetryAfter) -> Option<Duration> {
+    match retry_after {
+        RetryAfter::Delay(wait) => Some(*wait),
+        RetryAfter::DateTime(at) => at.duration_since(SystemTime::now()).ok(),
+    }
+}
+
 pub(super) fn invite_failure(error: &HttpError) -> InviteFailure {
     match error.client_api_error_kind() {
         Some(ErrorKind::InviteBlocked) => InviteFailure::Blocked,
         Some(ErrorKind::Forbidden) => InviteFailure::Refused,
-        Some(ErrorKind::LimitExceeded(_)) => InviteFailure::RateLimited,
+        Some(ErrorKind::LimitExceeded(limit)) => {
+            InviteFailure::RateLimited(limit.retry_after.as_ref().and_then(wait_asked_for))
+        }
         _ => InviteFailure::Failed,
     }
 }

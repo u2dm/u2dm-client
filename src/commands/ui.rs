@@ -11,7 +11,7 @@ pub(crate) use self::activity::{
 pub(crate) use self::drafts::{Draft, MessageDraft, ReplyDraft};
 pub(crate) use self::groups::{
     AccountCommand, AuthCommand, CallCommand, DepartureCommand, KeysCommand, OutsiderCommand,
-    ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand,
+    ProfileCommand, RoleCommand, RoomEditCommand, RuleCommand, SettingsCommand, UpgradeCommand,
 };
 use crate::commands::view::PictureSubject;
 use crate::domain::auth::LoginCredentials;
@@ -83,10 +83,8 @@ pub enum UiCommand {
     DeclineInvite(RoomId),
     #[strum(transparent)]
     Departure(DepartureCommand),
-    #[strum(to_string = "JoinSuccessor({0})")]
-    JoinSuccessor(RoomId),
-    #[strum(to_string = "JoinPredecessor({0})")]
-    JoinPredecessor(RoomId),
+    #[strum(transparent)]
+    Upgrade(UpgradeCommand),
     #[strum(to_string = "OpenRoomLink")]
     OpenRoomLink(RoomLink),
     #[strum(to_string = "OpenExternalLink")]
@@ -433,8 +431,6 @@ impl UiCommand {
             | Self::OpenInvite(room_id)
             | Self::AcceptInvite(room_id)
             | Self::DeclineInvite(room_id)
-            | Self::JoinSuccessor(room_id)
-            | Self::JoinPredecessor(room_id)
             | Self::OpenRoomLink(RoomLink {
                 room: RoomAddress::Id(room_id),
                 ..
@@ -460,6 +456,7 @@ impl UiCommand {
             | Self::PaginateForwards { room_id, .. }
             | Self::JumpToLatest { room_id, .. } => Some(room_id),
             Self::Departure(command) => command.room_id(),
+            Self::Upgrade(command) => Some(command.room_id()),
             Self::RoomEdit(command) => command.room_id(),
             Self::Outsider(command) => command.room_id(),
             Self::Role(command) => command.room_id(),

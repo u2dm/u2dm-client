@@ -406,7 +406,7 @@ impl OutsiderPort for MatrixOutsiders {
             .map_err(|_| InviteFailure::Failed)?;
         let user = parse_user(user_id).map_err(|_| InviteFailure::Failed)?;
         let outcome = match decision {
-            Decision::Accept => invite(&room, user, None).await,
+            Decision::Accept => invite(&room, user, None, RequestConfig::short_retry()).await,
             Decision::Decline => moderate(&room, user, Moderation::Kick).await,
             Decision::Unban => moderate(&room, user, Moderation::Unban).await,
         };

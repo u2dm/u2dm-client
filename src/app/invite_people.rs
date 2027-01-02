@@ -328,11 +328,11 @@ impl InvitePeople {
             for person in people {
                 let user_id = person.user_id.clone();
                 if throttled {
-                    outcomes.push((user_id, Err(InviteFailure::RateLimited)));
+                    outcomes.push((user_id, Err(InviteFailure::RateLimited(None))));
                     continue;
                 }
                 let outcome = port.invite(&room_id, &user_id, reason.as_deref()).await;
-                throttled = outcome == Err(InviteFailure::RateLimited);
+                throttled = matches!(outcome, Err(InviteFailure::RateLimited(_)));
                 outcomes.push((user_id, outcome));
             }
             AppEvent::InvitePeople(InvitePeopleEvent::Sent { batch, outcomes })
@@ -498,7 +498,7 @@ fn failure_message(failure: InviteFailure, name: &str) -> UserMessage {
     match failure {
         InviteFailure::Blocked => UserMessage::about(UserMessageKind::InviteBlocked, &name),
         InviteFailure::Refused => UserMessage::about(UserMessageKind::InviteRefused, &name),
-        InviteFailure::RateLimited => UserMessage::new(UserMessageKind::RateLimited),
+        InviteFailure::RateLimited(_) => UserMessage::new(UserMessageKind::RateLimited),
         InviteFailure::Failed => UserMessage::about(UserMessageKind::InviteFailed, &name),
     }
 }

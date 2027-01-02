@@ -329,6 +329,18 @@ export global UserMessages {
         if kind == UserMessageKind.room-encryption-failed {
             return @tr("Could not turn on encryption in {}", detail);
         }
+        if kind == UserMessageKind.room-upgrade-failed {
+            return @tr("Could not upgrade {}", detail);
+        }
+        if kind == UserMessageKind.room-upgrade-refused {
+            return @tr("Your homeserver does not let you upgrade {}", detail);
+        }
+        if kind == UserMessageKind.room-upgrade-members-unknown {
+            return @tr("Could not upgrade {} because its members could not be loaded", detail);
+        }
+        if kind == UserMessageKind.upgraded-room-not-added {
+            return @tr("Upgraded the room, but could not add the new one to {}", detail);
+        }
         if kind == UserMessageKind.role-change-failed {
             return @tr("Could not change the role of {}", detail);
         }

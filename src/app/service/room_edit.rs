@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use super::AppService;
 use crate::app::event::RoomEditEvent;
-use crate::app::room_edit::{Detail, EditPorts, ListedRoom, OfferedSpace, PagePorts, RoomEdit};
+use crate::app::room_edit::{
+    Detail, EditPorts, FormPorts, ListedRoom, OfferedSpace, PagePorts, RoomEdit,
+};
 use crate::commands::ui::RoomEditCommand;
 use crate::commands::view::RoomEditPage;
 use crate::domain::room::RoomId;
@@ -73,6 +75,10 @@ impl AppService {
                 permission,
                 role,
             } => self.require_role(&room_id, permission, role),
+            RoomEditCommand::Upgrade {
+                room_id,
+                invites_members,
+            } => self.upgrade_room(&room_id, invites_members),
         }
     }
 
@@ -140,7 +146,11 @@ impl AppService {
         let roles = self.shown_roles(room_id)?;
         if let Some(room) = self.room_directory.room(room_id) {
             let in_your_call = self.calls.joined_room() == Some(room_id);
-            return Some(ListedRoom::of_room(room, roles).or_in_your_call(in_your_call));
+            return Some(
+                ListedRoom::of_room(room, roles)
+                    .or_in_your_call(in_your_call)
+                    .or_upgrading(self.upgrades.is_replacing(room_id)),
+            );
         }
         let space = self.room_directory.space(room_id)?;
         Some(ListedRoom::of_space(space, roles))
@@ -192,6 +202,9 @@ impl AppService {
             RoomEditEvent::Members(event) => {
                 self.with_members(|edit, port| edit.members_landed(port, event));
             }
+            RoomEditEvent::DefaultVersionRead(version) => {
+                self.room_edit.default_version_read(version);
+            }
         }
     }
 
@@ -199,13 +212,16 @@ impl AppService {
         let Some(running) = self.held_session.running() else {
             return;
         };
-        let port = Arc::clone(&running.room_edit);
+        let ports = FormPorts {
+            settings: Arc::clone(&running.room_edit),
+            upgrades: Arc::clone(&running.upgrades),
+        };
         let server = server_part(&running.session.user_id).to_owned();
         let Some(listed) = self.listed_room(room_id).filter(ListedRoom::may_edit) else {
             tracing::debug!(%room_id, "the room is not listed or nothing about it is yours to change");
             return;
         };
-        self.room_edit.open(port, room_id, listed, server);
+        self.room_edit.open(ports, room_id, listed, server);
     }
 
     fn save_room_edit(&mut self, room_id: &RoomId, name: &str, topic: &str) {

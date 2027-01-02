@@ -143,6 +143,14 @@ pub enum ProbeCommand {
         #[serde(default)]
         room_id: Option<String>,
     },
+    RetryUpgradeInvites {
+        #[serde(default)]
+        room_id: Option<String>,
+    },
+    EndUpgradeInvites {
+        #[serde(default)]
+        room_id: Option<String>,
+    },
     OpenRoomLink(OpenRoomLink),
     OpenRoomFinder,
     FindRoom {
@@ -266,6 +274,12 @@ pub enum ProbeCommand {
     TurnOnRoomEncryption {
         #[serde(default)]
         room_id: Option<String>,
+    },
+    UpgradeRoom {
+        #[serde(default)]
+        room_id: Option<String>,
+        #[serde(default)]
+        invites_members: bool,
     },
     OpenRoomMenu {
         #[serde(default)]

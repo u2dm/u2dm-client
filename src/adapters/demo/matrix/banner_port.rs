@@ -84,6 +84,15 @@ impl DemoAuthed {
         Some(board.clone())
     }
 
+    pub(super) fn keep_banner(&self, room_id: &RoomId, replacement: &RoomId) {
+        let banner = self
+            .banner_board(room_id)
+            .and_then(|board| board.borrow().clone());
+        if let Ok(mut boards) = self.banner_boards.lock() {
+            boards.insert(replacement.clone(), watch::channel(banner).0);
+        }
+    }
+
     fn echo_banner(&self, room_id: &RoomId, banner: Option<Banner>) {
         let Some(board) = self.banner_board(room_id) else {
             return;

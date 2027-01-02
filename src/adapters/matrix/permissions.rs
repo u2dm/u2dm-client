@@ -97,7 +97,7 @@ pub(super) async fn room_permissions(room: &Room) -> RoomPermissions {
         polls: sending.polls(),
         messages: sending.messages(),
         invite: levels.user_can_invite(own),
-        edit: edit_powers(RoomKind::Room, &levels, own).any(),
+        edit: edit_powers(RoomKind::Room, &levels, own).any() || may_upgrade(&levels, own),
         calls: levels.user_can_send_state(own, StateEventType::CallMember),
         roles: roles_in(&levels, own),
     }
@@ -204,6 +204,10 @@ pub(super) fn edit_powers(kind: RoomKind, levels: &RoomPowerLevels, own: &UserId
     EditPowers::of(kind, |setting| {
         levels.user_can_send_state(own, written_as(setting))
     })
+}
+
+pub(super) fn may_upgrade(levels: &RoomPowerLevels, own: &UserId) -> bool {
+    levels.user_can_send_state(own, StateEventType::RoomTombstone)
 }
 
 pub(super) async fn may_change(room: &Room, setting: RoomSetting) -> bool {

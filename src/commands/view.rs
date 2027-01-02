@@ -31,9 +31,10 @@ pub(crate) use self::rooms::{
     MemberListView, OnlyAdminCheck, OtherLevels, PendingAnswer, PendingModeration,
     PeopleSearchStatus, PermissionRow, RemovalView, RoleMenuTarget, RoleStanding, RolesForm,
     RoomBannersView, RoomCard, RoomEditPage, RoomEncryption, RoomForm, RoomInfoPlacement,
-    RoomInfoView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RoomScope, RosterRow,
-    RosterStatus, ShownPreview, ShownRoles, SpaceHeading, SpaceIndexRow, SpaceIndexStatus,
-    SpaceIndexView, SpaceRow, SpaceToLeave, UnreadRoom, UserCard, UserInfoView, VerifyOffer,
+    RoomInfoView, RoomMenuTarget, RoomPreviewSheet, RoomPreviewView, RoomScope, RoomUpgrade,
+    RosterRow, RosterStatus, ShownPreview, ShownRoles, SpaceHeading, SpaceIndexRow,
+    SpaceIndexStatus, SpaceIndexView, SpaceRow, SpaceToLeave, UnreadRoom, UserCard, UserInfoView,
+    VerifyOffer, VersionForm,
 };
 pub(crate) use self::security::{
     AccountActivity, AccountAuth, AccountDialog, AccountStep, AccountView, AuthPrompt, AuthStage,
@@ -99,6 +100,7 @@ pub struct AppViewState {
     pub unsent: Option<UnsentMessage>,
     pub identity_alert: IdentityAlertView,
     pub upgrade: UpgradeView,
+    pub upgrade_invites: UpgradeInvitesView,
     pub typing: TypingView,
     pub sending_profiles: SendingProfilesView,
     pub presence: PresenceView,
@@ -279,6 +281,26 @@ pub struct UpgradeView {
     pub room_id: Option<RoomId>,
     pub successor: UpgradeLink,
     pub predecessor: UpgradeLink,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UpgradeInvitesStage {
+    #[default]
+    None,
+    Inviting,
+    Limited,
+    Failed,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct UpgradeInvitesView {
+    pub room_id: Option<RoomId>,
+    pub stage: UpgradeInvitesStage,
+    pub done: usize,
+    pub total: usize,
+    pub uninvited: usize,
+    pub names: Vec<String>,
+    pub finished: i32,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

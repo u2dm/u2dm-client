@@ -706,6 +706,11 @@ export struct LetOthersAskRequest {
     others-ask: bool,
 }
 
+export struct UpgradeRoomRequest {
+    room-id: string,
+    invites-members: bool,
+}
+
 export struct AdmitSpaceRequest {
     room-id: string,
     space-id: string,

@@ -3,6 +3,7 @@ mod history;
 mod lists;
 mod outsiders;
 mod people;
+mod replacements;
 mod roles;
 mod sent;
 mod spaces;
@@ -24,6 +25,7 @@ pub(super) use self::people::{
     direct_room_with, directory_people, guest_user, named_member, names_in, person_name, profile,
     profile_without_room, readers, roster, visitor,
 };
+pub(super) use self::replacements::{Replacement, room_version, upgraded_room_id};
 pub(super) use self::roles::{roles_at_first, roles_in};
 pub(super) use self::sent::{
     arrived_message, body_preview, minutes_before, newest_other_sender, own_attachment,

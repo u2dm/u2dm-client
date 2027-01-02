@@ -3,18 +3,20 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use matrix_sdk::config::RequestConfig;
 use matrix_sdk::ruma::api::client::room::create_room;
-use matrix_sdk::ruma::api::client::state::send_state_event;
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::events::room::encryption::RoomEncryptionEventContent;
 use matrix_sdk::ruma::events::room::join_rules::{AllowRule, RoomJoinRulesEventContent};
 use matrix_sdk::ruma::events::space::child::SpaceChildEventContent;
 use matrix_sdk::ruma::events::space::parent::SpaceParentEventContent;
-use matrix_sdk::ruma::events::{AnyInitialStateEvent, InitialStateEvent, TimelineEventType};
+use matrix_sdk::ruma::events::{
+    AnyInitialStateEvent, InitialStateEvent, StateEventType, TimelineEventType,
+};
 use matrix_sdk::ruma::room::RoomType;
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{Int, OwnedRoomId, OwnedServerName};
+use matrix_sdk::ruma::{Int, OwnedRoomId, OwnedServerName, RoomId as MatrixRoomId};
 use matrix_sdk::{Client, HttpError};
 
+use super::state_writes::send_state;
 use crate::adapters::matrix::permissions::space_permissions;
 use crate::adapters::matrix::rtc::CALL_MEMBER_TYPE;
 use crate::adapters::matrix::session::ClientHandle;
@@ -24,6 +26,7 @@ use crate::domain::room_creation::{
     ChildLink, CreateFailure, CreateResult, CreatedRoom, JoinAccess, RoomBlueprint, Shape,
 };
 use crate::domain::room_info::{ADMIN_LEVEL, MODERATOR_LEVEL};
+use crate::error::AppError;
 use crate::ports::matrix::RoomCreationPort;
 
 const EVERYONE_LEVEL: i64 = 0;
@@ -169,9 +172,11 @@ async fn add_child(
     server: OwnedServerName,
 ) -> ChildLink {
     let added = if may_add_children(client, &parent).await {
-        send_child(client, parent.clone(), child, server).await
+        let link = SpaceChildEventContent::new(vec![server]);
+        let kind = StateEventType::SpaceChild;
+        send_state(client, &parent, kind, child.as_str(), &link).await
     } else {
-        Err("the space's power levels do not let you add rooms".to_owned())
+        Err(AppError::SendNotAllowed)
     };
     match added {
         Ok(()) => {
@@ -185,31 +190,11 @@ async fn add_child(
     }
 }
 
-async fn may_add_children(client: &Client, space: &OwnedRoomId) -> bool {
+pub(super) async fn may_add_children(client: &Client, space: &MatrixRoomId) -> bool {
     match client.get_room(space) {
         Some(space) => space_permissions(&space).await.powers.add_children,
         None => false,
     }
-}
-
-async fn send_child(
-    client: &Client,
-    parent: OwnedRoomId,
-    child: &OwnedRoomId,
-    server: OwnedServerName,
-) -> Result<(), String> {
-    let request = send_state_event::v3::Request::new(
-        parent,
-        child,
-        &SpaceChildEventContent::new(vec![server]),
-    )
-    .map_err(|e| e.to_string())?;
-    client
-        .send(request)
-        .with_request_config(RequestConfig::short_retry())
-        .await
-        .map(drop)
-        .map_err(|e| e.to_string())
 }
 
 fn create_failure(error: &HttpError) -> CreateFailure {

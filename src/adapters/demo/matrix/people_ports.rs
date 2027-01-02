@@ -16,6 +16,7 @@ use crate::domain::invite_people::{
 use crate::domain::media::PickedAttachment;
 use crate::domain::member_name::{MemberName, NamedUser};
 use crate::domain::mention::is_user_tag;
+use crate::domain::message::RichText;
 use crate::domain::outsiders::OutsiderKind;
 use crate::domain::presence::{Availability, BeaconResult, LookupResult};
 use crate::domain::room::{NotifyMode, RoomId};
@@ -110,9 +111,29 @@ impl DemoAuthed {
             .find(|created| created.id == room_id.as_ref())
     }
 
+    fn replacement(&self, room_id: &RoomId) -> Option<data::Replacement> {
+        current_lists(&self.lists)
+            .overrides
+            .replacements
+            .into_iter()
+            .find(|new| new.room.id == *room_id)
+    }
+
+    fn you_made(&self, room_id: &RoomId) -> bool {
+        self.created(room_id).is_some() || self.replacement(room_id).is_some()
+    }
+
     pub(super) fn about_at_first(&self, room_id: &RoomId) -> Option<RoomAbout> {
         data::room_about(room_id)
             .or_else(|| self.created(room_id).as_ref().map(data::created_about))
+            .or_else(|| {
+                let replacement = self.replacement(room_id)?;
+                Some(RoomAbout {
+                    joined_at: Some(replacement.room.last_activity_ts),
+                    link: data::room_link(room_id, replacement.room.canonical_alias.as_deref()),
+                    topic: replacement.room.topic.map(RichText::plain),
+                })
+            })
     }
 
     fn invited_in(&self, room_id: &RoomId) -> Vec<String> {
@@ -132,7 +153,7 @@ impl DemoAuthed {
 
     fn session_roster(&self, room_id: &RoomId) -> Vec<RosterMember> {
         let mut roster = data::roster(room_id, room_info::member_avatar);
-        if roster.is_empty() && self.created(room_id).is_some() {
+        if roster.is_empty() && self.you_made(room_id) {
             roster.push(data::named_member(
                 data::own_user(),
                 MemberRole::Admin,

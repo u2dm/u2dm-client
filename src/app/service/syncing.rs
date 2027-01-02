@@ -35,6 +35,7 @@ impl AppService {
             }
             self.follow_invites().await;
             self.follow_upgrades().await;
+            self.follow_replacements().await;
             self.follow_previews().await;
             self.follow_creations().await;
             self.follow_invite_people();
@@ -70,6 +71,7 @@ impl AppService {
             self.follow_invites().await;
             self.follow_previews().await;
             self.follow_creations().await;
+            self.follow_replacements().await;
             self.follow_invite_people();
         }
     }

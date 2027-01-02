@@ -130,10 +130,15 @@ pub fn spaces_with(joined: &[RoomId], overrides: &RoomOverrides) -> Vec<Space> {
     let joined_spaces: HashSet<String> = spaces.iter().map(|space| space.id.clone()).collect();
     for space in &mut spaces {
         let created = overrides.created_children.get(&space.id);
+        let replaced = overrides.replaced_children.get(&space.id);
         (space.child_space_ids, space.child_room_ids) = mem::take(&mut space.child_room_ids)
             .into_iter()
             .chain(mem::take(&mut space.child_space_ids))
             .chain(created.into_iter().flatten().cloned())
+            .map(|child| {
+                let replacement = replaced.and_then(|replaced| replaced.get(&child));
+                replacement.cloned().unwrap_or(child)
+            })
             .partition(|child| joined_spaces.contains(child));
     }
     spaces

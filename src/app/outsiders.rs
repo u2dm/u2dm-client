@@ -49,7 +49,9 @@ pub(super) struct Answered {
 
 fn refusal(decision: Decision, failure: InviteFailure, name: &str) -> UserMessage {
     let kind = match (decision, failure) {
-        (_, InviteFailure::RateLimited) => return UserMessage::new(UserMessageKind::RateLimited),
+        (_, InviteFailure::RateLimited(_)) => {
+            return UserMessage::new(UserMessageKind::RateLimited);
+        }
         (Decision::Accept, InviteFailure::Blocked) => UserMessageKind::InviteBlocked,
         (Decision::Accept, _) => UserMessageKind::AcceptRequestFailed,
         (Decision::Decline, _) => UserMessageKind::DeclineRequestFailed,

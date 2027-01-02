@@ -16,7 +16,7 @@ use crate::view::rooms::DirectoryDto;
 use crate::view::rooms::sheets::{
     CreateRoomDto, InvitePeopleDto, InviteSheetDto, LeaveSpaceDto, OutsidersDto, RemovalSheetDto,
     RoleMenuDto, RoomEditDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceIndexDto,
-    UpgradeDto,
+    UpgradeDto, UpgradeInvitesDto,
 };
 use crate::view::settings::{SendingProfilesDto, SettingsDto, StandbyDto};
 use crate::view::timeline::{
@@ -54,6 +54,7 @@ pub struct ViewDto {
     pub unsent: Option<UnsentDto>,
     pub identity_alert: IdentityAlertDto,
     pub upgrade: UpgradeDto,
+    pub upgrade_invites: UpgradeInvitesDto,
     pub typing: TypingDto,
     pub sending_profiles: SendingProfilesDto,
     pub presence: PresenceDto,

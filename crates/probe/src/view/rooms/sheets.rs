@@ -48,6 +48,16 @@ pub struct UpgradeDto {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct UpgradeInvitesDto {
+    pub room_id: Option<String>,
+    pub stage: String,
+    pub done: usize,
+    pub total: usize,
+    pub uninvited: usize,
+    pub names: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct RoomLogDto {
     pub room_id: String,
     pub name: String,
@@ -203,8 +213,17 @@ pub struct RoomEditDto {
     pub addresses: AddressFormDto,
     pub history: HistoryFormDto,
     pub encryption: String,
+    pub version: VersionFormDto,
     pub roles: RolesFormDto,
     pub permissions: PermissionsFormDto,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct VersionFormDto {
+    pub present: String,
+    pub default: Option<String>,
+    pub upgrade: String,
+    pub makes_you_the_only_owner: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

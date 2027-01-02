@@ -17,8 +17,8 @@ use crate::commands::view::{
     DownloadedMedia, EncryptionActivity, EncryptionStep, HandView, JoinRefusal, KeyringState,
     LoginActivity, LoginStep, MicrophoneView, PendingAnswer, PendingModeration, PeopleSearchStatus,
     PreviewTrouble, ReactionView, ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption,
-    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsPage, SourceState,
-    SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RoomUpgrade, RosterStatus, SettingsPage,
+    SourceState, SpaceIndexStatus, UpgradeInvitesStage, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

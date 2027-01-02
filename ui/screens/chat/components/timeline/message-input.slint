@@ -8,6 +8,7 @@ import { MentionPopup } from "./mention-popup.slint";
 import { EditBar, ReplyBar } from "./reply-bar.slint";
 import { IdentityBanner } from "./identity-banner.slint";
 import { UpgradeBanner } from "./upgrade-banner.slint";
+import { UpgradeInvitesBanner } from "./upgrade-invites-banner.slint";
 import { ReplyQuote } from "./reply-quote.slint";
 import { ComposerStrip } from "./composer-strip.slint";
 import { SendAsMenu } from "./send-as-menu.slint";
@@ -18,8 +19,8 @@ import { Announcer, FocusRing, FocusTrail, Interaction } from "../../../../compo
 import { Actions } from "../../../../actions.slint";
 import { Composer, FocusHome, FocusRegion, Overlays, Polls, Reactions, Shell } from "../../../../local.slint";
 import { ComposerDraft, EditedMessage, ReplyDraft, SavedProfileEntry } from "../../../../types.slint";
-import { IdentityAlertView, RoomView, SendAsView, UnsentView, UpgradeView } from "../../../../views.slint";
-import { DraftOutcome, IdentityAlertKind, SettingsPage, UpgradeLink } from "../../../../enums.slint";
+import { IdentityAlertView, RoomView, SendAsView, UnsentView, UpgradeInvitesView, UpgradeView } from "../../../../views.slint";
+import { DraftOutcome, IdentityAlertKind, SettingsPage, UpgradeInvitesStage, UpgradeLink } from "../../../../enums.slint";
 import { ProfileWords } from "../../../../messages.slint";
 
 component OversizeBanner inherits Rectangle {
@@ -141,6 +142,9 @@ export component MessageInput inherits Rectangle {
     property <int> settled-submission: 0;
     property <bool> replaced: UpgradeView.successor != UpgradeLink.hidden
         && UpgradeView.room-id == root.room-id;
+    property <bool> bringing-members: UpgradeInvitesView.stage != UpgradeInvitesStage.none
+        && UpgradeInvitesView.room-id == root.room-id;
+    property <int> everyone-invited: UpgradeInvitesView.finished;
     property <bool> has-unsent: UnsentView.visible
         && UnsentView.room-id == root.room-id
         && UnsentView.submission != root.settled-submission
@@ -174,6 +178,12 @@ export component MessageInput inherits Rectangle {
     height: field.height + root.surface-inset;
     accessible-role: form;
     accessible-label: @tr("Message composer");
+
+    changed everyone-invited => {
+        if root.everyone-invited > 0 {
+            news.say(@tr("Members invited"));
+        }
+    }
 
     changed edit-requests => {
         root.begin-edit(Composer.requested-edit, Composer.requested-edit.original);
@@ -669,6 +679,17 @@ export component MessageInput inherits Rectangle {
         if IdentityAlertView.kind != IdentityAlertKind.none: IdentityBanner { }
 
         if root.replaced: UpgradeBanner { }
+
+        if root.bringing-members: UpgradeInvitesBanner {
+            retry-clicked => {
+                field.focus-input();
+                Actions.retry-upgrade-invites(root.room-id);
+            }
+            end-clicked => {
+                field.focus-input();
+                Actions.end-upgrade-invites(root.room-id);
+            }
+        }
 
         if root.has-unsent: UnsentBanner {
             restorable: root.writable;

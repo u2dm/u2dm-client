@@ -50,6 +50,7 @@ use crate::domain::room_info::{MemberRole, Reader, RoomAbout, RosterMember};
 use crate::domain::room_permissions::Permission;
 use crate::domain::room_preview::PreviewResult;
 use crate::domain::room_roles::GivenRole;
+use crate::domain::room_upgrade::UpgradeResult;
 use crate::domain::server_rules::{Keyword, RoomClass, RoomDefault, ServerRules};
 use crate::domain::sessions::{LogoutRisks, OwnSessions};
 use crate::domain::settings::{ReceiptVisibility, RowFilter};
@@ -289,6 +290,9 @@ pub trait LeavePort: Send + Sync {
 pub trait UpgradePort: Send + Sync {
     async fn join_successor(&self, room_id: &RoomId) -> Result<()>;
     async fn join_predecessor(&self, room_id: &RoomId) -> Result<()>;
+    async fn default_version(&self) -> Result<String>;
+    async fn upgrade(&self, room_id: &RoomId, version: &str, spaces: &[RoomId]) -> UpgradeResult;
+    async fn invite(&self, room_id: &RoomId, user_id: &UserId) -> InviteResult;
 }
 
 #[async_trait]

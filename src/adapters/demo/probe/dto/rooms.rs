@@ -9,6 +9,7 @@ use self::sheets::{banner, history_visibility};
 pub(super) use self::sheets::{
     create_room, invite_people, invite_sheet, leave_space, outsiders, removal_sheet, role_menu,
     room_edit, room_info, room_log, room_menu, room_preview, shown_banner, space_index, upgrade,
+    upgrade_invites,
 };
 use super::calls::room_call;
 use crate::adapters::demo::probe::names;

@@ -103,6 +103,7 @@ pub mod room_preview;
 pub mod room_roles;
 pub mod room_search;
 pub mod room_state;
+pub mod room_upgrade;
 pub mod server_rules;
 pub mod sessions;
 pub mod settings;

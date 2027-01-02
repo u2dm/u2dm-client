@@ -16,12 +16,12 @@ pub(super) use self::people::{
 pub(super) use self::rooms::{
     CreationSettled, DepartureEvent, MessageActionEvent, OutsiderEvent, PacksEvent, PreviewEvent,
     RoleEvent, RoomActionEvent, RoomBannerEvent, RoomEditEvent, RoomInfoEvent, SpaceIndexEvent,
+    UpgradeEvent,
 };
 pub(super) use self::security::{AccountEvent, EncryptionEvent, IdentityEvent};
 pub(super) use self::session::SessionEvent;
 pub(super) use self::settings::{RuleSlot, SettingsEvent};
 use super::invites::Answer;
-use super::upgrades::UpgradeJoined;
 use crate::commands::messages::{UserMessage, UserMessageKind};
 use crate::domain::event_size::Oversize;
 use crate::domain::media::{MediaResult, PickedAttachment};
@@ -132,7 +132,7 @@ pub(super) enum AppEvent {
         outcome: ActionOutcome,
     },
     Departure(DepartureEvent),
-    UpgradeJoinSettled(UpgradeJoined),
+    Upgrade(UpgradeEvent),
     Preview(PreviewEvent),
     RoomCreation(CreationSettled),
     InvitePeople(InvitePeopleEvent),
@@ -189,7 +189,7 @@ impl AppEvent {
             Self::SpaceIndex(event) => event.label(),
             Self::InviteAnswered { .. } => "InviteAnswered",
             Self::Departure(event) => event.label(),
-            Self::UpgradeJoinSettled(_) => "UpgradeJoinSettled",
+            Self::Upgrade(event) => event.label(),
             Self::Preview(event) => event.label(),
             Self::RoomCreation(_) => "RoomCreationSettled",
             Self::InvitePeople(event) => event.label(),

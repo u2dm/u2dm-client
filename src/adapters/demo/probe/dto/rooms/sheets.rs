@@ -4,7 +4,7 @@ use u2dm_probe::view::rooms::sheets::{
     ListingDto, MemberRowDto, OutsiderDto, OutsiderListDto, OutsidersDto, PermissionRowDto,
     PermissionsFormDto, PreviewedRoomDto, RemovalSheetDto, RoleMenuDto, RoleRowDto, RolesFormDto,
     RoomEditDto, RoomInfoDto, RoomLogDto, RoomMenuDto, RoomPreviewDto, SpaceChildDto,
-    SpaceIndexDto, UpgradeDto,
+    SpaceIndexDto, UpgradeDto, UpgradeInvitesDto, VersionFormDto,
 };
 
 use super::{invite, removal};
@@ -16,7 +16,8 @@ use crate::commands::view::{
     InviteView, InviteeRow, LeaveSpaceView, OnlyAdminCheck, OutsiderListView, OutsiderRow,
     OutsidersView, PendingDecision, PermissionRow, RemovalView, RoleMenuTarget, RolesForm,
     RoomBannersView, RoomForm, RoomInfoView, RoomLogView, RoomMenuTarget, RoomPreviewSheet,
-    RoomPreviewView, RosterRow, ShownRoles, SpaceIndexRow, SpaceIndexView, UpgradeView,
+    RoomPreviewView, RoomUpgrade, RosterRow, ShownRoles, SpaceIndexRow, SpaceIndexView,
+    UpgradeInvitesView, UpgradeView, VersionForm,
 };
 use crate::domain::departure::AdminStanding;
 use crate::domain::room_access::JoinRule;
@@ -66,6 +67,19 @@ fn invitee(source: &InviteeRow) -> InviteeDto {
         membership: names::room_membership(source.person.membership).to_owned(),
         state: names::invitee_state(source.state).to_owned(),
         failure: (source.failure.kind != UserMessageKind::None).then(|| message(&source.failure)),
+    }
+}
+
+pub(in crate::adapters::demo::probe::dto) fn upgrade_invites(
+    source: &UpgradeInvitesView,
+) -> UpgradeInvitesDto {
+    UpgradeInvitesDto {
+        room_id: source.room_id.as_ref().map(ToString::to_string),
+        stage: names::upgrade_invites_stage(source.stage).to_owned(),
+        done: source.done,
+        total: source.total,
+        uninvited: source.uninvited,
+        names: source.names.clone(),
     }
 }
 
@@ -315,8 +329,22 @@ pub(in crate::adapters::demo::probe::dto) fn room_edit(source: &RoomForm) -> Roo
             busy: source.history.busy,
         },
         encryption: names::room_encryption(source.encryption).to_owned(),
+        version: version_form(source),
         roles: roles_form(&source.roles),
         permissions: permissions_form(source),
+    }
+}
+
+fn version_form(source: &RoomForm) -> VersionFormDto {
+    let VersionForm { default, upgrade } = &source.version;
+    VersionFormDto {
+        present: source.settings.version.id.clone(),
+        default: default.clone(),
+        upgrade: names::room_upgrade(upgrade).to_owned(),
+        makes_you_the_only_owner: matches!(
+            upgrade,
+            RoomUpgrade::Offered(offered) if offered.makes_you_the_only_owner
+        ),
     }
 }
 

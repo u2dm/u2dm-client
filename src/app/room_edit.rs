@@ -4,6 +4,7 @@ mod at_once;
 mod changes;
 mod privacy;
 mod roles;
+mod version;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use self::at_once::{AtOnce, NewValue};
 use self::changes::{Change, PictureEdit, failure_message};
 pub(super) use self::changes::{Detail, EditPorts};
 use self::roles::RolesPage;
+use self::version::{DefaultVersion, Replacement};
 use super::event::{AppEvent, RoomEditEvent};
 use super::input::EventSender;
 use super::show_toast;
@@ -28,11 +30,16 @@ use crate::domain::media::{AttachmentPick, PickedAttachment};
 use crate::domain::room::{Room, RoomId, Space};
 use crate::domain::room_creation::RoomKind;
 use crate::domain::room_edit::{RoomPicture, RoomSetting, RoomSettings};
-use crate::ports::matrix::{RoomAddressPort, RoomEditPort, RoomInfoPort};
+use crate::ports::matrix::{RoomAddressPort, RoomEditPort, RoomInfoPort, UpgradePort};
 use crate::ports::media::MediaFilePort;
 use crate::ports::output::AppOutputPort;
 
 const SETTINGS_CHANNEL_CAP: usize = 4;
+
+pub(super) struct FormPorts {
+    pub(super) settings: Arc<dyn RoomEditPort>,
+    pub(super) upgrades: Arc<dyn UpgradePort>,
+}
 
 pub(super) struct PagePorts {
     pub(super) addresses: Arc<dyn RoomAddressPort>,
@@ -48,6 +55,7 @@ pub(super) struct ListedRoom {
     member_count: u64,
     may_edit: bool,
     in_call: bool,
+    replacement: Replacement,
     roles: ShownRoles,
 }
 
@@ -61,6 +69,7 @@ impl ListedRoom {
             member_count: room.member_count,
             may_edit: room.may_edit,
             in_call: room.call.is_some(),
+            replacement: Replacement::of(room),
             roles,
         }
     }
@@ -74,6 +83,7 @@ impl ListedRoom {
             member_count: space.member_count,
             may_edit: space.powers.edit,
             in_call: false,
+            replacement: Replacement::None,
             roles,
         }
     }
@@ -199,7 +209,7 @@ impl Form {
         }
     }
 
-    fn view(&self, saving: bool) -> Option<RoomForm> {
+    fn view(&self, saving: bool, default_version: &DefaultVersion) -> Option<RoomForm> {
         let settings = self.settings.clone()?;
         let shown = self.with_new_values(settings.clone());
         Some(RoomForm {
@@ -226,6 +236,7 @@ impl Form {
             addresses: self.addresses.view(&settings.addresses),
             history: self.history(&shown),
             encryption: self.encryption(&settings),
+            version: self.version(&settings, default_version),
             roles: self.roles_page.view(&self.listed.roles),
             settings,
             picking: self.picking,
@@ -256,6 +267,7 @@ pub(super) struct RoomEdit {
     serial: i32,
     writes: HashMap<u64, Write>,
     requests: u64,
+    default_version: DefaultVersion,
 }
 
 impl RoomEdit {
@@ -276,6 +288,7 @@ impl RoomEdit {
             serial: 0,
             writes: HashMap::new(),
             requests: 0,
+            default_version: DefaultVersion::Unread,
         }
     }
 
@@ -285,7 +298,7 @@ impl RoomEdit {
 
     pub(super) fn open(
         &mut self,
-        port: Arc<dyn RoomEditPort>,
+        ports: FormPorts,
         room_id: &RoomId,
         listed: ListedRoom,
         server: String,
@@ -320,6 +333,8 @@ impl RoomEdit {
             addresses: Addresses::new(server),
         });
         self.publish();
+        self.read_default_version(ports.upgrades);
+        let port = ports.settings;
         let room_id = room_id.clone();
         self.watching.spawn_follow(
             &self.events,
@@ -367,7 +382,8 @@ impl RoomEdit {
             | RoomEditPage::Encryption
             | RoomEditPage::Permissions
             | RoomEditPage::Requests
-            | RoomEditPage::Banned => {}
+            | RoomEditPage::Banned
+            | RoomEditPage::Version => {}
         }
         self.publish();
     }
@@ -532,6 +548,7 @@ impl RoomEdit {
         );
         self.form = None;
         self.writes.clear();
+        self.default_version = DefaultVersion::Unread;
     }
 
     pub(super) async fn shutdown(&mut self) {
@@ -656,7 +673,10 @@ impl RoomEdit {
     }
 
     fn publish(&self) {
-        let view = self.form.as_ref().and_then(|form| form.view(self.saving()));
+        let view = self
+            .form
+            .as_ref()
+            .and_then(|form| form.view(self.saving(), &self.default_version));
         self.output
             .publish(Box::new(move |state| state.room_edit = view));
     }

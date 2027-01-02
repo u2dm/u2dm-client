@@ -126,7 +126,7 @@ async fn forget_left(room: &Room) {
     }
 }
 
-async fn membership_of(room: &Room, user: &UserId) -> Result<Option<MembershipState>> {
+pub(super) async fn membership_of(room: &Room, user: &UserId) -> Result<Option<MembershipState>> {
     match room.get_member_no_sync(user).await {
         Ok(Some(member)) => return Ok(Some(member.membership().clone())),
         Ok(None) => {}

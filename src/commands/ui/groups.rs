@@ -52,6 +52,29 @@ impl DepartureCommand {
 }
 
 #[derive(StrumDisplay)]
+pub enum UpgradeCommand {
+    #[strum(to_string = "JoinSuccessor({0})")]
+    JoinSuccessor(RoomId),
+    #[strum(to_string = "JoinPredecessor({0})")]
+    JoinPredecessor(RoomId),
+    #[strum(to_string = "RetryUpgradeInvites({0})")]
+    RetryInvites(RoomId),
+    #[strum(to_string = "EndUpgradeInvites({0})")]
+    EndInvites(RoomId),
+}
+
+impl UpgradeCommand {
+    pub const fn room_id(&self) -> &RoomId {
+        match self {
+            Self::JoinSuccessor(room_id)
+            | Self::JoinPredecessor(room_id)
+            | Self::RetryInvites(room_id)
+            | Self::EndInvites(room_id) => room_id,
+        }
+    }
+}
+
+#[derive(StrumDisplay)]
 pub enum RoomEditCommand {
     #[strum(to_string = "EditRoom({0})")]
     Open(RoomId),
@@ -110,6 +133,11 @@ pub enum RoomEditCommand {
         permission: Permission,
         role: MemberRole,
     },
+    #[strum(to_string = "UpgradeRoom({room_id}, {invites_members})")]
+    Upgrade {
+        room_id: RoomId,
+        invites_members: bool,
+    },
 }
 
 impl RoomEditCommand {
@@ -127,7 +155,8 @@ impl RoomEditCommand {
             | Self::ListInDirectory { room_id, .. }
             | Self::ShareHistory { room_id, .. }
             | Self::TurnOnEncryption(room_id)
-            | Self::RequireRole { room_id, .. } => Some(room_id),
+            | Self::RequireRole { room_id, .. }
+            | Self::Upgrade { room_id, .. } => Some(room_id),
             Self::Cancel
             | Self::Pick(_)
             | Self::Remove(_)
@@ -442,6 +471,7 @@ macro_rules! command_groups {
 
 command_groups! {
     Departure(DepartureCommand),
+    Upgrade(UpgradeCommand),
     RoomEdit(RoomEditCommand),
     Role(RoleCommand),
     Outsider(OutsiderCommand),

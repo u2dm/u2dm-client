@@ -1,0 +1,147 @@
+import { AppButton } from "../../../../components/button.slint";
+import { FocusHome, FocusRegion } from "../../../../local.slint";
+import { AppStyle, Fonts, Metrics, Size, Space, Weight } from "../../../../theme.slint";
+
+export component AskingLine inherits Rectangle {
+    in property <string> text;
+    in property <string> state;
+    in property <string> action;
+    in property <string> action-label;
+    in property <bool> offers-action;
+    in property <bool> enabled: true;
+    in property <bool> busy;
+    in property <bool> asking;
+    in property <string> question;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    in property <string> place;
+    out property <bool> has-focus: button.has-focus;
+
+    callback clicked();
+
+    property <int> focus-asks: FocusHome.asks;
+
+    public function take-focus() {
+        button.take-focus();
+    }
+
+    height: max(Metrics.settings-row, line.preferred-height + Space.md);
+    background: AppStyle.control;
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, root.place) {
+            root.take-focus();
+        }
+    }
+
+    line := HorizontalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.sm;
+        spacing: Space.md;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Space.xs;
+
+            Text {
+                text: root.text;
+                font-size: Fonts.label;
+                font-weight: Weight.semibold;
+                wrap: word-wrap;
+                min-width: 0;
+            }
+
+            if root.state != "": Text {
+                text: root.state;
+                font-size: Fonts.body-small;
+                color: AppStyle.overlay-foreground-muted;
+                wrap: word-wrap;
+                min-width: 0;
+            }
+        }
+
+        button := AppButton {
+            cross-axis-self-alignment: center;
+            horizontal-stretch: 0;
+            visible: root.offers-action;
+            height: Size.lg;
+            text: root.asking ? @tr("Cancel") : root.action;
+            label: root.asking ? @tr("Cancel") : root.action-label;
+            description: root.asking ? root.question : "";
+            filled: false;
+            enabled: root.enabled || root.busy;
+            busy: root.busy;
+            above-modal: root.above-modal;
+            region: root.region;
+            place: root.place;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component PageQuestion inherits Rectangle {
+    in property <string> question;
+    in property <[string]> consequences;
+    in property <string> confirm;
+    in property <bool> above-modal;
+    in property <FocusRegion> region: FocusRegion.none;
+    in property <string> place;
+    out property <bool> has-focus: confirm-button.has-focus;
+
+    callback confirmed();
+
+    property <int> focus-asks: FocusHome.asks;
+
+    height: body.preferred-height;
+    background: AppStyle.control;
+
+    changed focus-asks => {
+        if FocusHome.asks-for(root.region, root.place) {
+            confirm-button.take-focus();
+        }
+    }
+
+    body := VerticalLayout {
+        VerticalLayout {
+            padding: Space.lg;
+            padding-bottom: Space.sm;
+            spacing: Space.md;
+
+            Text {
+                text: root.question;
+                font-size: Fonts.label;
+                font-weight: Weight.semibold;
+                wrap: word-wrap;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+
+            for consequence in root.consequences: Text {
+                text: consequence;
+                font-size: Fonts.label;
+                wrap: word-wrap;
+                min-width: 0;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+        }
+
+        @children
+
+        VerticalLayout {
+            padding: Space.lg;
+            padding-top: Space.sm;
+
+            confirm-button := AppButton {
+                text: root.confirm;
+                above-modal: root.above-modal;
+                region: root.region;
+                place: root.place;
+                clicked => {
+                    root.confirmed();
+                }
+            }
+        }
+    }
+}

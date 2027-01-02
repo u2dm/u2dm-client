@@ -11,10 +11,10 @@ use crate::adapters::ui::schema::{
     profile_avatar_choices, readers_statuses, receipt_visibilities, recovery_statuses,
     removal_kinds, role_standings, room_accesses, room_classes, room_defaults, room_edit_pages,
     room_encryptions, room_info_placements, room_kinds, room_memberships, room_pictures,
-    room_preview_statuses, room_scopes, roster_statuses, send_keys, setting_flags,
+    room_preview_statuses, room_scopes, room_upgrades, roster_statuses, send_keys, setting_flags,
     settings_layouts, settings_pages, shortcut_commands, source_encryptions, source_statuses,
-    space_index_statuses, theme_choices, upgrade_links, user_message_kinds, variant_named,
-    verify_offers, viewed_kinds,
+    space_index_statuses, theme_choices, upgrade_invites_stages, upgrade_links, user_message_kinds,
+    variant_named, verify_offers, viewed_kinds,
 };
 use crate::adapters::ui::{IdentityAlertKind, ViewedMark};
 use crate::commands::messages::UserMessageKind;
@@ -24,8 +24,8 @@ use crate::commands::view::{
     DownloadedMedia, EncryptionActivity, EncryptionStep, InviteeState, KeyringState, LoginActivity,
     LoginStep, PendingAnswer, PendingDecision, PendingModeration, PeopleSearchStatus,
     ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption, RoomInfoPlacement, RoomPreviewSheet,
-    RoomScope, RosterStatus, SettingsLayout, SettingsPage, SourceState, SpaceIndexStatus,
-    UpgradeLink, VerifyOffer,
+    RoomScope, RoomUpgrade, RosterStatus, SettingsLayout, SettingsPage, SourceState,
+    SpaceIndexStatus, UpgradeInvitesStage, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;
@@ -94,6 +94,8 @@ history_readers!(variant_named history_readers_named HistoryReaders;);
 room_encryptions!(enum_names val room_encryption RoomEncryption;);
 direct_chats!(enum_names val direct_chat DirectChat;);
 upgrade_links!(enum_names ref upgrade_link UpgradeLink;);
+upgrade_invites_stages!(enum_names val upgrade_invites_stage UpgradeInvitesStage;);
+room_upgrades!(enum_names ref room_upgrade RoomUpgrade;);
 invite_kinds!(enum_names val invite_kind InviteKind;);
 removal_kinds!(enum_names val removal_kind RemovalKind;);
 invite_answers!(enum_names val pending_answer PendingAnswer;);

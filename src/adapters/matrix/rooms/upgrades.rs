@@ -1,16 +1,29 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
+use matrix_sdk::config::RequestConfig;
 use matrix_sdk::deserialized_responses::SyncOrStrippedState;
+use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::Request as CapabilitiesRequest;
 use matrix_sdk::ruma::events::SyncStateEvent;
+use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::room::tombstone::RoomTombstoneEventContent;
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, RoomId as MatrixRoomId, RoomOrAliasId};
 use matrix_sdk::{Client, Room, RoomState};
 
+use super::invite_people::invite;
+use super::leave::membership_of;
+use super::replacing::replace;
 use crate::adapters::matrix::session::ClientHandle;
+use crate::adapters::matrix::user_info::parse_user;
+use crate::domain::invite_people::{InviteFailure, InviteResult};
 use crate::domain::room::RoomId;
+use crate::domain::room_upgrade::{UpgradeFailure, UpgradeResult};
+use crate::domain::user_info::UserId;
 use crate::error::{AppError, Result};
 use crate::ports::matrix::UpgradePort;
+
+const INVITE_WAIT: Duration = Duration::from_mins(1);
 
 pub(in crate::adapters::matrix) struct MatrixUpgrades {
     matrix: Arc<ClientHandle>,
@@ -22,9 +35,9 @@ impl MatrixUpgrades {
     }
 }
 
-struct LinkedRoom {
-    room_id: OwnedRoomId,
-    named_by: OwnedUserId,
+pub(super) struct LinkedRoom {
+    pub(super) room_id: OwnedRoomId,
+    pub(super) named_by: OwnedUserId,
 }
 
 #[async_trait]
@@ -40,9 +53,54 @@ impl UpgradePort for MatrixUpgrades {
         let predecessor = predecessor(&room)?;
         join(&room.client(), &predecessor).await
     }
+
+    async fn default_version(&self) -> Result<String> {
+        let client = self.matrix.client().await?;
+        let response = client
+            .send(CapabilitiesRequest::new())
+            .with_request_config(RequestConfig::short_retry())
+            .await
+            .map_err(AppError::other)?;
+        Ok(response.capabilities.room_versions.default.to_string())
+    }
+
+    async fn upgrade(&self, room_id: &RoomId, version: &str, spaces: &[RoomId]) -> UpgradeResult {
+        let room = self
+            .matrix
+            .room(room_id)
+            .await
+            .map_err(|_| UpgradeFailure::Failed)?;
+        replace(&room, version, spaces).await
+    }
+
+    async fn invite(&self, room_id: &RoomId, user_id: &UserId) -> InviteResult {
+        let room = self
+            .matrix
+            .room(room_id)
+            .await
+            .map_err(|_| InviteFailure::Failed)?;
+        let user = parse_user(user_id).map_err(|_| InviteFailure::Failed)?;
+        if matches!(room.get_member_no_sync(&user).await, Ok(Some(member)) if is_in(member.membership()))
+        {
+            return Ok(());
+        }
+        let once = RequestConfig::new().disable_retry().timeout(INVITE_WAIT);
+        match invite(&room, user.clone(), None, once).await {
+            Err(InviteFailure::Refused) if matches!(membership_of(&room, &user).await, Ok(Some(now)) if is_in(&now)) =>
+            {
+                tracing::debug!(%room_id, %user, "they are in the room or invited already");
+                Ok(())
+            }
+            outcome => outcome,
+        }
+    }
 }
 
-async fn successor(room: &Room) -> Result<LinkedRoom> {
+fn is_in(membership: &MembershipState) -> bool {
+    matches!(membership, MembershipState::Join | MembershipState::Invite)
+}
+
+pub(super) async fn successor(room: &Room) -> Result<LinkedRoom> {
     let raw = room
         .get_state_event_static::<RoomTombstoneEventContent>()
         .await

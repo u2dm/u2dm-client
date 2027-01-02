@@ -20,6 +20,7 @@ mod preview;
 mod push;
 mod push_rules;
 mod removals;
+mod replacing;
 mod roles;
 mod send_queue;
 mod state_writes;

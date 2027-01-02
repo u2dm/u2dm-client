@@ -1,0 +1,81 @@
+import { AppStyle, Space } from "../../../../theme.slint";
+import { LinkButton } from "../../../../components/button.slint";
+import { DotPulse } from "../../../../components/dot-pulse.slint";
+import { UpgradeInvitesStage } from "../../../../enums.slint";
+import { UpgradeInvitesView } from "../../../../views.slint";
+import { PressGuard } from "../press-guard.slint";
+import { MarkedBanner } from "./composer-strip.slint";
+
+export component UpgradeInvitesBanner inherits Rectangle {
+    callback retry-clicked();
+    callback end-clicked();
+
+    property <bool> stopped: UpgradeInvitesView.stage == UpgradeInvitesStage.failed;
+    property <int> unnamed: UpgradeInvitesView.unnamed;
+
+    pure function explanation() -> string {
+        if root.stopped {
+            return root.unnamed > 0
+                ? @tr("{} and {n} other" | "{} and {n} others" % root.unnamed, UpgradeInvitesView.names)
+                : UpgradeInvitesView.names;
+        }
+        return UpgradeInvitesView.stage == UpgradeInvitesStage.limited
+            ? @tr("Your homeserver limits how fast people can be invited")
+            : @tr("Members of the old room are invited one at a time");
+    }
+
+    height: banner.height;
+
+    changed stopped => {
+        press-guard.guard();
+    }
+
+    banner := MarkedBanner {
+        background: root.stopped ? AppStyle.danger-background : AppStyle.well;
+        marker: root.stopped ? AppStyle.danger : AppStyle.link;
+        title: root.stopped
+            ? @tr("{n} person could not be invited" | "{n} people could not be invited" % UpgradeInvitesView.uninvited)
+            : @tr("Inviting members, {} of {}", UpgradeInvitesView.done, UpgradeInvitesView.total);
+        title-color: root.stopped ? AppStyle.danger-muted : AppStyle.foreground-strong;
+        body: root.explanation();
+        liveness: root.stopped ? AccessibleLiveness.assertive : AccessibleLiveness.off;
+
+        if !root.stopped: DotPulse {
+            cross-axis-self-alignment: center;
+            tint: AppStyle.link;
+            dot-size: Space.sm;
+        }
+
+        if !root.stopped: LinkButton {
+            text: @tr("Stop");
+            label: @tr("Stop inviting members");
+            tint: AppStyle.link;
+            pad: 2 * Space.sm;
+            clicked => {
+                root.end-clicked();
+            }
+        }
+
+        if root.stopped: LinkButton {
+            text: @tr("Try again");
+            label: @tr("Invite them again");
+            tint: AppStyle.link;
+            pad: 2 * Space.sm;
+            clicked => {
+                root.retry-clicked();
+            }
+        }
+
+        if root.stopped: LinkButton {
+            text: @tr("Dismiss");
+            label: @tr("Dismiss");
+            tint: AppStyle.danger-muted;
+            pad: 2 * Space.sm;
+            clicked => {
+                root.end-clicked();
+            }
+        }
+    }
+
+    press-guard := PressGuard { }
+}

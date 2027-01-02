@@ -23,8 +23,9 @@ use u2dm_ui::{
     RoomPreviewView, RoomView, SavedProfileEntry, SendAsView, SessionView, SettingsView,
     ShortcutBinding, ShortcutVerdict as UiShortcutVerdict, Shortcuts, SourceView, SpaceChildEntry,
     SpaceEntry, SpaceIndexView, SpoilerCover, TextSplice, TouchpadView, TrayText, TypingView,
-    UnsentView, UpgradeView, UserDeviceEntry, UserInfoView, UserMessage as UiUserMessage,
-    VerificationEmoji, VerificationView, VideoView, ViewerView, WindowTitle, WindowView,
+    UnsentView, UpgradeInvitesView, UpgradeView, UserDeviceEntry, UserInfoView,
+    UserMessage as UiUserMessage, VerificationEmoji, VerificationView, VideoView, ViewerView,
+    WindowTitle, WindowView,
 };
 #[cfg(feature = "demo")]
 use u2dm_ui::{Probe, RoomMenu};
@@ -100,8 +101,8 @@ use crate::commands::view::{
     InviteeState, JoinRefusal, KeyringState, LinkView, LoginActivity, LoginStep, MicrophoneView,
     PendingAnswer, PendingDecision, PendingModeration, PeopleSearchStatus, PictureSubject,
     PreviewTrouble, ReactionView, ReadersStatus, RoleStanding, RoomEditPage, RoomEncryption,
-    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RosterStatus, SettingsLayout, SettingsPage,
-    SourceState, SpaceIndexStatus, UpgradeLink, VerifyOffer,
+    RoomInfoPlacement, RoomPreviewSheet, RoomScope, RoomUpgrade, RosterStatus, SettingsLayout,
+    SettingsPage, SourceState, SpaceIndexStatus, UpgradeInvitesStage, UpgradeLink, VerifyOffer,
 };
 use crate::domain::auth::LoginMethod;
 use crate::domain::call::devices::DeviceKind;

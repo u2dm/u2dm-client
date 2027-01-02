@@ -188,6 +188,10 @@ export enum UserMessageKind {
     directory-listing-failed,
     room-history-change-failed,
     room-encryption-failed,
+    room-upgrade-failed,
+    room-upgrade-refused,
+    room-upgrade-members-unknown,
+    upgraded-room-not-added,
     role-change-failed,
     own-role-change-failed,
     permission-change-failed,
@@ -507,6 +511,13 @@ export enum UpgradeLink {
     open,
     join,
     joining,
+}
+
+export enum UpgradeInvitesStage {
+    none,
+    inviting,
+    limited,
+    failed,
 }
 
 export enum Moderation {
@@ -1142,6 +1153,16 @@ export enum RoomEditPage {
     permissions,
     requests,
     banned,
+    version,
+}
+
+export enum RoomUpgrade {
+    none-newer,
+    unchecked,
+    not-yours,
+    offered,
+    upgrading,
+    replaced,
 }
 
 export enum Decision {

@@ -13,6 +13,7 @@ use self::people::{mentions, presence, readers, typing, user_info};
 use self::rooms::{
     create_room, directory, invite_people, invite_sheet, leave_space, outsiders, removal_sheet,
     role_menu, room_edit, room_info, room_log, room_menu, room_preview, space_index, upgrade,
+    upgrade_invites,
 };
 use self::settings::{sending_profiles, settings, standby};
 use self::timeline::{
@@ -53,6 +54,7 @@ pub fn view(source: &AppViewState) -> ViewDto {
         unsent: source.unsent.as_ref().map(unsent),
         identity_alert: identity_alert(&source.identity_alert),
         upgrade: upgrade(&source.upgrade),
+        upgrade_invites: upgrade_invites(&source.upgrade_invites),
         typing: typing(&source.typing),
         sending_profiles: sending_profiles(&source.sending_profiles),
         presence: presence(&source.presence),

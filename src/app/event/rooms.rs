@@ -5,6 +5,8 @@ use crate::app::room_edit::{AddressOutcome, Detail};
 use crate::app::room_preview::JoinedRoom;
 use crate::app::space_index::{JoinOutcome, PageOutcome};
 use crate::app::space_leave::SpaceLeaveOutcome;
+use crate::app::upgrade_invites::Turn;
+use crate::app::upgrades::{Replaced, UpgradeJoined};
 use crate::commands::messages::UserMessage;
 use crate::domain::banner::Banner;
 use crate::domain::departure::AdminStanding;
@@ -44,6 +46,24 @@ impl PreviewEvent {
             Self::Landed { .. } => "RoomPreviewLanded",
             Self::AvatarsReady { .. } => "RoomPreviewAvatarsReady",
             Self::JoinSettled { .. } => "RoomLinkJoinSettled",
+        }
+    }
+}
+
+pub(in crate::app) enum UpgradeEvent {
+    JoinSettled(UpgradeJoined),
+    Replaced(Box<Replaced>),
+    Invited { turn: Turn, outcome: InviteResult },
+    InvitesRested(Turn),
+}
+
+impl UpgradeEvent {
+    pub(in crate::app) const fn label(&self) -> &'static str {
+        match self {
+            Self::JoinSettled(_) => "UpgradeJoinSettled",
+            Self::Replaced(_) => "RoomReplaced",
+            Self::Invited { .. } => "UpgradeInviteAnswered",
+            Self::InvitesRested(_) => "UpgradeInvitesRested",
         }
     }
 }
@@ -206,6 +226,7 @@ pub(in crate::app) enum RoomEditEvent {
         outcome: Result<(), UserMessage>,
     },
     Members(MembersEvent),
+    DefaultVersionRead(Option<String>),
 }
 
 impl RoomEditEvent {
@@ -219,6 +240,7 @@ impl RoomEditEvent {
             Self::AddressChanged { .. } => "RoomAddressChanged",
             Self::ListingChanged { .. } => "RoomListingChanged",
             Self::Members(event) => event.label(),
+            Self::DefaultVersionRead(_) => "DefaultRoomVersionRead",
         }
     }
 }

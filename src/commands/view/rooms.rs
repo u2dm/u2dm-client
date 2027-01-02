@@ -14,6 +14,7 @@ use crate::domain::room_info::{MemberRole, RoomAbout, RosterMember};
 use crate::domain::room_permissions::{Permission, PermissionGroups, RequiredRole};
 use crate::domain::room_preview::RoomPreview;
 use crate::domain::room_roles::{GivenRole, PowerLevel, RoomRoles};
+use crate::domain::room_upgrade::VersionUpgrade;
 use crate::domain::space_index::SpaceChild;
 use crate::domain::user_info::{Moderation, UserDevice, UserId, UserProfile};
 
@@ -626,6 +627,7 @@ pub enum RoomEditPage {
     Permissions,
     Requests,
     Banned,
+    Version,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -655,6 +657,22 @@ pub enum RoomEncryption {
     OffDuringCall,
     TurningOn,
     On,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoomUpgrade {
+    NoneNewer,
+    Unchecked,
+    NotYours,
+    Offered(VersionUpgrade),
+    Upgrading,
+    Replaced,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct VersionForm {
+    pub default: Option<String>,
+    pub upgrade: RoomUpgrade,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -720,6 +738,7 @@ pub struct RoomForm {
     pub history: HistoryForm,
     pub encryption: RoomEncryption,
     pub roles: RolesForm,
+    pub version: VersionForm,
 }
 
 #[derive(Clone, Default)]

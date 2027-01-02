@@ -12,6 +12,7 @@ mod rule_ports;
 mod sync_ports;
 mod timeline_port;
 mod timeline_tasks;
+mod upgrade_port;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
