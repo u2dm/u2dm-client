@@ -1,4 +1,5 @@
 mod artifacts;
+mod caret;
 mod golden;
 mod ui;
 mod waits;

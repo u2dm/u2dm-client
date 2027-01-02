@@ -2,8 +2,9 @@ use u2dm_e2e::app::App;
 use u2dm_e2e::demo::{ATTACHMENTS, Demo, TIMELINE};
 use u2dm_e2e::element::Element;
 use u2dm_e2e::failure::{Failure, Outcome};
-use u2dm_e2e::fixture::RUST;
-use u2dm_e2e::key::ESCAPE;
+use u2dm_e2e::fixture::{CATS, RUST};
+use u2dm_e2e::key::{ALT, DOWN, ESCAPE, F6, LEFT};
+use u2dm_e2e::sidebar::until_row_ringed;
 use u2dm_probe::command::ProbeCommand as Op;
 
 const BELOW_THE_COMPACT_BREAKPOINT: (u32, u32) = (700, 900);
@@ -22,6 +23,14 @@ const FILE_SAVED: &str = "file-saved";
 const TOAST: &str = "Toast";
 const TOAST_PARTS: [&str; 2] = ["Text", "IconButton"];
 const DISMISS: &str = "Dismiss";
+const COMPOSER_INPUT: &str = "ComposerField::text-input";
+const ROOM_SEARCH: &str = "Search rooms and spaces";
+const EMOJI_SEARCH: &str = "Search emoji";
+const EMOJI: &str = "PickerCell";
+const BELOW_CATS: &str = "ohio gang";
+const DRAFT: &str = "hello world";
+const LETTERS_BEHIND_THE_CARET: usize = 3;
+const REGIONS: usize = 6;
 
 fn sidebar(app: &App) -> Result<Element, Failure> {
     app.element("Sidebar")
@@ -143,4 +152,100 @@ fn a_long_file_name_wraps_in_the_toast_beside_a_dismiss_button_in_reach() -> Out
     app.until("the toast dismissed", |view| {
         (view.toast.kind == "none").then_some(())
     })
+}
+
+fn input(app: &App, label: &str) -> Result<Element, Failure> {
+    app.until_inspected(&format!("the {label:?} field"), |app| {
+        Ok(app
+            .labelled(label)?
+            .into_iter()
+            .find(|element| element.is("TextInput") && element.shown()))
+    })
+}
+
+fn composer(app: &App) -> Result<Element, Failure> {
+    app.by_id(COMPOSER_INPUT)
+}
+
+fn until_draft(app: &App, wanted: &str) -> Outcome {
+    app.until_inspected(&format!("the draft {wanted:?}"), |app| {
+        let draft = composer(app)?.value.unwrap_or_default();
+        Ok((draft == wanted).then_some(()))
+    })
+}
+
+fn bring_the_keyboard_to_the_composer(app: &App) -> Outcome {
+    for _ in 0..REGIONS {
+        app.key(F6)?;
+        if app.composer_focused()? {
+            return Ok(());
+        }
+    }
+    Err(Failure::new("F6 never reached the composer"))
+}
+
+#[test]
+fn only_the_field_with_the_keyboard_shows_a_caret() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    let search = input(&app, ROOM_SEARCH)?;
+    app.until_caret_in(&search)?;
+    app.select_room(CATS)?;
+    app.until_caret_in(&search)?;
+    app.until_no_caret_in(&composer(&app)?)?;
+
+    app.chord(&[ALT], DOWN)?;
+    until_row_ringed(&app, BELOW_CATS)?;
+    app.until_no_caret_in(&search)?;
+    app.until_no_caret_in(&composer(&app)?)?;
+
+    app.focus_composer()?;
+    app.until_caret_in(&composer(&app)?)
+}
+
+#[test]
+fn a_draft_comes_back_without_a_caret_and_keeps_its_place() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    app.select_room(CATS)?;
+    app.focus_composer()?;
+    app.type_text(DRAFT)?;
+    for _ in 0..LETTERS_BEHIND_THE_CARET {
+        app.key(LEFT)?;
+    }
+    app.select_room(RUST)?;
+    until_draft(&app, "")?;
+    let search = input(&app, ROOM_SEARCH)?;
+    app.click_element(&search)?;
+    app.until_caret_in(&search)?;
+    app.select_room(CATS)?;
+    until_draft(&app, DRAFT)?;
+    app.until_no_caret_in(&composer(&app)?)?;
+
+    bring_the_keyboard_to_the_composer(&app)?;
+    app.until_caret_in(&composer(&app)?)?;
+    app.key("X")?;
+    until_draft(&app, "hello woXrld")
+}
+
+#[test]
+fn a_picked_emoji_leaves_the_caret_in_the_pickers_search() -> Outcome {
+    let app = App::launch(Demo::new())?;
+    app.select_room(CATS)?;
+    app.focus_composer()?;
+    app.type_text("hi")?;
+    app.click(EMOJI_PICKER)?;
+    let cells = app.until_shown(EMOJI)?;
+    let cell = cells.first().ok_or_else(|| Failure::new("no emoji"))?;
+    app.click_element(cell)?;
+    let picked = app.until_inspected("the emoji in the draft", |app| {
+        Ok(composer(app)?
+            .value
+            .filter(|draft| draft.starts_with("hi") && draft.len() > "hi".len()))
+    })?;
+    app.until_caret_in(&input(&app, EMOJI_SEARCH)?)?;
+    app.until_no_caret_in(&composer(&app)?)?;
+
+    app.key(ESCAPE)?;
+    app.until_caret_in(&composer(&app)?)?;
+    app.key("!")?;
+    until_draft(&app, &format!("{picked}!"))
 }
